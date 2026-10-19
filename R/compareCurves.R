@@ -58,7 +58,11 @@
 #' mean change curves are stored for [functionalPCA()] with
 #' `curves = "mash"`. Requires the mixsqp package; likelihoods and
 #' posteriors with feature-specific error covariances run in compiled
-#' code.
+#' code. `"mash"` is validated for a one-harmonic Fourier basis (cosinor):
+#' on within-condition null splits of real data with six time points, two
+#' harmonics gave about 100 false DiffR calls among 18,000 features,
+#' from poorly determined coefficients of low-count features (`"test"`
+#' stayed calibrated), so it warns for larger bases.
 #'
 #' Curve summaries are computed on a grid from the fitted full model:
 #' `ampA`/`ampB` (half the peak-to-trough range, log2 scale; equals the
@@ -230,6 +234,13 @@ compareCurves <- function(
     .estimable(fit$coef, fit$vcov, iB), ngrid
   )
   res <- if (method == "mash") {
+    if (K > 2L) {
+      warning(
+        "method = \"mash\" is calibrated for one harmonic (K = 1): with ",
+        "more basis functions, poorly determined coefficients of low-count ",
+        "features give false DiffR calls on null data; use method = \"test\""
+      )
+    }
     ms <- .mashJoint(fit, basis, iA, iB, ngrid)
     r <- .byMash(ms$prob, fit$test(L$rhythm), eff, rhythmFDR, compareFDR,
       ampCutoff

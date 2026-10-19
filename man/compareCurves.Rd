@@ -136,7 +136,11 @@ a known direction; the full lfsr curves are in
 mean change curves are stored for \code{\link[=functionalPCA]{functionalPCA()}} with
 \code{curves = "mash"}. Requires the mixsqp package; likelihoods and
 posteriors with feature-specific error covariances run in compiled
-code.
+code. \code{"mash"} is validated for a one-harmonic Fourier basis (cosinor):
+on within-condition null splits of real data with six time points, two
+harmonics gave about 100 false DiffR calls among 18,000 features,
+from poorly determined coefficients of low-count features (\code{"test"}
+stayed calibrated), so it warns for larger bases.
 
 Curve summaries are computed on a grid from the fitted full model:
 \code{ampA}/\code{ampB} (half the peak-to-trough range, log2 scale; equals the
