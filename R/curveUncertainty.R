@@ -9,7 +9,13 @@
 #' (amplitude and peak time are a max/argmax) where the delta method
 #' would not. Peak times and shifts of periodic bases are treated as
 #' circular: their deviations from the estimate are wrapped to half a
-#' period before taking standard deviations and quantiles.
+#' period before taking standard deviations and quantiles. Amplitude
+#' intervals of periodic bases are percentile intervals of signed
+#' amplitudes, as in LimoRhyde2 (Obodo et al. 2023): a draw whose peak lies
+#' more than a quarter period from the circular mean peak of the draws
+#' counts as negative. An amplitude is biased upwards near zero, so
+#' intervals of unsigned draws exclude 0 even for flat curves; signed
+#' intervals reach 0 when the phase is not determined.
 #'
 #' @param res Output of [compareCurves()].
 #' @param features Logical or integer index of rows of `res`; defaults to
@@ -27,7 +33,11 @@
 #'     periodic bases `shift`, `l2Registered`), columns `x` (the
 #'     estimate), `xSE`, `xLower` and `xUpper`. Intervals for `l2` and
 #'     `l2Registered` are bounded below by 0 and are not centred on the
-#'     estimate.
+#'     estimate; amplitude intervals of periodic bases can be negative.
+#'
+#' @references Obodo D, Outland EH, Hughey JJ (2023). LimoRhyde2:
+#'     genomic analysis of biological rhythms based on effect sizes.
+#'     PLoS Comput Biol 19:e1010998.
 #'
 #' @examples
 #' set.seed(1)
@@ -83,6 +93,21 @@ curveUncertainty <- function(
         names = FALSE,
         na.rm = TRUE
       )
+      if (length(circ) && v %in% c("ampA", "ampB")) {
+        ## signed amplitude (LimoRhyde2): a draw whose peak lies more than
+        ## a quarter period from the circular mean peak counts as negative,
+        ## so the interval reaches 0 when the phase is not determined
+        pk <- sim[[sub("amp", "peak", v)]]
+        th <- 2 * pi * pk / P
+        mp <- atan2(
+          mean(sim[[v]] * sin(th), na.rm = TRUE),
+          mean(sim[[v]] * cos(th), na.rm = TRUE)
+        ) * P / (2 * pi)
+        far <- abs((pk - mp + P / 2) %% P - P / 2) > P / 4
+        q <- stats::quantile(sim[[v]] * (1 - 2 * far), c(a, 1 - a),
+          names = FALSE, na.rm = TRUE
+        )
+      }
       stats::setNames(
         c(est[[v]], stats::sd(d, na.rm = TRUE), q),
         paste0(v, c("", "SE", "Lower", "Upper"))

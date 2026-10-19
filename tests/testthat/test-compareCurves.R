@@ -147,19 +147,26 @@ test_that("coefficient covariance matches edgeR quasi-likelihood F-tests", {
 })
 
 test_that("propagated intervals cover the true values", {
+  ## mostly arrhythmic features, as in real data: with only rhythmic ones,
+  ## library-size normalisation picks up their joint rhythm and shifts all
+  ## coefficients alike
   set.seed(11)
-  se <- simulateCurves(300, prop = c(
-    arrhythmic = 0, same = 0.5,
-    change = 0.5, gain = 0, loss = 0
+  se <- simulateCurves(1000, prop = c(
+    arrhythmic = 0.6, same = 0.2,
+    change = 0.2, gain = 0, loss = 0
   ))
   rd <- SummarizedExperiment::rowData(se)
   res <- compareCurves(se)
-  i <- seq_len(150)
+  i <- which(rd$truth != "arrhythmic")[1:150]
   u <- curveUncertainty(res, features = i, nsim = 300)
-  expect_gt(mean(u$ampALower <= rd$ampA[i] & rd$ampA[i] <= u$ampAUpper), 0.8)
-  ch <- which(rd$truth[i] == "change")
-  shift <- ((rd$phaseB - rd$phaseA + 12) %% 24 - 12)[ch]
-  expect_gt(mean(u$shiftLower[ch] <= shift & shift <= u$shiftUpper[ch]), 0.8)
+  expect_gt(mean(u$ampALower <= rd$ampA[i] & rd$ampA[i] <= u$ampAUpper), 0.85)
+  ch <- rd$truth[i] == "change"
+  shift <- ((rd$phaseB - rd$phaseA + 12) %% 24 - 12)[i][ch]
+  expect_gt(mean(u$shiftLower[ch] <= shift & shift <= u$shiftUpper[ch]), 0.9)
+  ## signed amplitudes: intervals of flat curves reach 0
+  f <- which(rd$truth == "arrhythmic")[1:100]
+  u0 <- curveUncertainty(res, features = f, nsim = 300)
+  expect_gt(mean(u0$ampALower <= 0), 0.75)
 })
 
 test_that("denoised fPCA removes estimation variance", {
