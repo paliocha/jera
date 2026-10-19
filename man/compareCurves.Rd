@@ -18,8 +18,7 @@ compareCurves(
   compareFDR = 0.05,
   ampCutoff = 0.5,
   weightCutoff = 0.6,
-  ngrid = 96L,
-  nFit = 5000L
+  ngrid = 96L
 )
 }
 \arguments{
@@ -61,9 +60,6 @@ time-varying.}
 \item{weightCutoff}{Minimum Schwarz weight for model selection.}
 
 \item{ngrid}{Number of grid points for curve summaries.}
-
-\item{nFit}{For \code{method = "mash"}, the number of (evenly spaced)
-features used to fit the mash mixture prior.}
 }
 \value{
 A \code{DataFrame} with one row per feature: \code{category}, test
@@ -100,7 +96,9 @@ posterior probability of no change, \code{qDiff} the estimated FDR (mean
 \code{lfdr}) of the features at least as significant among the prefiltered
 ones, and \code{l2Shrunk} the L2 norm of the posterior mean change curve.
 Posterior mean change curves are stored for \code{\link[=functionalPCA]{functionalPCA()}} with
-\code{curves = "mash"}. Requires the mashr and flashier packages.
+\code{curves = "mash"}. Requires the mashr, flashier and mixsqp packages;
+the mixture likelihoods and posteriors, which mashr only computes in R
+for feature-specific error covariances, run in compiled code.
 
 Curve summaries are computed on a grid from the fitted full model:
 \code{ampA}/\code{ampB} (half the peak-to-trough range, log2 scale; equals the

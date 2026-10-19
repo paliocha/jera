@@ -5,3 +5,6 @@
 inst/doc
 Melica/
 .DS_Store
+*.o
+*.so
+*.dll

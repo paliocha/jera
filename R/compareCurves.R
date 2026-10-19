@@ -25,7 +25,9 @@
 #' `lfdr`) of the features at least as significant among the prefiltered
 #' ones, and `l2Shrunk` the L2 norm of the posterior mean change curve.
 #' Posterior mean change curves are stored for [functionalPCA()] with
-#' `curves = "mash"`. Requires the mashr and flashier packages.
+#' `curves = "mash"`. Requires the mashr, flashier and mixsqp packages;
+#' the mixture likelihoods and posteriors, which mashr only computes in R
+#' for feature-specific error covariances, run in compiled code.
 #'
 #' Curve summaries are computed on a grid from the fitted full model:
 #' `ampA`/`ampB` (half the peak-to-trough range, log2 scale; equals the
@@ -53,8 +55,6 @@
 #'     column and their variation enters the coefficient covariance.
 #' @param basis A [timeBasis()].
 #' @param method `"test"`, `"select"` or `"mash"`.
-#' @param nFit For `method = "mash"`, the number of (evenly spaced)
-#'     features used to fit the mash mixture prior.
 #' @param engine `"edgeR"` (quasi-likelihood F-tests) or `"DESeq2"`
 #'     (likelihood ratio tests).
 #' @param assay Assay name or index.
@@ -95,12 +95,14 @@
 #' res <- compareCurves(se)
 #' table(truth = SummarizedExperiment::rowData(se)$truth, res$category)
 #'
+#' @useDynLib diffFDA, .registration = TRUE
+#' @importFrom Rcpp sourceCpp
 #' @export
 compareCurves <- function(
   se, time = "time", group = "group", batch = NULL, techRep = NULL,
   basis = timeBasis(), method = c("test", "select", "mash"),
   engine = c("edgeR", "DESeq2"), assay = 1L, rhythmFDR = 0.05,
-  compareFDR = 0.05, ampCutoff = 0.5, weightCutoff = 0.6, ngrid = 96L, nFit = 5000L
+  compareFDR = 0.05, ampCutoff = 0.5, weightCutoff = 0.6, ngrid = 96L
 ) {
   method <- match.arg(method)
   engine <- match.arg(engine)
@@ -168,7 +170,7 @@ compareCurves <- function(
     fit$coef[, iB, drop = FALSE], ngrid
   )
   res <- if (method == "mash") {
-    ms <- .mashDiff(fit, L, basis, iA, iB, nFit)
+    ms <- .mashDiff(fit, L, basis, iA, iB)
     r <- .byTest(fit, L, eff, rhythmFDR, compareFDR, ampCutoff, ms$lfdr)
     r$lfdr <- ms$lfdr
     r$l2Shrunk <- ms$l2Shrunk

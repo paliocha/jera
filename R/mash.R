@@ -30,11 +30,9 @@
 ## (group B minus group A) in L2-orthonormal coordinates, with the
 ## feature's own error covariance. Prior covariances: identity and
 ## singletons, plus data-driven ones (flashier factors and PCA refined by
-## extreme deconvolution) learned from the strongest changes. The mixture
-## is fitted on at most nFit evenly spaced features, then posteriors are
-## computed for all with the prior fixed.
-.mashDiff <- function(fit, L, basis, iA, iB, nFit) {
-  for (pkg in c("mashr", "flashier")) {
+## extreme deconvolution) learned from the strongest changes.
+.mashDiff <- function(fit, L, basis, iA, iB) {
+  for (pkg in c("mashr", "flashier", "mixsqp")) {
     if (!requireNamespace(pkg, quietly = TRUE)) {
       stop("method = \"mash\" needs the '", pkg, "' package")
     }
@@ -68,29 +66,47 @@
     )))
     U <- c(U, mashr::cov_ed(ds, c(Uf, mashr::cov_pca(ds, min(3L, R)))))
   }
-  i <- unique(round(seq(1, J, length.out = min(J, nFit))))
-  m <- if (length(i) == J) {
-    mashr::mash(all, U, algorithm.version = "R", verbose = FALSE)
-  } else {
-    g <- mashr::mash(dat(i), U,
-      algorithm.version = "R", verbose = FALSE,
-      outputlevel = 1
-    )$fitted_g
-    mashr::mash(all,
-      g = g, fixg = TRUE, algorithm.version = "R",
-      verbose = FALSE
-    )
-  }
-  # ponytail: mashr's compiled likelihood does not support per-feature
-  # error covariances, so the R path costs ~10-30 ms per feature; a
-  # vectorised likelihood for small R would be the upgrade if it matters.
-  post <- m$result$PosteriorMean
+  m <- .mixFit(Z, Vz, U)
+  post <- m$posteriorMean
   list(
-    lfdr = unname(m$posterior_weights[, "null"]),
+    lfdr = m$lfdr,
     l2Shrunk = sqrt(rowSums(post^2)),
     mash = list(
-      g = m$fitted_g,
+      pi = m$pi,
       posteriorDiff = `dimnames<-`(post %*% gr$Ghi, dimnames(d))
     )
+  )
+}
+
+## The mash mixture fit with mashr's defaults (normalised prior
+## covariances, sqrt(2) grid, point mass at zero with null-biased prior
+## weight 10, mixture weights by mixsqp), but with likelihoods and
+## posteriors computed in C++ for per-feature error covariances V.
+.mixFit <- function(Z, V, Ulist, nullweight = 10) {
+  R <- ncol(Z)
+  S <- matrix(t(apply(V, 3, function(v) sqrt(diag(v)))), nrow(Z), R)
+  gmin <- min(S) / 10
+  gmax <- if (all(Z^2 <= S^2)) 8 * gmin else 2 * sqrt(max(Z^2 - S^2))
+  grid <- sqrt(2)^(-ceiling(log2(gmax / gmin) / log2(sqrt(2))):0) * gmax
+  Ulist <- lapply(Ulist, function(u) u / max(diag(u)))
+  U <- c(list(matrix(0, R, R)), unlist(lapply(grid^2, function(g) {
+    lapply(Ulist, `*`, g)
+  }), recursive = FALSE))
+  U <- array(unlist(U), c(R, R, length(U)))
+  ll <- .mixLoglik(Z, V, U)
+  lik <- exp(ll - apply(ll, 1, max))
+  P <- ncol(lik)
+  prior <- c(nullweight, rep(1, P - 1))
+  A <- rbind(diag(P), lik)
+  w <- c(prior - 1, rep(1, nrow(lik)))
+  pi <- mixsqp::mixsqp(A[w != 0, , drop = FALSE], w[w != 0], rep(1, P),
+    control = list(verbose = FALSE, eps = 1e-6, numiter.em = 20)
+  )$x
+  pi <- pi / sum(pi)
+  W <- lik * rep(pi, each = nrow(lik))
+  W <- W / rowSums(W)
+  list(
+    lfdr = W[, 1], pi = pi,
+    posteriorMean = .mixPosteriorMean(Z, V, U, W)
   )
 }

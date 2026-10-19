@@ -201,3 +201,31 @@ test_that("mash finds true DiffR and gives shrunk change curves", {
 test_that("lfdr-based q-values are running means of sorted lfdr", {
   expect_equal(.lfdrQ(c(0.3, 0.1, 0.2)), c(0.2, 0.1, 0.15))
 })
+
+test_that("compiled mixture fit reproduces mashr::mash", {
+  skip_if_not_installed("mashr")
+  skip_if_not_installed("mixsqp")
+  set.seed(1)
+  J <- 300
+  R <- 3
+  V <- array(0, c(R, R, J))
+  for (j in seq_len(J)) {
+    A <- matrix(rnorm(R * R, sd = 0.3), R)
+    V[, , j] <- crossprod(A) + diag(R)
+  }
+  B <- rbind(matrix(0, 200, R), matrix(rnorm(100 * R, sd = 2), 100)) +
+    t(vapply(seq_len(J), function(j) {
+      drop(t(chol(V[, , j])) %*% rnorm(R))
+    }, numeric(R)))
+  S <- t(vapply(seq_len(J), function(j) sqrt(diag(V[, , j])), numeric(R)))
+  d <- mashr::mash_set_data(B, S,
+    V = array(apply(V, 3, stats::cov2cor), c(R, R, J))
+  )
+  U <- mashr::cov_canonical(d, c("identity", "singletons"))
+  m <- mashr::mash(d, U, algorithm.version = "R", verbose = FALSE)
+  f <- .mixFit(B, V, U)
+  expect_equal(f$lfdr, unname(m$posterior_weights[, "null"]), tolerance = 1e-6)
+  expect_equal(f$posteriorMean, m$result$PosteriorMean,
+    tolerance = 1e-6, ignore_attr = TRUE
+  )
+})

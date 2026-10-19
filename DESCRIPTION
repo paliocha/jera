@@ -27,6 +27,7 @@ Imports:
     grDevices,
     methods,
     qvalue,
+    Rcpp,
     S4Vectors,
     splines,
     stats,
@@ -36,8 +37,10 @@ Suggests:
     flashier,
     knitr,
     mashr,
+    mixsqp,
     rmarkdown,
     testthat (>= 3.0.0)
+LinkingTo: Rcpp
 VignetteBuilder: knitr
 biocViews: Software, RNASeq, TimeCourse, DifferentialExpression,
     Transcriptomics, Regression, Sequencing, BatchEffect, Clustering,

@@ -167,7 +167,7 @@ extreme deconvolution). Each gene gets a local false discovery rate
 average `lfdr` of the genes called, i.e. a Bayesian FDR, which stays
 valid after the rhythm prefilter.
 
-```{r mash, eval = requireNamespace("mashr", quietly = TRUE) && requireNamespace("flashier", quietly = TRUE)}
+```{r mash, eval = requireNamespace("mashr", quietly = TRUE) && requireNamespace("flashier", quietly = TRUE) && requireNamespace("mixsqp", quietly = TRUE)}
 mres <- compareCurves(se, method = "mash")
 table(truth, call = mres$category)
 tapply(mres$lfdr, truth, mean)
@@ -177,14 +177,15 @@ The posterior mean change curves are shrunk towards zero according to
 their uncertainty (`l2Shrunk` versus `l2`), which makes them a good input
 for clustering:
 
-```{r mashfpca, eval = requireNamespace("mashr", quietly = TRUE) && requireNamespace("flashier", quietly = TRUE)}
+```{r mashfpca, eval = requireNamespace("mashr", quietly = TRUE) && requireNamespace("flashier", quietly = TRUE) && requireNamespace("mixsqp", quietly = TRUE)}
 fpm <- functionalPCA(mres, curves = "mash", scale = TRUE)
 round(fpm$varExplained, 3)
 ```
 
 mashr's compiled code does not support gene-specific error covariances,
-so this method takes roughly 10-30 ms per gene. The mixture is fitted on
-at most `nFit` genes (default 5000).
+so diffFDA computes the mixture likelihoods and posteriors in its own C++
+code (with mashr's default grid and null-biased prior) and uses mashr
+only to learn the prior covariances.
 
 # Choosing a basis
 
