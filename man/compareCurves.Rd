@@ -46,7 +46,13 @@ column and their variation enters the coefficient covariance.}
 \item{assay}{Assay name or index.}
 
 \item{rhythmFDR, compareFDR}{FDR thresholds for detecting time
-variation and differences between curves.}
+variation and differences between curves, applied to Storey
+q-values (Storey and Tibshirani 2003, via the qvalue package). The
+null proportion \eqn{\pi_0} is estimated from each set of p-values
+and stored in \code{metadata(res)$pi0}; where it cannot be estimated
+(too few tests) \eqn{\pi_0 = 1} is used, which equals
+Benjamini-Hochberg. Second-stage tests (\code{pA}, \code{pB}, \code{pDiff}) are
+corrected among the features kept by the first stage.}
 
 \item{ampCutoff}{Minimum amplitude (log2) for a feature to count as
 time-varying.}
@@ -57,8 +63,8 @@ time-varying.}
 }
 \value{
 A \code{DataFrame} with one row per feature: \code{category}, test
-p-values (\code{pRhythm}, \code{pA}, \code{pB}, \code{pDiff}; FDR-adjusted \code{qRhythm},
-\code{qDiff}) or Schwarz weights (\verb{w_*}), and the curve summaries.
+p-values (\code{pRhythm}, \code{pA}, \code{pB}, \code{pDiff}; Storey q-values
+\code{qRhythm}, \code{qDiff}) or Schwarz weights (\verb{w_*}), and the curve summaries.
 \code{metadata()} holds the fit, including the per-feature covariance
 of the log2 coefficients (\code{vcov}, features x p x p), used by
 \code{\link[=plotCurves]{plotCurves()}}, \code{\link[=curveUncertainty]{curveUncertainty()}} and \code{\link[=functionalPCA]{functionalPCA()}}.
@@ -99,7 +105,11 @@ table(truth = SummarizedExperiment::rowData(se)$truth, res$category)
 
 }
 \references{
-Pelikan A, Herzel H, Kramer A, Ananthasubramaniam B (2022).
+Storey JD, Tibshirani R (2003). Statistical significance
+for genomewide studies. PNAS 100:9440-9445.
+
+\if{html}{\out{<div class="sourceCode">}}\preformatted{Pelikan A, Herzel H, Kramer A, Ananthasubramaniam B (2022).
 Venn diagram analysis overestimates the extent of circadian rhythm
 reprogramming. FEBS J 289:6605-6621. doi:10.1111/febs.16095
+}\if{html}{\out{</div>}}
 }

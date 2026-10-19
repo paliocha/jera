@@ -162,3 +162,18 @@ test_that("technical replicates are summed", {
   r1 <- compareCurves(se)
   expect_equal(r2$pDiff, r1$pDiff)
 })
+
+test_that("q-values follow Storey and fall back to BH", {
+  set.seed(9)
+  p <- c(runif(800), rbeta(200, 0.1, 5))
+  q <- .qvalue(p)
+  expect_equal(q, qvalue::qvalue(p)$qvalues, ignore_attr = TRUE)
+  expect_lt(attr(q, "pi0"), 1)
+  ## too few p-values to estimate pi0: BH
+  p <- runif(20) * 0.5
+  expect_equal(.qvalue(c(p, NA)), c(p.adjust(p, "BH"), NA), ignore_attr = TRUE)
+  res <- compareCurves(simulateCurves(200))
+  pi0 <- S4Vectors::metadata(res)$pi0
+  expect_named(pi0, c("rhythm", "A", "B", "diff"))
+  expect_false(anyNA(pi0))
+})

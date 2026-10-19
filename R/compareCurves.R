@@ -43,20 +43,29 @@
 #'     (likelihood ratio tests).
 #' @param assay Assay name or index.
 #' @param rhythmFDR,compareFDR FDR thresholds for detecting time
-#'     variation and differences between curves.
+#'     variation and differences between curves, applied to Storey
+#'     q-values (Storey and Tibshirani 2003, via the qvalue package). The
+#'     null proportion \eqn{\pi_0} is estimated from each set of p-values
+#'     and stored in `metadata(res)$pi0`; where it cannot be estimated
+#'     (too few tests) \eqn{\pi_0 = 1} is used, which equals
+#'     Benjamini-Hochberg. Second-stage tests (`pA`, `pB`, `pDiff`) are
+#'     corrected among the features kept by the first stage.
 #' @param ampCutoff Minimum amplitude (log2) for a feature to count as
 #'     time-varying.
 #' @param weightCutoff Minimum Schwarz weight for model selection.
 #' @param ngrid Number of grid points for curve summaries.
 #'
 #' @return A `DataFrame` with one row per feature: `category`, test
-#'     p-values (`pRhythm`, `pA`, `pB`, `pDiff`; FDR-adjusted `qRhythm`,
-#'     `qDiff`) or Schwarz weights (`w_*`), and the curve summaries.
+#'     p-values (`pRhythm`, `pA`, `pB`, `pDiff`; Storey q-values
+#'     `qRhythm`, `qDiff`) or Schwarz weights (`w_*`), and the curve summaries.
 #'     `metadata()` holds the fit, including the per-feature covariance
 #'     of the log2 coefficients (`vcov`, features x p x p), used by
 #'     [plotCurves()], [curveUncertainty()] and [functionalPCA()].
 #'
-#' @references Pelikan A, Herzel H, Kramer A, Ananthasubramaniam B (2022).
+#' @references Storey JD, Tibshirani R (2003). Statistical significance
+#'     for genomewide studies. PNAS 100:9440-9445.
+#'
+#'     Pelikan A, Herzel H, Kramer A, Ananthasubramaniam B (2022).
 #'     Venn diagram analysis overestimates the extent of circadian rhythm
 #'     reprogramming. FEBS J 289:6605-6621. doi:10.1111/febs.16095
 #'
@@ -144,12 +153,13 @@ compareCurves <- function(
     .bySelection(fit, X, L, eff, ampCutoff, weightCutoff)
   }
 
+  pi0 <- attr(res, "pi0")
   out <- S4Vectors::DataFrame(res, eff,
     row.names = rownames(se),
     check.names = FALSE
   )
   S4Vectors::metadata(out) <- list(
-    basis = basis, coef = fit$coef, vcov = fit$vcov,
+    basis = basis, coef = fit$coef, vcov = fit$vcov, pi0 = pi0,
     logNorm = fit$logNorm, time = tt, group = g, method = method,
     engine = engine
   )
@@ -160,27 +170,50 @@ compareCurves <- function(
 
 .byTest <- function(fit, L, eff, rhythmFDR, compareFDR, ampCutoff) {
   p <- lapply(L, fit$test)
-  qRhythm <- stats::p.adjust(p$rhythm, "BH")
+  qRhythm <- .qvalue(p$rhythm)
   rhy <- (qRhythm < rhythmFDR &
     pmax(eff$ampA, eff$ampB) >= ampCutoff) %in% TRUE
   ## second-stage tests are corrected among the prefiltered features
   adj <- function(x) {
     q <- rep(NA_real_, length(x))
-    q[rhy] <- stats::p.adjust(x[rhy], "BH")
+    qq <- .qvalue(x[rhy])
+    q[rhy] <- qq
+    attr(q, "pi0") <- attr(qq, "pi0")
     q
   }
   qDiff <- adj(p$diff)
-  rhyA <- (adj(p$A) < rhythmFDR & eff$ampA >= ampCutoff) %in% TRUE
-  rhyB <- (adj(p$B) < rhythmFDR & eff$ampB >= ampCutoff) %in% TRUE
+  qA <- adj(p$A)
+  qB <- adj(p$B)
+  rhyA <- (qA < rhythmFDR & eff$ampA >= ampCutoff) %in% TRUE
+  rhyB <- (qB < rhythmFDR & eff$ampB >= ampCutoff) %in% TRUE
   call <- ifelse(!rhy, "arrhythmic",
     ifelse(!(qDiff < compareFDR) %in% TRUE, "same",
       ifelse(rhyA == rhyB, "change", ifelse(rhyA, "loss", "gain"))
     )
   )
-  data.frame(
+  out <- data.frame(
     category = factor(call, .categories), pRhythm = p$rhythm,
     qRhythm, pA = p$A, pB = p$B, pDiff = p$diff, qDiff
   )
+  attr(out, "pi0") <- vapply(list(
+    rhythm = qRhythm, A = qA, B = qB, diff = qDiff
+  ), function(q) attr(q, "pi0") %||% NA_real_, numeric(1))
+  out
+}
+
+## Storey q-values with pi0 estimated from the p-value distribution
+## (qvalue package), returned with attribute "pi0"; NAs are kept. When
+## pi0 cannot be estimated (too few p-values above lambda, e.g. for small
+## sets) pi0 = 1 is used, which is identical to Benjamini-Hochberg.
+.qvalue <- function(p) {
+  q <- rep(NA_real_, length(p))
+  ok <- !is.na(p)
+  if (!any(ok)) return(structure(q, pi0 = NA_real_))
+  fit <- tryCatch(qvalue::qvalue(p[ok]),
+    error = function(e) qvalue::qvalue(p[ok], pi0 = 1)
+  )
+  q[ok] <- fit$qvalues
+  structure(q, pi0 = fit$pi0)
 }
 
 .bySelection <- function(fit, X, L, eff, ampCutoff, weightCutoff) {

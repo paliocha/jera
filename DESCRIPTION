@@ -26,6 +26,7 @@ Imports:
     graphics,
     grDevices,
     methods,
+    qvalue,
     S4Vectors,
     splines,
     stats,

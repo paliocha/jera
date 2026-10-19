@@ -72,8 +72,8 @@ The per-group p-values let us reproduce a Venn diagram analysis and
 compare it with the direct test:
 
 ```{r vda}
-rhyA <- p.adjust(res$pA, "BH") < 0.05
-rhyB <- p.adjust(res$pB, "BH") < 0.05
+rhyA <- qvalue::qvalue(res$pA)$qvalues < 0.05
+rhyB <- qvalue::qvalue(res$pB)$qvalues < 0.05
 vda <- ifelse(rhyA & !rhyB, "loss", ifelse(rhyB & !rhyA, "gain",
     ifelse(rhyA & rhyB, "both", "arrhythmic")))
 table(truth, vda)
