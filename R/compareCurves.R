@@ -42,8 +42,7 @@
 #' `l2Registered` close to `l2` means a change in shape or amplitude
 #' rather than phase.
 #'
-#' @param se A `SummarizedExperiment` with counts. Remove features with
-#'     zero counts in all samples first.
+#' @param se A `SummarizedExperiment` with counts.
 #' @param time,group,batch Names of `colData` columns: numeric sampling
 #'     time, a two-level grouping (the first level is the reference), and
 #'     an optional batch factor.
@@ -70,6 +69,16 @@
 #'     time-varying.
 #' @param weightCutoff Minimum Schwarz weight for model selection.
 #' @param ngrid Number of grid points for curve summaries.
+#' @param filter If `TRUE`, fit only features with enough counts to be
+#'     analysed, by `edgeR::filterByExpr()` with the model design; the
+#'     others keep their rows with `NA` results (as in DESeq2's
+#'     independent filtering), and q-values are computed among the kept
+#'     features. If `FALSE`, features with zero counts in all samples are
+#'     an error.
+#' @param sampleWeights If `TRUE` (edgeR only), down-weight noisier
+#'     libraries by sample quality weights from
+#'     `limma::voomWithQualityWeights()`, used both in the fit and in the
+#'     coefficient covariance.
 #'
 #' @return A `DataFrame` with one row per feature: `category`, test
 #'     p-values (`pRhythm`, `pA`, `pB`, `pDiff`; Storey q-values
@@ -102,10 +111,14 @@ compareCurves <- function(
   se, time = "time", group = "group", batch = NULL, techRep = NULL,
   basis = timeBasis(), method = c("test", "select", "mash"),
   engine = c("edgeR", "DESeq2"), assay = 1L, rhythmFDR = 0.05,
-  compareFDR = 0.05, ampCutoff = 0.5, weightCutoff = 0.6, ngrid = 96L
+  compareFDR = 0.05, ampCutoff = 0.5, weightCutoff = 0.6, ngrid = 96L,
+  filter = TRUE, sampleWeights = FALSE
 ) {
   method <- match.arg(method)
   engine <- match.arg(engine)
+  if (sampleWeights && engine != "edgeR") {
+    stop("'sampleWeights' needs engine = \"edgeR\"")
+  }
   if (!methods::is(se, "SummarizedExperiment")) {
     stop("'se' must be a SummarizedExperiment")
   }
@@ -132,9 +145,6 @@ compareCurves <- function(
   if (anyNA(y) || any(y < 0) || any(y != round(y))) {
     stop("the assay must contain non-negative integer counts")
   }
-  if (any(rowSums(y) == 0)) {
-    stop("remove features with zero counts in all samples")
-  }
   if (is.null(basis$range)) {
     basis$range <- range(tt)
   }
@@ -154,6 +164,15 @@ compareCurves <- function(
   if (qr(X)$rank < ncol(X)) {
     stop("design is not of full rank: lower K/df or check 'batch'")
   }
+  keep <- if (filter) {
+    edgeR::filterByExpr(y, design = X)
+  } else {
+    rowSums(y) > 0
+  }
+  if (!filter && !all(keep)) {
+    stop("remove features with zero counts in all samples")
+  }
+  y <- y[keep, , drop = FALSE]
 
   I <- diag(ncol(X))
   iA <- 2 + seq_len(K)
@@ -164,7 +183,7 @@ compareCurves <- function(
     diff = I[, iB, drop = FALSE] - I[, iA, drop = FALSE]
   )
 
-  fit <- .engine(engine, y, X)
+  fit <- .engine(engine, y, X, sampleWeights)
   eff <- .curveEffects(
     basis, fit$coef[, iA, drop = FALSE],
     fit$coef[, iB, drop = FALSE], ngrid
@@ -184,14 +203,17 @@ compareCurves <- function(
 
   pi0 <- attr(res, "pi0")
   mash <- attr(res, "mash")
-  out <- S4Vectors::DataFrame(res, eff,
-    row.names = rownames(se),
-    check.names = FALSE
+  ## filtered features keep their rows, with NA results
+  i <- match(seq_along(keep), which(keep))
+  if (!is.null(mash)) mash$posteriorDiff <- mash$posteriorDiff[i, , drop = FALSE]
+  out <- S4Vectors::DataFrame(cbind(res, eff)[i, , drop = FALSE],
+    row.names = rownames(se), check.names = FALSE
   )
   S4Vectors::metadata(out) <- list(
-    basis = basis, coef = fit$coef, vcov = fit$vcov, pi0 = pi0, mash = mash,
-    logNorm = fit$logNorm, time = tt, group = g, method = method,
-    engine = engine
+    basis = basis, coef = fit$coef[i, , drop = FALSE],
+    vcov = fit$vcov[i, , , drop = FALSE], pi0 = pi0, mash = mash,
+    logNorm = fit$logNorm[i, , drop = FALSE], time = tt, group = g,
+    method = method, engine = engine, filtered = !keep
   )
   out
 }
@@ -296,9 +318,9 @@ compareCurves <- function(
 ## Covariance of the log2 coefficients per feature from the NB Fisher
 ## information, s2 * (X' W X)^-1 with W = mu / (1 + phi * mu); s2 is the
 ## quasi-likelihood scale (1 for DESeq2). Returns features x p x p.
-.nbVcov <- function(X, mu, disp, s2 = 1) {
+.nbVcov <- function(X, mu, disp, s2 = 1, w = 1) {
   p <- ncol(X)
-  W <- mu / (1 + disp * mu)
+  W <- mu / (1 + disp * mu) * rep(w, each = nrow(mu))
   ## all information matrices X' W_j X at once: W (J x n) times the
   ## row-wise Kronecker products x_i (x) x_i (n x p^2), i.e. Khatri-Rao
   Q <- X[, rep(seq_len(p), p), drop = FALSE] *
@@ -311,9 +333,14 @@ compareCurves <- function(
   V * s2 / log(2)^2
 }
 
-.engine <- function(engine, y, X) {
+.engine <- function(engine, y, X, sampleWeights = FALSE) {
   if (engine == "edgeR") {
     d <- edgeR::normLibSizes(edgeR::DGEList(y))
+    w <- 1
+    if (sampleWeights) {
+      w <- limma::voomWithQualityWeights(d, X)$targets$sample.weights
+      d$weights <- matrix(w, nrow(y), ncol(y), byrow = TRUE)
+    }
     d <- edgeR::estimateDisp(d, X)
     qf <- edgeR::glmQLFit(d, X)
     coef <- qf$coefficients / log(2)
@@ -323,7 +350,7 @@ compareCurves <- function(
     disp <- qf$dispersion / (qf$average.ql.dispersion %||% 1)
     return(list(
       coef = coef, logNorm = edgeR::cpm(d, log = TRUE),
-      vcov = .nbVcov(X, qf$fitted.values, disp, qf$s2.post),
+      vcov = .nbVcov(X, qf$fitted.values, disp, qf$s2.post, w),
       test = function(L) {
         edgeR::glmQLFTest(qf, contrast = L)$table$PValue
       },

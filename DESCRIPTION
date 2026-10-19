@@ -26,6 +26,7 @@ Imports:
     edgeR,
     graphics,
     grDevices,
+    limma,
     methods,
     qvalue,
     Rcpp,

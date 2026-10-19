@@ -58,7 +58,12 @@ test_that("inputs are validated", {
   se <- simulateCurves(20)
   expect_error(compareCurves(se, time = "group"), "numeric")
   SummarizedExperiment::assay(se)[1, ] <- 0L
-  expect_error(compareCurves(se), "zero counts")
+  expect_error(compareCurves(se, filter = FALSE), "zero counts")
+  ## filtered features keep their rows, with NA results
+  res <- compareCurves(se)
+  expect_identical(rownames(res), rownames(se))
+  expect_true(is.na(res$category[1]) && S4Vectors::metadata(res)$filtered[1])
+  expect_true(all(is.na(S4Vectors::metadata(res)$coef[1, ])))
 })
 
 test_that("L2 summaries are exact integrals over the time domain", {

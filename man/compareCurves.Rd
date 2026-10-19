@@ -18,12 +18,13 @@ compareCurves(
   compareFDR = 0.05,
   ampCutoff = 0.5,
   weightCutoff = 0.6,
-  ngrid = 96L
+  ngrid = 96L,
+  filter = TRUE,
+  sampleWeights = FALSE
 )
 }
 \arguments{
-\item{se}{A \code{SummarizedExperiment} with counts. Remove features with
-zero counts in all samples first.}
+\item{se}{A \code{SummarizedExperiment} with counts.}
 
 \item{time, group, batch}{Names of \code{colData} columns: numeric sampling
 time, a two-level grouping (the first level is the reference), and
@@ -60,6 +61,18 @@ time-varying.}
 \item{weightCutoff}{Minimum Schwarz weight for model selection.}
 
 \item{ngrid}{Number of grid points for curve summaries.}
+
+\item{filter}{If \code{TRUE}, fit only features with enough counts to be
+analysed, by \code{edgeR::filterByExpr()} with the model design; the
+others keep their rows with \code{NA} results (as in DESeq2's
+independent filtering), and q-values are computed among the kept
+features. If \code{FALSE}, features with zero counts in all samples are
+an error.}
+
+\item{sampleWeights}{If \code{TRUE} (edgeR only), down-weight noisier
+libraries by sample quality weights from
+\code{limma::voomWithQualityWeights()}, used both in the fit and in the
+coefficient covariance.}
 }
 \value{
 A \code{DataFrame} with one row per feature: \code{category}, test
