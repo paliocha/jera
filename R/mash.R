@@ -96,17 +96,18 @@
 ## covariances, sqrt(2) grid, point mass at zero with null-biased prior
 ## weight 10, mixture weights by mixsqp), but with likelihoods and
 ## posteriors computed in C++ for per-feature error covariances V.
-## With nullCov, the error covariances are calibrated as
+## With calibrate, the error covariances are calibrated as
 ## L_j C L_j' + E (V_j = L_j L_j'), with the scale correction C and the
 ## additive noise E common to all features, estimated by maximum
 ## likelihood by EM jointly with the mixture weights: a multivariate
 ## empirical null (Efron 2004), as mashr::estimate_null_correlation()
 ## estimates a common V. It absorbs noise shared across features
 ## through sample-level variation, which would otherwise be read as
-## small effects in every feature.
+## small effects in every feature; and the null weight is raised to a
+## conservative Bayes-factor bound. calibrate = FALSE reproduces mashr.
 ## Features whose effects or error covariance are unusable (non-finite,
 ## or not positive definite) get NA.
-.mixFit <- function(Z, V, Ulist, nullweight = 10, nullCov = TRUE) {
+.mixFit <- function(Z, V, Ulist, nullweight = 10, calibrate = TRUE) {
   J <- nrow(Z)
   R <- ncol(Z)
   S <- matrix(t(apply(V, 3, function(v) sqrt(diag(v)))), J, R)
@@ -139,14 +140,14 @@
     W <- lik * rep(pi, each = nrow(lik))
     rs <- rowSums(W)
     list(
-      pi = pi, W = W / rs, use = use, Vs = Vs,
+      pi = pi, W = W / rs, use = use, Vs = Vs, lik = lik,
       loglik = sum(log(rs) + mx[use])
     )
   }
   C <- diag(R)
   E <- matrix(0, R, R)
   f <- weights(Vo)
-  if (nullCov) {
+  if (calibrate) {
     ## maximum likelihood for C = Lc Lc', E = Le Le' and the weights of the
     ## components that carry weight (softmax, with the null penalty) by
     ## L-BFGS, with exact gradients (Fisher's identity; .nullObjGrad).
@@ -205,8 +206,21 @@
       if (abs(f$loglik - old) < 0.1) break
     }
   }
+  ## conservative null weight from Bayes factors (Zhang, Carbonetto and
+  ## Stephens 2026): under the null a Bayes factor has mean 1 whatever the
+  ## prior, so the largest share of features whose sorted Bayes factors
+  ## average below 1 bounds pi0 from below
   pi <- f$pi
+  alt <- pi[-1] / sum(pi[-1])
+  bf <- sort(drop(f$lik[, -1, drop = FALSE] %*% alt) / f$lik[, 1])
+  hit <- which(cumsum(bf) / seq_along(bf) >= 1)
+  pi0 <- if (length(hit)) hit[1] / length(bf) else 1
   W <- f$W
+  if (calibrate && pi0 > pi[1]) {
+    pi <- c(pi0, (1 - pi0) * alt)
+    W <- f$lik * rep(pi, each = nrow(f$lik))
+    W <- W / rowSums(W)
+  }
   use <- f$use
   Vs <- f$Vs
   idx <- which(ok)[use]
