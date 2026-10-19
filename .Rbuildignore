@@ -3,3 +3,4 @@
 ^.*\.Rproj$
 ^\.Rproj\.user$
 ^Melica$
+^inst/bench/ref\.rds$

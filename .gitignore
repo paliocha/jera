@@ -8,3 +8,4 @@ Melica/
 *.o
 *.so
 *.dll
+inst/bench/ref.rds
