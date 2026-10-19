@@ -1,0 +1,118 @@
+---
+title: "Comparing time courses as functional data with diffFDA"
+author: "Martin Paliocha"
+date: "`r Sys.Date()`"
+output: BiocStyle::html_document
+vignette: >
+  %\VignetteIndexEntry{Comparing time courses with diffFDA}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r setup, include = FALSE}
+knitr::opts_chunk$set(collapse = TRUE, comment = "#>")
+```
+
+# Why not Venn diagrams?
+
+Circadian studies often call rhythmic features separately in a control and
+a treated group, then compare the two lists. Pelikan et al. (2022,
+doi:10.1111/febs.16095) showed that this Venn diagram analysis (VDA)
+produces many false differential rhythmicity (DiffR) calls, because
+missed rhythms in one group are read as lost or gained rhythms. It also
+misses rhythms that change in amplitude or phase.
+
+`diffFDA` compares the two groups' curves directly. Each feature's log
+mean expression is modelled as `group + group:basis(time)` in a negative
+binomial GLM (edgeR or DESeq2). Features are then classified as
+`arrhythmic`, `same`, `change`, `gain` or `loss`. With a one-harmonic
+Fourier basis this is the cosinor model of compareRhythms. Adding
+harmonics or using periodic B-splines handles non-sinusoidal waveforms,
+and `timeBasis("bspline")` works for time courses that are not periodic.
+
+# Installation
+
+```{r install, eval = FALSE}
+if (!requireNamespace("BiocManager", quietly = TRUE))
+    install.packages("BiocManager")
+BiocManager::install("diffFDA")
+```
+
+# A simulated experiment
+
+```{r simulate}
+library(diffFDA)
+set.seed(1)
+se <- simulateCurves(1000)
+se
+truth <- SummarizedExperiment::rowData(se)$truth
+```
+
+Hypothesis testing (default) keeps features that are time-varying in
+either group (`rhythmFDR`, `ampCutoff`) and tests whether their curves
+differ (`compareFDR`):
+
+```{r test}
+res <- compareCurves(se, time = "time", group = "group")
+table(truth, call = res$category)
+```
+
+Model selection compares the five nested models by BIC and leaves
+features `unclassified` when no model has a Schwarz weight above
+`weightCutoff`:
+
+```{r select}
+sel <- compareCurves(se, method = "select")
+table(truth, call = sel$category)
+```
+
+## What VDA would have called
+
+The per-group p-values let us reproduce a Venn diagram analysis and
+compare it with the direct test:
+
+```{r vda}
+rhyA <- p.adjust(res$pA, "BH") < 0.05
+rhyB <- p.adjust(res$pB, "BH") < 0.05
+vda <- ifelse(rhyA & !rhyB, "loss", ifelse(rhyB & !rhyA, "gain",
+    ifelse(rhyA & rhyB, "both", "arrhythmic")))
+table(truth, vda)
+```
+
+VDA never reports `change`, and it calls some features with the `same`
+rhythm DiffR when one group's rhythm was missed.
+
+# Functional effect sizes
+
+Every result also has curve summaries computed from the fitted curves:
+amplitude and peak time per group, the L2 distance between the centred
+curves, and for periodic bases the registered `shift` that best aligns
+group B onto group A. If `l2Registered` is much smaller than `l2`, the
+change is mainly in phase.
+
+```{r effects}
+chg <- res[res$category == "change", ]
+head(chg[, c("ampA", "ampB", "peakA", "peakB", "shift", "l2",
+    "l2Registered")])
+```
+
+```{r plot, fig.width = 6, fig.height = 4}
+plotCurves(res, rownames(chg)[1])
+```
+
+# Choosing a basis
+
+```{r bases, eval = FALSE}
+compareCurves(se, basis = timeBasis("fourier", K = 2))   # two harmonics
+compareCurves(se, basis = timeBasis("pbspline", df = 5)) # periodic spline
+compareCurves(se, basis = timeBasis("bspline", df = 6))  # not periodic
+```
+
+More flexible bases need more time points: the full model has
+`2 + 2 * ncol(basis)` coefficients plus any batch terms.
+
+# Session information
+
+```{r session}
+sessionInfo()
+```

@@ -1,0 +1,7 @@
+.Rproj.user
+.Rhistory
+*.Rcheck/
+*.tar.gz
+inst/doc
+Melica/
+.DS_Store

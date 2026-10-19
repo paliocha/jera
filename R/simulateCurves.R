@@ -1,0 +1,63 @@
+#' Simulate two-condition rhythmic count data
+#'
+#' Negative binomial counts whose log2 means follow cosine rhythms, with a
+#' known category per feature: `arrhythmic`, `same`, `change` (phase
+#' shifted by 3-8 h and amplitude scaled by 0.5-2), `gain` or `loss`.
+#'
+#' @param nFeatures Number of features.
+#' @param times Sampling times per group.
+#' @param nRep Replicates per time point and group.
+#' @param period Rhythm period.
+#' @param prop Proportions of the five categories.
+#' @param dispersion Negative binomial dispersion.
+#'
+#' @return A `SummarizedExperiment` with assay `counts`, `colData` columns
+#'     `time` and `group`, and `rowData` with `truth`, `ampA`, `ampB`,
+#'     `phaseA`, `phaseB`.
+#'
+#' @examples
+#' set.seed(1)
+#' se <- simulateCurves(100)
+#' table(SummarizedExperiment::rowData(se)$truth)
+#'
+#' @export
+simulateCurves <- function(
+  nFeatures = 1000L, times = seq(0, 44, by = 4),
+  nRep = 2L, period = 24,
+  prop = c(
+    arrhythmic = 0.5, same = 0.2, change = 0.1, gain = 0.1,
+    loss = 0.1
+  ),
+  dispersion = 0.05
+) {
+  n <- nFeatures
+  tt <- rep(rep(times, each = nRep), 2)
+  g <- factor(rep(c("A", "B"), each = length(times) * nRep))
+  truth <- sample(names(prop), n, replace = TRUE, prob = prop)
+  ampA <- stats::runif(n, 0.5, 1.5)
+  phA <- stats::runif(n, 0, period)
+  ch <- truth == "change"
+  ampB <- ampA * ifelse(ch, stats::runif(n, 0.5, 2), 1)
+  phB <- (phA + ifelse(ch, sample(c(-1, 1), n, TRUE) *
+    stats::runif(n, 3, 8), 0)) %% period
+  ampA[truth %in% c("arrhythmic", "gain")] <- 0
+  ampB[truth %in% c("arrhythmic", "loss")] <- 0
+  a <- cbind(ampA, ampB)[, as.integer(g)]
+  ph <- cbind(phA, phB)[, as.integer(g)]
+  eta <- stats::runif(n, 5, 10) +
+    a * cos(2 * pi * (rep(tt, each = n) - ph) / period)
+  y <- matrix(
+    stats::rnbinom(length(eta),
+      mu = 2^eta,
+      size = 1 / dispersion
+    ), n,
+    dimnames = list(paste0("f", seq_len(n)), paste0("s", seq_along(tt)))
+  )
+  SummarizedExperiment::SummarizedExperiment(list(counts = y),
+    colData = S4Vectors::DataFrame(time = tt, group = g),
+    rowData = S4Vectors::DataFrame(truth, ampA, ampB,
+      phaseA = phA,
+      phaseB = phB
+    )
+  )
+}
