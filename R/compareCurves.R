@@ -246,7 +246,9 @@ compareCurves <- function(
 .qvalue <- function(p) {
   q <- rep(NA_real_, length(p))
   ok <- !is.na(p)
-  if (!any(ok)) return(structure(q, pi0 = NA_real_))
+  if (!any(ok)) {
+    return(structure(q, pi0 = NA_real_))
+  }
   fit <- tryCatch(qvalue::qvalue(p[ok]),
     error = function(e) qvalue::qvalue(p[ok], pi0 = 1)
   )
@@ -316,9 +318,12 @@ compareCurves <- function(
     qf <- edgeR::glmQLFit(d, X)
     coef <- qf$coefficients / log(2)
     coef[, 1] <- coef[, 1] + log2(1e6)
+    ## edgeR >= 4 fits with dispersion / average.ql.dispersion, which
+    ## s2.post is relative to, but reports the unscaled dispersion
+    disp <- qf$dispersion / (qf$average.ql.dispersion %||% 1)
     return(list(
       coef = coef, logNorm = edgeR::cpm(d, log = TRUE),
-      vcov = .nbVcov(X, qf$fitted.values, qf$dispersion, qf$s2.post),
+      vcov = .nbVcov(X, qf$fitted.values, disp, qf$s2.post),
       test = function(L) {
         edgeR::glmQLFTest(qf, contrast = L)$table$PValue
       },

@@ -124,6 +124,23 @@ test_that("coefficient covariance matches DESeq2 standard errors", {
   expect_equal(sqrt(V[2, 2]), unname(se1[2]), tolerance = 1e-2)
 })
 
+test_that("coefficient covariance matches edgeR quasi-likelihood F-tests", {
+  set.seed(5)
+  se <- simulateCurves(200)
+  md <- S4Vectors::metadata(compareCurves(se))
+  inB <- as.numeric(md$group == levels(md$group)[2])
+  B <- .evalBasis(md$basis, md$time)
+  X <- cbind(1, inB, B * (1 - inB), B * inB)
+  d <- edgeR::estimateDisp(
+    edgeR::normLibSizes(edgeR::DGEList(SummarizedExperiment::assay(se))), X
+  )
+  F <- edgeR::glmQLFTest(edgeR::glmQLFit(d, X), coef = 5)$table$F
+  ## one-coefficient Wald statistics from vcov reproduce the QL F
+  expect_equal(median(md$coef[, 5]^2 / md$vcov[, 5, 5] / F), 1,
+    tolerance = 0.05
+  )
+})
+
 test_that("propagated intervals cover the true values", {
   set.seed(11)
   se <- simulateCurves(300, prop = c(
@@ -155,8 +172,11 @@ test_that("technical replicates are summed", {
   se$id <- seq_len(ncol(se))
   y <- SummarizedExperiment::assay(se)
   se2 <- SummarizedExperiment::SummarizedExperiment(list(counts = cbind(y, y)),
-    colData = rbind(SummarizedExperiment::colData(se),
-      SummarizedExperiment::colData(se)))
+    colData = rbind(
+      SummarizedExperiment::colData(se),
+      SummarizedExperiment::colData(se)
+    )
+  )
   r2 <- compareCurves(se2, techRep = "id")
   SummarizedExperiment::assay(se) <- 2L * SummarizedExperiment::assay(se)
   r1 <- compareCurves(se)
@@ -285,9 +305,13 @@ test_that("curveUncertainty is reproducible across BiocParallel backends", {
   set.seed(4)
   res <- compareCurves(simulateCurves(100))
   i <- which(res$category %in% c("change", "gain", "loss"))[1:6]
-  a <- curveUncertainty(res, i, nsim = 50,
-    BPPARAM = BiocParallel::SerialParam(RNGseed = 1))
-  b <- curveUncertainty(res, i, nsim = 50,
-    BPPARAM = BiocParallel::MulticoreParam(2, RNGseed = 1))
+  a <- curveUncertainty(res, i,
+    nsim = 50,
+    BPPARAM = BiocParallel::SerialParam(RNGseed = 1)
+  )
+  b <- curveUncertainty(res, i,
+    nsim = 50,
+    BPPARAM = BiocParallel::MulticoreParam(2, RNGseed = 1)
+  )
   expect_identical(a, b)
 })
