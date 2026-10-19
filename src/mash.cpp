@@ -16,7 +16,7 @@ static double cholLogdet(double* a, int R) {
     for (int k = 0; k < R; ++k) {
         double d = a[k + k * R];
         for (int m = 0; m < k; ++m) d -= a[k + m * R] * a[k + m * R];
-        if (d <= 0) return NAN;
+        if (!(d > 0)) return NAN;  // also catches NaN entries
         d = std::sqrt(d);
         a[k + k * R] = d;
         logdet += 2 * std::log(d);
@@ -59,6 +59,12 @@ Rcpp::NumericMatrix mixLoglik(const Rcpp::NumericMatrix& Z,
             for (int k = 0; k < RR; ++k) a[k] = up[k] + vj[k];
             for (int r = 0; r < R; ++r) y[r] = Z(j, r);
             const double logdet = cholLogdet(a.data(), R);
+            // not positive definite: this component cannot have produced
+            // z_j (its posterior weight becomes 0)
+            if (std::isnan(logdet)) {
+                out(j, p) = R_NegInf;
+                continue;
+            }
             cholSolve(a.data(), y.data(), R, false);
             double q = 0;
             for (int r = 0; r < R; ++r) q += y[r] * y[r];
@@ -85,13 +91,37 @@ Rcpp::NumericMatrix mixPosteriorMean(const Rcpp::NumericMatrix& Z,
             const double* up = U.begin() + p * RR;
             for (int k = 0; k < RR; ++k) a[k] = up[k] + vj[k];
             for (int r = 0; r < R; ++r) x[r] = Z(j, r);
-            cholLogdet(a.data(), R);
+            if (std::isnan(cholLogdet(a.data(), R))) continue;
             cholSolve(a.data(), x.data(), R, true);
             for (int r = 0; r < R; ++r) {
                 double s = 0;
                 for (int m = 0; m < R; ++m) s += up[r + m * R] * x[m];
                 out(j, r) += W(j, p) * s;
             }
+        }
+    }
+    return out;
+}
+
+// Batched inverses of the R x R x J array A of symmetric matrices; slices
+// that are not positive definite (or contain NaN) come back as NA.
+// [[Rcpp::export(.cholInverse)]]
+Rcpp::NumericVector cholInverse(const Rcpp::NumericVector& A) {
+    const Rcpp::IntegerVector dim = A.attr("dim");
+    const int R = dim[0], RR = R * R, J = A.size() / RR;
+    Rcpp::NumericVector out(A.size());
+    out.attr("dim") = dim;
+    std::vector<double> a(RR);
+    for (int j = 0; j < J; ++j) {
+        std::copy(A.begin() + j * RR, A.begin() + (j + 1) * RR, a.begin());
+        double* o = out.begin() + j * RR;
+        if (std::isnan(cholLogdet(a.data(), R))) {
+            std::fill(o, o + RR, NA_REAL);
+            continue;
+        }
+        for (int c = 0; c < R; ++c) {
+            o[c + c * R] = 1;  // out is zero-initialised: solve for e_c
+            cholSolve(a.data(), o + c * R, R, true);
         }
     }
     return out;

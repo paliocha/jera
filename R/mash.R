@@ -45,20 +45,21 @@
   Z <- d %*% gr$Gh
   J <- nrow(Z)
   R <- ncol(Z)
-  Vz <- array(vapply(seq_len(J), function(j) {
-    v <- gr$Gh %*% Vd[j, , ] %*% gr$Gh
-    (v + t(v)) / 2
-  }, matrix(0, R, R)), c(R, R, J))
-  S <- matrix(t(apply(Vz, 3, function(v) sqrt(diag(v)))), J, R)
-  Cr <- array(apply(Vz, 3, stats::cov2cor), c(R, R, J))
+  Vz <- .sandwich(Vd, gr$Gh)
+  S <- matrix(vapply(seq_len(R), function(r) sqrt(Vz[, r, r]), numeric(J)), J)
+  Sr <- array(S, c(J, R, R))
+  Cr <- aperm(Vz / (Sr * aperm(Sr, c(1, 3, 2))), c(2, 3, 1))
+  Vz <- aperm(Vz, c(2, 3, 1))
   dat <- function(i) {
     mashr::mash_set_data(Z[i, , drop = FALSE], S[i, , drop = FALSE],
       V = Cr[, , i, drop = FALSE]
     )
   }
-  all <- dat(seq_len(J))
-  U <- mashr::cov_canonical(all, c("identity", "singletons"))
-  strong <- which(.qvalue(fit$test(L$diff)) < 0.1)
+  ok <- which(rowSums(is.finite(S)) == R & rowSums(is.finite(Z)) == R)
+  strong <- intersect(which(.qvalue(fit$test(L$diff)) < 0.1), ok)
+  U <- mashr::cov_canonical(dat(ok[seq_len(min(2L, length(ok)))]),
+    c("identity", "singletons")
+  )
   if (length(strong) >= max(20L, 2L * R)) {
     ds <- dat(strong)
     Uf <- suppressWarnings(suppressMessages(mashr::cov_flash(ds,
@@ -82,19 +83,44 @@
 ## covariances, sqrt(2) grid, point mass at zero with null-biased prior
 ## weight 10, mixture weights by mixsqp), but with likelihoods and
 ## posteriors computed in C++ for per-feature error covariances V.
+## M A_j M' for every slice of a J x K x K array A, as two mode products
+## (two matrix multiplications) instead of a loop over j; returns
+## J x R x R, symmetrised against rounding.
+.sandwich <- function(A, M) {
+  J <- dim(A)[1]
+  K <- dim(A)[2]
+  R <- nrow(M)
+  X <- aperm(array(matrix(A, J * K, K) %*% t(M), c(J, K, R)), c(1, 3, 2))
+  X <- array(matrix(X, J * R, K) %*% t(M), c(J, R, R))
+  (X + aperm(X, c(1, 3, 2))) / 2
+}
+
+## The mash mixture fit with mashr's defaults (normalised prior
+## covariances, sqrt(2) grid, point mass at zero with null-biased prior
+## weight 10, mixture weights by mixsqp), but with likelihoods and
+## posteriors computed in C++ for per-feature error covariances V.
+## Features whose effects or error covariance are unusable (non-finite,
+## or not positive definite) get NA.
 .mixFit <- function(Z, V, Ulist, nullweight = 10) {
+  J <- nrow(Z)
   R <- ncol(Z)
-  S <- matrix(t(apply(V, 3, function(v) sqrt(diag(v)))), nrow(Z), R)
-  gmin <- min(S) / 10
-  gmax <- if (all(Z^2 <= S^2)) 8 * gmin else 2 * sqrt(max(Z^2 - S^2))
+  S <- matrix(t(apply(V, 3, function(v) sqrt(diag(v)))), J, R)
+  ok <- rowSums(is.finite(Z)) == R & rowSums(is.finite(S)) == R
+  Zo <- Z[ok, , drop = FALSE]
+  So <- S[ok, , drop = FALSE]
+  gmin <- min(So) / 10
+  gmax <- if (all(Zo^2 <= So^2)) 8 * gmin else 2 * sqrt(max(Zo^2 - So^2))
   grid <- sqrt(2)^(-ceiling(log2(gmax / gmin) / log2(sqrt(2))):0) * gmax
   Ulist <- lapply(Ulist, function(u) u / max(diag(u)))
   U <- c(list(matrix(0, R, R)), unlist(lapply(grid^2, function(g) {
     lapply(Ulist, `*`, g)
   }), recursive = FALSE))
   U <- array(unlist(U), c(R, R, length(U)))
-  ll <- .mixLoglik(Z, V, U)
-  lik <- exp(ll - apply(ll, 1, max))
+  ll <- .mixLoglik(Zo, V[, , ok, drop = FALSE], U)
+  mx <- apply(ll, 1, max)
+  ## the null component needs only V_j positive definite
+  use <- is.finite(mx)
+  lik <- exp(ll[use, , drop = FALSE] - mx[use])
   P <- ncol(lik)
   prior <- c(nullweight, rep(1, P - 1))
   A <- rbind(diag(P), lik)
@@ -105,8 +131,13 @@
   pi <- pi / sum(pi)
   W <- lik * rep(pi, each = nrow(lik))
   W <- W / rowSums(W)
-  list(
-    lfdr = W[, 1], pi = pi,
-    posteriorMean = .mixPosteriorMean(Z, V, U, W)
+  idx <- which(ok)[use]
+  lfdr <- rep(NA_real_, J)
+  lfdr[idx] <- W[, 1]
+  post <- matrix(NA_real_, J, R, dimnames = dimnames(Z))
+  post[idx, ] <- .mixPosteriorMean(
+    Zo[use, , drop = FALSE],
+    V[, , which(ok)[use], drop = FALSE], U, W
   )
+  list(lfdr = lfdr, pi = pi, posteriorMean = post)
 }

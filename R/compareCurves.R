@@ -295,11 +295,16 @@ compareCurves <- function(
 ## information, s2 * (X' W X)^-1 with W = mu / (1 + phi * mu); s2 is the
 ## quasi-likelihood scale (1 for DESeq2). Returns features x p x p.
 .nbVcov <- function(X, mu, disp, s2 = 1) {
+  p <- ncol(X)
   W <- mu / (1 + disp * mu)
-  V <- vapply(seq_len(nrow(W)), function(j) {
-    chol2inv(chol(crossprod(X, W[j, ] * X)))
-  }, matrix(0, ncol(X), ncol(X)))
-  V <- aperm(array(V, c(ncol(X), ncol(X), nrow(W))), c(3, 1, 2))
+  ## all information matrices X' W_j X at once: W (J x n) times the
+  ## row-wise Kronecker products x_i (x) x_i (n x p^2), i.e. Khatri-Rao
+  Q <- X[, rep(seq_len(p), p), drop = FALSE] *
+    X[, rep(seq_len(p), each = p), drop = FALSE]
+  info <- array(t(W %*% Q), c(p, p, nrow(W)))
+  ## batched inverse; singular information (e.g. zero counts in a whole
+  ## group) gives NA
+  V <- aperm(.cholInverse(info), c(3, 1, 2))
   dimnames(V) <- list(rownames(mu), colnames(X), colnames(X))
   V * s2 / log(2)^2
 }
@@ -385,44 +390,61 @@ compareCurves <- function(
 
 ## Curve summaries. Means and L2 norms are integrals over the time domain
 ## (normalised by its length, so l2 is in log2 units), computed exactly
-## with .quadrature(); amplitude and peak time are sup-type features read
+## from the centred Gram matrix (exact quadrature); amplitude and peak time are sup-type features read
 ## off a dense grid.
 .curveEffects <- function(basis, cA, cB, ngrid) {
   periodic <- basis$type != "bspline"
-  q <- .quadrature(basis)
-  Bq <- .evalBasis(basis, q$t)
-  wq <- q$w / sum(q$w)
-  mA <- colSums(wq * Bq %*% t(cA))
-  mB <- colSums(wq * Bq %*% t(cB))
-  dq <- Bq %*% t(cA - cB)
-  dq <- sweep(dq, 2, mA - mB)
+  ## time means and L2 norms are linear / quadratic in the coefficients:
+  ## mean(f) = c.m and ||f - mean(f)||^2 = c' G c with the centred Gram G
+  gr <- .centredGram(basis)
+  mA <- drop(cA %*% gr$m)
+  mB <- drop(cB %*% gr$m)
+  dc <- cA - cB
   tg <- .grid(basis, ngrid)
   Bg <- .evalBasis(basis, tg)
-  fA <- sweep(Bg %*% t(cA), 2, mA)
-  fB <- sweep(Bg %*% t(cB), 2, mB)
-  amp <- function(f) (apply(f, 2, max) - apply(f, 2, min)) / 2
+  fA <- tcrossprod(Bg, cA) - rep(mA, each = ngrid)
+  fB <- tcrossprod(Bg, cB) - rep(mB, each = ngrid)
+  cols <- seq_len(nrow(cA))
+  tA <- t(fA)
+  tB <- t(fB)
+  hiA <- max.col(tA, ties.method = "first")
+  hiB <- max.col(tB, ties.method = "first")
+  amp <- function(f, tf, hi) {
+    (f[cbind(hi, cols)] - f[cbind(max.col(-tf, ties.method = "first"), cols)]) / 2
+  }
   out <- data.frame(
-    ampA = amp(fA), ampB = amp(fB),
-    peakA = tg[max.col(t(fA), ties.method = "first")],
-    peakB = tg[max.col(t(fB), ties.method = "first")],
-    l2 = sqrt(colSums(wq * dq^2))
+    ampA = amp(fA, tA, hiA), ampB = amp(fB, tB, hiB),
+    peakA = tg[hiA], peakB = tg[hiB],
+    l2 = sqrt(pmax(rowSums((dc %*% gr$G) * dc), 0))
   )
   if (periodic) {
-    ## min over tau of ||fA - fB(. + tau)||; the uniform-grid rule is exact
-    ## for Fourier bases.
-    # ponytail: tau searched on the ngrid lattice and periodic splines use
-    # the trapezoid rule; refine with optimize() if sub-grid shifts matter.
-    i <- seq_len(ngrid) - 1L
-    d <- matrix(vapply(
-      i, function(s) {
-        colMeans((fA - fB[(i + s) %% ngrid + 1L, , drop = FALSE])^2)
-      },
-      numeric(ncol(fA))
-    ), ncol = ngrid)
-    s <- max.col(-d, ties.method = "first")
-    tau <- (s - 1) * basis$period / ngrid
+    ## min over tau of ||fA - fB(. + tau)||^2 = ||fA||^2 + ||fB||^2 -
+    ## 2 <fA, fB(. + tau)>; the circular cross-correlation at all lags comes
+    ## from one FFT per curve set. The uniform-grid rule is exact for
+    ## Fourier bases; the minimum is refined between lags by fitting a
+    ## parabola through the best lag and its two neighbours.
+    n <- ngrid
+    cc <- Re(stats::mvfft(Conj(stats::mvfft(fA)) * stats::mvfft(fB),
+      inverse = TRUE
+    )) / n
+    nA <- colSums(fA^2)
+    nB <- colSums(fB^2)
+    d <- (rep(nA + nB, each = n) - 2 * cc) / n
+    s0 <- max.col(-t(d), ties.method = "first")
+    J <- length(s0)
+    at <- function(k) d[cbind((s0 - 1L + k) %% n + 1L, seq_len(J))]
+    dm <- at(-1L)
+    d0 <- at(0L)
+    dp <- at(1L)
+    den <- dm - 2 * d0 + dp
+    delta <- ifelse(den > 0, pmin(pmax(0.5 * (dm - dp) / den, -0.5), 0.5), 0)
+    tau <- ((s0 - 1 + delta) * basis$period / n) %% basis$period
     out$shift <- ifelse(tau > basis$period / 2, tau - basis$period, tau)
-    out$l2Registered <- sqrt(d[cbind(seq_len(nrow(d)), s)])
+    out$l2Registered <- sqrt(pmax(d0 - 0.25 * (dm - dp) * delta, 0))
+    ## no phase is defined for a flat curve
+    flat <- nA == 0 | nB == 0
+    out$shift[flat] <- NA_real_
+    out$l2Registered[flat] <- out$l2[flat]
   }
   out
 }

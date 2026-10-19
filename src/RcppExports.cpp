@@ -37,10 +37,22 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
+// cholInverse
+Rcpp::NumericVector cholInverse(const Rcpp::NumericVector& A);
+RcppExport SEXP _diffFDA_cholInverse(SEXP ASEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< const Rcpp::NumericVector& >::type A(ASEXP);
+    rcpp_result_gen = Rcpp::wrap(cholInverse(A));
+    return rcpp_result_gen;
+END_RCPP
+}
 
 static const R_CallMethodDef CallEntries[] = {
     {"_diffFDA_mixLoglik", (DL_FUNC) &_diffFDA_mixLoglik, 3},
     {"_diffFDA_mixPosteriorMean", (DL_FUNC) &_diffFDA_mixPosteriorMean, 4},
+    {"_diffFDA_cholInverse", (DL_FUNC) &_diffFDA_cholInverse, 1},
     {NULL, NULL, 0}
 };
 

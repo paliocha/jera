@@ -229,3 +229,54 @@ test_that("compiled mixture fit reproduces mashr::mash", {
     tolerance = 1e-6, ignore_attr = TRUE
   )
 })
+
+test_that("tensor sandwich equals the per-slice product", {
+  set.seed(1)
+  A <- array(0, c(5, 3, 3))
+  for (j in 1:5) A[j, , ] <- crossprod(matrix(rnorm(9), 3))
+  M <- matrix(rnorm(6), 2)
+  X <- .sandwich(A, M)
+  for (j in 1:5) expect_equal(X[j, , ], M %*% A[j, , ] %*% t(M))
+})
+
+test_that("FFT shift search resolves sub-grid shifts and flat curves", {
+  b <- timeBasis("fourier", period = 24)
+  w <- 2 * pi / 24
+  coefs <- function(a, ph) cbind(a * cos(w * ph), a * sin(w * ph))
+  ## 4.1 h is between lags of the 0.25 h grid
+  e <- .curveEffects(b, coefs(1, 6), coefs(1, 10.1), ngrid = 96)
+  expect_equal(e$shift, 4.1, tolerance = 1e-3)
+  expect_lt(e$l2Registered, 1e-3)
+  ## wrapping across the period boundary
+  e <- .curveEffects(b, coefs(1, 22), coefs(1, 1), ngrid = 96)
+  expect_equal(e$shift, 3, tolerance = 1e-3)
+  e <- .curveEffects(b, coefs(1, 6), coefs(0, 0), ngrid = 96)
+  expect_true(is.na(e$shift))
+  expect_equal(e$l2Registered, e$l2)
+})
+
+test_that("a gene with zero counts in one group does not break any method", {
+  set.seed(6)
+  se <- simulateCurves(200, times = seq(0, 20, by = 4), nRep = 4)
+  y <- SummarizedExperiment::assay(se)
+  y[1, se$group == "B"] <- 0L
+  SummarizedExperiment::assay(se) <- y
+  for (m in c("test", "select")) {
+    res <- compareCurves(se, method = m)
+    expect_equal(nrow(res), 200L)
+  }
+  skip_if_not_installed("mashr")
+  skip_if_not_installed("flashier")
+  skip_if_not_installed("mixsqp")
+  res <- compareCurves(se, method = "mash")
+  expect_equal(nrow(res), 200L)
+  expect_true(all(is.na(res$lfdr) | (res$lfdr >= 0 & res$lfdr <= 1)))
+})
+
+test_that("non-positive-definite components get zero likelihood", {
+  V <- array(diag(2), c(2, 2, 1))
+  U <- array(c(diag(2), -2 * diag(2)), c(2, 2, 2))
+  ll <- .mixLoglik(matrix(c(0.5, -0.5), 1), V, U)
+  expect_true(is.finite(ll[1, 1]))
+  expect_equal(ll[1, 2], -Inf)
+})

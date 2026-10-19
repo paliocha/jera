@@ -110,7 +110,7 @@ functionalPCA <- function(
   mu <- colMeans(C)
   Cc <- sweep(C, 2, mu)
   S <- crossprod(Cc) / (n - 1)
-  if (denoise) S <- S - apply(V, c(2, 3), mean)
+  if (denoise) S <- S - matrix(colMeans(matrix(V, n), na.rm = TRUE), K)
 
   Gh <- gr$Gh
   Ghi <- gr$Ghi
@@ -120,19 +120,19 @@ functionalPCA <- function(
   H <- Ghi %*% ev$vectors[, k, drop = FALSE]
   if (denoise) {
     Sd <- Ghi %*% ev$vectors %*% (values * t(ev$vectors)) %*% Ghi
-    L <- diag(values[k], length(k))
-    post <- lapply(seq_len(n), function(i) {
-      A <- L %*% t(H) %*% solve(Sd + V[i, , ])
-      list(drop(A %*% Cc[i, ]), sqrt(pmax(diag(L - A %*% H %*% L), 0)))
-    })
-    scores <- t(vapply(post, `[[`, numeric(length(k)), 1))
-    scoreSE <- t(vapply(post, `[[`, numeric(length(k)), 2))
+    lam <- rep(values[k], each = n)
+    ## batched M_i = (Sd + V_i)^-1, then y_i = M_i (c_i - mu) for all i
+    M <- aperm(.cholInverse(aperm(V, c(2, 3, 1)) + as.vector(Sd)), c(3, 1, 2))
+    y <- matrix(vapply(seq_len(K), function(r) {
+      rowSums(M[, r, ] * Cc)
+    }, numeric(n)), n)
+    scores <- (y %*% H) * lam
+    ## h_k' M_i h_k = <vec(M_i), vec(h_k h_k')> for all i and k at once
+    scoreSE <- sqrt(pmax(lam - lam^2 * (matrix(M, n) %*% .outerCols(H)), 0))
   } else {
     GH <- G %*% H
     scores <- Cc %*% GH
-    scoreSE <- t(vapply(seq_len(n), function(i) {
-      sqrt(diag(t(GH) %*% V[i, , ] %*% GH))
-    }, numeric(length(k))))
+    scoreSE <- sqrt(pmax(matrix(V, n) %*% .outerCols(GH), 0))
   }
   dn <- list(rownames(res)[features], paste0("PC", k))
   scores <- matrix(scores, n, length(k), dimnames = dn)
@@ -145,4 +145,10 @@ functionalPCA <- function(
     harmonics = `colnames<-`(Pg %*% H, paste0("PC", k)),
     meanCurve = drop(Pg %*% mu)
   )
+}
+
+## vec(h h') for each column h of H, as the columns of a K^2 x k matrix
+.outerCols <- function(H) {
+  H[rep(seq_len(nrow(H)), nrow(H)), , drop = FALSE] *
+    H[rep(seq_len(nrow(H)), each = nrow(H)), , drop = FALSE]
 }

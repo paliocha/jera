@@ -9,3 +9,7 @@
     .Call(`_diffFDA_mixPosteriorMean`, Z, V, U, W)
 }
 
+.cholInverse <- function(A) {
+    .Call(`_diffFDA_cholInverse`, A)
+}
+
