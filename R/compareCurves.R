@@ -10,32 +10,48 @@
 #' the group-by-basis interaction at `compareFDR`, among all features:
 #' differing curves imply time variation in at least one group, so no
 #' rhythm prefilter is needed, and one would bias the q-values (its
-#' statistic contains the difference; Bourgon et al. 2010). Features with
-#' a difference and a minimum amplitude are `change`, `gain` or `loss`
-#' according to the per-group tests at `rhythmFDR`; the others are `same`
-#' if time-varying in either group, else `arrhythmic`. With `method = "select"` the five nested models are
-#' compared by BIC, and the best model is reported when its Schwarz weight
-#' exceeds `weightCutoff` (otherwise `unclassified`).
+#' statistic contains the difference; Bourgon et al. 2010).
+#' Features with a difference and a minimum amplitude are `change`,
+#' `gain` or `loss` according to the per-group tests at `rhythmFDR`; the
+#' others are `same` if time-varying in either group, else `arrhythmic`.
+#' As in Pelikan et al., `same` means no change was detected. Evidence that the curves are the same comes from an
+#' equivalence test of H0: the L2 norm of the change curve is at least
+#' `ampCutoff / sqrt(2)` (that of a cosine of amplitude `ampCutoff`),
+#' after Dette et al. (2018), computed exactly for Gaussian coefficient
+#' estimates: `pEquiv`, with Storey q-values `qSame`; features with
+#' `qSame < compareFDR` are shown to be the same.
 #'
-#' `method = "mash"` keeps the rhythm calls of `"test"` but replaces the
-#' p-value test of curve differences by multivariate adaptive shrinkage
-#' (mashr; Urbut et al. 2019). Each feature's change curve (group B minus
-#' A) is expressed in L2-orthonormal coordinates with its own error
-#' covariance, and a mixture of multivariate normal priors is learned
-#' across features, including a point mass at no change and data-driven
-#' covariances (flashier factors and PCA refined by extreme
-#' deconvolution) from the strongest changes. The error covariances are
-#' calibrated by a multivariate empirical null (Efron 2004): a scale
-#' correction and an additive noise term common to all features,
-#' estimated with the mixture by maximum likelihood, which absorb noise
-#' shared across features through sample-level variation (as MOUTHWASH,
-#' Gerard and Stephens 2020, does for latent factors). `lfdr` is each feature's
-#' posterior probability of no change, `qDiff` the estimated FDR (mean
-#' `lfdr`) of the features at least as significant, and `l2Shrunk` the L2 norm of the posterior mean change curve.
-#' Posterior mean change curves are stored for [functionalPCA()] with
-#' `curves = "mash"`. Requires the mashr, flashier and mixsqp packages;
-#' the mixture likelihoods and posteriors, which mashr only computes in R
-#' for feature-specific error covariances, run in compiled code.
+#' With `method = "select"` the five nested models are compared by BIC,
+#' and the best model is reported when its Schwarz weight exceeds
+#' `weightCutoff` (otherwise `unclassified`).
+#'
+#' `method = "mash"` is the empirical Bayes counterpart of model
+#' selection, by multivariate adaptive shrinkage (Urbut et al. 2019) of
+#' both group curves jointly. Each feature's pair of curves is expressed
+#' in L2-orthonormal coordinates with its own error covariance, and the
+#' prior is a mixture whose covariance classes are the five categories:
+#' a point mass (`arrhythmic`), equal curves (`same`), a curve in one
+#' group only (`gain`, `loss`) and independent curves (`change`), each on
+#' a grid of scales. The mixture weights, learned across features, say
+#' how often rhythms are shared, and every feature gets posterior
+#' probabilities of the categories (`pArrhythmic`, `pSame`, `pGain`,
+#' `pLoss`, `pChange`). The error covariances are calibrated by a
+#' multivariate empirical null (Efron 2004): a scale correction and an
+#' additive noise term common to all features, estimated with the mixture
+#' by maximum likelihood, which absorb noise shared across features
+#' through sample-level variation (as MOUTHWASH, Gerard and Stephens 2020,
+#' does for latent factors); the weight of no difference (`arrhythmic` or
+#' `same`) is then raised to a conservative Bayes-factor bound (Zhang,
+#' Carbonetto and Stephens 2026). `qRhythm`, `qDiff` and `qSame` are
+#' Bayesian FDRs (running means of the sorted posterior probabilities of
+#' the complement) for time variation, for a difference and for the same
+#' curves. DiffR features (`qDiff < compareFDR` and a minimum amplitude)
+#' get their most probable class among `gain`, `loss` and `change`.
+#' `l2Shrunk` is the L2 norm of the posterior mean change curve; posterior
+#' mean change curves are stored for [functionalPCA()] with
+#' `curves = "mash"`. Requires the mixsqp package; likelihoods and
+#' posteriors with feature-specific error covariances run in compiled
+#' code.
 #'
 #' Curve summaries are computed on a grid from the fitted full model:
 #' `ampA`/`ampB` (half the peak-to-trough range, log2 scale; equals the
@@ -65,14 +81,12 @@
 #' @param engine `"edgeR"` (quasi-likelihood F-tests) or `"DESeq2"`
 #'     (likelihood ratio tests).
 #' @param assay Assay name or index.
-#' @param rhythmFDR,compareFDR FDR thresholds for detecting time
-#'     variation and differences between curves, applied to Storey
-#'     q-values (Storey and Tibshirani 2003, via the qvalue package). The
-#'     null proportion \eqn{\pi_0} is estimated from each set of p-values
-#'     and stored in `metadata(res)$pi0`; where it cannot be estimated
-#'     (too few tests) \eqn{\pi_0 = 1} is used, which equals
-#'     Benjamini-Hochberg. All q-values are computed among all (kept)
-#'     features.
+#' @param rhythmFDR,compareFDR FDR levels for detecting time variation
+#'     and differences between curves. For `"test"` they apply to Storey
+#'     q-values among all (kept) features (Storey and Tibshirani 2003, via
+#'     the qvalue package; \eqn{\pi_0} is stored in `metadata(res)$pi0`,
+#'     and where it cannot be estimated \eqn{\pi_0 = 1} is used, which
+#'     equals Benjamini-Hochberg); for `"mash"` to Bayesian FDRs.
 #' @param ampCutoff Minimum amplitude (log2, half the peak-to-trough
 #'     range as `ampA`/`ampB`) for a feature to count as time-varying. The
 #'     default 0.25 equals compareRhythms' `amp_cutoff = 0.5`, which is a
@@ -93,7 +107,10 @@
 #'     of the log2 coefficients (`vcov`, features x p x p), used by
 #'     [plotCurves()], [curveUncertainty()] and [functionalPCA()].
 #'
-#' @references Bourgon R, Gentleman R, Huber W (2010). Independent
+#' @references Dette H, Moellenhoff K, Volgushev S, Bretz F (2018).
+#'     Equivalence of regression curves. JASA 113:711-729.
+#'
+#'     Bourgon R, Gentleman R, Huber W (2010). Independent
 #'     filtering increases detection power for high-throughput
 #'     experiments. PNAS 107:9546-9551.
 #'
@@ -203,14 +220,18 @@ compareCurves <- function(
     .estimable(fit$coef, fit$vcov, iB), ngrid
   )
   res <- if (method == "mash") {
-    ms <- .mashDiff(fit, L, basis, iA, iB)
-    r <- .byTest(fit, L, eff, rhythmFDR, compareFDR, ampCutoff, ms$lfdr)
-    r$lfdr <- ms$lfdr
+    ms <- .mashJoint(fit, basis, iA, iB)
+    r <- .byMash(ms$prob, eff, rhythmFDR, compareFDR, ampCutoff)
     r$l2Shrunk <- ms$l2Shrunk
     attr(r, "mash") <- ms$mash
     r
   } else if (method == "test") {
-    .byTest(fit, L, eff, rhythmFDR, compareFDR, ampCutoff)
+    dc <- .diffCoords(fit, basis, iA, iB)
+    .byTest(fit, L, eff, rhythmFDR, compareFDR, ampCutoff,
+      ## negligible change: L2 norm below that of a cosine of amplitude
+      ## ampCutoff
+      pEquiv = .equivP(dc$Z, aperm(dc$Vz, c(2, 3, 1)), ampCutoff^2 / 2)
+    )
   } else {
     .bySelection(fit, X, L, eff, ampCutoff, weightCutoff)
   }
@@ -234,36 +255,64 @@ compareCurves <- function(
 
 .categories <- c("arrhythmic", "same", "change", "gain", "loss")
 
-.byTest <- function(fit, L, eff, rhythmFDR, compareFDR, ampCutoff,
-                    lfdr = NULL) {
+## Categories follow Pelikan et al. (same: time-varying without a
+## detected change); qSame, Storey q-values of the equivalence p-values
+## pEquiv, says which of them are shown to be the same.
+.byTest <- function(fit, L, eff, rhythmFDR, compareFDR, ampCutoff, pEquiv) {
   p <- lapply(L, fit$test)
   q <- lapply(p, .qvalue)
   ## all q-values over all features: a difference between curves implies
   ## time variation in at least one group, so DiffR needs no rhythm
   ## prefilter, whose selection would make Storey q-values
-  ## anti-conservative (the prefilter statistic contains the difference)
-  if (!is.null(lfdr)) q$diff <- .lfdrQ(lfdr)
+  ## anti-conservative (the prefilter statistic contains the difference;
+  ## stage-wise confirmation does not help either, as almost every gene
+  ## passes the screen in rhythmic tissues)
+  q$same <- .qvalue(pEquiv)
   big <- pmax(eff$ampA, eff$ampB) >= ampCutoff
-  diff <- (q$diff < compareFDR & big) %in% TRUE
   rhy <- (q$rhythm < rhythmFDR & big) %in% TRUE
+  diff <- (q$diff < compareFDR & big) %in% TRUE
   rhyA <- (q$A < rhythmFDR & eff$ampA >= ampCutoff) %in% TRUE
   rhyB <- (q$B < rhythmFDR & eff$ampB >= ampCutoff) %in% TRUE
   call <- ifelse(diff,
     ifelse(rhyA == rhyB, "change", ifelse(rhyA, "loss", "gain")),
     ifelse(rhy, "same", "arrhythmic")
   )
-  qRhythm <- q$rhythm
-  qDiff <- q$diff
-  qA <- q$A
-  qB <- q$B
   out <- data.frame(
-    category = factor(call, .categories), pRhythm = p$rhythm,
-    qRhythm, pA = p$A, pB = p$B, pDiff = p$diff, qDiff
+    category = factor(call, .categories),
+    pRhythm = p$rhythm, qRhythm = q$rhythm, pA = p$A, pB = p$B,
+    pDiff = p$diff, qDiff = q$diff
   )
-  attr(out, "pi0") <- vapply(list(
-    rhythm = qRhythm, A = qA, B = qB, diff = qDiff
-  ), function(q) attr(q, "pi0") %||% NA_real_, numeric(1))
+  out$pEquiv <- pEquiv
+  out$qSame <- q$same
+  attr(out, "pi0") <- vapply(q[c("rhythm", "A", "B", "diff", "same")],
+    function(x) attr(x, "pi0") %||% NA_real_, numeric(1))
   out
+}
+
+## Categories from the joint mash posterior probabilities: Bayesian FDRs
+## (running means of the sorted probabilities of the complement) for
+## time variation, for a difference (not arrhythmic and not the same
+## rhythm) and for the same rhythm; DiffR features get their most
+## probable class among gain, loss and change.
+.byMash <- function(prob, eff, rhythmFDR, compareFDR, ampCutoff) {
+  q <- list(
+    rhythm = .lfdrQ(prob[, "arrhythmic"]),
+    diff = .lfdrQ(prob[, "arrhythmic"] + prob[, "same"]),
+    same = .lfdrQ(1 - prob[, "same"])
+  )
+  big <- pmax(eff$ampA, eff$ampB) >= ampCutoff
+  diff <- (q$diff < compareFDR & big) %in% TRUE
+  rhy <- (q$rhythm < rhythmFDR & big) %in% TRUE
+  dr <- c("gain", "loss", "change")
+  best <- dr[max.col(replace(prob[, dr, drop = FALSE], is.na(prob[, dr]), 0),
+    ties.method = "first"
+  )]
+  call <- ifelse(diff, best, ifelse(rhy, "same", "arrhythmic"))
+  colnames(prob) <- c("pArrhythmic", "pSame", "pGain", "pLoss", "pChange")
+  data.frame(
+    category = factor(call, .categories), prob,
+    qRhythm = q$rhythm, qDiff = q$diff, qSame = q$same
+  )
 }
 
 ## Storey q-values with pi0 estimated from the p-value distribution

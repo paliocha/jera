@@ -26,58 +26,64 @@
   q
 }
 
-## Multivariate adaptive shrinkage of each feature's change curve
-## (group B minus group A) in L2-orthonormal coordinates, with the
-## feature's own error covariance. Prior covariances: identity and
-## singletons, plus data-driven ones (flashier factors and PCA refined by
-## extreme deconvolution) learned from the strongest changes.
-.mashDiff <- function(fit, L, basis, iA, iB) {
-  for (pkg in c("mashr", "flashier", "mixsqp")) {
-    if (!requireNamespace(pkg, quietly = TRUE)) {
-      stop("method = \"mash\" needs the '", pkg, "' package")
-    }
+## Joint multivariate adaptive shrinkage of both group curves. Each
+## feature's pair of curves (A, B) is expressed in L2-orthonormal
+## coordinates with its own error covariance, and the prior is a mixture
+## whose covariance classes are the categories of Pelikan et al.: no
+## rhythm (point mass), the same rhythm in both groups (A = B), a rhythm
+## in B only (gain) or A only (loss), and independent rhythms (change),
+## each built on identity and single-coordinate covariances on a grid of
+## scales. The mixture learns how often rhythms are shared, and each
+## feature gets posterior probabilities of the five categories.
+.mashJoint <- function(fit, basis, iA, iB) {
+  if (!requireNamespace("mixsqp", quietly = TRUE)) {
+    stop("method = \"mash\" needs the 'mixsqp' package")
   }
+  gr <- .centredGram(basis)
+  K <- length(iA)
+  iAB <- c(iA, iB)
+  M <- kronecker(diag(2), gr$Gh)
+  Z <- fit$coef[, iAB, drop = FALSE] %*% M
+  V <- aperm(.sandwich(fit$vcov[, iAB, iAB, drop = FALSE], t(M)), c(2, 3, 1))
+  O <- matrix(0, K, K)
+  base <- c(list(diag(K)), lapply(seq_len(K), function(i) `[<-`(O, i, i, 1)))
+  blk <- function(a, b, c, d) rbind(cbind(a, b), cbind(c, d))
+  Ul <- unlist(lapply(base, function(S) list(
+    same = blk(S, S, S, S), gain = blk(O, O, O, S),
+    loss = blk(S, O, O, O), change = blk(S, O, O, S)
+  )), recursive = FALSE)
+  cls <- names(Ul)
+  m <- .mixFit(Z, V, Ul, null = which(cls == "same"))
+  lev <- c("arrhythmic", "same", "gain", "loss", "change")
+  comp <- c("arrhythmic", cls)[m$comp + 1L]
+  prob <- matrix(NA_real_, nrow(Z), 5L, dimnames = list(rownames(Z), lev))
+  prob[m$idx, ] <- vapply(lev, function(l) {
+    rowSums(m$W[, comp == l, drop = FALSE])
+  }, numeric(length(m$idx)))
+  post <- m$posteriorMean
+  dpost <- post[, K + seq_len(K), drop = FALSE] - post[, seq_len(K), drop = FALSE]
+  list(
+    prob = prob, l2Shrunk = sqrt(rowSums(dpost^2)),
+    mash = list(
+      pi = tapply(m$pi, factor(comp, lev), sum), nullCov = m$nullCov,
+      nullAdd = m$nullAdd,
+      posteriorDiff = `dimnames<-`(
+        dpost %*% gr$Ghi, list(rownames(Z), colnames(fit$coef)[iB])
+      )
+    )
+  )
+}
+
+## The change curve (group B minus A) of every feature in L2-orthonormal
+## coordinates, z = d G^(1/2), with its covariance (J x R x R), so that
+## ||z|| is the L2 norm of the centred change curve.
+.diffCoords <- function(fit, basis, iA, iB) {
   gr <- .centredGram(basis)
   V <- fit$vcov
   d <- fit$coef[, iB, drop = FALSE] - fit$coef[, iA, drop = FALSE]
   Vd <- V[, iB, iB, drop = FALSE] + V[, iA, iA, drop = FALSE] -
     V[, iA, iB, drop = FALSE] - V[, iB, iA, drop = FALSE]
-  Z <- d %*% gr$Gh
-  J <- nrow(Z)
-  R <- ncol(Z)
-  Vz <- .sandwich(Vd, gr$Gh)
-  S <- matrix(vapply(seq_len(R), function(r) sqrt(Vz[, r, r]), numeric(J)), J)
-  Sr <- array(S, c(J, R, R))
-  Cr <- aperm(Vz / (Sr * aperm(Sr, c(1, 3, 2))), c(2, 3, 1))
-  Vz <- aperm(Vz, c(2, 3, 1))
-  dat <- function(i) {
-    mashr::mash_set_data(Z[i, , drop = FALSE], S[i, , drop = FALSE],
-      V = Cr[, , i, drop = FALSE]
-    )
-  }
-  ok <- which(rowSums(is.finite(S)) == R & rowSums(is.finite(Z)) == R)
-  strong <- intersect(which(.qvalue(fit$test(L$diff)) < 0.1), ok)
-  U <- mashr::cov_canonical(
-    dat(ok[seq_len(min(2L, length(ok)))]),
-    c("identity", "singletons")
-  )
-  if (length(strong) >= max(20L, 2L * R)) {
-    ds <- dat(strong)
-    Uf <- suppressWarnings(suppressMessages(mashr::cov_flash(ds,
-      greedy_args = list(verbose = 0), backfit_args = list(verbose = 0)
-    )))
-    U <- c(U, mashr::cov_ed(ds, c(Uf, mashr::cov_pca(ds, min(3L, R)))))
-  }
-  m <- .mixFit(Z, Vz, U)
-  post <- m$posteriorMean
-  list(
-    lfdr = m$lfdr,
-    l2Shrunk = sqrt(rowSums(post^2)),
-    mash = list(
-      pi = m$pi, nullCov = m$nullCov, nullAdd = m$nullAdd,
-      posteriorDiff = `dimnames<-`(post %*% gr$Ghi, dimnames(d))
-    )
-  )
+  list(gr = gr, d = d, Z = d %*% gr$Gh, Vz = .sandwich(Vd, gr$Gh))
 }
 
 ## M A_j M' for every slice of a J x K x K array A, as two mode products
@@ -107,7 +113,8 @@
 ## conservative Bayes-factor bound. calibrate = FALSE reproduces mashr.
 ## Features whose effects or error covariance are unusable (non-finite,
 ## or not positive definite) get NA.
-.mixFit <- function(Z, V, Ulist, nullweight = 10, calibrate = TRUE) {
+.mixFit <- function(Z, V, Ulist, nullweight = 10, calibrate = TRUE,
+                    null = integer(0)) {
   J <- nrow(Z)
   R <- ncol(Z)
   S <- matrix(t(apply(V, 3, function(v) sqrt(diag(v)))), J, R)
@@ -122,6 +129,9 @@
     lapply(Ulist, `*`, g)
   }), recursive = FALSE))
   U <- array(unlist(U), c(R, R, length(U)))
+  ## index into Ulist of every component (0: the point mass)
+  comp <- c(0L, rep(seq_along(Ulist), length(grid)))
+  isNull <- comp == 0L | comp %in% null
   Vo <- V[, , ok, drop = FALSE]
   ## mixture weights by mixsqp given the error covariances Vs
   weights <- function(Vs) {
@@ -209,15 +219,17 @@
   ## conservative null weight from Bayes factors (Zhang, Carbonetto and
   ## Stephens 2026): under the null a Bayes factor has mean 1 whatever the
   ## prior, so the largest share of features whose sorted Bayes factors
-  ## average below 1 bounds pi0 from below
+  ## average below 1 bounds pi0 from below. The null is the point mass and
+  ## the components listed in null.
   pi <- f$pi
-  alt <- pi[-1] / sum(pi[-1])
-  bf <- sort(drop(f$lik[, -1, drop = FALSE] %*% alt) / f$lik[, 1])
+  p0 <- sum(pi[isNull])
+  bf <- sort(drop(f$lik[, !isNull, drop = FALSE] %*% pi[!isNull]) /
+    drop(f$lik[, isNull, drop = FALSE] %*% pi[isNull]) * p0 / (1 - p0))
   hit <- which(cumsum(bf) / seq_along(bf) >= 1)
   pi0 <- if (length(hit)) hit[1] / length(bf) else 1
   W <- f$W
-  if (calibrate && pi0 > pi[1]) {
-    pi <- c(pi0, (1 - pi0) * alt)
+  if (calibrate && pi0 > p0 && p0 < 1) {
+    pi <- ifelse(isNull, pi * pi0 / p0, pi * (1 - pi0) / (1 - p0))
     W <- f$lik * rep(pi, each = nrow(f$lik))
     W <- W / rowSums(W)
   }
@@ -232,6 +244,6 @@
   )
   list(
     lfdr = lfdr, pi = pi, posteriorMean = post, nullCov = C,
-    nullAdd = E
+    nullAdd = E, W = W, idx = idx, comp = comp
   )
 }

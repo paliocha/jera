@@ -21,3 +21,7 @@
     .Call(`_diffFDA_nullObjGrad`, Z, V, Vs, U, lp)
 }
 
+.equivP <- function(Z, V, delta2) {
+    .Call(`_diffFDA_equivP`, Z, V, delta2)
+}
+

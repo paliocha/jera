@@ -75,6 +75,19 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
+// equivP
+Rcpp::NumericVector equivP(const Rcpp::NumericMatrix& Z, const Rcpp::NumericVector& V, double delta2);
+RcppExport SEXP _diffFDA_equivP(SEXP ZSEXP, SEXP VSEXP, SEXP delta2SEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< const Rcpp::NumericMatrix& >::type Z(ZSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::NumericVector& >::type V(VSEXP);
+    Rcpp::traits::input_parameter< double >::type delta2(delta2SEXP);
+    rcpp_result_gen = Rcpp::wrap(equivP(Z, V, delta2));
+    return rcpp_result_gen;
+END_RCPP
+}
 
 static const R_CallMethodDef CallEntries[] = {
     {"_diffFDA_mixLoglik", (DL_FUNC) &_diffFDA_mixLoglik, 3},
@@ -82,6 +95,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"_diffFDA_cholInverse", (DL_FUNC) &_diffFDA_cholInverse, 1},
     {"_diffFDA_scaleCov", (DL_FUNC) &_diffFDA_scaleCov, 2},
     {"_diffFDA_nullObjGrad", (DL_FUNC) &_diffFDA_nullObjGrad, 5},
+    {"_diffFDA_equivP", (DL_FUNC) &_diffFDA_equivP, 3},
     {NULL, NULL, 0}
 };
 

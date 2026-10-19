@@ -199,13 +199,12 @@ test_that("q-values follow Storey and fall back to BH", {
   expect_equal(.qvalue(c(p, NA)), c(p.adjust(p, "BH"), NA), ignore_attr = TRUE)
   res <- compareCurves(simulateCurves(200))
   pi0 <- S4Vectors::metadata(res)$pi0
-  expect_named(pi0, c("rhythm", "A", "B", "diff"))
+  expect_named(pi0, c("rhythm", "A", "B", "diff", "same"))
   expect_false(anyNA(pi0))
 })
 
 test_that("mash finds true DiffR and gives shrunk change curves", {
-  skip_if_not_installed("mashr")
-  skip_if_not_installed("flashier")
+  skip_if_not_installed("mixsqp")
   set.seed(8)
   se <- simulateCurves(300, times = seq(0, 20, by = 4), nRep = 4)
   truth <- SummarizedExperiment::rowData(se)$truth
@@ -214,8 +213,10 @@ test_that("mash finds true DiffR and gives shrunk change curves", {
   trueDiff <- truth %in% c("change", "gain", "loss")
   expect_gt(mean(trueDiff[hit]), 0.9)
   expect_gt(mean(hit[trueDiff]), 0.8)
-  expect_true(all(res$lfdr >= 0 & res$lfdr <= 1))
-  expect_lt(mean(res$lfdr[trueDiff]), mean(res$lfdr[!trueDiff]))
+  pr <- as.matrix(res[, c("pArrhythmic", "pSame", "pGain", "pLoss", "pChange")])
+  expect_equal(unname(rowSums(pr)), rep(1, nrow(pr)), tolerance = 1e-8)
+  pNo <- res$pArrhythmic + res$pSame
+  expect_lt(mean(pNo[trueDiff]), mean(pNo[!trueDiff]))
   ## shrinkage: posterior change curves are no longer than the raw ones
   expect_lt(median(res$l2Shrunk / res$l2), 1)
   fp <- functionalPCA(res, curves = "mash")
@@ -290,12 +291,10 @@ test_that("a gene with zero counts in one group does not break any method", {
     res <- compareCurves(se, method = m)
     expect_equal(nrow(res), 200L)
   }
-  skip_if_not_installed("mashr")
-  skip_if_not_installed("flashier")
   skip_if_not_installed("mixsqp")
   res <- compareCurves(se, method = "mash")
   expect_equal(nrow(res), 200L)
-  expect_true(all(is.na(res$lfdr) | (res$lfdr >= 0 & res$lfdr <= 1)))
+  expect_true(all(is.na(res$pSame) | (res$pSame >= 0 & res$pSame <= 1)))
 })
 
 test_that("non-positive-definite components get zero likelihood", {
@@ -344,4 +343,20 @@ test_that("a group without counts gets NA curve summaries, not numbers", {
   u <- curveUncertainty(res, features = 1:2, nsim = 50)
   expect_true(all(is.na(u[1, c("ampB", "ampBLower", "ampBUpper")])))
   expect_true(all(is.finite(unlist(u[2, ]))))
+})
+
+test_that("the L2 equivalence test holds its size on the boundary", {
+  set.seed(6)
+  R <- 4
+  V <- crossprod(matrix(stats::rnorm(R * R), R)) * 0.01
+  e <- eigen(V, symmetric = TRUE)
+  L <- t(chol(V))
+  ## worst case on the boundary ||theta|| = delta, and theta = 0
+  rate <- vapply(list(e$vectors[, 1] * 0.25, e$vectors[, R] * 0.25), function(th) {
+    Z <- t(th + L %*% matrix(stats::rnorm(R * 5000), R))
+    mean(.equivP(Z, array(V, c(R, R, 5000)), 0.25^2) < 0.05)
+  }, 1)
+  expect_true(all(rate < 0.06))
+  Z0 <- t(L %*% matrix(stats::rnorm(R * 2000), R)) * 0.2
+  expect_gt(mean(.equivP(Z0, array(V * 0.04, c(R, R, 2000)), 0.25^2) < 0.05), 0.5)
 })

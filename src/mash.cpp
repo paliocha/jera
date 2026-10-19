@@ -8,6 +8,9 @@
 #include <Rcpp.h>
 #include <cmath>
 #include <vector>
+#include <algorithm>
+#include <R_ext/Applic.h>
+#include <Rmath.h>
 
 // In-place lower Cholesky of the R x R column-major matrix a; returns
 // log det, or NaN if a is not positive definite.
@@ -232,4 +235,111 @@ Rcpp::List nullObjGrad(const Rcpp::NumericMatrix& Z,
     }
     return Rcpp::List::create(Rcpp::Named("loglik") = total,
                               Rcpp::Named("ws") = ws, Rcpp::Named("M") = M);
+}
+
+// Eigen-decomposition of the symmetric R x R matrix a (destroyed) by cyclic
+// Jacobi rotations: eigenvalues in d, eigenvectors in the columns of q.
+static void jacobiEigen(double* a, double* d, double* q, int R) {
+    for (int i = 0; i < R * R; ++i) q[i] = 0;
+    for (int i = 0; i < R; ++i) q[i + i * R] = 1;
+    for (int sweep = 0; sweep < 50; ++sweep) {
+        double off = 0;
+        for (int i = 0; i < R; ++i)
+            for (int j = i + 1; j < R; ++j) off += a[i + j * R] * a[i + j * R];
+        if (off < 1e-30) break;
+        for (int p = 0; p < R; ++p)
+            for (int r = p + 1; r < R; ++r) {
+                const double apr = a[p + r * R];
+                if (std::fabs(apr) < 1e-300) continue;
+                const double th = (a[r + r * R] - a[p + p * R]) / (2 * apr);
+                const double t = (th >= 0 ? 1 : -1) / (std::fabs(th) + std::sqrt(th * th + 1));
+                const double c = 1 / std::sqrt(t * t + 1), s = t * c;
+                for (int k = 0; k < R; ++k) {  // columns p, r
+                    const double akp = a[k + p * R], akr = a[k + r * R];
+                    a[k + p * R] = c * akp - s * akr;
+                    a[k + r * R] = s * akp + c * akr;
+                }
+                for (int k = 0; k < R; ++k) {  // rows p, r
+                    const double apk = a[p + k * R], ark = a[r + k * R];
+                    a[p + k * R] = c * apk - s * ark;
+                    a[r + k * R] = s * apk + c * ark;
+                }
+                for (int k = 0; k < R; ++k) {
+                    const double qkp = q[k + p * R], qkr = q[k + r * R];
+                    q[k + p * R] = c * qkp - s * qkr;
+                    q[k + r * R] = s * qkp + c * qkr;
+                }
+            }
+    }
+    for (int i = 0; i < R; ++i) d[i] = a[i + i * R];
+}
+
+// P(sum_i lam_i (x_i + b_i)^2 > x), x_i iid N(0, 1), by Imhof's (1961)
+// integral with R's QUADPACK on (0, Inf).
+struct Imhof { const double *lam, *b2; int n; double x; };
+static void imhofIntegrand(double* u, int m, void* ex) {
+    const Imhof* h = static_cast<const Imhof*>(ex);
+    for (int k = 0; k < m; ++k) {
+        const double v = u[k];
+        double th = -h->x * v, lr = 0;
+        for (int i = 0; i < h->n; ++i) {
+            const double lv = h->lam[i] * v, q = 1 + lv * lv;
+            th += std::atan(lv) + h->b2[i] * lv / q;
+            lr += 0.25 * std::log(q) + 0.5 * h->b2[i] * lv * lv / q;
+        }
+        u[k] = std::sin(0.5 * th) / (v * std::exp(lr));
+    }
+}
+static double imhofUpper(const double* lam, const double* b2, int n, double x) {
+    Imhof h{lam, b2, n, x};
+    double bound = 0, res = 0, abserr = 0, epsabs = 1e-6, epsrel = 1e-5;
+    int inf = 1, neval = 0, ier = 0, limit = 200, lenw = 4 * limit, last = 0;
+    std::vector<int> iwork(limit);
+    std::vector<double> work(lenw);
+    Rdqagi(imhofIntegrand, &h, &bound, &inf, &epsabs, &epsrel, &res, &abserr,
+           &neval, &ier, &limit, &lenw, &last, iwork.data(), work.data());
+    const double p = 0.5 + res / M_PI;
+    return p < 0 ? 0 : (p > 1 ? 1 : p);
+}
+
+// p-values for H0: ||theta_j|| >= delta given z_j ~ N(theta_j, V_j): the
+// largest P(||z||^2 <= observed) over the boundary ||theta|| = delta, a
+// generalised chi-square in the eigenbasis of V_j. Only the split of
+// delta^2 over the eigen-directions matters, and the largest probability
+// is attained with all of it on one direction (checked numerically
+// against random splits), so the maximum is over the R directions.
+// [[Rcpp::export(.equivP)]]
+Rcpp::NumericVector equivP(const Rcpp::NumericMatrix& Z,
+                           const Rcpp::NumericVector& V, double delta2) {
+    const int J = Z.nrow(), R = Z.ncol(), RR = R * R;
+    std::vector<double> a(RR), lam(R), q(RR), b2(R);
+    Rcpp::NumericVector out(J);
+    for (int j = 0; j < J; ++j) {
+        double obs = 0;
+        bool ok = true;
+        for (int r = 0; r < R; ++r) {
+            obs += Z(j, r) * Z(j, r);
+            ok = ok && std::isfinite(Z(j, r));
+        }
+        std::copy(V.begin() + j * RR, V.begin() + (j + 1) * RR, a.begin());
+        for (int k = 0; k < RR; ++k) ok = ok && std::isfinite(a[k]);
+        if (!ok) {
+            out[j] = NA_REAL;
+            continue;
+        }
+        jacobiEigen(a.data(), lam.data(), q.data(), R);
+        double lmax = 0;
+        for (int r = 0; r < R; ++r) lmax = std::max(lmax, lam[r]);
+        int n = 0;
+        for (int r = 0; r < R; ++r)
+            if (lam[r] > 1e-12 * lmax) lam[n++] = lam[r];
+        double p = 0;
+        for (int i = 0; i < n; ++i) {
+            for (int r = 0; r < n; ++r) b2[r] = r == i ? delta2 / lam[r] : 0;
+            p = std::max(p, n == 1 ? R::pnchisq(obs / lam[0], 1, b2[0], 1, 0) :
+                1 - imhofUpper(lam.data(), b2.data(), n, obs));
+        }
+        out[j] = p;
+    }
+    return out;
 }

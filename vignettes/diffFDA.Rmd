@@ -160,38 +160,35 @@ components that also describe waveform shape.
 
 # Empirical Bayes: mash
 
-`method = "mash"` replaces the p-value test of curve differences by
-multivariate adaptive shrinkage (mashr). Each gene's change curve (B minus
-A) is expressed in L2-orthonormal coordinates, with that gene's own error
-covariance from the replicate-level fit. A mixture prior is learned
-across genes, including a point mass at "no change" and covariance
-patterns from the strongest changes (flashier factors and PCA, refined by
-extreme deconvolution). Each gene gets a local false discovery rate
-(`lfdr`, its posterior probability of no change). `qDiff` is then the
-average `lfdr` of the genes called, i.e. a Bayesian FDR. Noise shared
-across genes through sample-level variation would otherwise look like a
-small change in every gene; a multivariate empirical null, estimated with
-the prior, absorbs it.
+`method = "mash"` is the empirical Bayes counterpart of model selection.
+It models both group curves of a gene jointly, by multivariate adaptive
+shrinkage (Urbut et al. 2019), with a prior whose covariance classes are
+the five categories: no rhythm, the same curve in both groups, a curve in
+one group only (gain, loss), and two independent curves (change). The
+mixture weights are learned across all genes, so the model learns how
+often rhythms are shared, and each gene gets posterior probabilities of
+the five categories. Their running means give Bayesian FDRs for calling
+time variation (`qRhythm`), a difference (`qDiff`) and the same curves
+(`qSame`).
 
-```{r mash, eval = requireNamespace("mashr", quietly = TRUE) && requireNamespace("flashier", quietly = TRUE) && requireNamespace("mixsqp", quietly = TRUE)}
+Noise shared across genes through sample-level variation would otherwise
+look like a small change in every gene; a multivariate empirical null,
+estimated with the prior, absorbs it.
+
+```{r mash, eval = requireNamespace("mixsqp", quietly = TRUE)}
 mres <- compareCurves(se, method = "mash")
 table(truth, call = mres$category)
-tapply(mres$lfdr, truth, mean)
+round(S4Vectors::metadata(mres)$mash$pi, 3)
 ```
 
-The posterior mean change curves are shrunk towards zero according to
-their uncertainty (`l2Shrunk` versus `l2`), which makes them a good input
-for clustering:
+The posterior mean change curves are shrunk according to their
+uncertainty (`l2Shrunk` versus `l2`), which makes them a good input for
+clustering:
 
-```{r mashfpca, eval = requireNamespace("mashr", quietly = TRUE) && requireNamespace("flashier", quietly = TRUE) && requireNamespace("mixsqp", quietly = TRUE)}
+```{r mashfpca, eval = requireNamespace("mixsqp", quietly = TRUE)}
 fpm <- functionalPCA(mres, curves = "mash", scale = TRUE)
 round(fpm$varExplained, 3)
 ```
-
-mashr's compiled code does not support gene-specific error covariances,
-so diffFDA computes the mixture likelihoods and posteriors in its own C++
-code (with mashr's default grid and null-biased prior) and uses mashr
-only to learn the prior covariances.
 
 # Choosing a basis
 

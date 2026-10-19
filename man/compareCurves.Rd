@@ -45,14 +45,12 @@ column and their variation enters the coefficient covariance.}
 
 \item{assay}{Assay name or index.}
 
-\item{rhythmFDR, compareFDR}{FDR thresholds for detecting time
-variation and differences between curves, applied to Storey
-q-values (Storey and Tibshirani 2003, via the qvalue package). The
-null proportion \eqn{\pi_0} is estimated from each set of p-values
-and stored in \code{metadata(res)$pi0}; where it cannot be estimated
-(too few tests) \eqn{\pi_0 = 1} is used, which equals
-Benjamini-Hochberg. All q-values are computed among all (kept)
-features.}
+\item{rhythmFDR, compareFDR}{FDR levels for detecting time variation
+and differences between curves. For \code{"test"} they apply to Storey
+q-values among all (kept) features (Storey and Tibshirani 2003, via
+the qvalue package; \eqn{\pi_0} is stored in \code{metadata(res)$pi0},
+and where it cannot be estimated \eqn{\pi_0 = 1} is used, which
+equals Benjamini-Hochberg); for \code{"mash"} to Bayesian FDRs.}
 
 \item{ampCutoff}{Minimum amplitude (log2, half the peak-to-trough
 range as \code{ampA}/\code{ampB}) for a feature to count as time-varying. The
@@ -90,32 +88,48 @@ Pelikan et al. 2022) the group curves are compared with a joint test of
 the group-by-basis interaction at \code{compareFDR}, among all features:
 differing curves imply time variation in at least one group, so no
 rhythm prefilter is needed, and one would bias the q-values (its
-statistic contains the difference; Bourgon et al. 2010). Features with
-a difference and a minimum amplitude are \code{change}, \code{gain} or \code{loss}
-according to the per-group tests at \code{rhythmFDR}; the others are \code{same}
-if time-varying in either group, else \code{arrhythmic}. With \code{method = "select"} the five nested models are
-compared by BIC, and the best model is reported when its Schwarz weight
-exceeds \code{weightCutoff} (otherwise \code{unclassified}).
+statistic contains the difference; Bourgon et al. 2010).
+Features with a difference and a minimum amplitude are \code{change},
+\code{gain} or \code{loss} according to the per-group tests at \code{rhythmFDR}; the
+others are \code{same} if time-varying in either group, else \code{arrhythmic}. As in Pelikan et al., \code{same} means no change was
+detected. Evidence that the curves are the same comes from an
+equivalence test of H0: the L2 norm of the change curve is at least
+\code{ampCutoff / sqrt(2)} (that of a cosine of amplitude \code{ampCutoff}),
+after Dette et al. (2018), computed exactly for Gaussian coefficient
+estimates: \code{pEquiv}, with Storey q-values \code{qSame}; features with
+\code{qSame < compareFDR} are shown to be the same.
 
-\code{method = "mash"} keeps the rhythm calls of \code{"test"} but replaces the
-p-value test of curve differences by multivariate adaptive shrinkage
-(mashr; Urbut et al. 2019). Each feature's change curve (group B minus
-A) is expressed in L2-orthonormal coordinates with its own error
-covariance, and a mixture of multivariate normal priors is learned
-across features, including a point mass at no change and data-driven
-covariances (flashier factors and PCA refined by extreme
-deconvolution) from the strongest changes. The error covariances are
-calibrated by a multivariate empirical null (Efron 2004): a scale
-correction and an additive noise term common to all features,
-estimated with the mixture by maximum likelihood, which absorb noise
-shared across features through sample-level variation (as MOUTHWASH,
-Gerard and Stephens 2020, does for latent factors). \code{lfdr} is each feature's
-posterior probability of no change, \code{qDiff} the estimated FDR (mean
-\code{lfdr}) of the features at least as significant, and \code{l2Shrunk} the L2 norm of the posterior mean change curve.
-Posterior mean change curves are stored for \code{\link[=functionalPCA]{functionalPCA()}} with
-\code{curves = "mash"}. Requires the mashr, flashier and mixsqp packages;
-the mixture likelihoods and posteriors, which mashr only computes in R
-for feature-specific error covariances, run in compiled code.
+With \code{method = "select"} the five nested models are compared by BIC,
+and the best model is reported when its Schwarz weight exceeds
+\code{weightCutoff} (otherwise \code{unclassified}).
+
+\code{method = "mash"} is the empirical Bayes counterpart of model
+selection, by multivariate adaptive shrinkage (Urbut et al. 2019) of
+both group curves jointly. Each feature's pair of curves is expressed
+in L2-orthonormal coordinates with its own error covariance, and the
+prior is a mixture whose covariance classes are the five categories:
+a point mass (\code{arrhythmic}), equal curves (\code{same}), a curve in one
+group only (\code{gain}, \code{loss}) and independent curves (\code{change}), each on
+a grid of scales. The mixture weights, learned across features, say
+how often rhythms are shared, and every feature gets posterior
+probabilities of the categories (\code{pArrhythmic}, \code{pSame}, \code{pGain},
+\code{pLoss}, \code{pChange}). The error covariances are calibrated by a
+multivariate empirical null (Efron 2004): a scale correction and an
+additive noise term common to all features, estimated with the mixture
+by maximum likelihood, which absorb noise shared across features
+through sample-level variation (as MOUTHWASH, Gerard and Stephens 2020,
+does for latent factors); the weight of no difference (\code{arrhythmic} or
+\code{same}) is then raised to a conservative Bayes-factor bound (Zhang,
+Carbonetto and Stephens 2026). \code{qRhythm}, \code{qDiff} and \code{qSame} are
+Bayesian FDRs (running means of the sorted posterior probabilities of
+the complement) for time variation, for a difference and for the same
+curves. DiffR features (\code{qDiff < compareFDR} and a minimum amplitude)
+get their most probable class among \code{gain}, \code{loss} and \code{change}.
+\code{l2Shrunk} is the L2 norm of the posterior mean change curve; posterior
+mean change curves are stored for \code{\link[=functionalPCA]{functionalPCA()}} with
+\code{curves = "mash"}. Requires the mixsqp package; likelihoods and
+posteriors with feature-specific error covariances run in compiled
+code.
 
 Curve summaries are computed on a grid from the fitted full model:
 \code{ampA}/\code{ampB} (half the peak-to-trough range, log2 scale; equals the
@@ -138,11 +152,14 @@ table(truth = SummarizedExperiment::rowData(se)$truth, res$category)
 
 }
 \references{
-Bourgon R, Gentleman R, Huber W (2010). Independent
+Dette H, Moellenhoff K, Volgushev S, Bretz F (2018).
+Equivalence of regression curves. JASA 113:711-729.
+
+\if{html}{\out{<div class="sourceCode">}}\preformatted{Bourgon R, Gentleman R, Huber W (2010). Independent
 filtering increases detection power for high-throughput
 experiments. PNAS 107:9546-9551.
 
-\if{html}{\out{<div class="sourceCode">}}\preformatted{Efron B (2004). Large-scale simultaneous hypothesis testing: the
+Efron B (2004). Large-scale simultaneous hypothesis testing: the
 choice of a null hypothesis. JASA 99:96-104.
 
 Gerard D, Stephens M (2020). Empirical Bayes shrinkage and false
