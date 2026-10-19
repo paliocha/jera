@@ -329,3 +329,19 @@ test_that("the melica example data are clean counts on a ZT axis", {
   expect_setequal(melica$ZT, c(3, 7, 11, 15, 19, 23))
   expect_identical(levels(melica$photoperiod), c("LD", "SD"))
 })
+
+test_that("a group without counts gets NA curve summaries, not numbers", {
+  set.seed(3)
+  se <- simulateCurves(100)
+  inB <- se$group == levels(factor(se$group))[2]
+  y <- SummarizedExperiment::assay(se)
+  y[1, inB] <- 0L
+  y[1, which(inB)[1]] <- 1L
+  SummarizedExperiment::assay(se) <- y
+  res <- compareCurves(se, filter = FALSE)
+  expect_true(is.finite(res$ampA[1]))
+  expect_true(all(is.na(c(res$ampB[1], res$peakB[1], res$shift[1]))))
+  u <- curveUncertainty(res, features = 1:2, nsim = 50)
+  expect_true(all(is.na(u[1, c("ampB", "ampBLower", "ampBUpper")])))
+  expect_true(all(is.finite(unlist(u[2, ]))))
+})

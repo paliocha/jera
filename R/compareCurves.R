@@ -185,8 +185,8 @@ compareCurves <- function(
 
   fit <- .engine(engine, y, X, sampleWeights)
   eff <- .curveEffects(
-    basis, fit$coef[, iA, drop = FALSE],
-    fit$coef[, iB, drop = FALSE], ngrid
+    basis, .estimable(fit$coef, fit$vcov, iA),
+    .estimable(fit$coef, fit$vcov, iB), ngrid
   )
   res <- if (method == "mash") {
     ms <- .mashDiff(fit, L, basis, iA, iB)
@@ -424,6 +424,17 @@ compareCurves <- function(
 ## (normalised by its length, so l2 is in log2 units), computed exactly
 ## from the centred Gram matrix (exact quadrature); amplitude and peak time are sup-type features read
 ## off a dense grid.
+## Coefficients idx of each feature, NA where the group's curve is not
+## estimable: a coefficient standard error above maxSE (log2), as when
+## the group has (almost) no counts and its fit diverges to -Inf.
+.estimable <- function(coef, vcov, idx, maxSE = 10) {
+  se <- matrix(vcov[, idx, idx, drop = FALSE], nrow(coef))[,
+    (seq_along(idx) - 1) * (length(idx) + 1) + 1, drop = FALSE]
+  cf <- coef[, idx, drop = FALSE]
+  cf[!(rowSums(!(sqrt(se) <= maxSE)) == 0), ] <- NA
+  cf
+}
+
 .curveEffects <- function(basis, cA, cB, ngrid) {
   periodic <- basis$type != "bspline"
   ## time means and L2 norms are linear / quadratic in the coefficients:
@@ -474,7 +485,7 @@ compareCurves <- function(
     out$shift <- ifelse(tau > basis$period / 2, tau - basis$period, tau)
     out$l2Registered <- sqrt(pmax(d0 - 0.25 * (dm - dp) * delta, 0))
     ## no phase is defined for a flat curve
-    flat <- nA == 0 | nB == 0
+    flat <- (nA == 0 | nB == 0) %in% TRUE
     out$shift[flat] <- NA_real_
     out$l2Registered[flat] <- out$l2[flat]
   }

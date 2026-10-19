@@ -54,17 +54,24 @@ curveUncertainty <- function(
   }
   a <- (1 - level) / 2
   ## ship each worker only its feature's coefficients and covariance
+  ## NA coefficients mark a group whose curve is not estimable
+  ok <- cbind(
+    .estimable(md$coef, md$vcov, j[seq_len(K)]),
+    .estimable(md$coef, md$vcov, j[K + seq_len(K)])
+  )
   items <- lapply(features, function(i) {
-    list(cf = md$coef[i, j], V = md$vcov[i, j, j])
+    list(cf = md$coef[i, j], V = md$vcov[i, j, j], na = is.na(ok[i, ]))
   })
   rows <- BiocParallel::bplapply(items, function(it) {
     cf <- matrix(it$cf, 1)
+    cf[, it$na] <- NA
     est <- .curveEffects(
       b, cf[, seq_len(K), drop = FALSE],
       cf[, K + seq_len(K), drop = FALSE], ngrid
     )
     Z <- matrix(stats::rnorm(nsim * 2 * K), nsim)
     D <- sweep(Z %*% chol(it$V), 2, it$cf, "+")
+    D[, it$na] <- NA
     sim <- .curveEffects(
       b, D[, seq_len(K), drop = FALSE],
       D[, K + seq_len(K), drop = FALSE], ngrid
@@ -72,9 +79,12 @@ curveUncertainty <- function(
     out <- lapply(names(est), function(v) {
       d <- sim[[v]] - est[[v]]
       if (v %in% circ) d <- (d + P / 2) %% P - P / 2
-      q <- est[[v]] + stats::quantile(d, c(a, 1 - a), names = FALSE)
+      q <- est[[v]] + stats::quantile(d, c(a, 1 - a),
+        names = FALSE,
+        na.rm = TRUE
+      )
       stats::setNames(
-        c(est[[v]], stats::sd(d), q),
+        c(est[[v]], stats::sd(d, na.rm = TRUE), q),
         paste0(v, c("", "SE", "Lower", "Upper"))
       )
     })
