@@ -100,6 +100,30 @@ head(chg[, c("ampA", "ampB", "peakA", "peakB", "shift", "l2",
 plotCurves(res, rownames(chg)[1])
 ```
 
+# Clustering waveforms with functional PCA
+
+`functionalPCA()` decomposes fitted curves in $L^2(T)$: the eigenproblem
+uses the Gram matrix of the basis, so the components are orthonormal
+functions rather than orthonormal coefficient vectors (the two differ for
+non-orthonormal bases such as B-splines). Here we take the change curve
+(group B minus group A) of every DiffR feature, scaled to unit norm so
+only its shape matters, and cluster the scores:
+
+```{r fpca, fig.width = 7, fig.height = 3.5}
+fp <- functionalPCA(res, curves = "difference", scale = TRUE)
+round(fp$varExplained, 3)
+cl <- kmeans(fp$scores[, 1:2], centers = 4, nstart = 20)$cluster
+op <- par(mfrow = c(1, 2))
+matplot(fp$grid, fp$harmonics[, 1:2], type = "l", lty = 1,
+    xlab = "time", ylab = "eigenfunction")
+plot(fp$scores[, 1:2], col = cl, pch = 16)
+par(op)
+```
+
+With cosinor fits every change curve is a sinusoid, so two components
+(cosine and sine, i.e. phase) explain all variance; richer bases give
+components that also describe waveform shape.
+
 # Choosing a basis
 
 ```{r bases, eval = FALSE}

@@ -3,7 +3,8 @@ Title: Differential Rhythmicity and Time-Course Analysis as Functional Data
 Version: 0.99.0
 Authors@R:
     person("Martin", "Paliocha", email = "martin.paliocha@nmbu.no",
-        role = c("aut", "cre"))
+        role = c("aut", "cre"),
+        comment = c(ORCID = "0000-0001-6717-1021"))
 Description: Compares omics time courses between two conditions by treating
     each feature's expression profile as a curve in a basis of time
     (Fourier harmonics, periodic B-splines, or B-splines). Following
@@ -35,7 +36,8 @@ Suggests:
     testthat (>= 3.0.0)
 VignetteBuilder: knitr
 biocViews: Software, RNASeq, TimeCourse, DifferentialExpression,
-    Transcriptomics, Regression, Sequencing
+    Transcriptomics, Regression, Sequencing, BatchEffect, Clustering,
+    PrincipalComponent
 Config/testthat/edition: 3
 Roxygen: list(markdown = TRUE)
 Config/roxygen2/version: 8.1.0

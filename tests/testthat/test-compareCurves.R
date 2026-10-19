@@ -80,3 +80,29 @@ test_that("L2 summaries are exact integrals over the time domain", {
   e <- .curveEffects(timeBasis("fourier"), cbind(1, 0), cbind(0, 0), 96)
   expect_equal(e$l2, 1 / sqrt(2))
 })
+
+test_that("functional PCA is orthonormal in L2 and reconstructs curves", {
+  set.seed(3)
+  se <- simulateCurves(300)
+  ## B-splines: coefficient-space PCA would not be orthonormal in L2
+  res <- compareCurves(se, basis = timeBasis("bspline", df = 6))
+  fp <- functionalPCA(res, nComp = 6, ngrid = 2e4)
+  H <- fp$harmonics
+  expect_equal(crossprod(H) / nrow(H), diag(ncol(H)),
+    tolerance = 1e-3, ignore_attr = TRUE
+  )
+  expect_equal(sum(fp$varExplained), 1)
+
+  ## cosinor curves span exactly two dimensions; scores reconstruct them
+  res <- compareCurves(se)
+  fp <- functionalPCA(res, nComp = 2)
+  expect_equal(sum(fp$varExplained), 1)
+  i <- which(res$category %in% c("change", "gain", "loss"))[1]
+  cf <- S4Vectors::metadata(res)$coef[i, ]
+  Bg <- .evalBasis(timeBasis(), fp$grid)
+  d <- Bg %*% (cf[5:6] - cf[3:4])
+  expect_equal(drop(fp$meanCurve + fp$harmonics %*% fp$scores[1, ]),
+    drop(d - mean(d)),
+    tolerance = 1e-8, ignore_attr = TRUE
+  )
+})

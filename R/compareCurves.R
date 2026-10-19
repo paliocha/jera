@@ -288,11 +288,7 @@ compareCurves <- function(
   mB <- colSums(wq * Bq %*% t(cB))
   dq <- Bq %*% t(cA - cB)
   dq <- sweep(dq, 2, mA - mB)
-  tg <- if (periodic) {
-    seq(0, basis$period, length.out = ngrid + 1)[-(ngrid + 1)]
-  } else {
-    seq(basis$range[1], basis$range[2], length.out = ngrid)
-  }
+  tg <- .grid(basis, ngrid)
   Bg <- .evalBasis(basis, tg)
   fA <- sweep(Bg %*% t(cA), 2, mA)
   fB <- sweep(Bg %*% t(cB), 2, mB)
@@ -321,4 +317,12 @@ compareCurves <- function(
     out$l2Registered <- sqrt(d[cbind(seq_len(nrow(d)), s)])
   }
   out
+}
+
+.grid <- function(basis, ngrid) {
+  if (basis$type == "bspline") {
+    seq(basis$range[1], basis$range[2], length.out = ngrid)
+  } else {
+    seq(0, basis$period, length.out = ngrid + 1)[-(ngrid + 1)]
+  }
 }
