@@ -4,7 +4,14 @@
 \alias{plotCurves}
 \title{Plot a feature's data and fitted curves}
 \usage{
-plotCurves(res, feature, ngrid = 200L, col = c("#1b6ca8", "#d1495b"), ...)
+plotCurves(
+  res,
+  feature,
+  ngrid = 200L,
+  col = c("#1b6ca8", "#d1495b"),
+  level = 0.95,
+  ...
+)
 }
 \arguments{
 \item{res}{Output of \code{\link[=compareCurves]{compareCurves()}}.}
@@ -14,6 +21,9 @@ plotCurves(res, feature, ngrid = 200L, col = c("#1b6ca8", "#d1495b"), ...)
 \item{ngrid}{Number of points for the fitted curves.}
 
 \item{col}{Colours for the two groups.}
+
+\item{level}{Coverage of the pointwise confidence bands, from the
+coefficient covariance of the fit; \code{NA} for none.}
 
 \item{...}{Passed to \code{\link[graphics:plot]{graphics::plot()}}.}
 }

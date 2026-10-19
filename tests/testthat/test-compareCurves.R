@@ -88,14 +88,15 @@ test_that("functional PCA is orthonormal in L2 and reconstructs curves", {
   res <- compareCurves(se, basis = timeBasis("bspline", df = 6))
   fp <- functionalPCA(res, nComp = 6, ngrid = 2e4)
   H <- fp$harmonics
-  expect_equal(crossprod(H) / nrow(H), diag(ncol(H)),
+  tw <- c(0.5, rep(1, nrow(H) - 2), 0.5) / (nrow(H) - 1)
+  expect_equal(crossprod(H, tw * H), diag(ncol(H)),
     tolerance = 1e-3, ignore_attr = TRUE
   )
   expect_equal(sum(fp$varExplained), 1)
 
   ## cosinor curves span exactly two dimensions; scores reconstruct them
   res <- compareCurves(se)
-  fp <- functionalPCA(res, nComp = 2)
+  fp <- functionalPCA(res, nComp = 2, denoise = FALSE)
   expect_equal(sum(fp$varExplained), 1)
   i <- which(res$category %in% c("change", "gain", "loss"))[1]
   cf <- S4Vectors::metadata(res)$coef[i, ]
@@ -105,4 +106,59 @@ test_that("functional PCA is orthonormal in L2 and reconstructs curves", {
     drop(d - mean(d)),
     tolerance = 1e-8, ignore_attr = TRUE
   )
+})
+
+test_that("coefficient covariance matches DESeq2 standard errors", {
+  set.seed(5)
+  se <- simulateCurves(50)
+  res <- suppressMessages(compareCurves(se, engine = "DESeq2"))
+  se$c1 <- cos(2 * pi * se$time / 24)
+  se$s1 <- sin(2 * pi * se$time / 24)
+  dds <- DESeq2::DESeqDataSet(se, ~ group + group:c1 + group:s1)
+  dds <- suppressMessages(DESeq2::DESeq(dds, quiet = TRUE))
+  se1 <- unlist(S4Vectors::mcols(dds)[1, grep(
+    "^SE_", names(S4Vectors::mcols(dds))
+  )])
+  V <- S4Vectors::metadata(res)$vcov[1, , ]
+  ## same model, different parametrisation: compare the group-B intercept
+  expect_equal(sqrt(V[2, 2]), unname(se1[2]), tolerance = 1e-2)
+})
+
+test_that("propagated intervals cover the true values", {
+  set.seed(11)
+  se <- simulateCurves(300, prop = c(
+    arrhythmic = 0, same = 0.5,
+    change = 0.5, gain = 0, loss = 0
+  ))
+  rd <- SummarizedExperiment::rowData(se)
+  res <- compareCurves(se)
+  i <- seq_len(150)
+  u <- curveUncertainty(res, features = i, nsim = 300)
+  expect_gt(mean(u$ampALower <= rd$ampA[i] & rd$ampA[i] <= u$ampAUpper), 0.85)
+  ch <- which(rd$truth[i] == "change")
+  shift <- ((rd$phaseB - rd$phaseA + 12) %% 24 - 12)[ch]
+  expect_gt(mean(u$shiftLower[ch] <= shift & shift <= u$shiftUpper[ch]), 0.85)
+})
+
+test_that("denoised fPCA removes estimation variance", {
+  set.seed(3)
+  res <- compareCurves(simulateCurves(300))
+  raw <- functionalPCA(res, denoise = FALSE)
+  dn <- functionalPCA(res, denoise = TRUE)
+  expect_lt(sum(dn$values), sum(raw$values))
+  expect_true(all(dn$scoreSE > 0))
+})
+
+test_that("technical replicates are summed", {
+  set.seed(2)
+  se <- simulateCurves(50)
+  se$id <- seq_len(ncol(se))
+  y <- SummarizedExperiment::assay(se)
+  se2 <- SummarizedExperiment::SummarizedExperiment(list(counts = cbind(y, y)),
+    colData = rbind(SummarizedExperiment::colData(se),
+      SummarizedExperiment::colData(se)))
+  r2 <- compareCurves(se2, techRep = "id")
+  SummarizedExperiment::assay(se) <- 2L * SummarizedExperiment::assay(se)
+  r1 <- compareCurves(se)
+  expect_equal(r2$pDiff, r1$pDiff)
 })

@@ -9,6 +9,7 @@ compareCurves(
   time = "time",
   group = "group",
   batch = NULL,
+  techRep = NULL,
   basis = timeBasis(),
   method = c("test", "select"),
   engine = c("edgeR", "DESeq2"),
@@ -27,6 +28,13 @@ zero counts in all samples first.}
 \item{time, group, batch}{Names of \code{colData} columns: numeric sampling
 time, a two-level grouping (the first level is the reference), and
 an optional batch factor.}
+
+\item{techRep}{Optional \code{colData} column identifying the biological
+sample each column comes from. Technical replicates (columns with
+the same value) are summed before fitting, since the negative
+binomial dispersion models variation between biological replicates.
+Biological replicates need no special treatment: each is a separate
+column and their variation enters the coefficient covariance.}
 
 \item{basis}{A \code{\link[=timeBasis]{timeBasis()}}.}
 
@@ -51,7 +59,9 @@ time-varying.}
 A \code{DataFrame} with one row per feature: \code{category}, test
 p-values (\code{pRhythm}, \code{pA}, \code{pB}, \code{pDiff}; FDR-adjusted \code{qRhythm},
 \code{qDiff}) or Schwarz weights (\verb{w_*}), and the curve summaries.
-\code{metadata()} holds the fit used by \code{\link[=plotCurves]{plotCurves()}}.
+\code{metadata()} holds the fit, including the per-feature covariance
+of the log2 coefficients (\code{vcov}, features x p x p), used by
+\code{\link[=plotCurves]{plotCurves()}}, \code{\link[=curveUncertainty]{curveUncertainty()}} and \code{\link[=functionalPCA]{functionalPCA()}}.
 }
 \description{
 Models each feature's log expression as \code{group + group:basis(time)},

@@ -4,6 +4,8 @@
 #' @param feature Row name or index.
 #' @param ngrid Number of points for the fitted curves.
 #' @param col Colours for the two groups.
+#' @param level Coverage of the pointwise confidence bands, from the
+#'     coefficient covariance of the fit; `NA` for none.
 #' @param ... Passed to [graphics::plot()].
 #'
 #' @return `NULL`, invisibly; called for the plot. With a batch term the
@@ -17,7 +19,7 @@
 #' @export
 plotCurves <- function(
   res, feature, ngrid = 200L,
-  col = c("#1b6ca8", "#d1495b"), ...
+  col = c("#1b6ca8", "#d1495b"), level = 0.95, ...
 ) {
   md <- S4Vectors::metadata(res)
   i <- if (is.character(feature)) match(feature, rownames(res)) else feature
@@ -27,9 +29,20 @@ plotCurves <- function(
   tg <- seq(min(md$time), max(md$time), length.out = ngrid)
   Bg <- .evalBasis(md$basis, tg)
   K <- ncol(Bg)
+  p <- ncol(md$coef)
+  ## rows of the design for each group (reference batch)
+  XA <- cbind(1, 0, Bg, 0 * Bg, matrix(0, ngrid, p - 2 - 2 * K))
+  XB <- cbind(1, 1, 0 * Bg, Bg, matrix(0, ngrid, p - 2 - 2 * K))
   cf <- md$coef[i, ]
-  fA <- cf[1] + Bg %*% cf[2 + seq_len(K)]
-  fB <- cf[1] + cf[2] + Bg %*% cf[2 + K + seq_len(K)]
+  V <- md$vcov[i, , ]
+  z <- stats::qnorm(1 - (1 - level) / 2)
+  band <- function(X) {
+    f <- drop(X %*% cf)
+    se <- if (is.na(level)) 0 else sqrt(rowSums((X %*% V) * X))
+    cbind(f, f - z * se, f + z * se)
+  }
+  fA <- band(XA)
+  fB <- band(XB)
   y <- md$logNorm[i, ]
   graphics::plot(md$time, y,
     col = col[md$group], pch = 16,
@@ -39,8 +52,13 @@ plotCurves <- function(
       collapse = ": "
     ), ...
   )
-  graphics::lines(tg, fA, col = col[1], lwd = 2)
-  graphics::lines(tg, fB, col = col[2], lwd = 2)
+  for (k in seq_len(2)) {
+    f <- list(fA, fB)[[k]]
+    graphics::polygon(c(tg, rev(tg)), c(f[, 2], rev(f[, 3])),
+      col = grDevices::adjustcolor(col[k], 0.2), border = NA
+    )
+    graphics::lines(tg, f[, 1], col = col[k], lwd = 2)
+  }
   graphics::legend("topright", levels(md$group),
     col = col, pch = 16,
     lwd = 2, bty = "n"

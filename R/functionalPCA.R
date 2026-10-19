@@ -1,17 +1,32 @@
 #' Functional PCA of fitted curves
 #'
 #' Principal components of the fitted time courses as elements of
-#' \eqn{L^2(T)}, for instance to cluster the waveforms of changed genes.
-#' Each curve is centred over time (its mean level is ignored, as in
-#' [compareCurves()]); the cross-feature mean curve is then removed. With
-#' \eqn{\Phi} the basis (plus the constant function), \eqn{G = \int_T
-#' \Phi\Phi^\top dt / |T|} its Gram matrix (computed exactly by
-#' quadrature) and \eqn{\Sigma} the covariance of the coefficients, the
-#' covariance operator's eigenproblem is the matrix problem
+#' \eqn{L^2(T)}, for instance to cluster the waveforms of changed genes,
+#' with the estimation uncertainty of each curve propagated into the
+#' components and scores.
+#'
+#' Each curve \eqn{f_i = \phi^\top c_i} is centred over time (its mean
+#' level is ignored, as in [compareCurves()]). With \eqn{G} the Gram
+#' matrix of the centred basis, \eqn{G_{jk} = |T|^{-1} \int_T
+#' \tilde\phi_j \tilde\phi_k dt} (computed exactly by quadrature), the
+#' covariance operator's eigenproblem becomes the matrix problem
 #' \eqn{G^{1/2} \Sigma G^{1/2} u = \lambda u}, with eigenfunctions
-#' \eqn{\psi = \Phi^\top G^{-1/2} u} orthonormal in \eqn{L^2(T)}. This
-#' differs from PCA on basis coefficients or on sampled values whenever
-#' the basis is not orthonormal (e.g. B-splines).
+#' \eqn{\psi = \tilde\phi^\top G^{-1/2} u}, orthonormal in \eqn{L^2(T)}.
+#' This differs from PCA on basis coefficients or on sampled values
+#' whenever the basis is not orthonormal (e.g. B-splines).
+#'
+#' Fitted curves are estimates: \eqn{\hat c_i = c_i + e_i} with
+#' \eqn{e_i \sim N(0, V_i)} from the replicate-level fit. The covariance
+#' of the \eqn{\hat c_i} therefore overstates the variation of the true
+#' curves by the mean \eqn{\bar V}. With `denoise = TRUE` the
+#' eigenproblem uses \eqn{\Sigma = \widehat{\mathrm{Cov}}(\hat c) -
+#' \bar V} (negative eigenvalues set to 0), and scores are conditional
+#' expectations \eqn{E[\xi_i \mid \hat c_i] = \Lambda H^\top (\Sigma +
+#' V_i)^{-1} (\hat c_i - \mu)} as in PACE (Yao, Müller and Wang 2005),
+#' which shrinks poorly estimated curves towards the mean; `scoreSE` are
+#' the conditional standard deviations. With `denoise = FALSE` scores are
+#' projections \eqn{\langle f_i - \mu, \psi_k \rangle} and `scoreSE` their
+#' standard errors given the eigenfunctions.
 #'
 #' @param res Output of [compareCurves()].
 #' @param features Logical or integer index of rows of `res` to include;
@@ -21,13 +36,17 @@
 #' @param nComp Number of components to return.
 #' @param scale If `TRUE`, scale each centred curve to unit L2 norm so the
 #'     components describe waveform shape regardless of amplitude.
+#' @param denoise Remove estimation noise as described above.
 #' @param ngrid Number of grid points at which eigenfunctions are returned.
 #'
 #' @return A list with `values` (eigenvalues), `varExplained` (fraction of
-#'     total variance), `scores` (features x components), `grid`,
-#'     `harmonics` (eigenfunctions on `grid`, one column per component)
-#'     and `meanCurve`. Scores can be clustered directly, e.g. with
-#'     [stats::kmeans()].
+#'     total variance), `scores` and `scoreSE` (features x components),
+#'     `grid`, `harmonics` (eigenfunctions on `grid`, one column per
+#'     component) and `meanCurve`. Scores can be clustered directly, e.g.
+#'     with [stats::kmeans()].
+#'
+#' @references Yao F, Müller HG, Wang JL (2005). Functional data analysis
+#'     for sparse longitudinal data. J Am Stat Assoc 100:577-590.
 #'
 #' @examples
 #' set.seed(1)
@@ -42,51 +61,83 @@ functionalPCA <- function(
   res,
   features = res$category %in% c("change", "gain", "loss"),
   curves = c("difference", "A", "B"), nComp = 3L, scale = FALSE,
-  ngrid = 96L
+  denoise = TRUE, ngrid = 96L
 ) {
   curves <- match.arg(curves)
   md <- S4Vectors::metadata(res)
   b <- md$basis
   if (is.logical(features)) features <- which(features %in% TRUE)
-  if (length(features) < 2L) stop("need at least two features")
+  n <- length(features)
+  if (n < 2L) stop("need at least two features")
   K <- ncol(.evalBasis(b, .grid(b, 2L)))
+  iA <- 2 + seq_len(K)
+  iB <- iA + K
   cf <- md$coef[features, , drop = FALSE]
-  cA <- cf[, 2 + seq_len(K), drop = FALSE]
-  cB <- cf[, 2 + K + seq_len(K), drop = FALSE]
+  V <- md$vcov[features, , , drop = FALSE]
   C <- switch(curves,
-    difference = cB - cA,
-    A = cA,
-    B = cB
+    difference = cf[, iB, drop = FALSE] - cf[, iA, drop = FALSE],
+    A = cf[, iA, drop = FALSE],
+    B = cf[, iB, drop = FALSE]
+  )
+  V <- switch(curves,
+    difference = V[, iB, iB, drop = FALSE] + V[, iA, iA, drop = FALSE] -
+      V[, iA, iB, drop = FALSE] - V[, iB, iA, drop = FALSE],
+    A = V[, iA, iA, drop = FALSE],
+    B = V[, iB, iB, drop = FALSE]
   )
 
+  ## Gram matrix of the time-centred basis phi_j - mean(phi_j)
   q <- .quadrature(b)
-  Phi <- cbind(1, .evalBasis(b, q$t))
   w <- q$w / sum(q$w)
-  G <- crossprod(Phi, w * Phi)
-  ## constant coefficient set so that each curve has time-mean zero
-  C <- cbind(-(C %*% colSums(w * Phi[, -1, drop = FALSE])), C)
+  Bq <- .evalBasis(b, q$t)
+  m <- colSums(w * Bq)
+  Bq <- sweep(Bq, 2, m)
+  G <- crossprod(Bq, w * Bq)
   if (scale) {
+    # ponytail: V is rescaled by the estimated norm, ignoring the norm's
+    # own uncertainty; fine unless curves are close to flat.
     nrm <- sqrt(rowSums((C %*% G) * C))
-    C <- C / ifelse(nrm > 0, nrm, 1)
+    nrm <- ifelse(nrm > 0, nrm, 1)
+    C <- C / nrm
+    V <- V / nrm^2
   }
   mu <- colMeans(C)
   Cc <- sweep(C, 2, mu)
+  S <- crossprod(Cc) / (n - 1)
+  if (denoise) S <- S - apply(V, c(2, 3), mean)
 
   e <- eigen(G, symmetric = TRUE)
   Gh <- e$vectors %*% (sqrt(e$values) * t(e$vectors))
   Ghi <- e$vectors %*% (t(e$vectors) / sqrt(e$values))
-  s <- svd(Cc %*% Gh, nu = 0)
-  values <- s$d^2 / (nrow(Cc) - 1)
-  k <- seq_len(min(nComp, length(values)))
-  harm <- Ghi %*% s$v[, k, drop = FALSE]
-  scores <- Cc %*% G %*% harm
-  dimnames(scores) <- list(rownames(res)[features], paste0("PC", k))
+  ev <- eigen(Gh %*% S %*% Gh, symmetric = TRUE)
+  values <- pmax(ev$values, 0)
+  k <- seq_len(min(nComp, K))
+  H <- Ghi %*% ev$vectors[, k, drop = FALSE]
+  if (denoise) {
+    Sd <- Ghi %*% ev$vectors %*% (values * t(ev$vectors)) %*% Ghi
+    L <- diag(values[k], length(k))
+    post <- lapply(seq_len(n), function(i) {
+      A <- L %*% t(H) %*% solve(Sd + V[i, , ])
+      list(drop(A %*% Cc[i, ]), sqrt(pmax(diag(L - A %*% H %*% L), 0)))
+    })
+    scores <- t(vapply(post, `[[`, numeric(length(k)), 1))
+    scoreSE <- t(vapply(post, `[[`, numeric(length(k)), 2))
+  } else {
+    GH <- G %*% H
+    scores <- Cc %*% GH
+    scoreSE <- t(vapply(seq_len(n), function(i) {
+      sqrt(diag(t(GH) %*% V[i, , ] %*% GH))
+    }, numeric(length(k))))
+  }
+  dn <- list(rownames(res)[features], paste0("PC", k))
+  scores <- matrix(scores, n, length(k), dimnames = dn)
+  scoreSE <- matrix(scoreSE, n, length(k), dimnames = dn)
   tg <- .grid(b, ngrid)
-  Pg <- cbind(1, .evalBasis(b, tg))
+  Pg <- sweep(.evalBasis(b, tg), 2, m)
   list(
     values = values[k], varExplained = values[k] / sum(values),
-    scores = scores, grid = tg,
-    harmonics = `colnames<-`(Pg %*% harm, paste0("PC", k)),
+    scores = scores, scoreSE = scoreSE, grid = tg,
+    harmonics = `colnames<-`(Pg %*% H, paste0("PC", k)),
     meanCurve = drop(Pg %*% mu)
   )
 }

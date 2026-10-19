@@ -10,6 +10,7 @@ functionalPCA(
   curves = c("difference", "A", "B"),
   nComp = 3L,
   scale = FALSE,
+  denoise = TRUE,
   ngrid = 96L
 )
 }
@@ -27,28 +28,46 @@ group A, the change itself), \code{"A"} or \code{"B"}.}
 \item{scale}{If \code{TRUE}, scale each centred curve to unit L2 norm so the
 components describe waveform shape regardless of amplitude.}
 
+\item{denoise}{Remove estimation noise as described above.}
+
 \item{ngrid}{Number of grid points at which eigenfunctions are returned.}
 }
 \value{
 A list with \code{values} (eigenvalues), \code{varExplained} (fraction of
-total variance), \code{scores} (features x components), \code{grid},
-\code{harmonics} (eigenfunctions on \code{grid}, one column per component)
-and \code{meanCurve}. Scores can be clustered directly, e.g. with
-\code{\link[stats:kmeans]{stats::kmeans()}}.
+total variance), \code{scores} and \code{scoreSE} (features x components),
+\code{grid}, \code{harmonics} (eigenfunctions on \code{grid}, one column per
+component) and \code{meanCurve}. Scores can be clustered directly, e.g.
+with \code{\link[stats:kmeans]{stats::kmeans()}}.
 }
 \description{
 Principal components of the fitted time courses as elements of
-\eqn{L^2(T)}, for instance to cluster the waveforms of changed genes.
-Each curve is centred over time (its mean level is ignored, as in
-\code{\link[=compareCurves]{compareCurves()}}); the cross-feature mean curve is then removed. With
-\eqn{\Phi} the basis (plus the constant function), \eqn{G = \int_T
-\Phi\Phi^\top dt / |T|} its Gram matrix (computed exactly by
-quadrature) and \eqn{\Sigma} the covariance of the coefficients, the
-covariance operator's eigenproblem is the matrix problem
+\eqn{L^2(T)}, for instance to cluster the waveforms of changed genes,
+with the estimation uncertainty of each curve propagated into the
+components and scores.
+}
+\details{
+Each curve \eqn{f_i = \phi^\top c_i} is centred over time (its mean
+level is ignored, as in \code{\link[=compareCurves]{compareCurves()}}). With \eqn{G} the Gram
+matrix of the centred basis, \eqn{G_{jk} = |T|^{-1} \int_T
+\tilde\phi_j \tilde\phi_k dt} (computed exactly by quadrature), the
+covariance operator's eigenproblem becomes the matrix problem
 \eqn{G^{1/2} \Sigma G^{1/2} u = \lambda u}, with eigenfunctions
-\eqn{\psi = \Phi^\top G^{-1/2} u} orthonormal in \eqn{L^2(T)}. This
-differs from PCA on basis coefficients or on sampled values whenever
-the basis is not orthonormal (e.g. B-splines).
+\eqn{\psi = \tilde\phi^\top G^{-1/2} u}, orthonormal in \eqn{L^2(T)}.
+This differs from PCA on basis coefficients or on sampled values
+whenever the basis is not orthonormal (e.g. B-splines).
+
+Fitted curves are estimates: \eqn{\hat c_i = c_i + e_i} with
+\eqn{e_i \sim N(0, V_i)} from the replicate-level fit. The covariance
+of the \eqn{\hat c_i} therefore overstates the variation of the true
+curves by the mean \eqn{\bar V}. With \code{denoise = TRUE} the
+eigenproblem uses \eqn{\Sigma = \widehat{\mathrm{Cov}}(\hat c) -
+\bar V} (negative eigenvalues set to 0), and scores are conditional
+expectations \eqn{E[\xi_i \mid \hat c_i] = \Lambda H^\top (\Sigma +
+V_i)^{-1} (\hat c_i - \mu)} as in PACE (Yao, Müller and Wang 2005),
+which shrinks poorly estimated curves towards the mean; \code{scoreSE} are
+the conditional standard deviations. With \code{denoise = FALSE} scores are
+projections \eqn{\langle f_i - \mu, \psi_k \rangle} and \code{scoreSE} their
+standard errors given the eigenfunctions.
 }
 \examples{
 set.seed(1)
@@ -58,4 +77,8 @@ round(fp$varExplained, 2)
 cl <- kmeans(fp$scores[, 1:2], centers = 3)$cluster
 matplot(fp$grid, fp$harmonics, type = "l", xlab = "time")
 
+}
+\references{
+Yao F, Müller HG, Wang JL (2005). Functional data analysis
+for sparse longitudinal data. J Am Stat Assoc 100:577-590.
 }

@@ -100,6 +100,29 @@ head(chg[, c("ampA", "ampB", "peakA", "peakB", "shift", "l2",
 plotCurves(res, rownames(chg)[1])
 ```
 
+# Propagating replicate variance
+
+Biological replicates enter the model as separate samples, so their
+variation is part of the covariance of each feature's fitted
+coefficients (stored in `metadata(res)$vcov`). Technical replicates
+should instead be pooled: pass `techRep` naming the `colData` column
+that identifies the biological sample, and their counts are summed.
+
+The covariance is propagated to every functional summary. `plotCurves()`
+draws pointwise 95% bands (see above), and `curveUncertainty()` gives
+Monte Carlo standard errors and intervals for amplitudes, peak times,
+L2 distances and the registered shift (circular for periodic bases):
+
+```{r uncertainty}
+u <- curveUncertainty(res, nsim = 200)
+head(u[, c("shift", "shiftSE", "shiftLower", "shiftUpper", "l2", "l2SE")])
+```
+
+The intervals treat the dispersion estimate as known, so with few
+replicates they are slightly narrower than nominal (about 90% coverage
+for a nominal 95% with six time points and four replicates in our
+simulations).
+
 # Clustering waveforms with functional PCA
 
 `functionalPCA()` decomposes fitted curves in $L^2(T)$: the eigenproblem
@@ -119,6 +142,13 @@ matplot(fp$grid, fp$harmonics[, 1:2], type = "l", lty = 1,
 plot(fp$scores[, 1:2], col = cl, pch = 16)
 par(op)
 ```
+
+By default (`denoise = TRUE`) the average estimation covariance of the
+curves is subtracted from their between-feature covariance before the
+eigendecomposition, and scores are conditional expectations given each
+curve's own uncertainty (PACE; Yao, Müller and Wang 2005). Poorly
+estimated curves are shrunk towards the mean rather than spread out in
+score space, and `fp$scoreSE` gives each score's standard error.
 
 With cosinor fits every change curve is a sinusoid, so two components
 (cosine and sine, i.e. phase) explain all variance; richer bases give

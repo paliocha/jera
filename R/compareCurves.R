@@ -31,6 +31,12 @@
 #' @param time,group,batch Names of `colData` columns: numeric sampling
 #'     time, a two-level grouping (the first level is the reference), and
 #'     an optional batch factor.
+#' @param techRep Optional `colData` column identifying the biological
+#'     sample each column comes from. Technical replicates (columns with
+#'     the same value) are summed before fitting, since the negative
+#'     binomial dispersion models variation between biological replicates.
+#'     Biological replicates need no special treatment: each is a separate
+#'     column and their variation enters the coefficient covariance.
 #' @param basis A [timeBasis()].
 #' @param method `"test"` or `"select"`.
 #' @param engine `"edgeR"` (quasi-likelihood F-tests) or `"DESeq2"`
@@ -46,7 +52,9 @@
 #' @return A `DataFrame` with one row per feature: `category`, test
 #'     p-values (`pRhythm`, `pA`, `pB`, `pDiff`; FDR-adjusted `qRhythm`,
 #'     `qDiff`) or Schwarz weights (`w_*`), and the curve summaries.
-#'     `metadata()` holds the fit used by [plotCurves()].
+#'     `metadata()` holds the fit, including the per-feature covariance
+#'     of the log2 coefficients (`vcov`, features x p x p), used by
+#'     [plotCurves()], [curveUncertainty()] and [functionalPCA()].
 #'
 #' @references Pelikan A, Herzel H, Kramer A, Ananthasubramaniam B (2022).
 #'     Venn diagram analysis overestimates the extent of circadian rhythm
@@ -60,7 +68,7 @@
 #'
 #' @export
 compareCurves <- function(
-  se, time = "time", group = "group", batch = NULL,
+  se, time = "time", group = "group", batch = NULL, techRep = NULL,
   basis = timeBasis(), method = c("test", "select"),
   engine = c("edgeR", "DESeq2"), assay = 1L, rhythmFDR = 0.05,
   compareFDR = 0.05, ampCutoff = 0.5, weightCutoff = 0.6, ngrid = 96L
@@ -71,6 +79,17 @@ compareCurves <- function(
     stop("'se' must be a SummarizedExperiment")
   }
   cd <- SummarizedExperiment::colData(se)
+  y <- as.matrix(SummarizedExperiment::assay(se, assay))
+  if (!is.null(techRep)) {
+    id <- factor(cd[[techRep]], unique(cd[[techRep]]))
+    keep <- !duplicated(id)
+    if (any(cd[[time]] != cd[[time]][keep][id]) ||
+      any(cd[[group]] != cd[[group]][keep][id])) {
+      stop("technical replicates must share time and group")
+    }
+    y <- t(rowsum(t(y), id, reorder = FALSE))
+    cd <- cd[keep, , drop = FALSE]
+  }
   tt <- cd[[time]]
   g <- factor(cd[[group]])
   if (!is.numeric(tt) || anyNA(tt)) {
@@ -79,7 +98,6 @@ compareCurves <- function(
   if (nlevels(g) != 2L || anyNA(g)) {
     stop("colData column '", group, "' must have exactly two levels")
   }
-  y <- as.matrix(SummarizedExperiment::assay(se, assay))
   if (anyNA(y) || any(y < 0) || any(y != round(y))) {
     stop("the assay must contain non-negative integer counts")
   }
@@ -131,7 +149,7 @@ compareCurves <- function(
     check.names = FALSE
   )
   S4Vectors::metadata(out) <- list(
-    basis = basis, coef = fit$coef,
+    basis = basis, coef = fit$coef, vcov = fit$vcov,
     logNorm = fit$logNorm, time = tt, group = g, method = method,
     engine = engine
   )
@@ -202,6 +220,19 @@ compareCurves <- function(
 ## Fit the full model once; return log2-scale coefficients (intercept on
 ## the log2 normalized-count scale), log2 normalized data, a test for
 ## contrasts and a deviance for reduced designs at fixed dispersions.
+## Covariance of the log2 coefficients per feature from the NB Fisher
+## information, s2 * (X' W X)^-1 with W = mu / (1 + phi * mu); s2 is the
+## quasi-likelihood scale (1 for DESeq2). Returns features x p x p.
+.nbVcov <- function(X, mu, disp, s2 = 1) {
+  W <- mu / (1 + disp * mu)
+  V <- vapply(seq_len(nrow(W)), function(j) {
+    chol2inv(chol(crossprod(X, W[j, ] * X)))
+  }, matrix(0, ncol(X), ncol(X)))
+  V <- aperm(array(V, c(ncol(X), ncol(X), nrow(W))), c(3, 1, 2))
+  dimnames(V) <- list(rownames(mu), colnames(X), colnames(X))
+  V * s2 / log(2)^2
+}
+
 .engine <- function(engine, y, X) {
   if (engine == "edgeR") {
     d <- edgeR::normLibSizes(edgeR::DGEList(y))
@@ -211,6 +242,7 @@ compareCurves <- function(
     coef[, 1] <- coef[, 1] + log2(1e6)
     return(list(
       coef = coef, logNorm = edgeR::cpm(d, log = TRUE),
+      vcov = .nbVcov(X, qf$fitted.values, qf$dispersion, qf$s2.post),
       test = function(L) {
         edgeR::glmQLFTest(qf, contrast = L)$table$PValue
       },
@@ -234,10 +266,15 @@ compareCurves <- function(
       quiet = TRUE
     )
   }
-  coef <- stats::coef(wald(X))
+  full <- wald(X)
+  coef <- stats::coef(full)
   colnames(coef) <- colnames(X)
   list(
     coef = coef,
+    vcov = .nbVcov(
+      X, SummarizedExperiment::assay(full, "mu"),
+      DESeq2::dispersions(full)
+    ),
     logNorm = log2(DESeq2::counts(dds, normalized = TRUE) + 1),
     test = function(L) {
       S4Vectors::mcols(DESeq2::nbinomLRT(dds,
