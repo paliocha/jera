@@ -42,10 +42,12 @@
 #' through sample-level variation (as MOUTHWASH, Gerard and Stephens 2020,
 #' does for latent factors); the weight of no difference (`arrhythmic` or
 #' `same`) is then raised to a conservative Bayes-factor bound (Zhang,
-#' Carbonetto and Stephens 2026). `qRhythm`, `qDiff` and `qSame` are
-#' Bayesian FDRs (running means of the sorted posterior probabilities of
-#' the complement) for time variation, for a difference and for the same
-#' curves. DiffR features (`qDiff < compareFDR` and a minimum amplitude)
+#' Carbonetto and Stephens 2026). `qDiff` and `qSame` are Bayesian FDRs
+#' (running means of the sorted posterior probabilities of the
+#' complement) for a difference and for the same curves. Time variation
+#' is called from the rhythm test as in `"test"` (`pRhythm`, `qRhythm`):
+#' where most features are rhythmic, the empirical null cannot tell
+#' widespread small rhythms from shared noise. DiffR features (`qDiff < compareFDR` and a minimum amplitude)
 #' get their most probable class among `gain`, `loss` and `change`.
 #' `l2Shrunk` is the L2 norm of the posterior mean change curve; posterior
 #' mean change curves are stored for [functionalPCA()] with
@@ -221,7 +223,9 @@ compareCurves <- function(
   )
   res <- if (method == "mash") {
     ms <- .mashJoint(fit, basis, iA, iB)
-    r <- .byMash(ms$prob, eff, rhythmFDR, compareFDR, ampCutoff)
+    r <- .byMash(ms$prob, fit$test(L$rhythm), eff, rhythmFDR, compareFDR,
+      ampCutoff
+    )
     r$l2Shrunk <- ms$l2Shrunk
     attr(r, "mash") <- ms$mash
     r
@@ -290,13 +294,16 @@ compareCurves <- function(
 }
 
 ## Categories from the joint mash posterior probabilities: Bayesian FDRs
-## (running means of the sorted probabilities of the complement) for
-## time variation, for a difference (not arrhythmic and not the same
-## rhythm) and for the same rhythm; DiffR features get their most
-## probable class among gain, loss and change.
-.byMash <- function(prob, eff, rhythmFDR, compareFDR, ampCutoff) {
+## (running means of the sorted probabilities of the complement) for a
+## difference (not arrhythmic and not the same rhythm) and for the same
+## rhythm; DiffR features get their most probable class among gain, loss
+## and change. Time variation is called from the rhythm test's Storey
+## q-values: where most features are rhythmic, the empirical null cannot
+## tell widespread small rhythms from shared noise, which matters for
+## the sum of the curves but not for their difference.
+.byMash <- function(prob, pRhythm, eff, rhythmFDR, compareFDR, ampCutoff) {
   q <- list(
-    rhythm = .lfdrQ(prob[, "arrhythmic"]),
+    rhythm = .qvalue(pRhythm),
     diff = .lfdrQ(prob[, "arrhythmic"] + prob[, "same"]),
     same = .lfdrQ(1 - prob[, "same"])
   )
@@ -309,10 +316,12 @@ compareCurves <- function(
   )]
   call <- ifelse(diff, best, ifelse(rhy, "same", "arrhythmic"))
   colnames(prob) <- c("pArrhythmic", "pSame", "pGain", "pLoss", "pChange")
-  data.frame(
-    category = factor(call, .categories), prob,
+  out <- data.frame(
+    category = factor(call, .categories), prob, pRhythm,
     qRhythm = q$rhythm, qDiff = q$diff, qSame = q$same
   )
+  attr(out, "pi0") <- c(rhythm = attr(q$rhythm, "pi0"))
+  out
 }
 
 ## Storey q-values with pi0 estimated from the p-value distribution

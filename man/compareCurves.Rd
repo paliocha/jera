@@ -91,8 +91,8 @@ rhythm prefilter is needed, and one would bias the q-values (its
 statistic contains the difference; Bourgon et al. 2010).
 Features with a difference and a minimum amplitude are \code{change},
 \code{gain} or \code{loss} according to the per-group tests at \code{rhythmFDR}; the
-others are \code{same} if time-varying in either group, else \code{arrhythmic}. As in Pelikan et al., \code{same} means no change was
-detected. Evidence that the curves are the same comes from an
+others are \code{same} if time-varying in either group, else \code{arrhythmic}.
+As in Pelikan et al., \code{same} means no change was detected. Evidence that the curves are the same comes from an
 equivalence test of H0: the L2 norm of the change curve is at least
 \code{ampCutoff / sqrt(2)} (that of a cosine of amplitude \code{ampCutoff}),
 after Dette et al. (2018), computed exactly for Gaussian coefficient
@@ -120,10 +120,12 @@ by maximum likelihood, which absorb noise shared across features
 through sample-level variation (as MOUTHWASH, Gerard and Stephens 2020,
 does for latent factors); the weight of no difference (\code{arrhythmic} or
 \code{same}) is then raised to a conservative Bayes-factor bound (Zhang,
-Carbonetto and Stephens 2026). \code{qRhythm}, \code{qDiff} and \code{qSame} are
-Bayesian FDRs (running means of the sorted posterior probabilities of
-the complement) for time variation, for a difference and for the same
-curves. DiffR features (\code{qDiff < compareFDR} and a minimum amplitude)
+Carbonetto and Stephens 2026). \code{qDiff} and \code{qSame} are Bayesian FDRs
+(running means of the sorted posterior probabilities of the
+complement) for a difference and for the same curves. Time variation
+is called from the rhythm test as in \code{"test"} (\code{pRhythm}, \code{qRhythm}):
+where most features are rhythmic, the empirical null cannot tell
+widespread small rhythms from shared noise. DiffR features (\code{qDiff < compareFDR} and a minimum amplitude)
 get their most probable class among \code{gain}, \code{loss} and \code{change}.
 \code{l2Shrunk} is the L2 norm of the posterior mean change curve; posterior
 mean change curves are stored for \code{\link[=functionalPCA]{functionalPCA()}} with
