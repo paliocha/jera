@@ -18,10 +18,10 @@
 }
 
 ## Estimated FDR of the set {lfdr <= lfdr_i}: the running mean of the
-## sorted local false discovery rates.
+## sorted local false discovery rates (NA kept).
 .lfdrQ <- function(lfdr) {
-  o <- order(lfdr)
-  q <- numeric(length(lfdr))
+  q <- rep(NA_real_, length(lfdr))
+  o <- order(lfdr, na.last = NA)
   q[o] <- cumsum(lfdr[o]) / seq_along(o)
   q
 }
@@ -57,7 +57,8 @@
   }
   ok <- which(rowSums(is.finite(S)) == R & rowSums(is.finite(Z)) == R)
   strong <- intersect(which(.qvalue(fit$test(L$diff)) < 0.1), ok)
-  U <- mashr::cov_canonical(dat(ok[seq_len(min(2L, length(ok)))]),
+  U <- mashr::cov_canonical(
+    dat(ok[seq_len(min(2L, length(ok)))]),
     c("identity", "singletons")
   )
   if (length(strong) >= max(20L, 2L * R)) {
@@ -73,16 +74,12 @@
     lfdr = m$lfdr,
     l2Shrunk = sqrt(rowSums(post^2)),
     mash = list(
-      pi = m$pi,
+      pi = m$pi, nullCov = m$nullCov, nullAdd = m$nullAdd,
       posteriorDiff = `dimnames<-`(post %*% gr$Ghi, dimnames(d))
     )
   )
 }
 
-## The mash mixture fit with mashr's defaults (normalised prior
-## covariances, sqrt(2) grid, point mass at zero with null-biased prior
-## weight 10, mixture weights by mixsqp), but with likelihoods and
-## posteriors computed in C++ for per-feature error covariances V.
 ## M A_j M' for every slice of a J x K x K array A, as two mode products
 ## (two matrix multiplications) instead of a loop over j; returns
 ## J x R x R, symmetrised against rounding.
@@ -99,9 +96,17 @@
 ## covariances, sqrt(2) grid, point mass at zero with null-biased prior
 ## weight 10, mixture weights by mixsqp), but with likelihoods and
 ## posteriors computed in C++ for per-feature error covariances V.
+## With nullCov, the error covariances are calibrated as
+## L_j C L_j' + E (V_j = L_j L_j'), with the scale correction C and the
+## additive noise E common to all features, estimated by maximum
+## likelihood by EM jointly with the mixture weights: a multivariate
+## empirical null (Efron 2004), as mashr::estimate_null_correlation()
+## estimates a common V. It absorbs noise shared across features
+## through sample-level variation, which would otherwise be read as
+## small effects in every feature.
 ## Features whose effects or error covariance are unusable (non-finite,
 ## or not positive definite) get NA.
-.mixFit <- function(Z, V, Ulist, nullweight = 10) {
+.mixFit <- function(Z, V, Ulist, nullweight = 10, nullCov = TRUE) {
   J <- nrow(Z)
   R <- ncol(Z)
   S <- matrix(t(apply(V, 3, function(v) sqrt(diag(v)))), J, R)
@@ -116,28 +121,103 @@
     lapply(Ulist, `*`, g)
   }), recursive = FALSE))
   U <- array(unlist(U), c(R, R, length(U)))
-  ll <- .mixLoglik(Zo, V[, , ok, drop = FALSE], U)
-  mx <- apply(ll, 1, max)
-  ## the null component needs only V_j positive definite
-  use <- is.finite(mx)
-  lik <- exp(ll[use, , drop = FALSE] - mx[use])
-  P <- ncol(lik)
-  prior <- c(nullweight, rep(1, P - 1))
-  A <- rbind(diag(P), lik)
-  w <- c(prior - 1, rep(1, nrow(lik)))
-  pi <- mixsqp::mixsqp(A[w != 0, , drop = FALSE], w[w != 0], rep(1, P),
-    control = list(verbose = FALSE, eps = 1e-6, numiter.em = 20)
-  )$x
-  pi <- pi / sum(pi)
-  W <- lik * rep(pi, each = nrow(lik))
-  W <- W / rowSums(W)
+  Vo <- V[, , ok, drop = FALSE]
+  ## mixture weights by mixsqp given the error covariances Vs
+  weights <- function(Vs) {
+    ll <- .mixLoglik(Zo, Vs, U)
+    mx <- apply(ll, 1, max)
+    ## the null component needs only V_j positive definite
+    use <- is.finite(mx)
+    lik <- exp(ll[use, , drop = FALSE] - mx[use])
+    P <- ncol(lik)
+    A <- rbind(diag(P), lik)
+    w <- c(c(nullweight, rep(1, P - 1)) - 1, rep(1, nrow(lik)))
+    pi <- mixsqp::mixsqp(A[w != 0, , drop = FALSE], w[w != 0], rep(1, P),
+      control = list(verbose = FALSE, eps = 1e-6, numiter.em = 20)
+    )$x
+    pi <- pi / sum(pi)
+    W <- lik * rep(pi, each = nrow(lik))
+    rs <- rowSums(W)
+    list(
+      pi = pi, W = W / rs, use = use, Vs = Vs,
+      loglik = sum(log(rs) + mx[use])
+    )
+  }
+  C <- diag(R)
+  E <- matrix(0, R, R)
+  f <- weights(Vo)
+  if (nullCov) {
+    ## maximum likelihood for C = Lc Lc', E = Le Le' and the weights of the
+    ## components that carry weight (softmax, with the null penalty) by
+    ## L-BFGS, with exact gradients (Fisher's identity; .nullObjGrad).
+    ## The outer loop refreshes the active components with mixsqp over
+    ## all of them.
+    low <- lower.tri(C, diag = TRUE)
+    nl <- sum(low)
+    Lf <- function(x) `[<-`(matrix(0, R, R), low, x)
+    ## genes whose curves are not estimable carry no information on the
+    ## null and make the covariances numerically singular
+    g <- f$use & apply(So, 1, max) <= 10
+    Zu <- Zo[g, , drop = FALSE]
+    Vu <- Vo[, , g, drop = FALSE]
+    th <- c(diag(R)[low], diag(min(So), R)[low])
+    for (it in seq_len(5L)) {
+      act <- union(1L, which(f$pi > 1e-8 * max(f$pi)))
+      Ua <- U[, , act, drop = FALSE]
+      nw <- c(nullweight - 1, rep(0, length(act) - 1))
+      cache <- new.env()
+      obj <- function(x) {
+        if (!identical(x, cache$x)) {
+          Lc <- Lf(x[seq_len(nl)])
+          Le <- Lf(x[nl + seq_len(nl)])
+          eta <- x[-seq_len(2 * nl)]
+          pa <- exp(eta - max(eta))
+          pa <- pa / sum(pa)
+          Vs <- .scaleCov(Vu, tcrossprod(Lc)) + as.vector(tcrossprod(Le))
+          o <- .nullObjGrad(Zu, Vu, Vs, Ua, log(pa))
+          v <- -o$loglik - sum(nw * log(pa))
+          M <- o$M * -nrow(Zu)
+          list2env(list(
+            x = x, value = if (is.finite(v)) v else .Machine$double.xmax,
+            grad = c(
+              (M[, , 1] %*% Lc)[low], (M[, , 2] %*% Le)[low],
+              -(o$ws - nrow(Zu) * pa + nw - sum(nw) * pa)
+            )
+          ), cache)
+        }
+        cache
+      }
+      op <- stats::optim(c(th, log(pmax(f$pi[act], 1e-12))),
+        function(x) obj(x)$value, function(x) obj(x)$grad,
+        method = "L-BFGS-B",
+        ## log-likelihood changes below ~0.01 do not matter here
+        control = list(
+          maxit = 200L,
+          factr = 1e-2 / .Machine$double.eps / abs(f$loglik),
+          parscale = c(rep(1, nl), rep(stats::median(So), nl), rep(1, length(act)))
+        )
+      )
+      th <- op$par[seq_len(2 * nl)]
+      C <- tcrossprod(Lf(th[seq_len(nl)]))
+      E <- tcrossprod(Lf(th[nl + seq_len(nl)]))
+      old <- f$loglik
+      f <- weights(.scaleCov(Vo, C) + as.vector(E))
+      if (abs(f$loglik - old) < 0.1) break
+    }
+  }
+  pi <- f$pi
+  W <- f$W
+  use <- f$use
+  Vs <- f$Vs
   idx <- which(ok)[use]
   lfdr <- rep(NA_real_, J)
   lfdr[idx] <- W[, 1]
   post <- matrix(NA_real_, J, R, dimnames = dimnames(Z))
   post[idx, ] <- .mixPosteriorMean(
-    Zo[use, , drop = FALSE],
-    V[, , which(ok)[use], drop = FALSE], U, W
+    Zo[use, , drop = FALSE], Vs[, , use, drop = FALSE], U, W
   )
-  list(lfdr = lfdr, pi = pi, posteriorMean = post)
+  list(
+    lfdr = lfdr, pi = pi, posteriorMean = post, nullCov = C,
+    nullAdd = E
+  )
 }

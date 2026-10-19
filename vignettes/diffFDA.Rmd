@@ -48,9 +48,13 @@ se
 truth <- SummarizedExperiment::rowData(se)$truth
 ```
 
-Hypothesis testing (default) keeps features that are time-varying in
-either group (`rhythmFDR`, `ampCutoff`) and tests whether their curves
-differ (`compareFDR`):
+Hypothesis testing (default) tests whether the two curves differ
+(`compareFDR`) in every expressed gene. Curves that differ must vary over
+time in at least one group, so no rhythm prefilter is needed; one would
+make the q-values anti-conservative, because "rhythmic in either group"
+contains the difference itself. Genes that differ, with a minimum
+amplitude (`ampCutoff`), are then classed as change, gain or loss from the
+per-group rhythm tests (`rhythmFDR`):
 
 ```{r test}
 res <- compareCurves(se, time = "time", group = "group")
@@ -164,8 +168,10 @@ across genes, including a point mass at "no change" and covariance
 patterns from the strongest changes (flashier factors and PCA, refined by
 extreme deconvolution). Each gene gets a local false discovery rate
 (`lfdr`, its posterior probability of no change). `qDiff` is then the
-average `lfdr` of the genes called, i.e. a Bayesian FDR, which stays
-valid after the rhythm prefilter.
+average `lfdr` of the genes called, i.e. a Bayesian FDR. Noise shared
+across genes through sample-level variation would otherwise look like a
+small change in every gene; a multivariate empirical null, estimated with
+the prior, absorbs it.
 
 ```{r mash, eval = requireNamespace("mashr", quietly = TRUE) && requireNamespace("flashier", quietly = TRUE) && requireNamespace("mixsqp", quietly = TRUE)}
 mres <- compareCurves(se, method = "mash")

@@ -16,11 +16,10 @@ compareCurves(
   assay = 1L,
   rhythmFDR = 0.05,
   compareFDR = 0.05,
-  ampCutoff = 0.5,
+  ampCutoff = 0.25,
   weightCutoff = 0.6,
   ngrid = 96L,
-  filter = TRUE,
-  sampleWeights = FALSE
+  filter = TRUE
 )
 }
 \arguments{
@@ -52,11 +51,13 @@ q-values (Storey and Tibshirani 2003, via the qvalue package). The
 null proportion \eqn{\pi_0} is estimated from each set of p-values
 and stored in \code{metadata(res)$pi0}; where it cannot be estimated
 (too few tests) \eqn{\pi_0 = 1} is used, which equals
-Benjamini-Hochberg. Second-stage tests (\code{pA}, \code{pB}, \code{pDiff}) are
-corrected among the features kept by the first stage.}
+Benjamini-Hochberg. All q-values are computed among all (kept)
+features.}
 
-\item{ampCutoff}{Minimum amplitude (log2) for a feature to count as
-time-varying.}
+\item{ampCutoff}{Minimum amplitude (log2, half the peak-to-trough
+range as \code{ampA}/\code{ampB}) for a feature to count as time-varying. The
+default 0.25 equals compareRhythms' \code{amp_cutoff = 0.5}, which is a
+peak-to-trough range.}
 
 \item{weightCutoff}{Minimum Schwarz weight for model selection.}
 
@@ -68,11 +69,6 @@ others keep their rows with \code{NA} results (as in DESeq2's
 independent filtering), and q-values are computed among the kept
 features. If \code{FALSE}, features with zero counts in all samples are
 an error.}
-
-\item{sampleWeights}{If \code{TRUE} (edgeR only), down-weight noisier
-libraries by sample quality weights from
-\code{limma::voomWithQualityWeights()}, used both in the fit and in the
-coefficient covariance.}
 }
 \value{
 A \code{DataFrame} with one row per feature: \code{category}, test
@@ -89,25 +85,33 @@ features as \code{arrhythmic}, \code{same}, \code{change}, \code{gain} (time-var
 in the second group) or \code{loss} (time-varying only in the first group).
 }
 \details{
-With \code{method = "test"} (the hypothesis-testing approach of Pelikan et
-al. 2022) features time-varying in either group are kept at
-\code{rhythmFDR}, plus a minimum amplitude, then the group curves are
-compared with a joint test of the group-by-basis interaction at
-\code{compareFDR}. With \code{method = "select"} the five nested models are
+With \code{method = "test"} (after the hypothesis-testing approach of
+Pelikan et al. 2022) the group curves are compared with a joint test of
+the group-by-basis interaction at \code{compareFDR}, among all features:
+differing curves imply time variation in at least one group, so no
+rhythm prefilter is needed, and one would bias the q-values (its
+statistic contains the difference; Bourgon et al. 2010). Features with
+a difference and a minimum amplitude are \code{change}, \code{gain} or \code{loss}
+according to the per-group tests at \code{rhythmFDR}; the others are \code{same}
+if time-varying in either group, else \code{arrhythmic}. With \code{method = "select"} the five nested models are
 compared by BIC, and the best model is reported when its Schwarz weight
 exceeds \code{weightCutoff} (otherwise \code{unclassified}).
 
-\code{method = "mash"} keeps the first stage of \code{"test"} but replaces the
+\code{method = "mash"} keeps the rhythm calls of \code{"test"} but replaces the
 p-value test of curve differences by multivariate adaptive shrinkage
 (mashr; Urbut et al. 2019). Each feature's change curve (group B minus
 A) is expressed in L2-orthonormal coordinates with its own error
 covariance, and a mixture of multivariate normal priors is learned
 across features, including a point mass at no change and data-driven
 covariances (flashier factors and PCA refined by extreme
-deconvolution) from the strongest changes. \code{lfdr} is each feature's
+deconvolution) from the strongest changes. The error covariances are
+calibrated by a multivariate empirical null (Efron 2004): a scale
+correction and an additive noise term common to all features,
+estimated with the mixture by maximum likelihood, which absorb noise
+shared across features through sample-level variation (as MOUTHWASH,
+Gerard and Stephens 2020, does for latent factors). \code{lfdr} is each feature's
 posterior probability of no change, \code{qDiff} the estimated FDR (mean
-\code{lfdr}) of the features at least as significant among the prefiltered
-ones, and \code{l2Shrunk} the L2 norm of the posterior mean change curve.
+\code{lfdr}) of the features at least as significant, and \code{l2Shrunk} the L2 norm of the posterior mean change curve.
 Posterior mean change curves are stored for \code{\link[=functionalPCA]{functionalPCA()}} with
 \code{curves = "mash"}. Requires the mashr, flashier and mixsqp packages;
 the mixture likelihoods and posteriors, which mashr only computes in R
@@ -134,11 +138,22 @@ table(truth = SummarizedExperiment::rowData(se)$truth, res$category)
 
 }
 \references{
+Bourgon R, Gentleman R, Huber W (2010). Independent
+filtering increases detection power for high-throughput
+experiments. PNAS 107:9546-9551.
+
+\if{html}{\out{<div class="sourceCode">}}\preformatted{Efron B (2004). Large-scale simultaneous hypothesis testing: the
+choice of a null hypothesis. JASA 99:96-104.
+
+Gerard D, Stephens M (2020). Empirical Bayes shrinkage and false
+discovery rate estimation, allowing for unwanted variation.
+Biostatistics 21:15-32.
+
 Urbut SM, Wang G, Carbonetto P, Stephens M (2019). Flexible
 statistical methods for estimating and testing effects in genomic
 studies with multiple conditions. Nat Genet 51:187-195.
 
-\if{html}{\out{<div class="sourceCode">}}\preformatted{Storey JD, Tibshirani R (2003). Statistical significance
+Storey JD, Tibshirani R (2003). Statistical significance
 for genomewide studies. PNAS 100:9440-9445.
 
 Pelikan A, Herzel H, Kramer A, Ananthasubramaniam B (2022).

@@ -5,25 +5,33 @@
 #' features as `arrhythmic`, `same`, `change`, `gain` (time-varying only
 #' in the second group) or `loss` (time-varying only in the first group).
 #'
-#' With `method = "test"` (the hypothesis-testing approach of Pelikan et
-#' al. 2022) features time-varying in either group are kept at
-#' `rhythmFDR`, plus a minimum amplitude, then the group curves are
-#' compared with a joint test of the group-by-basis interaction at
-#' `compareFDR`. With `method = "select"` the five nested models are
+#' With `method = "test"` (after the hypothesis-testing approach of
+#' Pelikan et al. 2022) the group curves are compared with a joint test of
+#' the group-by-basis interaction at `compareFDR`, among all features:
+#' differing curves imply time variation in at least one group, so no
+#' rhythm prefilter is needed, and one would bias the q-values (its
+#' statistic contains the difference; Bourgon et al. 2010). Features with
+#' a difference and a minimum amplitude are `change`, `gain` or `loss`
+#' according to the per-group tests at `rhythmFDR`; the others are `same`
+#' if time-varying in either group, else `arrhythmic`. With `method = "select"` the five nested models are
 #' compared by BIC, and the best model is reported when its Schwarz weight
 #' exceeds `weightCutoff` (otherwise `unclassified`).
 #'
-#' `method = "mash"` keeps the first stage of `"test"` but replaces the
+#' `method = "mash"` keeps the rhythm calls of `"test"` but replaces the
 #' p-value test of curve differences by multivariate adaptive shrinkage
 #' (mashr; Urbut et al. 2019). Each feature's change curve (group B minus
 #' A) is expressed in L2-orthonormal coordinates with its own error
 #' covariance, and a mixture of multivariate normal priors is learned
 #' across features, including a point mass at no change and data-driven
 #' covariances (flashier factors and PCA refined by extreme
-#' deconvolution) from the strongest changes. `lfdr` is each feature's
+#' deconvolution) from the strongest changes. The error covariances are
+#' calibrated by a multivariate empirical null (Efron 2004): a scale
+#' correction and an additive noise term common to all features,
+#' estimated with the mixture by maximum likelihood, which absorb noise
+#' shared across features through sample-level variation (as MOUTHWASH,
+#' Gerard and Stephens 2020, does for latent factors). `lfdr` is each feature's
 #' posterior probability of no change, `qDiff` the estimated FDR (mean
-#' `lfdr`) of the features at least as significant among the prefiltered
-#' ones, and `l2Shrunk` the L2 norm of the posterior mean change curve.
+#' `lfdr`) of the features at least as significant, and `l2Shrunk` the L2 norm of the posterior mean change curve.
 #' Posterior mean change curves are stored for [functionalPCA()] with
 #' `curves = "mash"`. Requires the mashr, flashier and mixsqp packages;
 #' the mixture likelihoods and posteriors, which mashr only computes in R
@@ -63,10 +71,12 @@
 #'     null proportion \eqn{\pi_0} is estimated from each set of p-values
 #'     and stored in `metadata(res)$pi0`; where it cannot be estimated
 #'     (too few tests) \eqn{\pi_0 = 1} is used, which equals
-#'     Benjamini-Hochberg. Second-stage tests (`pA`, `pB`, `pDiff`) are
-#'     corrected among the features kept by the first stage.
-#' @param ampCutoff Minimum amplitude (log2) for a feature to count as
-#'     time-varying.
+#'     Benjamini-Hochberg. All q-values are computed among all (kept)
+#'     features.
+#' @param ampCutoff Minimum amplitude (log2, half the peak-to-trough
+#'     range as `ampA`/`ampB`) for a feature to count as time-varying. The
+#'     default 0.25 equals compareRhythms' `amp_cutoff = 0.5`, which is a
+#'     peak-to-trough range.
 #' @param weightCutoff Minimum Schwarz weight for model selection.
 #' @param ngrid Number of grid points for curve summaries.
 #' @param filter If `TRUE`, fit only features with enough counts to be
@@ -75,10 +85,6 @@
 #'     independent filtering), and q-values are computed among the kept
 #'     features. If `FALSE`, features with zero counts in all samples are
 #'     an error.
-#' @param sampleWeights If `TRUE` (edgeR only), down-weight noisier
-#'     libraries by sample quality weights from
-#'     `limma::voomWithQualityWeights()`, used both in the fit and in the
-#'     coefficient covariance.
 #'
 #' @return A `DataFrame` with one row per feature: `category`, test
 #'     p-values (`pRhythm`, `pA`, `pB`, `pDiff`; Storey q-values
@@ -87,7 +93,18 @@
 #'     of the log2 coefficients (`vcov`, features x p x p), used by
 #'     [plotCurves()], [curveUncertainty()] and [functionalPCA()].
 #'
-#' @references Urbut SM, Wang G, Carbonetto P, Stephens M (2019). Flexible
+#' @references Bourgon R, Gentleman R, Huber W (2010). Independent
+#'     filtering increases detection power for high-throughput
+#'     experiments. PNAS 107:9546-9551.
+#'
+#'     Efron B (2004). Large-scale simultaneous hypothesis testing: the
+#'     choice of a null hypothesis. JASA 99:96-104.
+#'
+#'     Gerard D, Stephens M (2020). Empirical Bayes shrinkage and false
+#'     discovery rate estimation, allowing for unwanted variation.
+#'     Biostatistics 21:15-32.
+#'
+#'     Urbut SM, Wang G, Carbonetto P, Stephens M (2019). Flexible
 #'     statistical methods for estimating and testing effects in genomic
 #'     studies with multiple conditions. Nat Genet 51:187-195.
 #'
@@ -111,14 +128,11 @@ compareCurves <- function(
   se, time = "time", group = "group", batch = NULL, techRep = NULL,
   basis = timeBasis(), method = c("test", "select", "mash"),
   engine = c("edgeR", "DESeq2"), assay = 1L, rhythmFDR = 0.05,
-  compareFDR = 0.05, ampCutoff = 0.5, weightCutoff = 0.6, ngrid = 96L,
-  filter = TRUE, sampleWeights = FALSE
+  compareFDR = 0.05, ampCutoff = 0.25, weightCutoff = 0.6, ngrid = 96L,
+  filter = TRUE
 ) {
   method <- match.arg(method)
   engine <- match.arg(engine)
-  if (sampleWeights && engine != "edgeR") {
-    stop("'sampleWeights' needs engine = \"edgeR\"")
-  }
   if (!methods::is(se, "SummarizedExperiment")) {
     stop("'se' must be a SummarizedExperiment")
   }
@@ -183,7 +197,7 @@ compareCurves <- function(
     diff = I[, iB, drop = FALSE] - I[, iA, drop = FALSE]
   )
 
-  fit <- .engine(engine, y, X, sampleWeights)
+  fit <- .engine(engine, y, X)
   eff <- .curveEffects(
     basis, .estimable(fit$coef, fit$vcov, iA),
     .estimable(fit$coef, fit$vcov, iB), ngrid
@@ -223,34 +237,25 @@ compareCurves <- function(
 .byTest <- function(fit, L, eff, rhythmFDR, compareFDR, ampCutoff,
                     lfdr = NULL) {
   p <- lapply(L, fit$test)
-  qRhythm <- .qvalue(p$rhythm)
-  rhy <- (qRhythm < rhythmFDR &
-    pmax(eff$ampA, eff$ampB) >= ampCutoff) %in% TRUE
-  ## second-stage tests are corrected among the prefiltered features
-  adj <- function(x) {
-    q <- rep(NA_real_, length(x))
-    qq <- .qvalue(x[rhy])
-    q[rhy] <- qq
-    attr(q, "pi0") <- attr(qq, "pi0")
-    q
-  }
-  qDiff <- if (is.null(lfdr)) {
-    adj(p$diff)
-  } else {
-    ## Bayesian FDR of the selected set: valid after any selection
-    q <- rep(NA_real_, length(lfdr))
-    q[rhy] <- .lfdrQ(lfdr[rhy])
-    q
-  }
-  qA <- adj(p$A)
-  qB <- adj(p$B)
-  rhyA <- (qA < rhythmFDR & eff$ampA >= ampCutoff) %in% TRUE
-  rhyB <- (qB < rhythmFDR & eff$ampB >= ampCutoff) %in% TRUE
-  call <- ifelse(!rhy, "arrhythmic",
-    ifelse(!(qDiff < compareFDR) %in% TRUE, "same",
-      ifelse(rhyA == rhyB, "change", ifelse(rhyA, "loss", "gain"))
-    )
+  q <- lapply(p, .qvalue)
+  ## all q-values over all features: a difference between curves implies
+  ## time variation in at least one group, so DiffR needs no rhythm
+  ## prefilter, whose selection would make Storey q-values
+  ## anti-conservative (the prefilter statistic contains the difference)
+  if (!is.null(lfdr)) q$diff <- .lfdrQ(lfdr)
+  big <- pmax(eff$ampA, eff$ampB) >= ampCutoff
+  diff <- (q$diff < compareFDR & big) %in% TRUE
+  rhy <- (q$rhythm < rhythmFDR & big) %in% TRUE
+  rhyA <- (q$A < rhythmFDR & eff$ampA >= ampCutoff) %in% TRUE
+  rhyB <- (q$B < rhythmFDR & eff$ampB >= ampCutoff) %in% TRUE
+  call <- ifelse(diff,
+    ifelse(rhyA == rhyB, "change", ifelse(rhyA, "loss", "gain")),
+    ifelse(rhy, "same", "arrhythmic")
   )
+  qRhythm <- q$rhythm
+  qDiff <- q$diff
+  qA <- q$A
+  qB <- q$B
   out <- data.frame(
     category = factor(call, .categories), pRhythm = p$rhythm,
     qRhythm, pA = p$A, pB = p$B, pDiff = p$diff, qDiff
@@ -318,9 +323,9 @@ compareCurves <- function(
 ## Covariance of the log2 coefficients per feature from the NB Fisher
 ## information, s2 * (X' W X)^-1 with W = mu / (1 + phi * mu); s2 is the
 ## quasi-likelihood scale (1 for DESeq2). Returns features x p x p.
-.nbVcov <- function(X, mu, disp, s2 = 1, w = 1) {
+.nbVcov <- function(X, mu, disp, s2 = 1) {
   p <- ncol(X)
-  W <- mu / (1 + disp * mu) * rep(w, each = nrow(mu))
+  W <- mu / (1 + disp * mu)
   ## all information matrices X' W_j X at once: W (J x n) times the
   ## row-wise Kronecker products x_i (x) x_i (n x p^2), i.e. Khatri-Rao
   Q <- X[, rep(seq_len(p), p), drop = FALSE] *
@@ -333,14 +338,9 @@ compareCurves <- function(
   V * s2 / log(2)^2
 }
 
-.engine <- function(engine, y, X, sampleWeights = FALSE) {
+.engine <- function(engine, y, X) {
   if (engine == "edgeR") {
     d <- edgeR::normLibSizes(edgeR::DGEList(y))
-    w <- 1
-    if (sampleWeights) {
-      w <- limma::voomWithQualityWeights(d, X)$targets$sample.weights
-      d$weights <- matrix(w, nrow(y), ncol(y), byrow = TRUE)
-    }
     d <- edgeR::estimateDisp(d, X)
     qf <- edgeR::glmQLFit(d, X)
     coef <- qf$coefficients / log(2)
@@ -350,7 +350,7 @@ compareCurves <- function(
     disp <- qf$dispersion / (qf$average.ql.dispersion %||% 1)
     return(list(
       coef = coef, logNorm = edgeR::cpm(d, log = TRUE),
-      vcov = .nbVcov(X, qf$fitted.values, disp, qf$s2.post, w),
+      vcov = .nbVcov(X, qf$fitted.values, disp, qf$s2.post),
       test = function(L) {
         edgeR::glmQLFTest(qf, contrast = L)$table$PValue
       },

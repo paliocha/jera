@@ -48,11 +48,40 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
+// scaleCov
+Rcpp::NumericVector scaleCov(const Rcpp::NumericVector& V, const Rcpp::NumericMatrix& C);
+RcppExport SEXP _diffFDA_scaleCov(SEXP VSEXP, SEXP CSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< const Rcpp::NumericVector& >::type V(VSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::NumericMatrix& >::type C(CSEXP);
+    rcpp_result_gen = Rcpp::wrap(scaleCov(V, C));
+    return rcpp_result_gen;
+END_RCPP
+}
+// nullObjGrad
+Rcpp::List nullObjGrad(const Rcpp::NumericMatrix& Z, const Rcpp::NumericVector& V, const Rcpp::NumericVector& Vs, const Rcpp::NumericVector& U, const Rcpp::NumericVector& lp);
+RcppExport SEXP _diffFDA_nullObjGrad(SEXP ZSEXP, SEXP VSEXP, SEXP VsSEXP, SEXP USEXP, SEXP lpSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< const Rcpp::NumericMatrix& >::type Z(ZSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::NumericVector& >::type V(VSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::NumericVector& >::type Vs(VsSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::NumericVector& >::type U(USEXP);
+    Rcpp::traits::input_parameter< const Rcpp::NumericVector& >::type lp(lpSEXP);
+    rcpp_result_gen = Rcpp::wrap(nullObjGrad(Z, V, Vs, U, lp));
+    return rcpp_result_gen;
+END_RCPP
+}
 
 static const R_CallMethodDef CallEntries[] = {
     {"_diffFDA_mixLoglik", (DL_FUNC) &_diffFDA_mixLoglik, 3},
     {"_diffFDA_mixPosteriorMean", (DL_FUNC) &_diffFDA_mixPosteriorMean, 4},
     {"_diffFDA_cholInverse", (DL_FUNC) &_diffFDA_cholInverse, 1},
+    {"_diffFDA_scaleCov", (DL_FUNC) &_diffFDA_scaleCov, 2},
+    {"_diffFDA_nullObjGrad", (DL_FUNC) &_diffFDA_nullObjGrad, 5},
     {NULL, NULL, 0}
 };
 

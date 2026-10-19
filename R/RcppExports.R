@@ -13,3 +13,11 @@
     .Call(`_diffFDA_cholInverse`, A)
 }
 
+.scaleCov <- function(V, C) {
+    .Call(`_diffFDA_scaleCov`, V, C)
+}
+
+.nullObjGrad <- function(Z, V, Vs, U, lp) {
+    .Call(`_diffFDA_nullObjGrad`, Z, V, Vs, U, lp)
+}
+

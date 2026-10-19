@@ -248,7 +248,7 @@ test_that("compiled mixture fit reproduces mashr::mash", {
   )
   U <- mashr::cov_canonical(d, c("identity", "singletons"))
   m <- mashr::mash(d, U, algorithm.version = "R", verbose = FALSE)
-  f <- .mixFit(B, V, U)
+  f <- .mixFit(B, V, U, nullCov = FALSE)
   expect_equal(f$lfdr, unname(m$posterior_weights[, "null"]), tolerance = 1e-6)
   expect_equal(f$posteriorMean, m$result$PosteriorMean,
     tolerance = 1e-6, ignore_attr = TRUE
