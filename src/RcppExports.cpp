@@ -88,6 +88,21 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
+// mixLfsr
+Rcpp::NumericMatrix mixLfsr(const Rcpp::NumericMatrix& Z, const Rcpp::NumericVector& V, const Rcpp::NumericVector& U, const Rcpp::NumericMatrix& W, const Rcpp::NumericMatrix& A);
+RcppExport SEXP _diffFDA_mixLfsr(SEXP ZSEXP, SEXP VSEXP, SEXP USEXP, SEXP WSEXP, SEXP ASEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< const Rcpp::NumericMatrix& >::type Z(ZSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::NumericVector& >::type V(VSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::NumericVector& >::type U(USEXP);
+    Rcpp::traits::input_parameter< const Rcpp::NumericMatrix& >::type W(WSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::NumericMatrix& >::type A(ASEXP);
+    rcpp_result_gen = Rcpp::wrap(mixLfsr(Z, V, U, W, A));
+    return rcpp_result_gen;
+END_RCPP
+}
 
 static const R_CallMethodDef CallEntries[] = {
     {"_diffFDA_mixLoglik", (DL_FUNC) &_diffFDA_mixLoglik, 3},
@@ -96,6 +111,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"_diffFDA_scaleCov", (DL_FUNC) &_diffFDA_scaleCov, 2},
     {"_diffFDA_nullObjGrad", (DL_FUNC) &_diffFDA_nullObjGrad, 5},
     {"_diffFDA_equivP", (DL_FUNC) &_diffFDA_equivP, 3},
+    {"_diffFDA_mixLfsr", (DL_FUNC) &_diffFDA_mixLfsr, 5},
     {NULL, NULL, 0}
 };
 

@@ -49,6 +49,11 @@
 #' where most features are rhythmic, the empirical null cannot tell
 #' widespread small rhythms from shared noise. DiffR features (`qDiff < compareFDR` and a minimum amplitude)
 #' get their most probable class among `gain`, `loss` and `change`.
+#' `lfsrMin` is the smallest local false sign rate (Stephens 2017) of the
+#' centred change curve over the time grid, and `hoursDiff` the time over
+#' which it is below `compareFDR`, i.e. when the curves credibly differ in
+#' a known direction; the full lfsr curves are in
+#' `metadata(res)$mash$lfsr` and shaded by [plotCurves()].
 #' `l2Shrunk` is the L2 norm of the posterior mean change curve; posterior
 #' mean change curves are stored for [functionalPCA()] with
 #' `curves = "mash"`. Requires the mixsqp package; likelihoods and
@@ -109,7 +114,10 @@
 #'     of the log2 coefficients (`vcov`, features x p x p), used by
 #'     [plotCurves()], [curveUncertainty()] and [functionalPCA()].
 #'
-#' @references Dette H, Moellenhoff K, Volgushev S, Bretz F (2018).
+#' @references Stephens M (2017). False discovery rates: a new deal.
+#'     Biostatistics 18:275-294.
+#'
+#'     Dette H, Moellenhoff K, Volgushev S, Bretz F (2018).
 #'     Equivalence of regression curves. JASA 113:711-729.
 #'
 #'     Bourgon R, Gentleman R, Huber W (2010). Independent
@@ -222,11 +230,15 @@ compareCurves <- function(
     .estimable(fit$coef, fit$vcov, iB), ngrid
   )
   res <- if (method == "mash") {
-    ms <- .mashJoint(fit, basis, iA, iB)
+    ms <- .mashJoint(fit, basis, iA, iB, ngrid)
     r <- .byMash(ms$prob, fit$test(L$rhythm), eff, rhythmFDR, compareFDR,
       ampCutoff
     )
     r$l2Shrunk <- ms$l2Shrunk
+    ## when the curves differ: the time spent with a credible sign
+    r$lfsrMin <- apply(ms$lfsr, 1, min)
+    step <- if (basis$type == "bspline") diff(ms$tg[1:2]) else basis$period / ngrid
+    r$hoursDiff <- rowSums(ms$lfsr < compareFDR) * step
     attr(r, "mash") <- ms$mash
     r
   } else if (method == "test") {

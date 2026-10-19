@@ -10,6 +10,7 @@ plotCurves(
   ngrid = 200L,
   col = c("#1b6ca8", "#d1495b"),
   level = 0.95,
+  lfsrLevel = 0.05,
   ...
 )
 }
@@ -24,6 +25,11 @@ plotCurves(
 
 \item{level}{Coverage of the pointwise confidence bands, from the
 coefficient covariance of the fit; \code{NA} for none.}
+
+\item{lfsrLevel}{For \code{compareCurves(method = "mash")}: shade the times
+at which the local false sign rate of the change curve is below
+this level, i.e. when the curves credibly differ in a known
+direction; \code{NA} for none.}
 
 \item{...}{Passed to \code{\link[graphics:plot]{graphics::plot()}}.}
 }

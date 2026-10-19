@@ -181,6 +181,15 @@ table(truth, call = mres$category)
 round(S4Vectors::metadata(mres)$mash$pi, 3)
 ```
 
+For each time of day, the local false sign rate of the change curve says
+whether the curves credibly differ there and in which direction:
+`hoursDiff` is the time over which they do, and `plotCurves()` shades it.
+
+```{r mashlfsr, eval = requireNamespace("mixsqp", quietly = TRUE)}
+head(mres[mres$category == "change", c("qDiff", "lfsrMin", "hoursDiff")])
+plotCurves(mres, which(mres$category == "change")[1])
+```
+
 The posterior mean change curves are shrunk according to their
 uncertainty (`l2Shrunk` versus `l2`), which makes them a good input for
 clustering:

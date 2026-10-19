@@ -25,3 +25,7 @@
     .Call(`_diffFDA_equivP`, Z, V, delta2)
 }
 
+.mixLfsr <- function(Z, V, U, W, A) {
+    .Call(`_diffFDA_mixLfsr`, Z, V, U, W, A)
+}
+

@@ -6,6 +6,10 @@
 #' @param col Colours for the two groups.
 #' @param level Coverage of the pointwise confidence bands, from the
 #'     coefficient covariance of the fit; `NA` for none.
+#' @param lfsrLevel For `compareCurves(method = "mash")`: shade the times
+#'     at which the local false sign rate of the change curve is below
+#'     this level, i.e. when the curves credibly differ in a known
+#'     direction; `NA` for none.
 #' @param ... Passed to [graphics::plot()].
 #'
 #' @return `NULL`, invisibly; called for the plot. With a batch term the
@@ -19,7 +23,7 @@
 #' @export
 plotCurves <- function(
   res, feature, ngrid = 200L,
-  col = c("#1b6ca8", "#d1495b"), level = 0.95, ...
+  col = c("#1b6ca8", "#d1495b"), level = 0.95, lfsrLevel = 0.05, ...
 ) {
   md <- S4Vectors::metadata(res)
   i <- if (is.character(feature)) match(feature, rownames(res)) else feature
@@ -52,6 +56,25 @@ plotCurves <- function(
       collapse = ": "
     ), ...
   )
+  lf <- md$mash$lfsr
+  if (!is.null(lf) && !is.na(lfsrLevel)) {
+    tl <- md$mash$lfsrTime
+    b <- md$basis
+    periodic <- b$type != "bspline"
+    step <- if (periodic) b$period / length(tl) else diff(tl[1:2])
+    on <- which(lf[i, ] < lfsrLevel)
+    off <- if (periodic) {
+      b$period * seq(floor(min(md$time) / b$period), ceiling(max(md$time) / b$period))
+    } else {
+      0
+    }
+    u <- graphics::par("usr")
+    for (o in off) {
+      graphics::rect(tl[on] + o, u[3], tl[on] + o + step, u[4],
+        col = grDevices::adjustcolor("grey50", 0.15), border = NA
+      )
+    }
+  }
   for (k in seq_len(2)) {
     f <- list(fA, fB)[[k]]
     graphics::polygon(c(tg, rev(tg)), c(f[, 2], rev(f[, 3])),

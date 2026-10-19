@@ -367,3 +367,31 @@ test_that("the L2 equivalence test holds its size on the boundary", {
   Z0 <- t(L %*% matrix(stats::rnorm(R * 2000), R)) * 0.2
   expect_gt(mean(.equivP(Z0, array(V * 0.04, c(R, R, 2000)), 0.25^2) < 0.05), 0.5)
 })
+
+test_that("lfsr of curve functionals matches the mixture posterior", {
+  set.seed(9)
+  R <- 4
+  V <- array(diag(R) * 0.05, c(R, R, 2))
+  S <- diag(2) * 0.3
+  U <- array(0, c(R, R, 3))
+  U[, , 2] <- kronecker(matrix(1, 2, 2), S) # equal curves: difference 0
+  U[, , 3] <- diag(R) * 0.3
+  Z <- matrix(c(0.5, -0.2, 0.1, 0.4, 0.3, 0.3, 0.3, 0.3), 2, byrow = TRUE)
+  W <- matrix(c(0.1, 0.4, 0.5), 2, 3, byrow = TRUE)
+  A <- cbind(-diag(2), diag(2))[c(1, 2, 1), ]
+  A[3, ] <- A[3, ] + c(0, -0.5, 0, 0.5)
+  mc <- t(vapply(1:2, function(j) {
+    d <- do.call(rbind, lapply(1:3, function(p) {
+      n <- round(2e5 * W[j, p])
+      Up <- U[, , p]
+      m <- Up %*% solve(Up + V[, , j], Z[j, ])
+      Sp <- Up - Up %*% solve(Up + V[, , j], Up)
+      e <- eigen((Sp + t(Sp)) / 2, symmetric = TRUE)
+      x <- sweep(matrix(stats::rnorm(n * R), n) %*%
+        (t(e$vectors) * sqrt(pmax(e$values, 0))), 2, m, "+")
+      x %*% t(A)
+    }))
+    pmin(colMeans(d <= 1e-6), colMeans(d >= -1e-6)) # rank-deficient draws: ~1e-9
+  }, numeric(3)))
+  expect_equal(.mixLfsr(Z, V, U, W, A), mc, tolerance = 0.01)
+})

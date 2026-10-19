@@ -35,7 +35,7 @@
 ## each built on identity and single-coordinate covariances on a grid of
 ## scales. The mixture learns how often rhythms are shared, and each
 ## feature gets posterior probabilities of the five categories.
-.mashJoint <- function(fit, basis, iA, iB) {
+.mashJoint <- function(fit, basis, iA, iB, ngrid) {
   if (!requireNamespace("mixsqp", quietly = TRUE)) {
     stop("method = \"mash\" needs the 'mixsqp' package")
   }
@@ -62,11 +62,19 @@
   }, numeric(length(m$idx)))
   post <- m$posteriorMean
   dpost <- post[, K + seq_len(K), drop = FALSE] - post[, seq_len(K), drop = FALSE]
+  ## local false sign rate of the centred change curve over the grid:
+  ## d(t) = h(t)' (z_B - z_A), h(t) = (phi(t) - mean phi) G^(-1/2)
+  tg <- .grid(basis, ngrid)
+  H <- sweep(.evalBasis(basis, tg), 2, gr$m) %*% gr$Ghi
+  lfsr <- matrix(NA_real_, nrow(Z), length(tg),
+    dimnames = list(rownames(Z), NULL)
+  )
+  lfsr[m$idx, ] <- .mixLfsr(m$Zu, m$Vs, m$U, m$W, cbind(-H, H))
   list(
-    prob = prob, l2Shrunk = sqrt(rowSums(dpost^2)),
+    prob = prob, l2Shrunk = sqrt(rowSums(dpost^2)), lfsr = lfsr, tg = tg,
     mash = list(
       pi = tapply(m$pi, factor(comp, lev), sum), nullCov = m$nullCov,
-      nullAdd = m$nullAdd,
+      nullAdd = m$nullAdd, lfsr = lfsr, lfsrTime = tg,
       posteriorDiff = `dimnames<-`(
         dpost %*% gr$Ghi, list(rownames(Z), colnames(fit$coef)[iB])
       )
@@ -244,6 +252,7 @@
   )
   list(
     lfdr = lfdr, pi = pi, posteriorMean = post, nullCov = C,
-    nullAdd = E, W = W, idx = idx, comp = comp
+    nullAdd = E, W = W, idx = idx, comp = comp, U = U,
+    Vs = Vs[, , use, drop = FALSE], Zu = Zo[use, , drop = FALSE]
   )
 }

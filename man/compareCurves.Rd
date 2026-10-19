@@ -127,6 +127,11 @@ is called from the rhythm test as in \code{"test"} (\code{pRhythm}, \code{qRhyth
 where most features are rhythmic, the empirical null cannot tell
 widespread small rhythms from shared noise. DiffR features (\code{qDiff < compareFDR} and a minimum amplitude)
 get their most probable class among \code{gain}, \code{loss} and \code{change}.
+\code{lfsrMin} is the smallest local false sign rate (Stephens 2017) of the
+centred change curve over the time grid, and \code{hoursDiff} the time over
+which it is below \code{compareFDR}, i.e. when the curves credibly differ in
+a known direction; the full lfsr curves are in
+\code{metadata(res)$mash$lfsr} and shaded by \code{\link[=plotCurves]{plotCurves()}}.
 \code{l2Shrunk} is the L2 norm of the posterior mean change curve; posterior
 mean change curves are stored for \code{\link[=functionalPCA]{functionalPCA()}} with
 \code{curves = "mash"}. Requires the mixsqp package; likelihoods and
@@ -154,10 +159,13 @@ table(truth = SummarizedExperiment::rowData(se)$truth, res$category)
 
 }
 \references{
-Dette H, Moellenhoff K, Volgushev S, Bretz F (2018).
+Stephens M (2017). False discovery rates: a new deal.
+Biostatistics 18:275-294.
+
+\if{html}{\out{<div class="sourceCode">}}\preformatted{Dette H, Moellenhoff K, Volgushev S, Bretz F (2018).
 Equivalence of regression curves. JASA 113:711-729.
 
-\if{html}{\out{<div class="sourceCode">}}\preformatted{Bourgon R, Gentleman R, Huber W (2010). Independent
+Bourgon R, Gentleman R, Huber W (2010). Independent
 filtering increases detection power for high-throughput
 experiments. PNAS 107:9546-9551.
 

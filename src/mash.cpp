@@ -343,3 +343,78 @@ Rcpp::NumericVector equivP(const Rcpp::NumericMatrix& Z,
     }
     return out;
 }
+
+// Local false sign rates of linear functionals a_t' theta_j (rows of A,
+// T x R) under the mixture posterior sum_p W_jp N(theta; m_jp, S_jp),
+// m = U_p (U_p + V_j)^-1 z_j, S = U_p - U_p (U_p + V_j)^-1 U_p:
+// lfsr_jt = min(P(a_t' theta <= 0), P(a_t' theta >= 0)), with a point mass
+// at 0 counted on both sides. Returns J x T.
+// [[Rcpp::export(.mixLfsr)]]
+Rcpp::NumericMatrix mixLfsr(const Rcpp::NumericMatrix& Z,
+                            const Rcpp::NumericVector& V,
+                            const Rcpp::NumericVector& U,
+                            const Rcpp::NumericMatrix& W,
+                            const Rcpp::NumericMatrix& A) {
+    const int J = Z.nrow(), R = Z.ncol(), RR = R * R, P = U.size() / RR,
+              T = A.nrow();
+    std::vector<double> a(RR), x(R), m(R), e(R), sp(RR), pos(T), neg(T);
+    Rcpp::NumericMatrix out(J, T);
+    for (int j = 0; j < J; ++j) {
+        const double* vj = V.begin() + j * RR;
+        std::fill(pos.begin(), pos.end(), 0.0);
+        std::fill(neg.begin(), neg.end(), 0.0);
+        double wsum = 0;
+        for (int p = 0; p < P; ++p) {
+            const double w = W(j, p);
+            if (w < 1e-8) continue;
+            wsum += w;
+            const double* up = U.begin() + p * RR;
+            for (int k = 0; k < RR; ++k) a[k] = up[k] + vj[k];
+            if (std::isnan(cholLogdet(a.data(), R))) continue;
+            for (int r = 0; r < R; ++r) x[r] = Z(j, r);
+            cholSolve(a.data(), x.data(), R, true);
+            for (int r = 0; r < R; ++r) {
+                double s = 0;
+                for (int k = 0; k < R; ++k) s += up[r + k * R] * x[k];
+                m[r] = s;
+            }
+            for (int c = 0; c < R; ++c) {
+                for (int r = 0; r < R; ++r) e[r] = up[r + c * R];
+                cholSolve(a.data(), e.data(), R, true);
+                for (int r = 0; r < R; ++r) {
+                    double s = 0;
+                    for (int k = 0; k < R; ++k) s += up[r + k * R] * e[k];
+                    sp[r + c * R] = up[r + c * R] - s;
+                }
+            }
+            double umax = 0;
+            for (int r = 0; r < R; ++r) umax = std::max(umax, up[r + r * R]);
+            for (int t = 0; t < T; ++t) {
+                double mu = 0, v = 0, a2 = 0;
+                for (int r = 0; r < R; ++r) {
+                    mu += A(t, r) * m[r];
+                    a2 += A(t, r) * A(t, r);
+                    double s = 0;
+                    for (int k = 0; k < R; ++k) s += sp[r + k * R] * A(t, k);
+                    v += A(t, r) * s;
+                }
+                // zero on the scale of the prior along a_t (rounding leaves
+                // ~1e-17 where a component fixes a_t' theta = 0)
+                const double vref = a2 * umax;
+                if (std::fabs(mu) <= 1e-8 * std::sqrt(vref)) mu = 0;
+                if (v > 1e-12 * vref) {
+                    const double pp = R::pnorm(mu / std::sqrt(v), 0, 1, 1, 0);
+                    pos[t] += w * pp;
+                    neg[t] += w * (1 - pp);
+                } else if (mu > 0) {
+                    pos[t] += w;
+                } else if (mu < 0) {
+                    neg[t] += w;
+                }  // exactly 0 (e.g. equal curves): on neither side
+            }
+        }
+        for (int t = 0; t < T; ++t)  // P(<= 0) = wsum - pos, P(>= 0) = wsum - neg
+            out(j, t) = (std::min(wsum - pos[t], wsum - neg[t])) / wsum;
+    }
+    return out;
+}
