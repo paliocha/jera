@@ -32,7 +32,9 @@
 #' @param features Logical or integer index of rows of `res` to include;
 #'     defaults to DiffR features.
 #' @param curves Which curve per feature: `"difference"` (group B minus
-#'     group A, the change itself), `"A"` or `"B"`.
+#'     group A, the change itself), `"A"`, `"B"`, or `"mash"` (posterior
+#'     mean change curves from `compareCurves(method = "mash")`, already
+#'     shrunk, so no further denoising is applied).
 #' @param nComp Number of components to return.
 #' @param scale If `TRUE`, scale each centred curve to unit L2 norm so the
 #'     components describe waveform shape regardless of amplitude.
@@ -60,7 +62,7 @@
 functionalPCA <- function(
   res,
   features = res$category %in% c("change", "gain", "loss"),
-  curves = c("difference", "A", "B"), nComp = 3L, scale = FALSE,
+  curves = c("difference", "A", "B", "mash"), nComp = 3L, scale = FALSE,
   denoise = TRUE, ngrid = 96L
 ) {
   curves <- match.arg(curves)
@@ -74,6 +76,14 @@ functionalPCA <- function(
   iB <- iA + K
   cf <- md$coef[features, , drop = FALSE]
   V <- md$vcov[features, , , drop = FALSE]
+  if (curves == "mash") {
+    if (is.null(md$mash)) stop("curves = \"mash\" needs method = \"mash\"")
+    ## posterior means are already shrunk: no further denoising
+    cf[, iB] <- md$mash$posteriorDiff[features, ]
+    cf[, iA] <- 0
+    V[] <- 0
+    curves <- "difference"
+  }
   C <- switch(curves,
     difference = cf[, iB, drop = FALSE] - cf[, iA, drop = FALSE],
     A = cf[, iA, drop = FALSE],
@@ -86,13 +96,9 @@ functionalPCA <- function(
     B = V[, iB, iB, drop = FALSE]
   )
 
-  ## Gram matrix of the time-centred basis phi_j - mean(phi_j)
-  q <- .quadrature(b)
-  w <- q$w / sum(q$w)
-  Bq <- .evalBasis(b, q$t)
-  m <- colSums(w * Bq)
-  Bq <- sweep(Bq, 2, m)
-  G <- crossprod(Bq, w * Bq)
+  gr <- .centredGram(b)
+  G <- gr$G
+  m <- gr$m
   if (scale) {
     # ponytail: V is rescaled by the estimated norm, ignoring the norm's
     # own uncertainty; fine unless curves are close to flat.
@@ -106,9 +112,8 @@ functionalPCA <- function(
   S <- crossprod(Cc) / (n - 1)
   if (denoise) S <- S - apply(V, c(2, 3), mean)
 
-  e <- eigen(G, symmetric = TRUE)
-  Gh <- e$vectors %*% (sqrt(e$values) * t(e$vectors))
-  Ghi <- e$vectors %*% (t(e$vectors) / sqrt(e$values))
+  Gh <- gr$Gh
+  Ghi <- gr$Ghi
   ev <- eigen(Gh %*% S %*% Gh, symmetric = TRUE)
   values <- pmax(ev$values, 0)
   k <- seq_len(min(nComp, K))

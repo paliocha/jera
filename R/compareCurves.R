@@ -13,6 +13,20 @@
 #' compared by BIC, and the best model is reported when its Schwarz weight
 #' exceeds `weightCutoff` (otherwise `unclassified`).
 #'
+#' `method = "mash"` keeps the first stage of `"test"` but replaces the
+#' p-value test of curve differences by multivariate adaptive shrinkage
+#' (mashr; Urbut et al. 2019). Each feature's change curve (group B minus
+#' A) is expressed in L2-orthonormal coordinates with its own error
+#' covariance, and a mixture of multivariate normal priors is learned
+#' across features, including a point mass at no change and data-driven
+#' covariances (flashier factors and PCA refined by extreme
+#' deconvolution) from the strongest changes. `lfdr` is each feature's
+#' posterior probability of no change, `qDiff` the estimated FDR (mean
+#' `lfdr`) of the features at least as significant among the prefiltered
+#' ones, and `l2Shrunk` the L2 norm of the posterior mean change curve.
+#' Posterior mean change curves are stored for [functionalPCA()] with
+#' `curves = "mash"`. Requires the mashr and flashier packages.
+#'
 #' Curve summaries are computed on a grid from the fitted full model:
 #' `ampA`/`ampB` (half the peak-to-trough range, log2 scale; equals the
 #' cosinor amplitude for a one-harmonic Fourier basis), `peakA`/`peakB`
@@ -38,7 +52,9 @@
 #'     Biological replicates need no special treatment: each is a separate
 #'     column and their variation enters the coefficient covariance.
 #' @param basis A [timeBasis()].
-#' @param method `"test"` or `"select"`.
+#' @param method `"test"`, `"select"` or `"mash"`.
+#' @param nFit For `method = "mash"`, the number of (evenly spaced)
+#'     features used to fit the mash mixture prior.
 #' @param engine `"edgeR"` (quasi-likelihood F-tests) or `"DESeq2"`
 #'     (likelihood ratio tests).
 #' @param assay Assay name or index.
@@ -62,7 +78,11 @@
 #'     of the log2 coefficients (`vcov`, features x p x p), used by
 #'     [plotCurves()], [curveUncertainty()] and [functionalPCA()].
 #'
-#' @references Storey JD, Tibshirani R (2003). Statistical significance
+#' @references Urbut SM, Wang G, Carbonetto P, Stephens M (2019). Flexible
+#'     statistical methods for estimating and testing effects in genomic
+#'     studies with multiple conditions. Nat Genet 51:187-195.
+#'
+#'     Storey JD, Tibshirani R (2003). Statistical significance
 #'     for genomewide studies. PNAS 100:9440-9445.
 #'
 #'     Pelikan A, Herzel H, Kramer A, Ananthasubramaniam B (2022).
@@ -78,9 +98,9 @@
 #' @export
 compareCurves <- function(
   se, time = "time", group = "group", batch = NULL, techRep = NULL,
-  basis = timeBasis(), method = c("test", "select"),
+  basis = timeBasis(), method = c("test", "select", "mash"),
   engine = c("edgeR", "DESeq2"), assay = 1L, rhythmFDR = 0.05,
-  compareFDR = 0.05, ampCutoff = 0.5, weightCutoff = 0.6, ngrid = 96L
+  compareFDR = 0.05, ampCutoff = 0.5, weightCutoff = 0.6, ngrid = 96L, nFit = 5000L
 ) {
   method <- match.arg(method)
   engine <- match.arg(engine)
@@ -147,19 +167,27 @@ compareCurves <- function(
     basis, fit$coef[, iA, drop = FALSE],
     fit$coef[, iB, drop = FALSE], ngrid
   )
-  res <- if (method == "test") {
+  res <- if (method == "mash") {
+    ms <- .mashDiff(fit, L, basis, iA, iB, nFit)
+    r <- .byTest(fit, L, eff, rhythmFDR, compareFDR, ampCutoff, ms$lfdr)
+    r$lfdr <- ms$lfdr
+    r$l2Shrunk <- ms$l2Shrunk
+    attr(r, "mash") <- ms$mash
+    r
+  } else if (method == "test") {
     .byTest(fit, L, eff, rhythmFDR, compareFDR, ampCutoff)
   } else {
     .bySelection(fit, X, L, eff, ampCutoff, weightCutoff)
   }
 
   pi0 <- attr(res, "pi0")
+  mash <- attr(res, "mash")
   out <- S4Vectors::DataFrame(res, eff,
     row.names = rownames(se),
     check.names = FALSE
   )
   S4Vectors::metadata(out) <- list(
-    basis = basis, coef = fit$coef, vcov = fit$vcov, pi0 = pi0,
+    basis = basis, coef = fit$coef, vcov = fit$vcov, pi0 = pi0, mash = mash,
     logNorm = fit$logNorm, time = tt, group = g, method = method,
     engine = engine
   )
@@ -168,7 +196,8 @@ compareCurves <- function(
 
 .categories <- c("arrhythmic", "same", "change", "gain", "loss")
 
-.byTest <- function(fit, L, eff, rhythmFDR, compareFDR, ampCutoff) {
+.byTest <- function(fit, L, eff, rhythmFDR, compareFDR, ampCutoff,
+                    lfdr = NULL) {
   p <- lapply(L, fit$test)
   qRhythm <- .qvalue(p$rhythm)
   rhy <- (qRhythm < rhythmFDR &
@@ -181,7 +210,14 @@ compareCurves <- function(
     attr(q, "pi0") <- attr(qq, "pi0")
     q
   }
-  qDiff <- adj(p$diff)
+  qDiff <- if (is.null(lfdr)) {
+    adj(p$diff)
+  } else {
+    ## Bayesian FDR of the selected set: valid after any selection
+    q <- rep(NA_real_, length(lfdr))
+    q[rhy] <- .lfdrQ(lfdr[rhy])
+    q
+  }
   qA <- adj(p$A)
   qB <- adj(p$B)
   rhyA <- (qA < rhythmFDR & eff$ampA >= ampCutoff) %in% TRUE

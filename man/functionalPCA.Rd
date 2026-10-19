@@ -7,7 +7,7 @@
 functionalPCA(
   res,
   features = res$category \%in\% c("change", "gain", "loss"),
-  curves = c("difference", "A", "B"),
+  curves = c("difference", "A", "B", "mash"),
   nComp = 3L,
   scale = FALSE,
   denoise = TRUE,
@@ -21,7 +21,9 @@ functionalPCA(
 defaults to DiffR features.}
 
 \item{curves}{Which curve per feature: \code{"difference"} (group B minus
-group A, the change itself), \code{"A"} or \code{"B"}.}
+group A, the change itself), \code{"A"}, \code{"B"}, or \code{"mash"} (posterior
+mean change curves from \code{compareCurves(method = "mash")}, already
+shrunk, so no further denoising is applied).}
 
 \item{nComp}{Number of components to return.}
 

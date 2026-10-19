@@ -177,3 +177,27 @@ test_that("q-values follow Storey and fall back to BH", {
   expect_named(pi0, c("rhythm", "A", "B", "diff"))
   expect_false(anyNA(pi0))
 })
+
+test_that("mash finds true DiffR and gives shrunk change curves", {
+  skip_if_not_installed("mashr")
+  skip_if_not_installed("flashier")
+  set.seed(8)
+  se <- simulateCurves(300, times = seq(0, 20, by = 4), nRep = 4)
+  truth <- SummarizedExperiment::rowData(se)$truth
+  res <- compareCurves(se, method = "mash")
+  hit <- res$category %in% c("change", "gain", "loss")
+  trueDiff <- truth %in% c("change", "gain", "loss")
+  expect_gt(mean(trueDiff[hit]), 0.9)
+  expect_gt(mean(hit[trueDiff]), 0.8)
+  expect_true(all(res$lfdr >= 0 & res$lfdr <= 1))
+  expect_lt(mean(res$lfdr[trueDiff]), mean(res$lfdr[!trueDiff]))
+  ## shrinkage: posterior change curves are no longer than the raw ones
+  expect_lt(median(res$l2Shrunk / res$l2), 1)
+  fp <- functionalPCA(res, curves = "mash")
+  expect_equal(nrow(fp$scores), sum(hit))
+  expect_error(functionalPCA(compareCurves(se), curves = "mash"), "mash")
+})
+
+test_that("lfdr-based q-values are running means of sorted lfdr", {
+  expect_equal(.lfdrQ(c(0.3, 0.1, 0.2)), c(0.2, 0.1, 0.15))
+})

@@ -154,6 +154,38 @@ With cosinor fits every change curve is a sinusoid, so two components
 (cosine and sine, i.e. phase) explain all variance; richer bases give
 components that also describe waveform shape.
 
+# Empirical Bayes: mash
+
+`method = "mash"` replaces the p-value test of curve differences by
+multivariate adaptive shrinkage (mashr). Each gene's change curve (B minus
+A) is expressed in L2-orthonormal coordinates, with that gene's own error
+covariance from the replicate-level fit. A mixture prior is learned
+across genes, including a point mass at "no change" and covariance
+patterns from the strongest changes (flashier factors and PCA, refined by
+extreme deconvolution). Each gene gets a local false discovery rate
+(`lfdr`, its posterior probability of no change). `qDiff` is then the
+average `lfdr` of the genes called, i.e. a Bayesian FDR, which stays
+valid after the rhythm prefilter.
+
+```{r mash, eval = requireNamespace("mashr", quietly = TRUE) && requireNamespace("flashier", quietly = TRUE)}
+mres <- compareCurves(se, method = "mash")
+table(truth, call = mres$category)
+tapply(mres$lfdr, truth, mean)
+```
+
+The posterior mean change curves are shrunk towards zero according to
+their uncertainty (`l2Shrunk` versus `l2`), which makes them a good input
+for clustering:
+
+```{r mashfpca, eval = requireNamespace("mashr", quietly = TRUE) && requireNamespace("flashier", quietly = TRUE)}
+fpm <- functionalPCA(mres, curves = "mash", scale = TRUE)
+round(fpm$varExplained, 3)
+```
+
+mashr's compiled code does not support gene-specific error covariances,
+so this method takes roughly 10-30 ms per gene. The mixture is fitted on
+at most `nFit` genes (default 5000).
+
 # Choosing a basis
 
 ```{r bases, eval = FALSE}

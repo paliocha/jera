@@ -11,14 +11,15 @@ compareCurves(
   batch = NULL,
   techRep = NULL,
   basis = timeBasis(),
-  method = c("test", "select"),
+  method = c("test", "select", "mash"),
   engine = c("edgeR", "DESeq2"),
   assay = 1L,
   rhythmFDR = 0.05,
   compareFDR = 0.05,
   ampCutoff = 0.5,
   weightCutoff = 0.6,
-  ngrid = 96L
+  ngrid = 96L,
+  nFit = 5000L
 )
 }
 \arguments{
@@ -38,7 +39,7 @@ column and their variation enters the coefficient covariance.}
 
 \item{basis}{A \code{\link[=timeBasis]{timeBasis()}}.}
 
-\item{method}{\code{"test"} or \code{"select"}.}
+\item{method}{\code{"test"}, \code{"select"} or \code{"mash"}.}
 
 \item{engine}{\code{"edgeR"} (quasi-likelihood F-tests) or \code{"DESeq2"}
 (likelihood ratio tests).}
@@ -60,6 +61,9 @@ time-varying.}
 \item{weightCutoff}{Minimum Schwarz weight for model selection.}
 
 \item{ngrid}{Number of grid points for curve summaries.}
+
+\item{nFit}{For \code{method = "mash"}, the number of (evenly spaced)
+features used to fit the mash mixture prior.}
 }
 \value{
 A \code{DataFrame} with one row per feature: \code{category}, test
@@ -84,6 +88,20 @@ compared with a joint test of the group-by-basis interaction at
 compared by BIC, and the best model is reported when its Schwarz weight
 exceeds \code{weightCutoff} (otherwise \code{unclassified}).
 
+\code{method = "mash"} keeps the first stage of \code{"test"} but replaces the
+p-value test of curve differences by multivariate adaptive shrinkage
+(mashr; Urbut et al. 2019). Each feature's change curve (group B minus
+A) is expressed in L2-orthonormal coordinates with its own error
+covariance, and a mixture of multivariate normal priors is learned
+across features, including a point mass at no change and data-driven
+covariances (flashier factors and PCA refined by extreme
+deconvolution) from the strongest changes. \code{lfdr} is each feature's
+posterior probability of no change, \code{qDiff} the estimated FDR (mean
+\code{lfdr}) of the features at least as significant among the prefiltered
+ones, and \code{l2Shrunk} the L2 norm of the posterior mean change curve.
+Posterior mean change curves are stored for \code{\link[=functionalPCA]{functionalPCA()}} with
+\code{curves = "mash"}. Requires the mashr and flashier packages.
+
 Curve summaries are computed on a grid from the fitted full model:
 \code{ampA}/\code{ampB} (half the peak-to-trough range, log2 scale; equals the
 cosinor amplitude for a one-harmonic Fourier basis), \code{peakA}/\code{peakB}
@@ -105,10 +123,14 @@ table(truth = SummarizedExperiment::rowData(se)$truth, res$category)
 
 }
 \references{
-Storey JD, Tibshirani R (2003). Statistical significance
+Urbut SM, Wang G, Carbonetto P, Stephens M (2019). Flexible
+statistical methods for estimating and testing effects in genomic
+studies with multiple conditions. Nat Genet 51:187-195.
+
+\if{html}{\out{<div class="sourceCode">}}\preformatted{Storey JD, Tibshirani R (2003). Statistical significance
 for genomewide studies. PNAS 100:9440-9445.
 
-\if{html}{\out{<div class="sourceCode">}}\preformatted{Pelikan A, Herzel H, Kramer A, Ananthasubramaniam B (2022).
+Pelikan A, Herzel H, Kramer A, Ananthasubramaniam B (2022).
 Venn diagram analysis overestimates the extent of circadian rhythm
 reprogramming. FEBS J 289:6605-6621. doi:10.1111/febs.16095
 }\if{html}{\out{</div>}}
