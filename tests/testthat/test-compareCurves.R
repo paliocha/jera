@@ -315,3 +315,12 @@ test_that("curveUncertainty is reproducible across BiocParallel backends", {
   )
   expect_identical(a, b)
 })
+
+test_that("the melica example data are clean counts on a ZT axis", {
+  data(melica, package = "diffFDA", envir = environment())
+  y <- SummarizedExperiment::assay(melica)
+  expect_type(y, "integer")
+  expect_true(all(rowSums(y) > 0))
+  expect_setequal(melica$ZT, c(3, 7, 11, 15, 19, 23))
+  expect_identical(levels(melica$photoperiod), c("LD", "SD"))
+})
