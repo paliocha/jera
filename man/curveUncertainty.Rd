@@ -9,7 +9,8 @@ curveUncertainty(
   features = res$category \%in\% c("change", "gain", "loss"),
   nsim = 500L,
   level = 0.95,
-  ngrid = 96L
+  ngrid = 96L,
+  BPPARAM = BiocParallel::SerialParam()
 )
 }
 \arguments{
@@ -23,6 +24,11 @@ DiffR features.}
 \item{level}{Coverage of the percentile intervals.}
 
 \item{ngrid}{Number of grid points for the summaries.}
+
+\item{BPPARAM}{A \link[BiocParallel:BiocParallelParam]{BiocParallel::BiocParallelParam} giving the parallel
+backend; features are processed in parallel. For results that do
+not depend on the backend or the number of workers, set its
+\code{RNGseed}, e.g. \code{MulticoreParam(4, RNGseed = 1)}.}
 }
 \value{
 A \code{DataFrame} with one row per selected feature and, for each

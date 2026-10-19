@@ -17,6 +17,10 @@
 #' @param nsim Number of Monte Carlo draws per feature.
 #' @param level Coverage of the percentile intervals.
 #' @param ngrid Number of grid points for the summaries.
+#' @param BPPARAM A [BiocParallel::BiocParallelParam] giving the parallel
+#'     backend; features are processed in parallel. For results that do
+#'     not depend on the backend or the number of workers, set its
+#'     `RNGseed`, e.g. `MulticoreParam(4, RNGseed = 1)`.
 #'
 #' @return A `DataFrame` with one row per selected feature and, for each
 #'     summary `x` (`ampA`, `ampB`, `peakA`, `peakB`, `l2`, and for
@@ -34,7 +38,8 @@
 #' @export
 curveUncertainty <- function(
   res, features = res$category %in% c("change", "gain", "loss"),
-  nsim = 500L, level = 0.95, ngrid = 96L
+  nsim = 500L, level = 0.95, ngrid = 96L,
+  BPPARAM = BiocParallel::SerialParam()
 ) {
   md <- S4Vectors::metadata(res)
   b <- md$basis
@@ -48,13 +53,18 @@ curveUncertainty <- function(
     c("peakA", "peakB", "shift")
   }
   a <- (1 - level) / 2
-  rows <- lapply(features, function(i) {
+  ## ship each worker only its feature's coefficients and covariance
+  items <- lapply(features, function(i) {
+    list(cf = md$coef[i, j], V = md$vcov[i, j, j])
+  })
+  rows <- BiocParallel::bplapply(items, function(it) {
+    cf <- matrix(it$cf, 1)
     est <- .curveEffects(
-      b, md$coef[i, j[seq_len(K)], drop = FALSE],
-      md$coef[i, j[K + seq_len(K)], drop = FALSE], ngrid
+      b, cf[, seq_len(K), drop = FALSE],
+      cf[, K + seq_len(K), drop = FALSE], ngrid
     )
     Z <- matrix(stats::rnorm(nsim * 2 * K), nsim)
-    D <- sweep(Z %*% chol(md$vcov[i, j, j]), 2, md$coef[i, j], "+")
+    D <- sweep(Z %*% chol(it$V), 2, it$cf, "+")
     sim <- .curveEffects(
       b, D[, seq_len(K), drop = FALSE],
       D[, K + seq_len(K), drop = FALSE], ngrid
@@ -69,7 +79,7 @@ curveUncertainty <- function(
       )
     })
     unlist(out)
-  })
+  }, BPPARAM = BPPARAM)
   S4Vectors::DataFrame(do.call(rbind, rows),
     row.names = rownames(res)[features], check.names = FALSE
   )

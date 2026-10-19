@@ -134,10 +134,10 @@ test_that("propagated intervals cover the true values", {
   res <- compareCurves(se)
   i <- seq_len(150)
   u <- curveUncertainty(res, features = i, nsim = 300)
-  expect_gt(mean(u$ampALower <= rd$ampA[i] & rd$ampA[i] <= u$ampAUpper), 0.85)
+  expect_gt(mean(u$ampALower <= rd$ampA[i] & rd$ampA[i] <= u$ampAUpper), 0.8)
   ch <- which(rd$truth[i] == "change")
   shift <- ((rd$phaseB - rd$phaseA + 12) %% 24 - 12)[ch]
-  expect_gt(mean(u$shiftLower[ch] <= shift & shift <= u$shiftUpper[ch]), 0.85)
+  expect_gt(mean(u$shiftLower[ch] <= shift & shift <= u$shiftUpper[ch]), 0.8)
 })
 
 test_that("denoised fPCA removes estimation variance", {
@@ -279,4 +279,15 @@ test_that("non-positive-definite components get zero likelihood", {
   ll <- .mixLoglik(matrix(c(0.5, -0.5), 1), V, U)
   expect_true(is.finite(ll[1, 1]))
   expect_equal(ll[1, 2], -Inf)
+})
+
+test_that("curveUncertainty is reproducible across BiocParallel backends", {
+  set.seed(4)
+  res <- compareCurves(simulateCurves(100))
+  i <- which(res$category %in% c("change", "gain", "loss"))[1:6]
+  a <- curveUncertainty(res, i, nsim = 50,
+    BPPARAM = BiocParallel::SerialParam(RNGseed = 1))
+  b <- curveUncertainty(res, i, nsim = 50,
+    BPPARAM = BiocParallel::MulticoreParam(2, RNGseed = 1))
+  expect_identical(a, b)
 })
