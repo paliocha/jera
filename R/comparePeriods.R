@@ -7,11 +7,13 @@
 #' grid search over `periods` (all features at once, like a Lomb-Scargle
 #' periodogram, valid for uneven sampling) refined by parabolic
 #' interpolation, with a standard error from the information of the
-#' nonlinear model. Features rhythmic in both groups (amplitude at least
-#' `ampCutoff` and at least `zMin` standard errors) get a Wald test of the
+#' nonlinear model. Features rhythmic in both groups (F-test of a cosinor
+#' at the nominal `period`, which involves no search over periods, with
+#' Storey q-value below `rhythmFDR`, and amplitude at least `ampCutoff`)
+#' get a Wald test of the
 #' difference of periods with Storey q-values. The period of each group
 #' as a whole is the minimiser of the residual sum of squares summed over
-#' its rhythmic features.
+#' its rhythmic features (`NA` with fewer than 10: an arrhythmic group).
 #'
 #' Periods are only estimable when the sampling covers more than a cycle
 #' (better two) at a resolution finer than the differences of interest.
@@ -22,8 +24,7 @@
 #' @param engine `"edgeR"` for counts (log CPM after TMM normalisation)
 #'     or `"limma"` for log-scale data (features with missing values in a
 #'     group get `NA` there).
-#' @param zMin Minimum amplitude in standard errors for a feature to count
-#'     as rhythmic in a group.
+#' @param rhythmFDR FDR level for rhythmicity in each group.
 #' @param trend Fit a linear trend with the cosinor (default): over one or
 #'     two cycles a drift or damping otherwise looks like a long period.
 #'
@@ -50,7 +51,7 @@
 comparePeriods <- function(
   se, time = "time", group = "group", assay = 1L, period = 24,
   periods = period * seq(0.75, 1.25, by = 0.005),
-  engine = c("edgeR", "limma"), ampCutoff = 0.25, zMin = 3, trend = TRUE
+  engine = c("edgeR", "limma"), ampCutoff = 0.25, rhythmFDR = 0.05, trend = TRUE
 ) {
   engine <- match.arg(engine)
   cd <- SummarizedExperiment::colData(se)
@@ -70,9 +71,9 @@ comparePeriods <- function(
     )
   }
   fits <- lapply(levels(g), function(l) {
-    .periodFit(L[, g == l, drop = FALSE], tt[g == l], periods, trend)
+    .periodFit(L[, g == l, drop = FALSE], tt[g == l], periods, trend, period)
   })
-  ok <- function(f) (f$amp >= ampCutoff & f$amp / f$seAmp >= zMin) %in% TRUE
+  ok <- function(f) (.qvalue(f$pRhythm) < rhythmFDR & f$amp >= ampCutoff) %in% TRUE
   both <- ok(fits[[1]]) & ok(fits[[2]])
   d <- fits[[2]]$period - fits[[1]]$period
   s <- sqrt(fits[[1]]$se^2 + fits[[2]]$se^2)
@@ -88,7 +89,9 @@ comparePeriods <- function(
   )
   S4Vectors::metadata(out) <- list(
     groupPeriod = vapply(seq_along(fits), function(i) {
-      .refine(colSums(fits[[i]]$rss[ok(fits[[i]]), , drop = FALSE]), periods)
+      k <- ok(fits[[i]])
+      ## a group period needs rhythmic features (none: arrhythmic group)
+      if (sum(k) < 10) NA_real_ else .refine(colSums(fits[[i]]$rss[k, , drop = FALSE]), periods)
     }, numeric(1)),
     periods = periods
   )
@@ -100,7 +103,7 @@ comparePeriods <- function(
 ## (features x samples) at times t: residual sums of squares over the grid
 ## (features x grid), the refined period, amplitude and their standard
 ## errors.
-.periodFit <- function(L, t, periods, trend = TRUE) {
+.periodFit <- function(L, t, periods, trend = TRUE, nominal = 24) {
   okRow <- rowSums(is.na(L)) == 0
   Y <- t(L[okRow, , drop = FALSE])
   base <- if (trend) cbind(1, t - mean(t)) else matrix(1, length(t))
@@ -110,6 +113,13 @@ comparePeriods <- function(
     ss - colSums(crossprod(Q, Y)^2)
   }, numeric(ncol(Y)))
   rss <- matrix(rss, ncol(Y))
+  ## rhythm F-test at the nominal period (no search, so no selection bias)
+  n <- length(t)
+  r0 <- ss - colSums(crossprod(qr.Q(qr(base)), Y)^2)
+  Q1 <- qr.Q(qr(cbind(base, cos(2 * pi * t / nominal), sin(2 * pi * t / nominal))))
+  r1 <- ss - colSums(crossprod(Q1, Y)^2)
+  d1 <- n - ncol(Q1)
+  pRhythm <- stats::pf((r0 - r1) / 2 / (r1 / d1), 2, d1, lower.tail = FALSE)
   P <- apply(rss, 1, .refine, periods = periods)
   ## coefficients at each feature's period and the information of
   ## (mean, a, b, period)
@@ -140,6 +150,7 @@ comparePeriods <- function(
   R[okRow, ] <- rss
   list(
     period = full(P), amp = full(fit[1, ]), seAmp = full(fit[2, ]),
+    pRhythm = full(pRhythm),
     se = full(fit[3, ]), rss = R
   )
 }

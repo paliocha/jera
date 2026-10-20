@@ -476,6 +476,11 @@ compareCurves <- function(
   if (!any(ok)) {
     return(structure(q, pi0 = NA_real_))
   }
+  if (sum(ok) < 2) {
+    ## too few for qvalue's density estimate: Benjamini-Hochberg
+    q[ok] <- p[ok]
+    return(structure(q, pi0 = 1))
+  }
   fit <- tryCatch(qvalue::qvalue(p[ok]),
     error = function(e) qvalue::qvalue(p[ok], pi0 = 1)
   )

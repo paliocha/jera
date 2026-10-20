@@ -13,7 +13,7 @@ comparePeriods(
   periods = period * seq(0.75, 1.25, by = 0.005),
   engine = c("edgeR", "limma"),
   ampCutoff = 0.25,
-  zMin = 3,
+  rhythmFDR = 0.05,
   trend = TRUE
 )
 }
@@ -38,8 +38,7 @@ range as \code{ampA}/\code{ampB}) for a feature to count as time-varying. The
 default 0.25 equals compareRhythms' \code{amp_cutoff = 0.5}, which is a
 peak-to-trough range.}
 
-\item{zMin}{Minimum amplitude in standard errors for a feature to count
-as rhythmic in a group.}
+\item{rhythmFDR}{FDR level for rhythmicity in each group.}
 
 \item{trend}{Fit a linear trend with the cosinor (default): over one or
 two cycles a drift or damping otherwise looks like a long period.}
@@ -59,11 +58,13 @@ by least squares of a cosinor with free period on the log scale: a
 grid search over \code{periods} (all features at once, like a Lomb-Scargle
 periodogram, valid for uneven sampling) refined by parabolic
 interpolation, with a standard error from the information of the
-nonlinear model. Features rhythmic in both groups (amplitude at least
-\code{ampCutoff} and at least \code{zMin} standard errors) get a Wald test of the
+nonlinear model. Features rhythmic in both groups (F-test of a cosinor
+at the nominal \code{period}, which involves no search over periods, with
+Storey q-value below \code{rhythmFDR}, and amplitude at least \code{ampCutoff})
+get a Wald test of the
 difference of periods with Storey q-values. The period of each group
 as a whole is the minimiser of the residual sum of squares summed over
-its rhythmic features.
+its rhythmic features (\code{NA} with fewer than 10: an arrhythmic group).
 }
 \details{
 Periods are only estimable when the sampling covers more than a cycle
