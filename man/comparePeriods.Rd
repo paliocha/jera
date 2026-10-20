@@ -13,7 +13,8 @@ comparePeriods(
   periods = period * seq(0.75, 1.25, by = 0.005),
   engine = c("edgeR", "limma"),
   ampCutoff = 0.25,
-  zMin = 3
+  zMin = 3,
+  trend = TRUE
 )
 }
 \arguments{
@@ -39,6 +40,9 @@ peak-to-trough range.}
 
 \item{zMin}{Minimum amplitude in standard errors for a feature to count
 as rhythmic in a group.}
+
+\item{trend}{Fit a linear trend with the cosinor (default): over one or
+two cycles a drift or damping otherwise looks like a long period.}
 }
 \value{
 A \code{DataFrame} with one row per feature: \code{periodA}, \code{periodB},

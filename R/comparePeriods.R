@@ -24,6 +24,8 @@
 #'     group get `NA` there).
 #' @param zMin Minimum amplitude in standard errors for a feature to count
 #'     as rhythmic in a group.
+#' @param trend Fit a linear trend with the cosinor (default): over one or
+#'     two cycles a drift or damping otherwise looks like a long period.
 #'
 #' @return A `DataFrame` with one row per feature: `periodA`, `periodB`,
 #'     their standard errors `sePeriodA`, `sePeriodB`, amplitudes (log2,
@@ -48,7 +50,7 @@
 comparePeriods <- function(
   se, time = "time", group = "group", assay = 1L, period = 24,
   periods = period * seq(0.75, 1.25, by = 0.005),
-  engine = c("edgeR", "limma"), ampCutoff = 0.25, zMin = 3
+  engine = c("edgeR", "limma"), ampCutoff = 0.25, zMin = 3, trend = TRUE
 ) {
   engine <- match.arg(engine)
   cd <- SummarizedExperiment::colData(se)
@@ -67,12 +69,14 @@ comparePeriods <- function(
       call. = FALSE
     )
   }
-  fits <- lapply(levels(g), function(l) .periodFit(L[, g == l, drop = FALSE], tt[g == l], periods))
+  fits <- lapply(levels(g), function(l) {
+    .periodFit(L[, g == l, drop = FALSE], tt[g == l], periods, trend)
+  })
   ok <- function(f) (f$amp >= ampCutoff & f$amp / f$seAmp >= zMin) %in% TRUE
   both <- ok(fits[[1]]) & ok(fits[[2]])
   d <- fits[[2]]$period - fits[[1]]$period
   s <- sqrt(fits[[1]]$se^2 + fits[[2]]$se^2)
-  df <- min(table(g)) - 4
+  df <- min(table(g)) - 4 - trend
   p <- ifelse(both, 2 * stats::pt(-abs(d / s), df), NA_real_)
   na <- function(f, x) ifelse(ok(f), x, NA_real_)
   out <- S4Vectors::DataFrame(
@@ -92,16 +96,18 @@ comparePeriods <- function(
   out
 }
 
-## Cosinor with free period for every row of L (features x samples) at
-## times t: residual sums of squares over the grid (features x grid), the
-## refined period, amplitude and their standard errors.
-.periodFit <- function(L, t, periods) {
+## Cosinor with free period (and a linear trend) for every row of L
+## (features x samples) at times t: residual sums of squares over the grid
+## (features x grid), the refined period, amplitude and their standard
+## errors.
+.periodFit <- function(L, t, periods, trend = TRUE) {
   okRow <- rowSums(is.na(L)) == 0
   Y <- t(L[okRow, , drop = FALSE])
-  tss <- colSums(sweep(Y, 2, colMeans(Y))^2)
+  base <- if (trend) cbind(1, t - mean(t)) else matrix(1, length(t))
+  ss <- colSums(Y^2)
   rss <- vapply(periods, function(P) {
-    Q <- qr.Q(qr(cbind(1, cos(2 * pi * t / P), sin(2 * pi * t / P))))
-    tss - colSums(crossprod(Q[, -1, drop = FALSE], sweep(Y, 2, colMeans(Y)))^2)
+    Q <- qr.Q(qr(cbind(base, cos(2 * pi * t / P), sin(2 * pi * t / P))))
+    ss - colSums(crossprod(Q, Y)^2)
   }, numeric(ncol(Y)))
   rss <- matrix(rss, ncol(Y))
   P <- apply(rss, 1, .refine, periods = periods)
@@ -113,17 +119,20 @@ comparePeriods <- function(
   n <- length(t)
   Yt <- t(Y)
   fit <- vapply(seq_along(P), function(j) {
-    X <- cbind(1, C[j, ], S[j, ])
+    X <- cbind(base, C[j, ], S[j, ])
     b <- qr.coef(qr(X), Yt[j, ])
     r <- Yt[j, ] - X %*% b
-    D <- (b[2] * S[j, ] - b[3] * C[j, ]) * th[j, ] / P[j]
+    q <- ncol(base)
+    a <- b[q + 1:2]
+    D <- (a[1] * S[j, ] - a[2] * C[j, ]) * th[j, ] / P[j]
     J <- cbind(X, D)
-    V <- tryCatch(solve(crossprod(J)), error = function(e) matrix(NA, 4, 4)) *
-      sum(r^2) / (n - 4)
-    amp <- sqrt(b[2]^2 + b[3]^2)
+    p <- ncol(J)
+    V <- tryCatch(solve(crossprod(J)), error = function(e) matrix(NA, p, p)) *
+      sum(r^2) / (n - p)
+    amp <- sqrt(sum(a^2))
     ## var(amp) by the delta method
-    gr <- c(0, b[2], b[3], 0) / amp
-    c(amp, sqrt(drop(gr %*% V %*% gr)), sqrt(V[4, 4]))
+    gr <- c(rep(0, q), a / amp, 0)
+    c(amp, sqrt(drop(gr %*% V %*% gr)), sqrt(V[p, p]))
   }, numeric(3))
   nr <- nrow(L)
   full <- function(x) replace(rep(NA_real_, nr), which(okRow), x)
