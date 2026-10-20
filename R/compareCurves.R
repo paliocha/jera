@@ -104,6 +104,11 @@
 #'     peak-to-trough range.
 #' @param weightCutoff Minimum Schwarz weight for model selection.
 #' @param ngrid Number of grid points for curve summaries.
+#' @param BPPARAM A [BiocParallel::BiocParallelParam]; its number of
+#'     workers is the number of threads for the compiled computations
+#'     (likelihoods, posteriors, covariances), which run in parallel over
+#'     features where OpenMP is available. Results do not depend on it
+#'     beyond rounding.
 #' @param filter If `TRUE`, fit only features with enough counts to be
 #'     analysed, by `edgeR::filterByExpr()` with the model design; the
 #'     others keep their rows with `NA` results (as in DESeq2's
@@ -160,10 +165,11 @@ compareCurves <- function(
   basis = timeBasis(), method = c("test", "select", "mash"),
   engine = c("edgeR", "DESeq2"), assay = 1L, rhythmFDR = 0.05,
   compareFDR = 0.05, ampCutoff = 0.25, weightCutoff = 0.6, ngrid = 96L,
-  filter = TRUE
+  filter = TRUE, BPPARAM = BiocParallel::SerialParam()
 ) {
   method <- match.arg(method)
   engine <- match.arg(engine)
+  nthreads <- BiocParallel::bpnworkers(BPPARAM)
   if (!methods::is(se, "SummarizedExperiment")) {
     stop("'se' must be a SummarizedExperiment")
   }
@@ -228,7 +234,7 @@ compareCurves <- function(
     diff = I[, iB, drop = FALSE] - I[, iA, drop = FALSE]
   )
 
-  fit <- .engine(engine, y, X)
+  fit <- .engine(engine, y, X, nthreads)
   eff <- .curveEffects(
     basis, .estimable(fit$coef, fit$vcov, iA),
     .estimable(fit$coef, fit$vcov, iB), ngrid
@@ -241,7 +247,7 @@ compareCurves <- function(
         "features give false DiffR calls on null data; use method = \"test\""
       )
     }
-    ms <- .mashJoint(fit, basis, iA, iB, ngrid)
+    ms <- .mashJoint(fit, basis, iA, iB, ngrid, nthreads)
     r <- .byMash(ms$prob, fit$test(L$rhythm), eff, rhythmFDR, compareFDR,
       ampCutoff
     )
@@ -257,7 +263,9 @@ compareCurves <- function(
     .byTest(fit, L, eff, rhythmFDR, compareFDR, ampCutoff,
       ## negligible change: L2 norm below that of a cosine of amplitude
       ## ampCutoff
-      pEquiv = .equivP(dc$Z, aperm(dc$Vz, c(2, 3, 1)), ampCutoff^2 / 2)
+      pEquiv = .equivP(dc$Z, aperm(dc$Vz, c(2, 3, 1)), ampCutoff^2 / 2,
+        nthreads
+      )
     )
   } else {
     .bySelection(fit, X, L, eff, ampCutoff, weightCutoff)
@@ -404,7 +412,7 @@ compareCurves <- function(
 ## Covariance of the log2 coefficients per feature from the NB Fisher
 ## information, s2 * (X' W X)^-1 with W = mu / (1 + phi * mu); s2 is the
 ## quasi-likelihood scale (1 for DESeq2). Returns features x p x p.
-.nbVcov <- function(X, mu, disp, s2 = 1) {
+.nbVcov <- function(X, mu, disp, s2 = 1, nthreads = 1L) {
   p <- ncol(X)
   W <- mu / (1 + disp * mu)
   ## all information matrices X' W_j X at once: W (J x n) times the
@@ -414,15 +422,16 @@ compareCurves <- function(
   info <- array(t(W %*% Q), c(p, p, nrow(W)))
   ## batched inverse; singular information (e.g. zero counts in a whole
   ## group) gives NA
-  V <- aperm(.cholInverse(info), c(3, 1, 2))
+  V <- aperm(.cholInverse(info, nthreads), c(3, 1, 2))
   dimnames(V) <- list(rownames(mu), colnames(X), colnames(X))
   V * s2 / log(2)^2
 }
 
-.engine <- function(engine, y, X) {
+.engine <- function(engine, y, X, nthreads = 1L) {
   if (engine == "edgeR") {
     d <- edgeR::normLibSizes(edgeR::DGEList(y))
-    d <- edgeR::estimateDisp(d, X)
+    ## edgeR >= 4 estimates the quasi-likelihood dispersion itself; tagwise
+    ## NB dispersions are needed only for model selection (deviance)
     qf <- edgeR::glmQLFit(d, X)
     coef <- qf$coefficients / log(2)
     coef[, 1] <- coef[, 1] + log2(1e6)
@@ -431,15 +440,17 @@ compareCurves <- function(
     disp <- qf$dispersion / (qf$average.ql.dispersion %||% 1)
     return(list(
       coef = coef, logNorm = edgeR::cpm(d, log = TRUE),
-      vcov = .nbVcov(X, qf$fitted.values, disp, qf$s2.post),
+      vcov = .nbVcov(X, qf$fitted.values, disp, qf$s2.post, nthreads),
       test = function(L) {
         edgeR::glmQLFTest(qf, contrast = L)$table$PValue
       },
-      deviance = function(Xm) {
-        edgeR::glmFit(d, Xm,
-          dispersion = d$tagwise.dispersion
-        )$deviance
-      }
+      deviance = local({
+        tw <- NULL
+        function(Xm) {
+          if (is.null(tw)) tw <<- edgeR::estimateDisp(d, X)$tagwise.dispersion
+          edgeR::glmFit(d, Xm, dispersion = tw)$deviance
+        }
+      })
     ))
   }
   storage.mode(y) <- "integer"

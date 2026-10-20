@@ -35,7 +35,7 @@
 ## each built on identity and single-coordinate covariances on a grid of
 ## scales. The mixture learns how often rhythms are shared, and each
 ## feature gets posterior probabilities of the five categories.
-.mashJoint <- function(fit, basis, iA, iB, ngrid) {
+.mashJoint <- function(fit, basis, iA, iB, ngrid, nthreads = 1L) {
   if (!requireNamespace("mixsqp", quietly = TRUE)) {
     stop("method = \"mash\" needs the 'mixsqp' package")
   }
@@ -53,7 +53,7 @@
     loss = blk(S, O, O, O), change = blk(S, O, O, S)
   )), recursive = FALSE)
   cls <- names(Ul)
-  m <- .mixFit(Z, V, Ul, null = which(cls == "same"))
+  m <- .mixFit(Z, V, Ul, null = which(cls == "same"), nthreads = nthreads)
   lev <- c("arrhythmic", "same", "gain", "loss", "change")
   comp <- c("arrhythmic", cls)[m$comp + 1L]
   prob <- matrix(NA_real_, nrow(Z), 5L, dimnames = list(rownames(Z), lev))
@@ -69,7 +69,7 @@
   lfsr <- matrix(NA_real_, nrow(Z), length(tg),
     dimnames = list(rownames(Z), NULL)
   )
-  lfsr[m$idx, ] <- .mixLfsr(m$Zu, m$Vs, m$U, m$W, cbind(-H, H))
+  lfsr[m$idx, ] <- .mixLfsr(m$Zu, m$Vs, m$U, m$W, cbind(-H, H), nthreads)
   list(
     prob = prob, l2Shrunk = sqrt(rowSums(dpost^2)), lfsr = lfsr, tg = tg,
     mash = list(
@@ -122,7 +122,7 @@
 ## Features whose effects or error covariance are unusable (non-finite,
 ## or not positive definite) get NA.
 .mixFit <- function(Z, V, Ulist, nullweight = 10, calibrate = TRUE,
-                    null = integer(0)) {
+                    null = integer(0), nfit = 5000L, nthreads = 1L) {
   J <- nrow(Z)
   R <- ncol(Z)
   S <- matrix(t(apply(V, 3, function(v) sqrt(diag(v)))), J, R)
@@ -143,7 +143,7 @@
   Vo <- V[, , ok, drop = FALSE]
   ## mixture weights by mixsqp given the error covariances Vs
   weights <- function(Vs) {
-    ll <- .mixLoglik(Zo, Vs, U)
+    ll <- .mixLoglik(Zo, Vs, U, nthreads)
     mx <- apply(ll, 1, max)
     ## the null component needs only V_j positive definite
     use <- is.finite(mx)
@@ -151,8 +151,10 @@
     P <- ncol(lik)
     A <- rbind(diag(P), lik)
     w <- c(c(nullweight, rep(1, P - 1)) - 1, rep(1, nrow(lik)))
+    ## exact likelihood matrix: the truncated SVD only saves time with
+    ## thousands of components
     pi <- mixsqp::mixsqp(A[w != 0, , drop = FALSE], w[w != 0], rep(1, P),
-      control = list(verbose = FALSE, eps = 1e-6, numiter.em = 20)
+      control = list(verbose = FALSE, eps = 1e-6, numiter.em = 20, tol.svd = 0)
     )$x
     pi <- pi / sum(pi)
     W <- lik * rep(pi, each = nrow(lik))
@@ -176,11 +178,15 @@
     Lf <- function(x) `[<-`(matrix(0, R, R), low, x)
     ## genes whose curves are not estimable carry no information on the
     ## null and make the covariances numerically singular
-    g <- f$use & apply(So, 1, max) <= 10
+    g <- which(f$use & apply(So, 1, max) <= 10)
+    ## the few null parameters need no more than nfit features (an evenly
+    ## spaced subset, reproducible without a seed); the weights and all
+    ## posteriors below use every feature
+    if (length(g) > nfit) g <- g[round(seq(1, length(g), length.out = nfit))]
     Zu <- Zo[g, , drop = FALSE]
     Vu <- Vo[, , g, drop = FALSE]
     th <- c(diag(R)[low], diag(min(So), R)[low])
-    for (it in seq_len(5L)) {
+    for (it in seq_len(3L)) {
       act <- union(1L, which(f$pi > 1e-8 * max(f$pi)))
       Ua <- U[, , act, drop = FALSE]
       nw <- c(nullweight - 1, rep(0, length(act) - 1))
@@ -192,8 +198,9 @@
           eta <- x[-seq_len(2 * nl)]
           pa <- exp(eta - max(eta))
           pa <- pa / sum(pa)
-          Vs <- .scaleCov(Vu, tcrossprod(Lc)) + as.vector(tcrossprod(Le))
-          o <- .nullObjGrad(Zu, Vu, Vs, Ua, log(pa))
+          Vs <- .scaleCov(Vu, tcrossprod(Lc), nthreads) +
+            as.vector(tcrossprod(Le))
+          o <- .nullObjGrad(Zu, Vu, Vs, Ua, log(pa), nthreads)
           v <- -o$loglik - sum(nw * log(pa))
           M <- o$M * -nrow(Zu)
           list2env(list(
@@ -206,22 +213,25 @@
         }
         cache
       }
-      op <- stats::optim(c(th, log(pmax(f$pi[act], 1e-12))),
+      x0 <- c(th, log(pmax(f$pi[act], 1e-12)))
+      op <- stats::optim(x0,
         function(x) obj(x)$value, function(x) obj(x)$grad,
         method = "L-BFGS-B",
-        ## log-likelihood changes below ~0.01 do not matter here
+        ## changes of the (subset) log-likelihood below ~0.01 do not matter
         control = list(
           maxit = 200L,
-          factr = 1e-2 / .Machine$double.eps / abs(f$loglik),
+          factr = 1e-2 / .Machine$double.eps / abs(obj(x0)$value),
           parscale = c(rep(1, nl), rep(stats::median(So), nl), rep(1, length(act)))
         )
       )
       th <- op$par[seq_len(2 * nl)]
       C <- tcrossprod(Lf(th[seq_len(nl)]))
       E <- tcrossprod(Lf(th[nl + seq_len(nl)]))
-      old <- f$loglik
-      f <- weights(.scaleCov(Vo, C) + as.vector(E))
-      if (abs(f$loglik - old) < 0.1) break
+      f <- weights(.scaleCov(Vo, C, nthreads) + as.vector(E))
+      ## log-likelihood units on the subset: smaller changes do not move
+      ## the null parameters noticeably
+      if (it > 1L && abs(op$value - prev) < 1) break
+      prev <- op$value
     }
   }
   ## conservative null weight from Bayes factors (Zhang, Carbonetto and

@@ -19,7 +19,8 @@ compareCurves(
   ampCutoff = 0.25,
   weightCutoff = 0.6,
   ngrid = 96L,
-  filter = TRUE
+  filter = TRUE,
+  BPPARAM = BiocParallel::SerialParam()
 )
 }
 \arguments{
@@ -67,6 +68,12 @@ others keep their rows with \code{NA} results (as in DESeq2's
 independent filtering), and q-values are computed among the kept
 features. If \code{FALSE}, features with zero counts in all samples are
 an error.}
+
+\item{BPPARAM}{A \link[BiocParallel:BiocParallelParam]{BiocParallel::BiocParallelParam}; its number of
+workers is the number of threads for the compiled computations
+(likelihoods, posteriors, covariances), which run in parallel over
+features where OpenMP is available. Results do not depend on it
+beyond rounding.}
 }
 \value{
 A \code{DataFrame} with one row per feature: \code{category}, test
