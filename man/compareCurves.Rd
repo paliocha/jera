@@ -20,6 +20,7 @@ compareCurves(
   weightCutoff = 0.6,
   ngrid = 96L,
   filter = TRUE,
+  ruv = "auto",
   BPPARAM = BiocParallel::SerialParam()
 )
 }
@@ -80,6 +81,22 @@ others keep their rows with \code{NA} results (as in DESeq2's
 independent filtering), and q-values are computed among the kept
 features. If \code{FALSE}, features with zero counts in all samples are
 an error.}
+
+\item{ruv}{Removal of unwanted variation from replicate sets (RUVs,
+Risso et al. 2014): \code{"auto"} (default), a number of factors, or
+\code{FALSE}. Replicates in the same time x group (x batch) cell differ
+only by noise, so the leading factors of their differences are
+deviations that a few samples share across many features (RNA
+quality, harvest time); left in, they look like small effects in
+many features and make the calls anti-conservative. Their sample
+scores enter the design as covariates; estimated within cells, they
+do not absorb rhythms or group effects, even when the nuisance goes
+with time or group. \code{"auto"} keeps the factors whose within-cell
+eigenvalue exceeds the 95\% quantile after permuting each feature's
+residuals within cells (parallel analysis), at most 5 and leaving
+residual degrees of freedom. Needs cells with two or more
+replicates; without them nothing is removed. The number of factors,
+the scores and the reason for none are in \code{metadata(res)$ruv}.}
 
 \item{BPPARAM}{A \link[BiocParallel:BiocParallelParam]{BiocParallel::BiocParallelParam}; its number of
 workers is the number of threads for the compiled computations
@@ -153,8 +170,9 @@ Bayesian FDRs (running means of the sorted posterior probabilities of
 the complement) for a difference and for the same curves. Time
 variation is called from the rhythm test as in \code{"test"} (\code{pRhythm},
 \code{qRhythm}).
-DiffR features (\code{qDiff < compareFDR} and a minimum amplitude)
-get their most probable class among \code{gain}, \code{loss} and \code{change}.
+DiffR features (\code{qDiff < compareFDR} and a minimum amplitude) are
+\code{change}, \code{gain} or \code{loss} from the per-group rhythm tests, as in
+\code{"test"}; the posterior class probabilities are reported alongside.
 \code{lfsrMin} is the smallest local false sign rate (Stephens 2017) of the
 centred change curve over the time grid, and \code{hoursDiff} the time over
 which it is below \code{compareFDR}, i.e. when the curves credibly differ in
@@ -200,6 +218,13 @@ experiments. PNAS 107:9546-9551.
 Urbut SM, Wang G, Carbonetto P, Stephens M (2019). Flexible
 statistical methods for estimating and testing effects in genomic
 studies with multiple conditions. Nat Genet 51:187-195.
+
+Risso D, Ngai J, Speed TP, Dudoit S (2014). Normalization of
+RNA-seq data using factor analysis of control genes or samples.
+Nat Biotechnol 32:896-902.
+
+Buja A, Eyuboglu N (1992). Remarks on parallel analysis.
+Multivariate Behav Res 27:509-540.
 
 Storey JD, Tibshirani R (2003). Statistical significance
 for genomewide studies. PNAS 100:9440-9445.

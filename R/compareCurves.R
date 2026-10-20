@@ -56,8 +56,9 @@
 #' the complement) for a difference and for the same curves. Time
 #' variation is called from the rhythm test as in `"test"` (`pRhythm`,
 #' `qRhythm`).
-#' DiffR features (`qDiff < compareFDR` and a minimum amplitude)
-#' get their most probable class among `gain`, `loss` and `change`.
+#' DiffR features (`qDiff < compareFDR` and a minimum amplitude) are
+#' `change`, `gain` or `loss` from the per-group rhythm tests, as in
+#' `"test"`; the posterior class probabilities are reported alongside.
 #' `lfsrMin` is the smallest local false sign rate (Stephens 2017) of the
 #' centred change curve over the time grid, and `hoursDiff` the time over
 #' which it is below `compareFDR`, i.e. when the curves credibly differ in
@@ -121,6 +122,21 @@
 #'     peak-to-trough range.
 #' @param weightCutoff Minimum Schwarz weight for model selection.
 #' @param ngrid Number of grid points for curve summaries.
+#' @param ruv Removal of unwanted variation from replicate sets (RUVs,
+#'     Risso et al. 2014): `"auto"` (default), a number of factors, or
+#'     `FALSE`. Replicates in the same time x group (x batch) cell differ
+#'     only by noise, so the leading factors of their differences are
+#'     deviations that a few samples share across many features (RNA
+#'     quality, harvest time); left in, they look like small effects in
+#'     many features and make the calls anti-conservative. Their sample
+#'     scores enter the design as covariates; estimated within cells, they
+#'     do not absorb rhythms or group effects, even when the nuisance goes
+#'     with time or group. `"auto"` keeps the factors whose within-cell
+#'     eigenvalue exceeds the 95% quantile after permuting each feature's
+#'     residuals within cells (parallel analysis), at most 5 and leaving
+#'     residual degrees of freedom. Needs cells with two or more
+#'     replicates; without them nothing is removed. The number of factors,
+#'     the scores and the reason for none are in `metadata(res)$ruv`.
 #' @param BPPARAM A [BiocParallel::BiocParallelParam]; its number of
 #'     workers is the number of threads for the compiled computations
 #'     (likelihoods, posteriors, covariances), which run in parallel over
@@ -154,6 +170,13 @@
 #'     statistical methods for estimating and testing effects in genomic
 #'     studies with multiple conditions. Nat Genet 51:187-195.
 #'
+#'     Risso D, Ngai J, Speed TP, Dudoit S (2014). Normalization of
+#'     RNA-seq data using factor analysis of control genes or samples.
+#'     Nat Biotechnol 32:896-902.
+#'
+#'     Buja A, Eyuboglu N (1992). Remarks on parallel analysis.
+#'     Multivariate Behav Res 27:509-540.
+#'
 #'     Storey JD, Tibshirani R (2003). Statistical significance
 #'     for genomewide studies. PNAS 100:9440-9445.
 #'
@@ -175,7 +198,7 @@ compareCurves <- function(
   basis = timeBasis(), method = c("test", "select", "mash"),
   engine = c("edgeR", "DESeq2", "limma"), assay = 1L, rhythmFDR = 0.05,
   compareFDR = 0.05, ampCutoff = 0.25, weightCutoff = 0.6, ngrid = 96L,
-  filter = TRUE, BPPARAM = BiocParallel::SerialParam()
+  filter = TRUE, ruv = "auto", BPPARAM = BiocParallel::SerialParam()
 ) {
   method <- match.arg(method)
   engine <- match.arg(engine)
@@ -221,6 +244,22 @@ compareCurves <- function(
   if (is.null(basis$range)) {
     basis$range <- range(tt)
   }
+  harmonics <- NULL
+  if (isTRUE(basis$auto) && basis$type == "fourier") {
+    ## on expressed features, log scale
+    La <- if (engine == "limma") {
+      y[rowSums(is.na(y)) == 0, , drop = FALSE]
+    } else {
+      d <- edgeR::DGEList(y[edgeR::filterByExpr(y, group = g), , drop = FALSE])
+      edgeR::cpm(edgeR::normLibSizes(d), log = TRUE, prior.count = 2)
+    }
+    Xb <- if (!is.null(batch)) {
+      stats::model.matrix(~ factor(cd[[batch]]))[, -1, drop = FALSE]
+    }
+    basis$K <- .autoHarmonics(basis, La, tt, g, Xb)
+    harmonics <- list(K = as.integer(basis$K), share = attr(basis$K, "share"))
+    basis$K <- as.integer(basis$K)
+  }
 
   B <- .evalBasis(basis, tt)
   K <- ncol(B)
@@ -255,6 +294,17 @@ compareCurves <- function(
     stop("remove features with zero counts (limma: no values) in all samples")
   }
   y <- y[keep, , drop = FALSE]
+  ## hidden factors shared by a few samples, from the replicate sets
+  W <- .ruvFactors(
+    if (engine == "limma") {
+      y[rowSums(is.na(y)) == 0, , drop = FALSE]
+    } else {
+      edgeR::cpm(edgeR::normLibSizes(edgeR::DGEList(y)), log = TRUE, prior.count = 2)
+    },
+    paste(tt, g, if (!is.null(batch)) cd[[batch]]), X,
+    k = if (isFALSE(ruv)) 0L else ruv
+  )
+  X <- cbind(X, W)
 
   I <- diag(ncol(X))
   iA <- 2 + seq_len(K)
@@ -313,7 +363,9 @@ compareCurves <- function(
     basis = basis, coef = fit$coef[i, , drop = FALSE],
     vcov = fit$vcov[i, , , drop = FALSE], pi0 = pi0, mash = mash,
     logNorm = fit$logNorm[i, , drop = FALSE], time = tt, group = g,
-    method = method, engine = engine, filtered = !keep
+    method = method, engine = engine, filtered = !keep,
+    ruv = list(k = attr(W, "k"), W = W, r2 = attr(W, "r2"), why = attr(W, "why")),
+    harmonics = harmonics
   )
   out
 }
@@ -362,8 +414,8 @@ compareCurves <- function(
 ## Categories from the joint mash posterior probabilities: Bayesian FDRs
 ## (running means of the sorted probabilities of the complement) for a
 ## difference (not arrhythmic and not the same rhythm) and for the same
-## rhythm; DiffR features get their most probable class among gain, loss
-## and change. Time variation is called from the rhythm test's Storey
+## rhythm; DiffR features are change, gain or loss from the per-group
+## rhythm tests. Time variation is called from the rhythm test's Storey
 ## q-values, as in "test".
 .byMash <- function(prob, p, eff, rhythmFDR, compareFDR, ampCutoff,
                     absent = NULL) {
@@ -376,15 +428,19 @@ compareCurves <- function(
   big <- pmax(eff$ampA, eff$ampB, na.rm = TRUE) >= ampCutoff
   diff <- (q$diff < compareFDR & big) %in% TRUE
   rhy <- (q$rhythm < rhythmFDR & big) %in% TRUE
-  dr <- c("gain", "loss", "change")
-  best <- dr[max.col(replace(prob[, dr, drop = FALSE], is.na(prob[, dr]), 0),
-    ties.method = "first"
-  )]
-  call <- ifelse(diff, best, ifelse(rhy, "same", "arrhythmic"))
+  ## the kind of difference from the per-group rhythm tests, as in "test"
+  ## (Pelikan et al.: gain/loss = time-varying in one group only); in
+  ## simulations it names the class of a called difference more often
+  ## than the most probable mash class (which reads a weak curve in one
+  ## group as gain/loss), and pGain/pLoss/pChange stay available
+  rhyA <- (.qvalue(p$A) < rhythmFDR & eff$ampA >= ampCutoff) %in% TRUE
+  rhyB <- (.qvalue(p$B) < rhythmFDR & eff$ampB >= ampCutoff) %in% TRUE
+  call <- ifelse(diff,
+    ifelse(rhyA == rhyB, "change", ifelse(rhyA, "loss", "gain")),
+    ifelse(rhy, "same", "arrhythmic")
+  )
   call <- .oneGroup(
-    call, eff,
-    (.qvalue(p$A) < rhythmFDR & eff$ampA >= ampCutoff) %in% TRUE,
-    (.qvalue(p$B) < rhythmFDR & eff$ampB >= ampCutoff) %in% TRUE,
+    call, eff, rhyA, rhyB,
     .qvalue(p$level) < compareFDR | (absent %||% FALSE)
   )
   colnames(prob) <- c("pArrhythmic", "pSame", "pGain", "pLoss", "pChange")

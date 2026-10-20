@@ -9,14 +9,23 @@ timeBasis(
   K = 1L,
   period = 24,
   df = 5L,
-  range = NULL
+  range = NULL,
+  Kmax = 3L,
+  minShare = 0.05
 )
 }
 \arguments{
 \item{type}{One of \code{"fourier"}, \code{"pbspline"} (periodic cubic B-spline)
 or \code{"bspline"} (cubic B-spline, not periodic).}
 
-\item{K}{Number of harmonics (\code{"fourier"} only).}
+\item{K}{Number of harmonics (\code{"fourier"} only), or \code{"auto"}:
+\code{\link[=compareCurves]{compareCurves()}} then adds harmonics 2, 3, ... (up to \code{Kmax})
+while the share of features in which the added harmonic varies,
+1 - Storey's \eqn{\pi_0} of its per-feature F-test (least
+squares on the log scale, which handles uneven sampling, like a
+Lomb-Scargle periodogram), is at least \code{minShare}, and every group
+has enough distinct times of day; the choice is in
+\code{metadata(res)$harmonics}.}
 
 \item{period}{Period in time units (periodic bases).}
 
@@ -25,6 +34,9 @@ least 3.}
 
 \item{range}{Time range covered by a \code{"bspline"} basis. \code{NULL} uses the
 observed range.}
+
+\item{Kmax, minShare}{Largest number of harmonics and smallest share of
+features for \code{K = "auto"}.}
 }
 \value{
 A \code{timeBasis} object (a list) to pass to \code{\link[=compareCurves]{compareCurves()}}.

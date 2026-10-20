@@ -206,9 +206,18 @@ single condition into two pretend groups, where no gene truly differs:
 less cautious versions of the method then reported up to about 2,000
 "different" genes, all false, while the cautious version reported none
 or a handful. Nothing in the data of a single experiment tells the two
-situations apart, so the method stays on the safe side. Removing the
-sample quirks before the comparison (estimated hidden factors, label
-permutations) either let false alarms through or was just as cautious.
+situations apart, so the method stays on the safe side.
+
+Since quirks of single samples are the problem, `compareCurves()` also
+removes them where the design allows (`ruv = "auto"`, the default):
+replicates taken at the same time in the same group should differ only by
+noise, so the leading patterns in their differences are sample quirks,
+and these enter the model as covariates. In simulations with a strong
+quirk in a few samples the cautious weight alone let 16-60% false calls
+through; with the quirks removed this fell to about 1%, also when the
+quirk went with the time of sampling or with the group, or sat in a
+single sample. Without replicates at each time point nothing can be
+removed (`metadata(res)$ruv` says why).
 
 In practice:
 
@@ -271,6 +280,45 @@ compareCurves(se, basis = timeBasis("bspline", df = 6))  # not periodic
 
 More flexible bases need more time points: the full model has
 `2 + 2 * ncol(basis)` coefficients plus any batch terms.
+
+How many harmonics does a data set need? With `K = "auto"`, harmonics
+2, 3, ... are added while at least 5% of the genes carry the added one
+(1 minus Storey's \(\pi_0\) of a per-gene F-test on the log scale, a
+least-squares periodogram that also works for uneven sampling) and every
+group has enough distinct times of day. Light/dark cycles often give
+square-ish waveforms that need two harmonics; the choice is stored:
+
+```{r autoK}
+ares <- compareCurves(se, basis = timeBasis("fourier", K = "auto"))
+S4Vectors::metadata(ares)$harmonics
+```
+
+# Different periods
+
+In constant conditions, or with clock mutants, groups can differ in
+period rather than in phase or amplitude. A fixed-period basis reads that
+as an unexplained change. `comparePeriods()` estimates each gene's period
+in each group (grid search with refinement over all genes at once, with a
+standard error from the nonlinear least-squares fit), tests the
+difference for genes rhythmic in both groups (`qPeriod`), and gives each
+group's period as a whole. Periods are only well determined when the
+sampling covers more than one cycle, ideally two; per gene, a period is
+typically known to about an hour from two days of sampling every 2 h.
+
+```{r periods}
+set.seed(2)
+tt <- rep(seq(0, 46, by = 2), 2)
+g <- factor(rep(c("A", "B"), each = 24))
+P <- matrix(ifelse(g == "B", 26, 24), 300, 48, byrow = TRUE)
+mu <- 6 + cos(2 * pi * outer(rep(1, 300), tt) / P + runif(300, 0, 2 * pi))
+fr <- SummarizedExperiment::SummarizedExperiment(
+  list(counts = matrix(rnbinom(length(mu), mu = 2^mu, size = 50), 300)),
+  colData = S4Vectors::DataFrame(time = tt, group = g)
+)
+per <- comparePeriods(fr)
+S4Vectors::metadata(per)$groupPeriod
+summary(per$shift)
+```
 
 # Session information
 

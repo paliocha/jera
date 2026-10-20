@@ -8,7 +8,16 @@
 #'
 #' @param type One of `"fourier"`, `"pbspline"` (periodic cubic B-spline)
 #'     or `"bspline"` (cubic B-spline, not periodic).
-#' @param K Number of harmonics (`"fourier"` only).
+#' @param K Number of harmonics (`"fourier"` only), or `"auto"`:
+#'     [compareCurves()] then adds harmonics 2, 3, ... (up to `Kmax`)
+#'     while the share of features in which the added harmonic varies,
+#'     1 - Storey's \eqn{\pi_0} of its per-feature F-test (least
+#'     squares on the log scale, which handles uneven sampling, like a
+#'     Lomb-Scargle periodogram), is at least `minShare`, and every group
+#'     has enough distinct times of day; the choice is in
+#'     `metadata(res)$harmonics`.
+#' @param Kmax,minShare Largest number of harmonics and smallest share of
+#'     features for `K = "auto"`.
 #' @param period Period in time units (periodic bases).
 #' @param df Number of non-constant basis functions (spline bases), at
 #'     least 3.
@@ -24,16 +33,49 @@
 #' @export
 timeBasis <- function(
   type = c("fourier", "pbspline", "bspline"), K = 1L,
-  period = 24, df = 5L, range = NULL
+  period = 24, df = 5L, range = NULL, Kmax = 3L, minShare = 0.05
 ) {
   type <- match.arg(type)
+  auto <- identical(K, "auto")
   if (type != "fourier" && df < 3) {
     stop("'df' must be at least 3")
   }
   structure(list(
-    type = type, K = as.integer(K), period = period,
-    df = as.integer(df), range = range
+    type = type, K = if (auto) 1L else as.integer(K), period = period,
+    df = as.integer(df), range = range, auto = auto,
+    Kmax = as.integer(Kmax), minShare = minShare
   ), class = "timeBasis")
+}
+
+## Number of harmonics for a Fourier basis with K = "auto": harmonic h is
+## added while the share of features in which it varies (1 - Storey pi0
+## of the F-test of its group-specific coefficients, least squares on the
+## log scale L) reaches minShare and each group has 2h + 1 distinct times
+## of day. Returns K with the table of shares.
+.autoHarmonics <- function(basis, L, tt, g, Xextra = NULL) {
+  ntod <- min(tapply(tt %% basis$period, g, function(x) length(unique(round(x, 6)))))
+  kmax <- min(basis$Kmax, (ntod - 1L) %/% 2L)
+  share <- numeric(0)
+  Y <- t(L)
+  inB <- as.numeric(g == levels(g)[2])
+  design <- function(K) {
+    B <- .evalBasis(`[[<-`(basis, "K", K), tt)
+    cbind(1, inB, B * (1 - inB), B * inB, Xextra)
+  }
+  rss <- function(X) colSums(qr.resid(qr(X), Y)^2)
+  K <- 1L
+  for (h in seq_len(max(kmax - 1L, 0L)) + 1L) {
+    X1 <- design(h)
+    df1 <- nrow(X1) - ncol(X1)
+    if (df1 < 2) break
+    r0 <- rss(design(h - 1L))
+    r1 <- rss(X1)
+    p <- stats::pf((r0 - r1) / 4 / (r1 / df1), 4, df1, lower.tail = FALSE)
+    share[paste0("K", h)] <- 1 - attr(.qvalue(p), "pi0")
+    if (share[[paste0("K", h)]] < basis$minShare) break
+    K <- h
+  }
+  structure(K, share = share)
 }
 
 ## Basis matrix at times t, without the constant function (group

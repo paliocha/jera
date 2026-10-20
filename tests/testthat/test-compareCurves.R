@@ -468,3 +468,56 @@ test_that("a batch nested in the groups is fitted, not rejected", {
   expect_identical(ncol(S4Vectors::metadata(res)$coef), 6L + 4L)
   expect_gt(mean(res$category == SummarizedExperiment::rowData(se)$truth), 0.7)
 })
+
+test_that("K = 'auto' keeps one harmonic for cosines and adds one for square waves", {
+  set.seed(18)
+  se <- simulateCurves(400)
+  res <- compareCurves(se, basis = timeBasis("fourier", K = "auto"), ruv = FALSE)
+  expect_identical(S4Vectors::metadata(res)$harmonics$K, 1L)
+  y <- SummarizedExperiment::assay(se)
+  ## 16:8 on/off waveforms with random phases (a symmetric square wave has
+  ## no even harmonics at six times of day)
+  ph <- sample(seq(0, 20, 4), 200, TRUE)
+  on <- outer(ph, se$time, function(p, t) as.numeric((t - p) %% 24 < 16))
+  y[1:200, ] <- rnbinom(200 * ncol(y), mu = 2^(6 + 2 * on), size = 20)
+  SummarizedExperiment::assay(se) <- y
+  res <- compareCurves(se, basis = timeBasis("fourier", K = "auto"), ruv = FALSE)
+  expect_gte(S4Vectors::metadata(res)$harmonics$K, 2L)
+})
+
+test_that("comparePeriods recovers group periods and holds its size", {
+  set.seed(19)
+  n <- 600
+  tt <- rep(rep(seq(0, 46, by = 2), each = 2), 2)
+  g <- factor(rep(c("A", "B"), each = 48))
+  sim <- function(PB) {
+    ## random phases: rhythms in phase in all features would move the
+    ## library size, which normalisation removes
+    P <- matrix(ifelse(g == "B", PB, 24), n, length(g), byrow = TRUE)
+    ph <- runif(n, 0, 2 * pi)
+    mu <- 6 + runif(n, 0.8, 1.5) * cos(2 * pi * outer(rep(1, n), tt) / P + ph)
+    y <- matrix(rnbinom(length(mu), mu = 2^mu, size = 50), n)
+    comparePeriods(SummarizedExperiment::SummarizedExperiment(list(counts = y),
+      colData = S4Vectors::DataFrame(time = tt, group = g)
+    ))
+  }
+  r <- sim(27)
+  expect_equal(unname(S4Vectors::metadata(r)$groupPeriod), c(24, 27), tolerance = 0.02)
+  expect_gt(mean(r$qPeriod < 0.05, na.rm = TRUE), 0.5)
+  r0 <- sim(24)
+  expect_lt(mean(r0$pPeriod < 0.05, na.rm = TRUE), 0.1)
+})
+
+test_that("native RUV finds an injected sample factor and none in clean data", {
+  set.seed(20)
+  se <- simulateCurves(1500, nRep = 3)
+  res <- compareCurves(se)
+  expect_identical(S4Vectors::metadata(res)$ruv$k, 0L)
+  y <- SummarizedExperiment::assay(se)
+  w <- rnorm(ncol(y)) * (seq_len(ncol(y)) %in% sample(ncol(y), 8))
+  y[] <- rnbinom(length(y), mu = y * exp(outer(rnorm(nrow(y), 0, 0.5), w)), size = 50)
+  SummarizedExperiment::assay(se) <- y
+  res <- compareCurves(se)
+  expect_gte(S4Vectors::metadata(res)$ruv$k, 1L)
+  expect_gt(abs(cor(S4Vectors::metadata(res)$ruv$W[, 1], w)), 0.8)
+})
