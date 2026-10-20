@@ -24,7 +24,8 @@ misses rhythms that change in amplitude or phase.
 
 `diffFDA` compares the two groups' curves directly. Each feature's log
 mean expression is modelled as `group + group:basis(time)` in a negative
-binomial GLM (edgeR or DESeq2). Features are then classified as
+binomial GLM (edgeR or DESeq2), or for log-scale data such as qPCR in a
+linear model (limma). Features are then classified as
 `arrhythmic`, `same`, `change`, `gain` or `loss`. With a one-harmonic
 Fourier basis this is the cosinor model of compareRhythms. Adding
 harmonics or using periodic B-splines handles non-sinusoidal waveforms,
@@ -185,6 +186,42 @@ table(truth, call = mres$category)
 round(S4Vectors::metadata(mres)$mash$pi, 3)
 ```
 
+## How strict is `compareFDR`?
+
+`compareFDR = 0.05` promises that at most 5% of the genes called
+different are false alarms. With `method = "mash"` the promise is kept
+with room to spare: in simulations only 1-2% of the calls were false.
+The ranking of genes is not affected, and at an equal share of false
+alarms mash finds more real changes than the other methods we compared
+(compareRhythms, `method = "test"`), but the cut-off is stricter than it
+says.
+
+The caution is deliberate. In a real experiment each sample carries its
+own small quirks: RNA quality, the exact minute of harvest, a spot in the
+growth chamber. Such a quirk nudges thousands of genes at once, in the
+same direction. When a few such samples end up in one group, their
+shared nudge looks exactly like a condition that shifted the rhythms of
+many genes a little. We checked this by splitting the replicates of a
+single condition into two pretend groups, where no gene truly differs:
+less cautious versions of the method then reported up to about 2,000
+"different" genes, all false, while the cautious version reported none
+or a handful. Nothing in the data of a single experiment tells the two
+situations apart, so the method stays on the safe side. Removing the
+sample quirks before the comparison (estimated hidden factors, label
+permutations) either let false alarms through or was just as cautious.
+
+In practice:
+
+- For simple rhythms (one harmonic, the default `timeBasis()`),
+  `compareFDR = 0.1` gives about 5% false alarms (3-5% in simulations
+  with 2-4 replicates), and on the pretend-group splits of real data
+  from plants and mouse liver it made at most 4 false calls.
+- For more complex curve shapes (two or more harmonics, splines) keep
+  `compareFDR = 0.05`: at 0.1 the sample quirks got through again in one
+  of the real splits.
+- Whatever the cut-off, `qDiff` ranks the genes, and `pChange`, `pGain`
+  and `pLoss` say how sure the model is about the kind of change.
+
 For each time of day, the local false sign rate of the change curve says
 whether the curves credibly differ there and in which direction:
 `hoursDiff` is the time over which they do, and `plotCurves()` shades it.
@@ -201,6 +238,27 @@ clustering:
 ```{r mashfpca, eval = requireNamespace("mixsqp", quietly = TRUE)}
 fpm <- functionalPCA(mres, curves = "mash", scale = TRUE)
 round(fpm$varExplained, 3)
+```
+
+# Log-scale data: qPCR and microarrays
+
+`engine = "limma"` fits the same model to data on a log scale, such as
+qPCR expression relative to a reference gene (`Ct(reference) - Ct(gene)`
+is log2 relative expression), microarray intensities or log CPM. Each
+gene is fitted by least squares on its observed samples, and its
+variance is moderated across genes by limma's empirical Bayes. Missing
+values are allowed: a value that is missing here and there just drops
+out, and a gene with no value at all in one group (not detected in any
+of its samples) counts as not expressed there, so a rhythm in the other
+group is called `loss` or `gain`. With a small panel of genes use
+`method = "test"` or `"select"`; `"mash"` learns its prior from many
+genes.
+
+```{r limma}
+lse <- se[1:20, ]
+SummarizedExperiment::assay(lse) <- log2(SummarizedExperiment::assay(lse) + 1)
+lres <- compareCurves(lse, engine = "limma")
+table(truth[1:20], call = lres$category)
 ```
 
 # Choosing a basis

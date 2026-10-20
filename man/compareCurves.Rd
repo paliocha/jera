@@ -12,7 +12,7 @@ compareCurves(
   techRep = NULL,
   basis = timeBasis(),
   method = c("test", "select", "mash"),
-  engine = c("edgeR", "DESeq2"),
+  engine = c("edgeR", "DESeq2", "limma"),
   assay = 1L,
   rhythmFDR = 0.05,
   compareFDR = 0.05,
@@ -24,7 +24,10 @@ compareCurves(
 )
 }
 \arguments{
-\item{se}{A \code{SummarizedExperiment} with counts.}
+\item{se}{A \code{SummarizedExperiment} with counts, or for
+\code{engine = "limma"} log-scale expression (e.g. log2 relative qPCR
+expression, microarray intensities, log CPM), \code{NA} where missing or
+not detected.}
 
 \item{time, group, batch}{Names of \code{colData} columns: numeric sampling
 time, a two-level grouping (the first level is the reference), and
@@ -42,7 +45,15 @@ column and their variation enters the coefficient covariance.}
 \item{method}{\code{"test"}, \code{"select"} or \code{"mash"}.}
 
 \item{engine}{\code{"edgeR"} (quasi-likelihood F-tests) or \code{"DESeq2"}
-(likelihood ratio tests).}
+(likelihood ratio tests) for counts; \code{"limma"} for log-scale data:
+least squares on each feature's observed samples with empirical
+Bayes variances (\code{limma::eBayes()}) and F-tests. A group in which a
+feature has no observations (e.g. not detected by qPCR in any of its
+samples) counts as not expressed, so a rhythm in the other group is
+\code{loss} or \code{gain}. Technical replicates are averaged, and \code{filter}
+only drops features without observations. With a few features
+(e.g. a qPCR panel) use \code{"test"} or \code{"select"}: \code{"mash"} learns its
+prior from many features.}
 
 \item{assay}{Assay name or index.}
 
@@ -85,7 +96,8 @@ of the log2 coefficients (\code{vcov}, features x p x p), used by
 }
 \description{
 Models each feature's log expression as \code{group + group:basis(time)},
-with a negative binomial GLM fitted by edgeR or DESeq2, and classifies
+with a negative binomial GLM fitted by edgeR or DESeq2 (counts) or a
+linear model fitted by limma (log-scale data such as qPCR), and classifies
 features as \code{arrhythmic}, \code{same}, \code{change}, \code{gain} (time-varying only
 in the second group) or \code{loss} (time-varying only in the first group).
 }
@@ -134,7 +146,8 @@ variation matches the exact test (as mashr does with
 (Zhang, Carbonetto and Stephens 2026), which guards against noise
 shared across features through a few samples' deviations; \code{qDiff} is
 therefore conservative (true FDR about 0.01-0.02 at 0.05 in
-simulations). \code{qDiff} and \code{qSame} are
+simulations; with one harmonic, \code{compareFDR = 0.1} gives about 0.05,
+see the vignette). \code{qDiff} and \code{qSame} are
 Bayesian FDRs (running means of the sorted posterior probabilities of
 the complement) for a difference and for the same curves. Time
 variation is called from the rhythm test as in \code{"test"} (\code{pRhythm},

@@ -427,3 +427,35 @@ test_that("lfsr shading follows features when some are filtered", {
   for (i in c(6, which(res$lfsrMin > 0.5)[1])) expect_null(plotCurves(res, i))
   dev.off()
 })
+
+test_that("limma engine reproduces limma's moderated F-tests", {
+  set.seed(15)
+  se <- simulateCurves(200)
+  y <- log2(SummarizedExperiment::assay(se) + 1)
+  SummarizedExperiment::assay(se) <- y
+  res <- compareCurves(se, engine = "limma")
+  B <- .evalBasis(timeBasis(), se$time)
+  inB <- as.numeric(se$group == "B")
+  X <- cbind(1, inB, B * (1 - inB), B * inB)
+  C <- rbind(0, 0, -diag(2), diag(2))
+  f <- limma::eBayes(limma::contrasts.fit(limma::lmFit(y, X), C))
+  expect_equal(res$pDiff, unname(f$F.p.value), tolerance = 1e-8)
+})
+
+test_that("limma engine calls a rhythm undetected in the other group loss", {
+  set.seed(16)
+  se <- simulateCurves(200)
+  y <- log2(SummarizedExperiment::assay(se) + 1)
+  inA <- se$group == "A"
+  y[1, inA] <- 5 + 2 * cos(2 * pi * se$time[inA] / 24) + rnorm(sum(inA), sd = 0.2)
+  y[1, !inA] <- NA # not detected
+  y[2, sample(ncol(y), 3)] <- NA # scattered missing values
+  SummarizedExperiment::assay(se) <- y
+  for (method in c("test", "mash")) {
+    if (method == "mash") skip_if_not_installed("mixsqp")
+    res <- compareCurves(se, engine = "limma", method = method)
+    expect_identical(as.character(res$category[1]), "loss")
+    expect_true(is.na(res$ampB[1]))
+    expect_false(is.na(res$pDiff[2] %||% res$qDiff[2]))
+  }
+})

@@ -1,7 +1,8 @@
 #' Compare time courses between two conditions
 #'
 #' Models each feature's log expression as `group + group:basis(time)`,
-#' with a negative binomial GLM fitted by edgeR or DESeq2, and classifies
+#' with a negative binomial GLM fitted by edgeR or DESeq2 (counts) or a
+#' linear model fitted by limma (log-scale data such as qPCR), and classifies
 #' features as `arrhythmic`, `same`, `change`, `gain` (time-varying only
 #' in the second group) or `loss` (time-varying only in the first group).
 #'
@@ -49,7 +50,8 @@
 #' (Zhang, Carbonetto and Stephens 2026), which guards against noise
 #' shared across features through a few samples' deviations; `qDiff` is
 #' therefore conservative (true FDR about 0.01-0.02 at 0.05 in
-#' simulations). `qDiff` and `qSame` are
+#' simulations; with one harmonic, `compareFDR = 0.1` gives about 0.05,
+#' see the vignette). `qDiff` and `qSame` are
 #' Bayesian FDRs (running means of the sorted posterior probabilities of
 #' the complement) for a difference and for the same curves. Time
 #' variation is called from the rhythm test as in `"test"` (`pRhythm`,
@@ -80,7 +82,10 @@
 #' `l2Registered` close to `l2` means a change in shape or amplitude
 #' rather than phase.
 #'
-#' @param se A `SummarizedExperiment` with counts.
+#' @param se A `SummarizedExperiment` with counts, or for
+#'     `engine = "limma"` log-scale expression (e.g. log2 relative qPCR
+#'     expression, microarray intensities, log CPM), `NA` where missing or
+#'     not detected.
 #' @param time,group,batch Names of `colData` columns: numeric sampling
 #'     time, a two-level grouping (the first level is the reference), and
 #'     an optional batch factor.
@@ -93,7 +98,15 @@
 #' @param basis A [timeBasis()].
 #' @param method `"test"`, `"select"` or `"mash"`.
 #' @param engine `"edgeR"` (quasi-likelihood F-tests) or `"DESeq2"`
-#'     (likelihood ratio tests).
+#'     (likelihood ratio tests) for counts; `"limma"` for log-scale data:
+#'     least squares on each feature's observed samples with empirical
+#'     Bayes variances (`limma::eBayes()`) and F-tests. A group in which a
+#'     feature has no observations (e.g. not detected by qPCR in any of its
+#'     samples) counts as not expressed, so a rhythm in the other group is
+#'     `loss` or `gain`. Technical replicates are averaged, and `filter`
+#'     only drops features without observations. With a few features
+#'     (e.g. a qPCR panel) use `"test"` or `"select"`: `"mash"` learns its
+#'     prior from many features.
 #' @param assay Assay name or index.
 #' @param rhythmFDR,compareFDR FDR levels for detecting time variation
 #'     and differences between curves. For `"test"` they apply to Storey
@@ -159,7 +172,7 @@
 compareCurves <- function(
   se, time = "time", group = "group", batch = NULL, techRep = NULL,
   basis = timeBasis(), method = c("test", "select", "mash"),
-  engine = c("edgeR", "DESeq2"), assay = 1L, rhythmFDR = 0.05,
+  engine = c("edgeR", "DESeq2", "limma"), assay = 1L, rhythmFDR = 0.05,
   compareFDR = 0.05, ampCutoff = 0.25, weightCutoff = 0.6, ngrid = 96L,
   filter = TRUE, BPPARAM = BiocParallel::SerialParam()
 ) {
@@ -178,7 +191,15 @@ compareCurves <- function(
       any(cd[[group]] != cd[[group]][keep][id])) {
       stop("technical replicates must share time and group")
     }
-    y <- t(rowsum(t(y), id, reorder = FALSE))
+    y <- if (engine == "limma") {
+      ## log scale: average the observed technical replicates
+      o <- !is.na(y)
+      t(rowsum(t(replace(y, !o, 0)), id, reorder = FALSE) /
+        rowsum(t(o + 0), id, reorder = FALSE))
+    } else {
+      t(rowsum(t(y), id, reorder = FALSE))
+    }
+    y[is.nan(y)] <- NA
     cd <- cd[keep, , drop = FALSE]
   }
   tt <- cd[[time]]
@@ -189,7 +210,11 @@ compareCurves <- function(
   if (nlevels(g) != 2L || anyNA(g)) {
     stop("colData column '", group, "' must have exactly two levels")
   }
-  if (anyNA(y) || any(y < 0) || any(y != round(y))) {
+  if (engine == "limma") {
+    if (!is.numeric(y) || any(is.infinite(y))) {
+      stop("the assay must contain finite log-scale values or NA")
+    }
+  } else if (anyNA(y) || any(y < 0) || any(y != round(y))) {
     stop("the assay must contain non-negative integer counts")
   }
   if (is.null(basis$range)) {
@@ -211,13 +236,15 @@ compareCurves <- function(
   if (qr(X)$rank < ncol(X)) {
     stop("design is not of full rank: lower K/df or check 'batch'")
   }
-  keep <- if (filter) {
+  keep <- if (engine == "limma") {
+    rowSums(!is.na(y)) > 0
+  } else if (filter) {
     edgeR::filterByExpr(y, design = X)
   } else {
     rowSums(y) > 0
   }
   if (!filter && !all(keep)) {
-    stop("remove features with zero counts in all samples")
+    stop("remove features with zero counts (limma: no values) in all samples")
   }
   y <- y[keep, , drop = FALSE]
 
@@ -239,7 +266,9 @@ compareCurves <- function(
   res <- if (method == "mash") {
     p <- lapply(L[c("rhythm", "A", "B", "level")], fit$test)
     ms <- .mashJoint(fit, basis, iA, iB, ngrid, nthreads)
-    r <- .byMash(ms$prob, p, eff, rhythmFDR, compareFDR, ampCutoff)
+    r <- .byMash(ms$prob, p, eff, rhythmFDR, compareFDR, ampCutoff,
+      fit$absent
+    )
     r$l2Shrunk <- ms$l2Shrunk
     ## when the curves differ: the time spent with a credible sign
     r$lfsrMin <- apply(ms$lfsr, 1, min)
@@ -252,7 +281,8 @@ compareCurves <- function(
     .byTest(fit, L, eff, rhythmFDR, compareFDR, ampCutoff,
       ## negligible change: L2 norm below that of a cosine of amplitude
       ## ampCutoff
-      pEquiv = .equivP(dc$Z, aperm(dc$Vz, c(2, 3, 1)), ampCutoff^2 / 2,
+      pEquiv = .equivP(
+        dc$Z, aperm(dc$Vz, c(2, 3, 1)), ampCutoff^2 / 2,
         nthreads
       )
     )
@@ -304,7 +334,9 @@ compareCurves <- function(
     ifelse(rhyA == rhyB, "change", ifelse(rhyA, "loss", "gain")),
     ifelse(rhy, "same", "arrhythmic")
   )
-  call <- .oneGroup(call, eff, rhyA, rhyB, q$level < compareFDR)
+  call <- .oneGroup(call, eff, rhyA, rhyB,
+    q$level < compareFDR | (fit$absent %||% FALSE)
+  )
   out <- data.frame(
     category = factor(call, .categories),
     pRhythm = p$rhythm, qRhythm = q$rhythm, pA = p$A, pB = p$B,
@@ -312,8 +344,10 @@ compareCurves <- function(
   )
   out$pEquiv <- pEquiv
   out$qSame <- q$same
-  attr(out, "pi0") <- vapply(q[c("rhythm", "A", "B", "diff", "same")],
-    function(x) attr(x, "pi0") %||% NA_real_, numeric(1))
+  attr(out, "pi0") <- vapply(
+    q[c("rhythm", "A", "B", "diff", "same")],
+    function(x) attr(x, "pi0") %||% NA_real_, numeric(1)
+  )
   out
 }
 
@@ -323,7 +357,8 @@ compareCurves <- function(
 ## rhythm; DiffR features get their most probable class among gain, loss
 ## and change. Time variation is called from the rhythm test's Storey
 ## q-values, as in "test".
-.byMash <- function(prob, p, eff, rhythmFDR, compareFDR, ampCutoff) {
+.byMash <- function(prob, p, eff, rhythmFDR, compareFDR, ampCutoff,
+                    absent = NULL) {
   pRhythm <- p$rhythm
   q <- list(
     rhythm = .qvalue(pRhythm),
@@ -338,10 +373,11 @@ compareCurves <- function(
     ties.method = "first"
   )]
   call <- ifelse(diff, best, ifelse(rhy, "same", "arrhythmic"))
-  call <- .oneGroup(call, eff,
+  call <- .oneGroup(
+    call, eff,
     (.qvalue(p$A) < rhythmFDR & eff$ampA >= ampCutoff) %in% TRUE,
     (.qvalue(p$B) < rhythmFDR & eff$ampB >= ampCutoff) %in% TRUE,
-    .qvalue(p$level) < compareFDR
+    .qvalue(p$level) < compareFDR | (absent %||% FALSE)
   )
   colnames(prob) <- c("pArrhythmic", "pSame", "pGain", "pLoss", "pChange")
   out <- data.frame(
@@ -439,6 +475,9 @@ compareCurves <- function(
 }
 
 .engine <- function(engine, y, X, nthreads = 1L) {
+  if (engine == "limma") {
+    return(.limmaEngine(y, X, nthreads))
+  }
   if (engine == "edgeR") {
     d <- edgeR::normLibSizes(edgeR::DGEList(y))
     ## edgeR >= 4 estimates the quasi-likelihood dispersion itself; tagwise
@@ -498,6 +537,61 @@ compareCurves <- function(
   )
 }
 
+## Log-scale data (qPCR, microarrays, log-transformed abundances), NA for
+## missing or not detected: least squares per feature on its observed
+## samples (limma::lmFit) with empirical Bayes variances (limma::eBayes).
+## Covariances s2 (X_j' X_j)^-1 use each feature's observed rows; columns
+## without observations (a group with none) are NA and the rest is
+## inverted on its own (the information matrix is block diagonal then).
+## Tests are F-tests of the contrasts on these covariances with the
+## moderated degrees of freedom. A group without observations counts as
+## not expressed (`absent`), the analogue of a group without reads.
+.limmaEngine <- function(y, X, nthreads = 1L) {
+  p <- ncol(X)
+  obs <- !is.na(y)
+  ## a group without observations gives NA coefficients (warned)
+  lf <- suppressWarnings(limma::lmFit(y, X))
+  eb <- suppressWarnings(limma::eBayes(lf))
+  Q <- X[, rep(seq_len(p), p), drop = FALSE] *
+    X[, rep(seq_len(p), each = p), drop = FALSE]
+  info <- array(t(obs %*% Q), c(p, p, nrow(y)))
+  none <- t(apply(info, 3, diag) == 0)
+  dim(none) <- c(nrow(y), p)
+  for (j in which(rowSums(none) > 0)) {
+    info[, , j][none[j, ], none[j, ]] <- diag(sum(none[j, ]))
+  }
+  V <- aperm(.cholInverse(info, nthreads), c(3, 1, 2)) * eb$s2.post
+  V[none[, rep(seq_len(p), p)] | none[, rep(seq_len(p), each = p)]] <- NA
+  dimnames(V) <- list(rownames(y), colnames(X), colnames(X))
+  coef <- lf$coefficients
+  ## for contrasts: zeros in place of NAs, which then stay out of them
+  coef0 <- replace(coef, is.na(coef), 0)
+  V0 <- replace(V, is.na(V), 0)
+  inB <- X[, 2] == 1
+  list(
+    coef = coef, logNorm = y, df = eb$df.total, vcov = V,
+    absent = xor(
+      rowSums(obs[, !inB, drop = FALSE]) == 0,
+      rowSums(obs[, inB, drop = FALSE]) == 0
+    ),
+    test = function(L) {
+      r <- ncol(L)
+      b <- coef0 %*% L
+      Vi <- .cholInverse(aperm(.sandwich(V0, t(L)), c(2, 3, 1)), nthreads)
+      W <- rowSums(b[, rep(seq_len(r), r), drop = FALSE] *
+        b[, rep(seq_len(r), each = r), drop = FALSE] * t(matrix(Vi, r * r)))
+      p <- stats::pf(W / r, r, eb$df.total, lower.tail = FALSE)
+      p[drop(none %*% (rowSums(L != 0) > 0)) > 0] <- NA
+      p
+    },
+    ## Gaussian deviance at the full model's variance
+    deviance = function(Xm) {
+      f <- suppressWarnings(limma::lmFit(y, Xm))
+      f$sigma^2 * f$df.residual / eb$s2.post
+    }
+  )
+}
+
 ## Quadrature rule on the time domain that integrates products of two
 ## basis functions exactly: the periodic trapezoid rule for Fourier
 ## (exact for trigonometric polynomials of degree < N), 4-point
@@ -534,7 +628,9 @@ compareCurves <- function(
 ## the group has (almost) no counts and its fit diverges to -Inf.
 .estimable <- function(coef, vcov, idx, maxSE = 10) {
   se <- matrix(vcov[, idx, idx, drop = FALSE], nrow(coef))[,
-    (seq_along(idx) - 1) * (length(idx) + 1) + 1, drop = FALSE]
+    (seq_along(idx) - 1) * (length(idx) + 1) + 1,
+    drop = FALSE
+  ]
   cf <- coef[, idx, drop = FALSE]
   cf[!(rowSums(!(sqrt(se) <= maxSE)) == 0), ] <- NA
   cf
