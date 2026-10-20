@@ -459,3 +459,12 @@ test_that("limma engine calls a rhythm undetected in the other group loss", {
     expect_false(is.na(res$pDiff[2] %||% res$qDiff[2]))
   }
 })
+
+test_that("a batch nested in the groups is fitted, not rejected", {
+  set.seed(17)
+  se <- simulateCurves(200, nRep = 3)
+  se$ind <- paste0(se$group, rep_len(1:3, ncol(se)))
+  res <- compareCurves(se, batch = "ind")
+  expect_identical(ncol(S4Vectors::metadata(res)$coef), 6L + 4L)
+  expect_gt(mean(res$category == SummarizedExperiment::rowData(se)$truth), 0.7)
+})

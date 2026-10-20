@@ -31,7 +31,8 @@ not detected.}
 
 \item{time, group, batch}{Names of \code{colData} columns: numeric sampling
 time, a two-level grouping (the first level is the reference), and
-an optional batch factor.}
+an optional batch factor. The batch may be nested in the groups,
+e.g. individuals sampled at every time (as fixed effects).}
 
 \item{techRep}{Optional \code{colData} column identifying the biological
 sample each column comes from. Technical replicates (columns with

@@ -88,7 +88,8 @@
 #'     not detected.
 #' @param time,group,batch Names of `colData` columns: numeric sampling
 #'     time, a two-level grouping (the first level is the reference), and
-#'     an optional batch factor.
+#'     an optional batch factor. The batch may be nested in the groups,
+#'     e.g. individuals sampled at every time (as fixed effects).
 #' @param techRep Optional `colData` column identifying the biological
 #'     sample each column comes from. Technical replicates (columns with
 #'     the same value) are summed before fitting, since the negative
@@ -232,6 +233,13 @@ compareCurves <- function(
     Xb <- stats::model.matrix(~b)[, -1, drop = FALSE]
     colnames(Xb) <- paste0("batch", levels(b)[-1])
     X <- cbind(X, Xb)
+    ## a batch nested in the groups (e.g. individuals sampled at every
+    ## time) shares one contrast per group with the group effect: drop the
+    ## batch columns that the others already span
+    q <- qr(X)
+    dep <- q$pivot[-seq_len(q$rank)]
+    dep <- dep[dep > ncol(X) - ncol(Xb)]
+    if (length(dep)) X <- X[, -dep, drop = FALSE]
   }
   if (qr(X)$rank < ncol(X)) {
     stop("design is not of full rank: lower K/df or check 'batch'")
