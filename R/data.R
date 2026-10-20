@@ -17,6 +17,13 @@
 #'     `chamber`, `block` (chamber pair, crossed with photoperiod),
 #'     `samplingDate` and `RIN`. `rowData`: `symbol`, `riceSymbol`,
 #'     best Arabidopsis hit `arabidopsis` and `description`.
+#' @details Gene symbols come from automated sources (curated where
+#'     available, else rice orthologs or eggNOG names) and can mislead: the
+#'     gene labelled `PPD1` (Mecil.2G148600, best Arabidopsis hit AT4G15510)
+#'     is a PsbP-domain protein, not Photoperiod-1. The grass PPD1 (PRR37)
+#'     is Mecil.8G180000, labelled `PRR9` with rice symbol `Hd2`; FT1
+#'     (VRN3, rice Hd3a) is Mecil.4G307800. Use `riceSymbol` and
+#'     `arabidopsis` to check candidate genes.
 #' @source Created by `inst/scripts/make-melica.R` from nf-core/rnaseq
 #'     (STAR-Salmon) output.
 #' @examples

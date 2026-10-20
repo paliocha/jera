@@ -51,35 +51,6 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
-// scaleCov
-Rcpp::NumericVector scaleCov(const Rcpp::NumericVector& V, const Rcpp::NumericMatrix& C, int nthreads);
-RcppExport SEXP _diffFDA_scaleCov(SEXP VSEXP, SEXP CSEXP, SEXP nthreadsSEXP) {
-BEGIN_RCPP
-    Rcpp::RObject rcpp_result_gen;
-    Rcpp::RNGScope rcpp_rngScope_gen;
-    Rcpp::traits::input_parameter< const Rcpp::NumericVector& >::type V(VSEXP);
-    Rcpp::traits::input_parameter< const Rcpp::NumericMatrix& >::type C(CSEXP);
-    Rcpp::traits::input_parameter< int >::type nthreads(nthreadsSEXP);
-    rcpp_result_gen = Rcpp::wrap(scaleCov(V, C, nthreads));
-    return rcpp_result_gen;
-END_RCPP
-}
-// nullObjGrad
-Rcpp::List nullObjGrad(const Rcpp::NumericMatrix& Z, const Rcpp::NumericVector& V, const Rcpp::NumericVector& Vs, const Rcpp::NumericVector& U, const Rcpp::NumericVector& lp, int nthreads);
-RcppExport SEXP _diffFDA_nullObjGrad(SEXP ZSEXP, SEXP VSEXP, SEXP VsSEXP, SEXP USEXP, SEXP lpSEXP, SEXP nthreadsSEXP) {
-BEGIN_RCPP
-    Rcpp::RObject rcpp_result_gen;
-    Rcpp::RNGScope rcpp_rngScope_gen;
-    Rcpp::traits::input_parameter< const Rcpp::NumericMatrix& >::type Z(ZSEXP);
-    Rcpp::traits::input_parameter< const Rcpp::NumericVector& >::type V(VSEXP);
-    Rcpp::traits::input_parameter< const Rcpp::NumericVector& >::type Vs(VsSEXP);
-    Rcpp::traits::input_parameter< const Rcpp::NumericVector& >::type U(USEXP);
-    Rcpp::traits::input_parameter< const Rcpp::NumericVector& >::type lp(lpSEXP);
-    Rcpp::traits::input_parameter< int >::type nthreads(nthreadsSEXP);
-    rcpp_result_gen = Rcpp::wrap(nullObjGrad(Z, V, Vs, U, lp, nthreads));
-    return rcpp_result_gen;
-END_RCPP
-}
 // equivP
 Rcpp::NumericVector equivP(const Rcpp::NumericMatrix& Z, const Rcpp::NumericVector& V, double delta2, int nthreads);
 RcppExport SEXP _diffFDA_equivP(SEXP ZSEXP, SEXP VSEXP, SEXP delta2SEXP, SEXP nthreadsSEXP) {
@@ -115,8 +86,6 @@ static const R_CallMethodDef CallEntries[] = {
     {"_diffFDA_mixLoglik", (DL_FUNC) &_diffFDA_mixLoglik, 4},
     {"_diffFDA_mixPosteriorMean", (DL_FUNC) &_diffFDA_mixPosteriorMean, 5},
     {"_diffFDA_cholInverse", (DL_FUNC) &_diffFDA_cholInverse, 2},
-    {"_diffFDA_scaleCov", (DL_FUNC) &_diffFDA_scaleCov, 3},
-    {"_diffFDA_nullObjGrad", (DL_FUNC) &_diffFDA_nullObjGrad, 6},
     {"_diffFDA_equivP", (DL_FUNC) &_diffFDA_equivP, 4},
     {"_diffFDA_mixLfsr", (DL_FUNC) &_diffFDA_mixLfsr, 6},
     {NULL, NULL, 0}

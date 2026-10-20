@@ -13,14 +13,6 @@
     .Call(`_diffFDA_cholInverse`, A, nthreads)
 }
 
-.scaleCov <- function(V, C, nthreads = 1L) {
-    .Call(`_diffFDA_scaleCov`, V, C, nthreads)
-}
-
-.nullObjGrad <- function(Z, V, Vs, U, lp, nthreads = 1L) {
-    .Call(`_diffFDA_nullObjGrad`, Z, V, Vs, U, lp, nthreads)
-}
-
 .equivP <- function(Z, V, delta2, nthreads = 1L) {
     .Call(`_diffFDA_equivP`, Z, V, delta2, nthreads)
 }

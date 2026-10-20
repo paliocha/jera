@@ -14,6 +14,10 @@
 #' Features with a difference and a minimum amplitude are `change`,
 #' `gain` or `loss` according to the per-group tests at `rhythmFDR`; the
 #' others are `same` if time-varying in either group, else `arrhythmic`.
+#' A group without expression has no estimable curve, so a difference is
+#' undefined: a feature time-varying in the other group, with a different
+#' expression level (Storey q-value of the group effect below
+#' `compareFDR`), is then `loss` (or `gain`), for both methods.
 #' As in Pelikan et al., `same` means no change was detected. Evidence that the curves are the same comes from an
 #' equivalence test of H0: the L2 norm of the change curve is at least
 #' `ampCutoff / sqrt(2)` (that of a cosine of amplitude `ampCutoff`),
@@ -31,23 +35,26 @@
 #' in L2-orthonormal coordinates with its own error covariance, and the
 #' prior is a mixture whose covariance classes are the five categories:
 #' a point mass (`arrhythmic`), equal curves (`same`), a curve in one
-#' group only (`gain`, `loss`) and independent curves (`change`), each on
-#' a grid of scales. The mixture weights, learned across features, say
-#' how often rhythms are shared, and every feature gets posterior
-#' probabilities of the categories (`pArrhythmic`, `pSame`, `pGain`,
-#' `pLoss`, `pChange`). The error covariances are calibrated by a
-#' multivariate empirical null (Efron 2004): a scale correction and an
-#' additive noise term common to all features, estimated with the mixture
-#' by maximum likelihood, which absorb noise shared across features
-#' through sample-level variation (as MOUTHWASH, Gerard and Stephens 2020,
-#' does for latent factors); the weight of no difference (`arrhythmic` or
-#' `same`) is then raised to a conservative Bayes-factor bound (Zhang,
-#' Carbonetto and Stephens 2026). `qDiff` and `qSame` are Bayesian FDRs
-#' (running means of the sorted posterior probabilities of the
-#' complement) for a difference and for the same curves. Time variation
-#' is called from the rhythm test as in `"test"` (`pRhythm`, `qRhythm`):
-#' where most features are rhythmic, the empirical null cannot tell
-#' widespread small rhythms from shared noise. DiffR features (`qDiff < compareFDR` and a minimum amplitude)
+#' group only (`gain`, `loss`), and changes (`change`): independent curves
+#' and changes of a shared curve (partly shared, rescaled, phase-shifted
+#' by 3 or 6 h), each on a grid of scales. The mixture weights, learned
+#' across features, say how often curves are shared, and every feature
+#' gets posterior probabilities of the categories (`pArrhythmic`,
+#' `pSame`, `pGain`, `pLoss`, `pChange`). Each feature's covariance is
+#' estimated, so its statistics are heavier-tailed than normal, most with
+#' few replicates: it is inflated so that the Wald statistic for no time
+#' variation matches the exact test (as mashr does with
+#' `Shat = Bhat / qnorm(p / 2)`). The weight of no difference
+#' (`arrhythmic` or `same`) is raised to a conservative Bayes-factor bound
+#' (Zhang, Carbonetto and Stephens 2026), which guards against noise
+#' shared across features through a few samples' deviations; `qDiff` is
+#' therefore conservative (true FDR about 0.01-0.02 at 0.05 in
+#' simulations). `qDiff` and `qSame` are
+#' Bayesian FDRs (running means of the sorted posterior probabilities of
+#' the complement) for a difference and for the same curves. Time
+#' variation is called from the rhythm test as in `"test"` (`pRhythm`,
+#' `qRhythm`).
+#' DiffR features (`qDiff < compareFDR` and a minimum amplitude)
 #' get their most probable class among `gain`, `loss` and `change`.
 #' `lfsrMin` is the smallest local false sign rate (Stephens 2017) of the
 #' centred change curve over the time grid, and `hoursDiff` the time over
@@ -58,11 +65,7 @@
 #' mean change curves are stored for [functionalPCA()] with
 #' `curves = "mash"`. Requires the mixsqp package; likelihoods and
 #' posteriors with feature-specific error covariances run in compiled
-#' code. `"mash"` is validated for a one-harmonic Fourier basis (cosinor):
-#' on within-condition null splits of real data with six time points, two
-#' harmonics gave about 100 false DiffR calls among 18,000 features,
-#' from poorly determined coefficients of low-count features (`"test"`
-#' stayed calibrated), so it warns for larger bases.
+#' code.
 #'
 #' Curve summaries are computed on a grid from the fitted full model:
 #' `ampA`/`ampB` (half the peak-to-trough range, log2 scale; equals the
@@ -132,13 +135,6 @@
 #'     Bourgon R, Gentleman R, Huber W (2010). Independent
 #'     filtering increases detection power for high-throughput
 #'     experiments. PNAS 107:9546-9551.
-#'
-#'     Efron B (2004). Large-scale simultaneous hypothesis testing: the
-#'     choice of a null hypothesis. JASA 99:96-104.
-#'
-#'     Gerard D, Stephens M (2020). Empirical Bayes shrinkage and false
-#'     discovery rate estimation, allowing for unwanted variation.
-#'     Biostatistics 21:15-32.
 #'
 #'     Urbut SM, Wang G, Carbonetto P, Stephens M (2019). Flexible
 #'     statistical methods for estimating and testing effects in genomic
@@ -231,7 +227,8 @@ compareCurves <- function(
   L <- list(
     rhythm = I[, c(iA, iB)], A = I[, iA, drop = FALSE],
     B = I[, iB, drop = FALSE],
-    diff = I[, iB, drop = FALSE] - I[, iA, drop = FALSE]
+    diff = I[, iB, drop = FALSE] - I[, iA, drop = FALSE],
+    level = I[, 2, drop = FALSE]
   )
 
   fit <- .engine(engine, y, X, nthreads)
@@ -240,17 +237,9 @@ compareCurves <- function(
     .estimable(fit$coef, fit$vcov, iB), ngrid
   )
   res <- if (method == "mash") {
-    if (K > 2L) {
-      warning(
-        "method = \"mash\" is calibrated for one harmonic (K = 1): with ",
-        "more basis functions, poorly determined coefficients of low-count ",
-        "features give false DiffR calls on null data; use method = \"test\""
-      )
-    }
+    p <- lapply(L[c("rhythm", "A", "B", "level")], fit$test)
     ms <- .mashJoint(fit, basis, iA, iB, ngrid, nthreads)
-    r <- .byMash(ms$prob, fit$test(L$rhythm), eff, rhythmFDR, compareFDR,
-      ampCutoff
-    )
+    r <- .byMash(ms$prob, p, eff, rhythmFDR, compareFDR, ampCutoff)
     r$l2Shrunk <- ms$l2Shrunk
     ## when the curves differ: the time spent with a credible sign
     r$lfsrMin <- apply(ms$lfsr, 1, min)
@@ -275,7 +264,10 @@ compareCurves <- function(
   mash <- attr(res, "mash")
   ## filtered features keep their rows, with NA results
   i <- match(seq_along(keep), which(keep))
-  if (!is.null(mash)) mash$posteriorDiff <- mash$posteriorDiff[i, , drop = FALSE]
+  if (!is.null(mash)) {
+    mash$posteriorDiff <- mash$posteriorDiff[i, , drop = FALSE]
+    mash$lfsr <- mash$lfsr[i, , drop = FALSE]
+  }
   out <- S4Vectors::DataFrame(cbind(res, eff)[i, , drop = FALSE],
     row.names = rownames(se), check.names = FALSE
   )
@@ -303,7 +295,7 @@ compareCurves <- function(
   ## stage-wise confirmation does not help either, as almost every gene
   ## passes the screen in rhythmic tissues)
   q$same <- .qvalue(pEquiv)
-  big <- pmax(eff$ampA, eff$ampB) >= ampCutoff
+  big <- pmax(eff$ampA, eff$ampB, na.rm = TRUE) >= ampCutoff
   rhy <- (q$rhythm < rhythmFDR & big) %in% TRUE
   diff <- (q$diff < compareFDR & big) %in% TRUE
   rhyA <- (q$A < rhythmFDR & eff$ampA >= ampCutoff) %in% TRUE
@@ -312,6 +304,7 @@ compareCurves <- function(
     ifelse(rhyA == rhyB, "change", ifelse(rhyA, "loss", "gain")),
     ifelse(rhy, "same", "arrhythmic")
   )
+  call <- .oneGroup(call, eff, rhyA, rhyB, q$level < compareFDR)
   out <- data.frame(
     category = factor(call, .categories),
     pRhythm = p$rhythm, qRhythm = q$rhythm, pA = p$A, pB = p$B,
@@ -329,16 +322,15 @@ compareCurves <- function(
 ## difference (not arrhythmic and not the same rhythm) and for the same
 ## rhythm; DiffR features get their most probable class among gain, loss
 ## and change. Time variation is called from the rhythm test's Storey
-## q-values: where most features are rhythmic, the empirical null cannot
-## tell widespread small rhythms from shared noise, which matters for
-## the sum of the curves but not for their difference.
-.byMash <- function(prob, pRhythm, eff, rhythmFDR, compareFDR, ampCutoff) {
+## q-values, as in "test".
+.byMash <- function(prob, p, eff, rhythmFDR, compareFDR, ampCutoff) {
+  pRhythm <- p$rhythm
   q <- list(
     rhythm = .qvalue(pRhythm),
     diff = .lfdrQ(prob[, "arrhythmic"] + prob[, "same"]),
     same = .lfdrQ(1 - prob[, "same"])
   )
-  big <- pmax(eff$ampA, eff$ampB) >= ampCutoff
+  big <- pmax(eff$ampA, eff$ampB, na.rm = TRUE) >= ampCutoff
   diff <- (q$diff < compareFDR & big) %in% TRUE
   rhy <- (q$rhythm < rhythmFDR & big) %in% TRUE
   dr <- c("gain", "loss", "change")
@@ -346,6 +338,11 @@ compareCurves <- function(
     ties.method = "first"
   )]
   call <- ifelse(diff, best, ifelse(rhy, "same", "arrhythmic"))
+  call <- .oneGroup(call, eff,
+    (.qvalue(p$A) < rhythmFDR & eff$ampA >= ampCutoff) %in% TRUE,
+    (.qvalue(p$B) < rhythmFDR & eff$ampB >= ampCutoff) %in% TRUE,
+    .qvalue(p$level) < compareFDR
+  )
   colnames(prob) <- c("pArrhythmic", "pSame", "pGain", "pLoss", "pChange")
   out <- data.frame(
     category = factor(call, .categories), prob, pRhythm,
@@ -353,6 +350,20 @@ compareCurves <- function(
   )
   attr(out, "pi0") <- c(rhythm = attr(q$rhythm, "pi0"))
   out
+}
+
+## A group without expression has no estimable curve (NA summaries), so a
+## curve difference is undefined there and its test has no power: a
+## feature time-varying in the other group has lost (or gained) its
+## rhythm, when its expression level differs (level: q < compareFDR for
+## the group effect; the deviance-based test stays valid without reads in
+## a group). Without that, the missing reads may be sampling zeros of a
+## low-count feature.
+.oneGroup <- function(call, eff, rhyA, rhyB, level) {
+  level <- level %in% TRUE
+  call[is.na(eff$ampB) & !is.na(eff$ampA) & rhyA & level] <- "loss"
+  call[is.na(eff$ampA) & !is.na(eff$ampB) & rhyB & level] <- "gain"
+  call
 }
 
 ## Storey q-values with pi0 estimated from the p-value distribution
@@ -392,7 +403,7 @@ compareCurves <- function(
   call <- ifelse(apply(w, 1, max) >= weightCutoff, best, "unclassified")
   call[is.na(call)] <- "unclassified"
   call[!call %in% c("arrhythmic", "unclassified") &
-    pmax(eff$ampA, eff$ampB) < ampCutoff] <- "arrhythmic"
+    pmax(eff$ampA, eff$ampB, na.rm = TRUE) < ampCutoff] <- "arrhythmic"
   colnames(w) <- paste0("w_", colnames(w))
   data.frame(category = factor(call, c(.categories, "unclassified")), w)
 }
@@ -440,6 +451,8 @@ compareCurves <- function(
     disp <- qf$dispersion / (qf$average.ql.dispersion %||% 1)
     return(list(
       coef = coef, logNorm = edgeR::cpm(d, log = TRUE),
+      ## residual + prior df of the quasi-likelihood variances
+      df = edgeR::glmQLFTest(qf, coef = 2)$df.total,
       vcov = .nbVcov(X, qf$fitted.values, disp, qf$s2.post, nthreads),
       test = function(L) {
         edgeR::glmQLFTest(qf, contrast = L)$table$PValue

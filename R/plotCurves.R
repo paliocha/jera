@@ -63,7 +63,9 @@ plotCurves <- function(
     periodic <- b$type != "bspline"
     step <- if (periodic) b$period / length(tl) else diff(tl[1:2])
     on <- which(lf[i, ] < lfsrLevel)
-    off <- if (periodic) {
+    off <- if (!length(on)) {
+      numeric(0)
+    } else if (periodic) {
       b$period * seq(floor(min(md$time) / b$period), ceiling(max(md$time) / b$period))
     } else {
       0

@@ -30,28 +30,66 @@
 ## feature's pair of curves (A, B) is expressed in L2-orthonormal
 ## coordinates with its own error covariance, and the prior is a mixture
 ## whose covariance classes are the categories of Pelikan et al.: no
-## rhythm (point mass), the same rhythm in both groups (A = B), a rhythm
-## in B only (gain) or A only (loss), and independent rhythms (change),
-## each built on identity and single-coordinate covariances on a grid of
-## scales. The mixture learns how often rhythms are shared, and each
-## feature gets posterior probabilities of the five categories.
+## rhythm (point mass), the same curve in both groups (A = B), a curve in
+## B only (gain) or A only (loss), and changes: independent curves and
+## changes of a shared curve (partly shared, rescaled, phase-shifted),
+## each on a grid of scales. The mixture learns how often curves are
+## shared, and each feature gets posterior probabilities of the five
+## categories.
 .mashJoint <- function(fit, basis, iA, iB, ngrid, nthreads = 1L) {
   if (!requireNamespace("mixsqp", quietly = TRUE)) {
     stop("method = \"mash\" needs the 'mixsqp' package")
   }
   gr <- .centredGram(basis)
   K <- length(iA)
+  R <- 2L * K
   iAB <- c(iA, iB)
   M <- kronecker(diag(2), gr$Gh)
   Z <- fit$coef[, iAB, drop = FALSE] %*% M
   V <- aperm(.sandwich(fit$vcov[, iAB, iAB, drop = FALSE], t(M)), c(2, 3, 1))
+  ## the covariance is estimated (quasi-likelihood scale on df_j residual
+  ## + prior degrees of freedom), so z_j is heavier-tailed than N(0, V_j):
+  ## inflate V_j so that its Wald statistic W_j keeps the p-value it has
+  ## as F(R, df_j) (the multivariate form of mashr's
+  ## Shat = Bhat / qnorm(p / 2) for t statistics)
+  if (!is.null(fit$df)) {
+    W <- rowSums(Z[, rep(seq_len(R), R), drop = FALSE] *
+      Z[, rep(seq_len(R), each = R), drop = FALSE] *
+      t(matrix(.cholInverse(V, nthreads), R * R)))
+    k <- W / stats::qchisq(
+      stats::pf(W / R, R, fit$df, lower.tail = FALSE, log.p = TRUE),
+      R, lower.tail = FALSE, log.p = TRUE
+    )
+    V <- V * rep(ifelse(is.finite(k) & k > 1, k, 1), each = R * R)
+  }
   O <- matrix(0, K, K)
-  base <- c(list(diag(K)), lapply(seq_len(K), function(i) `[<-`(O, i, i, 1)))
+  S <- diag(K)
   blk <- function(a, b, c, d) rbind(cbind(a, b), cbind(c, d))
-  Ul <- unlist(lapply(base, function(S) list(
-    same = blk(S, S, S, S), gain = blk(O, O, O, S),
-    loss = blk(S, O, O, O), change = blk(S, O, O, S)
-  )), recursive = FALSE)
+  shift <- function(T) blk(S, S %*% t(T), T %*% S, T %*% S %*% t(T))
+  rot <- function(tau) { # phase shift by tau: rotate each harmonic
+    Rm <- diag(K)
+    for (h in seq_len(basis$K)) {
+      th <- 2 * pi * h * tau / basis$period
+      Rm[c(h, basis$K + h), c(h, basis$K + h)] <-
+        matrix(c(cos(th), sin(th), -sin(th), cos(th)), 2)
+    }
+    Rm
+  }
+  base <- c(list(S), lapply(seq_len(K), function(i) `[<-`(O, i, i, 1)))
+  Ul <- c(
+    unlist(lapply(base, function(B) list(
+      same = blk(B, B, B, B), gain = blk(O, O, O, B),
+      loss = blk(B, O, O, O), change = blk(B, O, O, B)
+    )), recursive = FALSE),
+    ## changes of a shared curve: partly shared, rescaled, phase-shifted
+    lapply(c(change = 0.5, change = 0.9), function(r) blk(S, r * S, r * S, S)),
+    lapply(c(change = 0.5, change = 2), function(a) shift(a * S)),
+    if (basis$type == "fourier") {
+      lapply(c(change = -6, change = -3, change = 3, change = 6), function(tau) {
+        shift(rot(tau * basis$period / 24))
+      })
+    }
+  )
   cls <- names(Ul)
   m <- .mixFit(Z, V, Ul, null = which(cls == "same"), nthreads = nthreads)
   lev <- c("arrhythmic", "same", "gain", "loss", "change")
@@ -69,12 +107,11 @@
   lfsr <- matrix(NA_real_, nrow(Z), length(tg),
     dimnames = list(rownames(Z), NULL)
   )
-  lfsr[m$idx, ] <- .mixLfsr(m$Zu, m$Vs, m$U, m$W, cbind(-H, H), nthreads)
+  lfsr[m$idx, ] <- .mixLfsr(m$Zu, m$Vu, m$U, m$W, cbind(-H, H), nthreads)
   list(
     prob = prob, l2Shrunk = sqrt(rowSums(dpost^2)), lfsr = lfsr, tg = tg,
     mash = list(
-      pi = tapply(m$pi, factor(comp, lev), sum), nullCov = m$nullCov,
-      nullAdd = m$nullAdd, lfsr = lfsr, lfsrTime = tg,
+      pi = tapply(m$pi, factor(comp, lev), sum), lfsr = lfsr, lfsrTime = tg,
       posteriorDiff = `dimnames<-`(
         dpost %*% gr$Ghi, list(rownames(Z), colnames(fit$coef)[iB])
       )
@@ -109,20 +146,15 @@
 ## The mash mixture fit with mashr's defaults (normalised prior
 ## covariances, sqrt(2) grid, point mass at zero with null-biased prior
 ## weight 10, mixture weights by mixsqp), but with likelihoods and
-## posteriors computed in C++ for per-feature error covariances V.
-## With calibrate, the error covariances are calibrated as
-## L_j C L_j' + E (V_j = L_j L_j'), with the scale correction C and the
-## additive noise E common to all features, estimated by maximum
-## likelihood by EM jointly with the mixture weights: a multivariate
-## empirical null (Efron 2004), as mashr::estimate_null_correlation()
-## estimates a common V. It absorbs noise shared across features
-## through sample-level variation, which would otherwise be read as
-## small effects in every feature; and the null weight is raised to a
-## conservative Bayes-factor bound. calibrate = FALSE reproduces mashr.
+## posteriors computed in C++ for per-feature error covariances V. The
+## null-biased prior (pseudo-count nullweight) is on the null set: the
+## point mass and the components listed in null (mashr: the point mass
+## only); with calibrate, the null weight is then raised to a
+## conservative Bayes-factor bound (calibrate = FALSE reproduces mashr).
 ## Features whose effects or error covariance are unusable (non-finite,
 ## or not positive definite) get NA.
-.mixFit <- function(Z, V, Ulist, nullweight = 10, calibrate = TRUE,
-                    null = integer(0), nfit = 5000L, nthreads = 1L) {
+.mixFit <- function(Z, V, Ulist, nullweight = 10, null = integer(0),
+                    calibrate = TRUE, nthreads = 1L) {
   J <- nrow(Z)
   R <- ncol(Z)
   S <- matrix(t(apply(V, 3, function(v) sqrt(diag(v)))), J, R)
@@ -139,130 +171,51 @@
   U <- array(unlist(U), c(R, R, length(U)))
   ## index into Ulist of every component (0: the point mass)
   comp <- c(0L, rep(seq_along(Ulist), length(grid)))
-  isNull <- comp == 0L | comp %in% null
   Vo <- V[, , ok, drop = FALSE]
-  ## mixture weights by mixsqp given the error covariances Vs
-  weights <- function(Vs) {
-    ll <- .mixLoglik(Zo, Vs, U, nthreads)
-    mx <- apply(ll, 1, max)
-    ## the null component needs only V_j positive definite
-    use <- is.finite(mx)
-    lik <- exp(ll[use, , drop = FALSE] - mx[use])
-    P <- ncol(lik)
-    A <- rbind(diag(P), lik)
-    w <- c(c(nullweight, rep(1, P - 1)) - 1, rep(1, nrow(lik)))
-    ## exact likelihood matrix: the truncated SVD only saves time with
-    ## thousands of components
-    pi <- mixsqp::mixsqp(A[w != 0, , drop = FALSE], w[w != 0], rep(1, P),
-      control = list(verbose = FALSE, eps = 1e-6, numiter.em = 20, tol.svd = 0)
-    )$x
-    pi <- pi / sum(pi)
-    W <- lik * rep(pi, each = nrow(lik))
-    rs <- rowSums(W)
-    list(
-      pi = pi, W = W / rs, use = use, Vs = Vs, lik = lik,
-      loglik = sum(log(rs) + mx[use])
-    )
-  }
-  C <- diag(R)
-  E <- matrix(0, R, R)
-  f <- weights(Vo)
+  ll <- .mixLoglik(Zo, Vo, U, nthreads)
+  mx <- apply(ll, 1, max)
+  ## the null component needs only V_j positive definite
+  use <- is.finite(mx)
+  lik <- exp(ll[use, , drop = FALSE] - mx[use])
+  P <- ncol(lik)
+  ## penalty (nullweight - 1) log(sum of the null weights) as one extra row
+  isNull <- comp == 0L | comp %in% null
+  A <- rbind(as.numeric(isNull), lik)
+  w <- c(nullweight - 1, rep(1, nrow(lik)))
+  ## exact likelihood matrix: the truncated SVD only saves time with
+  ## thousands of components
+  pi <- mixsqp::mixsqp(A[w != 0, , drop = FALSE], w[w != 0], rep(1, P),
+    control = list(verbose = FALSE, eps = 1e-6, numiter.em = 20, tol.svd = 0)
+  )$x
+  pi <- pi / sum(pi)
   if (calibrate) {
-    ## maximum likelihood for C = Lc Lc', E = Le Le' and the weights of the
-    ## components that carry weight (softmax, with the null penalty) by
-    ## L-BFGS, with exact gradients (Fisher's identity; .nullObjGrad).
-    ## The outer loop refreshes the active components with mixsqp over
-    ## all of them.
-    low <- lower.tri(C, diag = TRUE)
-    nl <- sum(low)
-    Lf <- function(x) `[<-`(matrix(0, R, R), low, x)
-    ## genes whose curves are not estimable carry no information on the
-    ## null and make the covariances numerically singular
-    g <- which(f$use & apply(So, 1, max) <= 10)
-    ## the few null parameters need no more than nfit features (an evenly
-    ## spaced subset, reproducible without a seed); the weights and all
-    ## posteriors below use every feature
-    if (length(g) > nfit) g <- g[round(seq(1, length(g), length.out = nfit))]
-    Zu <- Zo[g, , drop = FALSE]
-    Vu <- Vo[, , g, drop = FALSE]
-    th <- c(diag(R)[low], diag(min(So), R)[low])
-    for (it in seq_len(3L)) {
-      act <- union(1L, which(f$pi > 1e-8 * max(f$pi)))
-      Ua <- U[, , act, drop = FALSE]
-      nw <- c(nullweight - 1, rep(0, length(act) - 1))
-      cache <- new.env()
-      obj <- function(x) {
-        if (!identical(x, cache$x)) {
-          Lc <- Lf(x[seq_len(nl)])
-          Le <- Lf(x[nl + seq_len(nl)])
-          eta <- x[-seq_len(2 * nl)]
-          pa <- exp(eta - max(eta))
-          pa <- pa / sum(pa)
-          Vs <- .scaleCov(Vu, tcrossprod(Lc), nthreads) +
-            as.vector(tcrossprod(Le))
-          o <- .nullObjGrad(Zu, Vu, Vs, Ua, log(pa), nthreads)
-          v <- -o$loglik - sum(nw * log(pa))
-          M <- o$M * -nrow(Zu)
-          list2env(list(
-            x = x, value = if (is.finite(v)) v else .Machine$double.xmax,
-            grad = c(
-              (M[, , 1] %*% Lc)[low], (M[, , 2] %*% Le)[low],
-              -(o$ws - nrow(Zu) * pa + nw - sum(nw) * pa)
-            )
-          ), cache)
-        }
-        cache
-      }
-      x0 <- c(th, log(pmax(f$pi[act], 1e-12)))
-      op <- stats::optim(x0,
-        function(x) obj(x)$value, function(x) obj(x)$grad,
-        method = "L-BFGS-B",
-        ## changes of the (subset) log-likelihood below ~0.01 do not matter
-        control = list(
-          maxit = 200L,
-          factr = 1e-2 / .Machine$double.eps / abs(obj(x0)$value),
-          parscale = c(rep(1, nl), rep(stats::median(So), nl), rep(1, length(act)))
-        )
-      )
-      th <- op$par[seq_len(2 * nl)]
-      C <- tcrossprod(Lf(th[seq_len(nl)]))
-      E <- tcrossprod(Lf(th[nl + seq_len(nl)]))
-      f <- weights(.scaleCov(Vo, C, nthreads) + as.vector(E))
-      ## log-likelihood units on the subset: smaller changes do not move
-      ## the null parameters noticeably
-      if (it > 1L && abs(op$value - prev) < 1) break
-      prev <- op$value
+    ## conservative null weight from Bayes factors (Zhang, Carbonetto and
+    ## Stephens 2026): under the null a Bayes factor has mean 1 whatever
+    ## the prior, so the largest share of features whose sorted Bayes
+    ## factors average below 1 bounds the null weight from below. It
+    ## guards against noise shared across features (a few samples'
+    ## deviations), which pooling over features would otherwise read as
+    ## an effect in many of them.
+    p0 <- sum(pi[isNull])
+    bf <- sort(drop(lik[, !isNull, drop = FALSE] %*% pi[!isNull]) /
+      drop(lik[, isNull, drop = FALSE] %*% pi[isNull]) * p0 / (1 - p0))
+    hit <- which(cumsum(bf) / seq_along(bf) >= 1)
+    pi0 <- if (length(hit)) hit[1] / length(bf) else 1
+    if (pi0 > p0 && p0 < 1) {
+      pi <- ifelse(isNull, pi * pi0 / p0, pi * (1 - pi0) / (1 - p0))
     }
   }
-  ## conservative null weight from Bayes factors (Zhang, Carbonetto and
-  ## Stephens 2026): under the null a Bayes factor has mean 1 whatever the
-  ## prior, so the largest share of features whose sorted Bayes factors
-  ## average below 1 bounds pi0 from below. The null is the point mass and
-  ## the components listed in null.
-  pi <- f$pi
-  p0 <- sum(pi[isNull])
-  bf <- sort(drop(f$lik[, !isNull, drop = FALSE] %*% pi[!isNull]) /
-    drop(f$lik[, isNull, drop = FALSE] %*% pi[isNull]) * p0 / (1 - p0))
-  hit <- which(cumsum(bf) / seq_along(bf) >= 1)
-  pi0 <- if (length(hit)) hit[1] / length(bf) else 1
-  W <- f$W
-  if (calibrate && pi0 > p0 && p0 < 1) {
-    pi <- ifelse(isNull, pi * pi0 / p0, pi * (1 - pi0) / (1 - p0))
-    W <- f$lik * rep(pi, each = nrow(f$lik))
-    W <- W / rowSums(W)
-  }
-  use <- f$use
-  Vs <- f$Vs
+  W <- lik * rep(pi, each = nrow(lik))
+  W <- W / rowSums(W)
   idx <- which(ok)[use]
+  Zu <- Zo[use, , drop = FALSE]
+  Vu <- Vo[, , use, drop = FALSE]
   lfdr <- rep(NA_real_, J)
   lfdr[idx] <- W[, 1]
   post <- matrix(NA_real_, J, R, dimnames = dimnames(Z))
-  post[idx, ] <- .mixPosteriorMean(
-    Zo[use, , drop = FALSE], Vs[, , use, drop = FALSE], U, W
-  )
+  post[idx, ] <- .mixPosteriorMean(Zu, Vu, U, W, nthreads)
   list(
-    lfdr = lfdr, pi = pi, posteriorMean = post, nullCov = C,
-    nullAdd = E, W = W, idx = idx, comp = comp, U = U,
-    Vs = Vs[, , use, drop = FALSE], Zu = Zo[use, , drop = FALSE]
+    lfdr = lfdr, pi = pi, posteriorMean = post, W = W, idx = idx,
+    comp = comp, U = U, Zu = Zu, Vu = Vu
   )
 }

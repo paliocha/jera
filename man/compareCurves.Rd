@@ -99,6 +99,10 @@ statistic contains the difference; Bourgon et al. 2010).
 Features with a difference and a minimum amplitude are \code{change},
 \code{gain} or \code{loss} according to the per-group tests at \code{rhythmFDR}; the
 others are \code{same} if time-varying in either group, else \code{arrhythmic}.
+A group without expression has no estimable curve, so a difference is
+undefined: a feature time-varying in the other group, with a different
+expression level (Storey q-value of the group effect below
+\code{compareFDR}), is then \code{loss} (or \code{gain}), for both methods.
 As in Pelikan et al., \code{same} means no change was detected. Evidence that the curves are the same comes from an
 equivalence test of H0: the L2 norm of the change curve is at least
 \code{ampCutoff / sqrt(2)} (that of a cosine of amplitude \code{ampCutoff}),
@@ -116,23 +120,26 @@ both group curves jointly. Each feature's pair of curves is expressed
 in L2-orthonormal coordinates with its own error covariance, and the
 prior is a mixture whose covariance classes are the five categories:
 a point mass (\code{arrhythmic}), equal curves (\code{same}), a curve in one
-group only (\code{gain}, \code{loss}) and independent curves (\code{change}), each on
-a grid of scales. The mixture weights, learned across features, say
-how often rhythms are shared, and every feature gets posterior
-probabilities of the categories (\code{pArrhythmic}, \code{pSame}, \code{pGain},
-\code{pLoss}, \code{pChange}). The error covariances are calibrated by a
-multivariate empirical null (Efron 2004): a scale correction and an
-additive noise term common to all features, estimated with the mixture
-by maximum likelihood, which absorb noise shared across features
-through sample-level variation (as MOUTHWASH, Gerard and Stephens 2020,
-does for latent factors); the weight of no difference (\code{arrhythmic} or
-\code{same}) is then raised to a conservative Bayes-factor bound (Zhang,
-Carbonetto and Stephens 2026). \code{qDiff} and \code{qSame} are Bayesian FDRs
-(running means of the sorted posterior probabilities of the
-complement) for a difference and for the same curves. Time variation
-is called from the rhythm test as in \code{"test"} (\code{pRhythm}, \code{qRhythm}):
-where most features are rhythmic, the empirical null cannot tell
-widespread small rhythms from shared noise. DiffR features (\code{qDiff < compareFDR} and a minimum amplitude)
+group only (\code{gain}, \code{loss}), and changes (\code{change}): independent curves
+and changes of a shared curve (partly shared, rescaled, phase-shifted
+by 3 or 6 h), each on a grid of scales. The mixture weights, learned
+across features, say how often curves are shared, and every feature
+gets posterior probabilities of the categories (\code{pArrhythmic},
+\code{pSame}, \code{pGain}, \code{pLoss}, \code{pChange}). Each feature's covariance is
+estimated, so its statistics are heavier-tailed than normal, most with
+few replicates: it is inflated so that the Wald statistic for no time
+variation matches the exact test (as mashr does with
+\code{Shat = Bhat / qnorm(p / 2)}). The weight of no difference
+(\code{arrhythmic} or \code{same}) is raised to a conservative Bayes-factor bound
+(Zhang, Carbonetto and Stephens 2026), which guards against noise
+shared across features through a few samples' deviations; \code{qDiff} is
+therefore conservative (true FDR about 0.01-0.02 at 0.05 in
+simulations). \code{qDiff} and \code{qSame} are
+Bayesian FDRs (running means of the sorted posterior probabilities of
+the complement) for a difference and for the same curves. Time
+variation is called from the rhythm test as in \code{"test"} (\code{pRhythm},
+\code{qRhythm}).
+DiffR features (\code{qDiff < compareFDR} and a minimum amplitude)
 get their most probable class among \code{gain}, \code{loss} and \code{change}.
 \code{lfsrMin} is the smallest local false sign rate (Stephens 2017) of the
 centred change curve over the time grid, and \code{hoursDiff} the time over
@@ -143,11 +150,7 @@ a known direction; the full lfsr curves are in
 mean change curves are stored for \code{\link[=functionalPCA]{functionalPCA()}} with
 \code{curves = "mash"}. Requires the mixsqp package; likelihoods and
 posteriors with feature-specific error covariances run in compiled
-code. \code{"mash"} is validated for a one-harmonic Fourier basis (cosinor):
-on within-condition null splits of real data with six time points, two
-harmonics gave about 100 false DiffR calls among 18,000 features,
-from poorly determined coefficients of low-count features (\code{"test"}
-stayed calibrated), so it warns for larger bases.
+code.
 
 Curve summaries are computed on a grid from the fitted full model:
 \code{ampA}/\code{ampB} (half the peak-to-trough range, log2 scale; equals the
@@ -179,13 +182,6 @@ Equivalence of regression curves. JASA 113:711-729.
 Bourgon R, Gentleman R, Huber W (2010). Independent
 filtering increases detection power for high-throughput
 experiments. PNAS 107:9546-9551.
-
-Efron B (2004). Large-scale simultaneous hypothesis testing: the
-choice of a null hypothesis. JASA 99:96-104.
-
-Gerard D, Stephens M (2020). Empirical Bayes shrinkage and false
-discovery rate estimation, allowing for unwanted variation.
-Biostatistics 21:15-32.
 
 Urbut SM, Wang G, Carbonetto P, Stephens M (2019). Flexible
 statistical methods for estimating and testing effects in genomic

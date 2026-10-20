@@ -395,3 +395,35 @@ test_that("lfsr of curve functionals matches the mixture posterior", {
   }, numeric(3)))
   expect_equal(.mixLfsr(Z, V, U, W, A), mc, tolerance = 0.01)
 })
+
+test_that("a rhythm in one group only is loss even without reads in the other", {
+  set.seed(13)
+  se <- simulateCurves(400, prop = c(
+    arrhythmic = 0.5, same = 0.2, change = 0.1, gain = 0, loss = 0.2
+  ))
+  rd <- SummarizedExperiment::rowData(se)
+  y <- SummarizedExperiment::assay(se)
+  i <- which(rd$truth == "loss" & rd$ampA > 1)[1]
+  y[i, se$group == "B"] <- 0L # no reads at all in group B
+  SummarizedExperiment::assay(se) <- y
+  res <- compareCurves(se, filter = FALSE)
+  expect_true(is.na(res$ampB[i]))
+  expect_identical(as.character(res$category[i]), "loss")
+})
+
+test_that("lfsr shading follows features when some are filtered", {
+  skip_if_not_installed("mixsqp")
+  set.seed(14)
+  se <- simulateCurves(300)
+  y <- SummarizedExperiment::assay(se)
+  y[1:5, ] <- 0L # filtered out
+  SummarizedExperiment::assay(se) <- y
+  res <- compareCurves(se, method = "mash")
+  lf <- S4Vectors::metadata(res)$mash$lfsr
+  expect_identical(nrow(lf), nrow(res))
+  expect_true(all(is.na(lf[1:5, ])))
+  expect_equal(unname(apply(lf, 1, min)), res$lfsrMin)
+  pdf(NULL)
+  for (i in c(6, which(res$lfsrMin > 0.5)[1])) expect_null(plotCurves(res, i))
+  dev.off()
+})

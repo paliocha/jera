@@ -31,6 +31,15 @@ August 2018 and were acclimated for 7-8 days in four growth chambers
 one plant per library. Two LD outlier libraries were removed, leaving
 3-4 biological replicates per photoperiod and time point.
 }
+\details{
+Gene symbols come from automated sources (curated where
+available, else rice orthologs or eggNOG names) and can mislead: the
+gene labelled \code{PPD1} (Mecil.2G148600, best Arabidopsis hit AT4G15510)
+is a PsbP-domain protein, not Photoperiod-1. The grass PPD1 (PRR37)
+is Mecil.8G180000, labelled \code{PRR9} with rice symbol \code{Hd2}; FT1
+(VRN3, rice Hd3a) is Mecil.4G307800. Use \code{riceSymbol} and
+\code{arabidopsis} to check candidate genes.
+}
 \examples{
 data(melica)
 table(melica$photoperiod, melica$ZT)

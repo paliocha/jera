@@ -171,9 +171,13 @@ the five categories. Their running means give Bayesian FDRs for calling
 time variation (`qRhythm`), a difference (`qDiff`) and the same curves
 (`qSame`).
 
-Noise shared across genes through sample-level variation would otherwise
-look like a small change in every gene; a multivariate empirical null,
-estimated with the prior, absorbs it.
+Besides independent curves, the change class includes changes of a shared
+curve (partly shared, rescaled or phase-shifted), the common way rhythms
+differ between conditions. Each gene's error covariance is inflated to
+match its exact test, which keeps the calls calibrated with few
+replicates, and the prior weight of "no difference" is kept at a
+conservative Bayes-factor bound, which guards against noise that a few
+samples share across many genes. `qDiff` is therefore conservative.
 
 ```{r mash, eval = requireNamespace("mixsqp", quietly = TRUE)}
 mres <- compareCurves(se, method = "mash")
