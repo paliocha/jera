@@ -11,17 +11,23 @@ rownames(cnt) <- sub("[.]v[0-9.]+$", "", rownames(cnt))
 
 m <- read.delim(file.path(d, "counts/sample_metadata_full.tsv"))
 m <- m[!is.na(m$ZT) & !m$sample_id %in% c("M06", "M24"), ] # QC outliers
+## both photoperiods are centred on noon (Paliocha et al., Stipeae
+## photoperiod experiment): lights on 04:00-20:00 (LD), 08:00-16:00 (SD);
+## the sampling labels (3, 7, ..., 23) are clock times
+lightsOn <- c(LD = 4, SD = 8)
+lightsOff <- c(LD = 20, SD = 16)
 cd <- DataFrame(
   photoperiod = factor(m$condition, c("LD", "SD")),
-  ZT = m$ZT, # sampling labels are zeitgeber time: lights on at ZT0
+  clock = m$ZT,
+  ZT = (m$ZT - lightsOn[m$condition]) %% 24,
   chamber = factor(m$chamber), block = factor(m$block),
   samplingDate = as.Date(m$sampling_date), RIN = m$RIN,
   row.names = m$sample_id
 )
-cd <- cd[order(cd$photoperiod, cd$ZT, rownames(cd)), ]
+cd <- cd[order(cd$photoperiod, cd$clock, rownames(cd)), ]
 y <- round(as.matrix(cnt[, rownames(cd)]))
 storage.mode(y) <- "integer"
-keep <- edgeR::filterByExpr(y, group = interaction(cd$photoperiod, cd$ZT))
+keep <- edgeR::filterByExpr(y, group = interaction(cd$photoperiod, cd$clock))
 
 a <- read.delim(file.path(d, "annotation/melica_gene_symbols.tsv"))
 a <- a[match(rownames(y)[keep], a$melica_gene), ]
@@ -34,7 +40,7 @@ rd[] <- lapply(rd, function(x) replace(x, x %in% c("", "\"\""), NA))
 melica <- SummarizedExperiment(list(counts = y[keep, ]),
   rowData = rd, colData = cd,
   metadata = list(
-    lightsOff = c(LD = 16, SD = 8), temperature = 17,
+    lightsOn = lightsOn, lightsOff = lightsOff, temperature = 17,
     source = "nf-core/rnaseq STAR-Salmon gene counts, rounded"
   )
 )

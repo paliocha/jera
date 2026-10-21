@@ -6,10 +6,11 @@
 #' @param col Colours for the two groups.
 #' @param level Coverage of the pointwise confidence bands, from the
 #'     coefficient covariance of the fit; `NA` for none.
-#' @param lfsrLevel For `compareCurves(method = "mash")`: shade the times
-#'     at which the local false sign rate of the change curve is below
-#'     this level, i.e. when the curves credibly differ in a known
-#'     direction; `NA` for none.
+#' @param lfsrLevel Shade the times at which the curves credibly differ:
+#'     for `compareCurves(method = "mash")` where the local false sign
+#'     rate of the change curve is below this level, otherwise where the
+#'     simultaneous (Scheffe) band of the change curve at level
+#'     `1 - lfsrLevel` excludes zero; `NA` for none.
 #' @param ... Passed to [graphics::plot()].
 #'
 #' @return `NULL`, invisibly; called for the plot. With a batch term the
@@ -57,12 +58,21 @@ plotCurves <- function(
     ), ...
   )
   lf <- md$mash$lfsr
-  if (!is.null(lf) && !is.na(lfsrLevel)) {
-    tl <- md$mash$lfsrTime
+  if (!is.na(lfsrLevel) && !anyNA(cf[c(3:(2 + 2 * K))])) {
     b <- md$basis
     periodic <- b$type != "bspline"
+    if (!is.null(lf)) {
+      tl <- md$mash$lfsrTime
+      on <- which(lf[i, ] < lfsrLevel)
+    } else {
+      tl <- .grid(b, ngrid)
+      iA <- 2 + seq_len(K)
+      iB <- iA + K
+      Vd <- V[iB, iB] + V[iA, iA] - V[iA, iB] - V[iB, iA]
+      bd <- .changeBand(b, matrix(cf[iB] - cf[iA], 1), array(Vd, c(1, K, K)), tl, 1 - lfsrLevel)
+      on <- which(bd$lower > 0 | bd$upper < 0)
+    }
     step <- if (periodic) b$period / length(tl) else diff(tl[1:2])
-    on <- which(lf[i, ] < lfsrLevel)
     off <- if (!length(on)) {
       numeric(0)
     } else if (periodic) {

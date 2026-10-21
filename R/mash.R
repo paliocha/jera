@@ -137,7 +137,24 @@
   d <- fit$coef[, iB, drop = FALSE] - fit$coef[, iA, drop = FALSE]
   Vd <- V[, iB, iB, drop = FALSE] + V[, iA, iA, drop = FALSE] -
     V[, iA, iB, drop = FALSE] - V[, iB, iA, drop = FALSE]
-  list(gr = gr, d = d, Z = d %*% gr$Gh, Vz = .sandwich(Vd, gr$Gh))
+  list(gr = gr, d = d, Vd = Vd, Z = d %*% gr$Gh, Vz = .sandwich(Vd, gr$Gh))
+}
+
+## Scheffe band of the centred change curves (features x times): the Wald
+## ellipsoid of the coefficients, chi-square on the rank of the centred
+## basis, projected on each time, so the band covers the whole curve at
+## `level` and excludes zero somewhere only if the curves differ at that
+## level. d: features x K, Vd: features x K x K.
+.changeBand <- function(basis, d, Vd, tg, level) {
+  gr <- .centredGram(basis)
+  Bc <- sweep(.evalBasis(basis, tg), 2, gr$m)
+  K <- ncol(Bc)
+  ev <- eigen(gr$G, symmetric = TRUE, only.values = TRUE)$values
+  r <- sum(ev > 1e-10 * max(ev))
+  f <- d %*% t(Bc)
+  se <- sqrt(pmax(matrix(Vd, nrow(d)) %*% t(Bc[, rep(seq_len(K), K)] * Bc[, rep(seq_len(K), each = K)]), 0))
+  w <- sqrt(stats::qchisq(level, r)) * se
+  list(fit = f, lower = f - w, upper = f + w)
 }
 
 ## M A_j M' for every slice of a J x K x K array A, as two mode products

@@ -26,10 +26,11 @@ plotCurves(
 \item{level}{Coverage of the pointwise confidence bands, from the
 coefficient covariance of the fit; \code{NA} for none.}
 
-\item{lfsrLevel}{For \code{compareCurves(method = "mash")}: shade the times
-at which the local false sign rate of the change curve is below
-this level, i.e. when the curves credibly differ in a known
-direction; \code{NA} for none.}
+\item{lfsrLevel}{Shade the times at which the curves credibly differ:
+for \code{compareCurves(method = "mash")} where the local false sign
+rate of the change curve is below this level, otherwise where the
+simultaneous (Scheffe) band of the change curve at level
+\code{1 - lfsrLevel} excludes zero; \code{NA} for none.}
 
 \item{...}{Passed to \code{\link[graphics:plot]{graphics::plot()}}.}
 }

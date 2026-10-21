@@ -89,9 +89,13 @@ only by noise, so the leading factors of their differences are
 deviations that a few samples share across many features (RNA
 quality, harvest time); left in, they look like small effects in
 many features and make the calls anti-conservative. Their sample
-scores enter the design as covariates; estimated within cells, they
-do not absorb rhythms or group effects, even when the nuisance goes
-with time or group. \code{"auto"} is used with \code{method = "mash"} only:
+scores enter the design as covariates. Unlike RUVs, only the
+within-cell part of the scores is used (zero for samples without
+replicates), so the covariates are orthogonal to the time curves,
+the group and the batch: they can only remove noise, never absorb
+an effect (RUVs scores absorb effects whenever the unwanted
+loadings correlate with them). A nuisance that goes with the cells
+is confounded with the design and stays. \code{"auto"} is used with \code{method = "mash"} only:
 with the hypothesis test, factors estimated from the same data made
 the calls anti-conservative (false discovery proportion 0.08-0.13 at
 0.05 in spike-ins), while mash stayed calibrated; give a number to
@@ -101,14 +105,20 @@ residuals within cells (parallel analysis), at most 5 and leaving
 residual degrees of freedom. Needs cells with two or more
 replicates; without them nothing is removed. The number of factors,
 the scores and the reason for none are in \code{metadata(res)$ruv}.
-Two diagnostics are stored there and warned about: \code{cellR2}, each
-factor's R^2 on the time x group cells, whose chance value is
-(cells - 1) / (samples - 1) (\code{cellP}, its F-test, warned below
-0.05; a factor that goes with the cells may be a confounded batch
-or carry biology), and \code{clusters}, the number of discrete sample
-groups in each factor's scores by the gap statistic (Tibshirani et al. 2001; more than one
+A diagnostic is stored there and warned about: \code{clusters}, the
+number of discrete sample groups in each factor's scores by the
+gap statistic (Tibshirani et al. 2001; more than one
 points to a hidden technical batch, such as library preparation or
-sequencing lane, best given as \code{batch} if known).}
+sequencing lane, best given as \code{batch} if known).
+Libraries whose residual profiles stand out from the others are
+reported in \code{metadata(res)$outliers} and warned about: a
+Mahalanobis distance of each library's residuals (corrected for
+leverage) with per-feature variances, as the median squared
+standardised residual relative to the median library (\code{distance},
+1 for a typical library), flagged when it is at least 2 and its
+robust z-score across libraries has p < 0.05 / samples.
+RUV removes deviations several libraries share; this flags single
+ones (degraded RNA, a failed library).}
 
 \item{BPPARAM}{A \link[BiocParallel:BiocParallelParam]{BiocParallel::BiocParallelParam}; its number of
 workers is the number of threads for the compiled computations
@@ -201,6 +211,12 @@ centred change curve over the time grid, and \code{hoursDiff} the time over
 which it is below \code{compareFDR}, i.e. when the curves credibly differ in
 a known direction; the full lfsr curves are in
 \code{metadata(res)$mash$lfsr} and shaded by \code{\link[=plotCurves]{plotCurves()}}.
+For \code{"test"}, \code{hoursDiff} is the time over which the simultaneous
+(Scheffe) band of the change curve at level \code{1 - compareFDR} excludes
+zero: the Wald ellipsoid of the coefficients projected on each time,
+so the band covers the whole curve at once and excludes zero somewhere
+only if the curves differ at that level (per feature, not adjusted
+across features: read it for DiffR features).
 \code{l2Shrunk} is the L2 norm of the posterior mean change curve; posterior
 mean change curves are stored for \code{\link[=functionalPCA]{functionalPCA()}} with
 \code{curves = "mash"}. Likelihoods and

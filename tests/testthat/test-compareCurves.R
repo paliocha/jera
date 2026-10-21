@@ -324,12 +324,13 @@ test_that("curveUncertainty is reproducible across BiocParallel backends", {
   expect_identical(a, b)
 })
 
-test_that("the melica example data are clean counts on a ZT axis", {
+test_that("the melica example data are clean counts with clock and ZT axes", {
   data(melica, package = "diffFDA", envir = environment())
   y <- SummarizedExperiment::assay(melica)
   expect_type(y, "integer")
   expect_true(all(rowSums(y) > 0))
-  expect_setequal(melica$ZT, c(3, 7, 11, 15, 19, 23))
+  expect_setequal(melica$clock, c(3, 7, 11, 15, 19, 23))
+  expect_identical(unname(melica$ZT[melica$clock == 3]), rep(c(23, 19), table(melica$photoperiod[melica$clock == 3])))
   expect_identical(levels(melica$photoperiod), c("LD", "SD"))
 })
 
@@ -516,6 +517,11 @@ test_that("native RUV finds an injected sample factor and none in clean data", {
   res <- compareCurves(se)
   expect_gte(S4Vectors::metadata(res)$ruv$k, 1L)
   expect_gt(abs(cor(S4Vectors::metadata(res)$ruv$W[, 1], w)), 0.8)
+  ## within-cell scores: orthogonal to the time x group cells, so no effect
+  ## can be absorbed
+  W <- S4Vectors::metadata(res)$ruv$W
+  cell <- factor(paste(se$time, se$group))
+  expect_lt(max(abs(qr.fitted(qr(model.matrix(~cell)), W))), 1e-8)
 })
 
 test_that("RUV auto is mash-only and flags discrete sample groups", {
@@ -535,4 +541,28 @@ test_that("gain and loss need support for a flat curve in the other group", {
   call <- diffFDA:::.classify(rep(TRUE, 3), rep(TRUE, 3), rep(FALSE, 3), rep(TRUE, 3),
     c(TRUE, FALSE, FALSE), rep(FALSE, 3))
   expect_identical(call, c("gain", "change", "change"))
+})
+
+test_that("the simultaneous band of the change curve matches the Wald test", {
+  set.seed(4)
+  b <- timeBasis("fourier", K = 1, period = 24)
+  d <- matrix(c(0.5, 0.2, 0.05, 0), 2)
+  Vd <- array(0, c(2, 2, 2))
+  Vd[1, , ] <- Vd[2, , ] <- diag(0.04, 2)
+  tg <- seq(0, 24, length.out = 97)[-97]
+  bd <- diffFDA:::.changeBand(b, d, Vd, tg, 0.95)
+  ## band excludes zero somewhere iff the Wald statistic exceeds its quantile
+  wald <- rowSums(d^2) / 0.04
+  expect_identical(apply(bd$lower > 0 | bd$upper < 0, 1, any), wald > qchisq(0.95, 2) * 1.0005 | FALSE)
+})
+
+test_that("a degraded library is flagged by its residual profile", {
+  set.seed(5)
+  se <- simulateCurves(1500, nRep = 3)
+  y <- SummarizedExperiment::assay(se)
+  y[, 7] <- rnbinom(nrow(y), mu = y[, 7] * exp(rnorm(nrow(y), 0, 0.8)), size = 50)
+  SummarizedExperiment::assay(se) <- y
+  res <- suppressWarnings(compareCurves(se, method = "test"))
+  o <- S4Vectors::metadata(res)$outliers
+  expect_identical(which(o$flagged), 7L)
 })

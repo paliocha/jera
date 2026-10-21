@@ -4,3 +4,4 @@
 ^\.Rproj\.user$
 ^Melica$
 ^inst/bench/ref\.rds$
+^\.claude$
