@@ -10,6 +10,7 @@ compareCurves(
   group = "group",
   batch = NULL,
   techRep = NULL,
+  individual = NULL,
   basis = timeBasis(),
   method = c("mash", "test", "select"),
   engine = c("edgeR", "DESeq2", "limma"),
@@ -41,6 +42,16 @@ the same value) are summed before fitting, since the negative
 binomial dispersion models variation between biological replicates.
 Biological replicates need no special treatment: each is a separate
 column and their variation enters the coefficient covariance.}
+
+\item{individual}{Optional \code{colData} column identifying the individual
+(tree, plant) each column comes from, for individuals sampled
+repeatedly: each gets a random curve (see Details), so that the
+columns of one individual are not counted as independent replicates.
+Individuals must be nested in the groups (a unit that cannot be told
+apart, such as two trees swapped between dates, is one level), there
+must be at least three, and \code{batch} must not be the same factor.
+Not available for \code{method = "select"}. Without repeated individuals
+the fit is unchanged.}
 
 \item{basis}{A \code{\link[=timeBasis]{timeBasis()}}.}
 
@@ -132,7 +143,16 @@ p-values (\code{pRhythm}, \code{pA}, \code{pB}, \code{pDiff}; Storey q-values
 \code{qRhythm}, \code{qDiff}) or Schwarz weights (\verb{w_*}), and the curve summaries.
 \code{metadata()} holds the fit, including the per-feature covariance
 of the log2 coefficients (\code{vcov}, features x p x p), used by
-\code{\link[=plotCurves]{plotCurves()}}, \code{\link[=curveUncertainty]{curveUncertainty()}} and \code{\link[=functionalPCA]{functionalPCA()}}.
+\code{\link[=plotCurves]{plotCurves()}}, \code{\link[=curveUncertainty]{curveUncertainty()}} and \code{\link[=functionalPCA]{functionalPCA()}}, the
+degrees of freedom per feature (\code{df}, where the engine has them),
+and the design matrix (\code{design}). With \code{individual}: the individual
+per column (\code{individual}), \code{random} (the shared shape \code{Sigma0}, per
+feature \code{tau2}, the noise variance \code{s2}, the degrees of freedom of
+the two strata \code{nuS} and \code{nuTau}, the prior degrees of freedom \code{d0},
+or \code{why} if nothing was estimated, and \code{coef}, features x
+individuals x (1 + K) coefficients of each individual's curve in
+L2-orthonormal coordinates); the column
+\code{sdIndividual} is added to the table.
 }
 \description{
 Models each feature's log expression as \code{group + group:basis(time)},
@@ -223,6 +243,40 @@ mean change curves are stored for \code{\link[=functionalPCA]{functionalPCA()}} 
 posteriors with feature-specific error covariances run in compiled
 code.
 
+Repeated individuals (\code{individual}): columns from the same tree or
+plant share its own deviations from the group curve, so treating them
+as independent replicates counts them as more evidence than they are
+(pseudo-replication), and the tests and posteriors are
+anti-conservative. With \code{individual}, each individual has a random
+curve, \code{u_i ~ N(0, tau2 * Sigma0)} in the intercept and the basis (in
+L2-orthonormal coordinates, Sigma0 of trace \code{1 + K}, shared by all
+features) with a variance \code{tau2} per feature; the working model of the
+fitted negative binomial regression is linear in it (Breslow and
+Clayton 1993). It is estimated from moments of the individuals' own
+fitted curves, within and between individuals as in a split-plot
+analysis of variance (Jackson et al. 2010 for the between-individual
+covariance), and moderated across features (\code{limma::squeezeVar()},
+Smyth 2004; Phipson et al. 2016): a fit by maximum likelihood per feature
+would have as few as four degrees of freedom for \code{tau2}. The covariance
+of the coefficients (\code{metadata(res)$vcov}) becomes the covariance with
+the random curves, with a degrees of freedom per feature
+(\code{metadata(res)$df}, that of the joint test of both curves) by
+Satterthwaite (1946), and replaces the quasi-likelihood or likelihood
+ratio tests by F-tests (for all engines) and the covariance in \code{mash}.
+The equivalence tests (\code{qFlatA}, \code{qFlatB}, \code{qSame} for \code{"test"}) and the
+bands of \code{hoursDiff} multiply the covariance by the variance of a
+t distribution, \code{df / (df - 2)}, an approximation that has not been
+validated. \code{sdIndividual} is the root mean square L2 norm (log2) of an
+individual's random curve. The RUV factors (\code{ruv}) are estimated from
+replicates in the same cell, which are different individuals, so they
+partly follow persistent individual effects. They stay in the model
+as covariates, and the individuals' curves are fitted to the response
+without removing them, so \code{tau2} includes the part of the individual
+effects that they absorb (removing it underestimated the variance of
+the coefficients in simulations). Batch columns are removed first.
+Without any individual with repeated samples (e.g. one plant per
+library) the fit is unchanged and \code{metadata(res)$random$why} says so.
+
 Curve summaries are computed on a grid from the fitted full model:
 \code{ampA}/\code{ampB} (half the peak-to-trough range, log2 scale; equals the
 cosinor amplitude for a one-harmonic Fourier basis), \code{peakA}/\code{peakB}
@@ -247,7 +301,26 @@ table(truth = SummarizedExperiment::rowData(se)$truth, res$category)
 Stephens M (2017). False discovery rates: a new deal.
 Biostatistics 18:275-294.
 
-\if{html}{\out{<div class="sourceCode">}}\preformatted{Dette H, Moellenhoff K, Volgushev S, Bretz F (2018).
+\if{html}{\out{<div class="sourceCode">}}\preformatted{Breslow NE, Clayton DG (1993). Approximate inference in generalized
+linear mixed models. J Am Stat Assoc 88:9-25.
+
+Jackson D, White IR, Thompson SG (2010). Extending DerSimonian and
+Laird's methodology to perform multivariate random effects
+meta-analyses. Stat Med 29:1282-1297.
+
+Smyth GK (2004). Linear models and empirical Bayes methods for
+assessing differential expression in microarray experiments. Stat
+Appl Genet Mol Biol 3:Article 3.
+
+Phipson B, Lee S, Majewski IJ, Alexander WS, Smyth GK (2016). Robust
+hyperparameter estimation protects against hypervariable genes and
+improves power to detect differential expression. Ann Appl Stat
+10:946-963.
+
+Satterthwaite FE (1946). An approximate distribution of estimates of
+variance components. Biometrics Bulletin 2:110-114.
+
+Dette H, Moellenhoff K, Volgushev S, Bretz F (2018).
 Equivalence of regression curves. JASA 113:711-729.
 
 Bourgon R, Gentleman R, Huber W (2010). Independent
