@@ -18,285 +18,273 @@ knitr::opts_chunk$set(collapse = TRUE, comment = "#>")
 Circadian studies often call rhythmic features separately in a control and
 a treated group, then compare the two lists. Pelikan et al. (2022,
 doi:10.1111/febs.16095) showed that this Venn diagram analysis (VDA)
-produces many false differential rhythmicity (DiffR) calls, because
-missed rhythms in one group are read as lost or gained rhythms. It also
-misses rhythms that change in amplitude or phase.
+produces many false differential rhythmicity (DiffR) calls: a rhythm
+missed in one group reads as a lost or gained rhythm. It also misses
+rhythms that change in amplitude or phase.
 
 `diffFDA` compares the two groups' curves directly. Each feature's log
 mean expression is modelled as `group + group:basis(time)` in a negative
-binomial GLM (edgeR or DESeq2), or for log-scale data such as qPCR in a
-linear model (limma). Features are then classified as
-`arrhythmic`, `same`, `change`, `gain` or `loss`. With a one-harmonic
-Fourier basis this is the cosinor model of compareRhythms. Adding
-harmonics or using periodic B-splines handles non-sinusoidal waveforms,
-and `timeBasis("bspline")` works for time courses that are not periodic.
+binomial GLM (edgeR or DESeq2), or, for log-scale data such as qPCR, in a
+linear model (limma). Features are classified as `arrhythmic`, `same`,
+`change`, `gain` or `loss`. With a one-harmonic Fourier basis this is the
+cosinor model of compareRhythms; more harmonics or periodic B-splines
+handle other waveforms.
 
-# Installation
-
-```{r install, eval = FALSE}
-if (!requireNamespace("BiocManager", quietly = TRUE))
-    install.packages("BiocManager")
-BiocManager::install("diffFDA")
-```
-
-# A simulated experiment
+Only simulated data have a known truth, so we use them to show the
+problem. `simulateCurves()` makes 1000 features with known categories.
 
 ```{r simulate}
 library(diffFDA)
 set.seed(1)
 se <- simulateCurves(1000)
-se
 truth <- SummarizedExperiment::rowData(se)$truth
-```
-
-Hypothesis testing (`method = "test"`) tests whether the two curves differ
-(`compareFDR`) in every expressed gene. Curves that differ must vary over
-time in at least one group, so no rhythm prefilter is needed; one would
-make the q-values anti-conservative, because "rhythmic in either group"
-contains the difference itself. Genes that differ, with a minimum
-amplitude (`ampCutoff`), are then classed as change, gain or loss from the
-per-group rhythm tests (`rhythmFDR`). A gain needs more than a missed rhythm
-in the first group: the data must favour a flat curve there over a curve
-(by the Schwarz criterion; for mash, `pGain` above `pChange`). A missed but
-supported rhythm leaves the gene a change. `qFlatA` and `qFlatB` give
-strict evidence of absence, an equivalence test that the curve is smaller
-than a cosine of amplitude `ampCutoff`, which few replicates rarely reach.
-
-```{r test}
-res <- compareCurves(se, time = "time", group = "group", method = "test")
-table(truth, call = res$category)
-```
-
-Model selection compares the five nested models by BIC and leaves
-features `unclassified` when no model has a Schwarz weight above
-`weightCutoff`:
-
-```{r select}
-sel <- compareCurves(se, method = "select")
-table(truth, call = sel$category)
-```
-
-## What VDA would have called
-
-The per-group p-values let us reproduce a Venn diagram analysis and
-compare it with the direct test:
-
-```{r vda}
-rhyA <- qvalue::qvalue(res$pA)$qvalues < 0.05
-rhyB <- qvalue::qvalue(res$pB)$qvalues < 0.05
+sim <- compareCurves(se, time = "time", group = "group", method = "test")
+rhyA <- qvalue::qvalue(sim$pA)$qvalues < 0.05
+rhyB <- qvalue::qvalue(sim$pB)$qvalues < 0.05
 vda <- ifelse(rhyA & !rhyB, "loss", ifelse(rhyB & !rhyA, "gain",
     ifelse(rhyA & rhyB, "both", "arrhythmic")))
-table(truth, vda)
+table(truth, vda)                    # Venn-style calls
+table(truth, call = sim$category)    # diffFDA
 ```
 
-VDA never reports `change`, and it calls some features with the `same`
-rhythm DiffR when one group's rhythm was missed.
+VDA never reports `change`, and it calls `same` rhythms gains or losses
+whenever one group's rhythm is missed. diffFDA calls a `gain` only if the
+data favour a flat curve in the first group over a curve (by the Schwarz
+criterion; for mash, `pGain` above `pChange`). A missed but supported
+rhythm stays a `change`.
 
-# Functional effect sizes
+# A real experiment: Melica under long and short days
 
-Every result also has curve summaries computed from the fitted curves:
-amplitude and peak time per group, the L2 distance between the centred
-curves, and for periodic bases the registered `shift` that best aligns
-group B onto group A. If `l2Registered` is much smaller than `l2`, the
-change is mainly in phase.
+`melica` holds leaf RNA-seq of the grass *Melica ciliata* under long days
+(LD, 16 h light) and short days (SD, 8 h light), sampled every 4 h with
+3-4 plants per photoperiod and time point (see `?melica`).
+
+## Data and time axis
+
+```{r data}
+data(melica)
+table(melica$photoperiod, melica$ZT)
+```
+
+Both photoperiods are centred on noon, so plants were harvested at the
+same clock times. We use `ZT`, hours since lights on, instead. On `ZT` a
+gene that tracks dawn has the *same* curve in both photoperiods. A gene
+that tracks noon peaks 4 h earlier in SD, and one that tracks dusk peaks
+8 h earlier. The time axis therefore defines what "same" means, and the
+registered `shift` of a timing change (SD minus LD) points to the anchor:
+about 0 h for dawn, -4 h for noon and -8 h for dusk.
+
+## Fit
+
+`block` is the pair of growth chambers, which is crossed with photoperiod.
+The period is fixed at 24 h, and `K = "auto"` adds harmonics while enough
+genes need them. The default method is `"mash"`, an empirical Bayes model
+that learns across all genes how often rhythms are shared or changed
+(Urbut et al. 2019). It gives each gene a posterior probability for every
+category and Bayesian FDRs (`qRhythm`, `qDiff`, `qSame`).
+
+```{r fit}
+set.seed(1)  # RUV permutations draw random numbers
+caught <- character()
+res <- withCallingHandlers(
+    compareCurves(melica, time = "ZT", group = "photoperiod", batch = "block",
+        basis = timeBasis("fourier", K = "auto", period = 24)),
+    warning = function(w) {
+        caught <<- c(caught, conditionMessage(w))
+        invokeRestart("muffleWarning")
+    })
+table(res$category)
+```
+
+- `arrhythmic`: no time variation in either photoperiod.
+- `same`: one curve fits both.
+- `change`: both vary, and the curves differ in phase, amplitude or shape.
+- `gain` / `loss`: the curve varies only in SD (gain) or only in LD (loss),
+  and the data favour a flat curve in the other group.
+
+`change`, `gain` and `loss` together are the DiffR features.
+
+## Check your libraries first
+
+One bad library (degraded RNA, a failed prep) can make thousands of genes
+look rhythmic through a spike at its time point, and a hidden batch can
+pass for a treatment effect. `compareCurves()` checks both and warns. We
+caught the warnings above instead of hiding them, and print them here:
+
+```{r checks}
+caught
+md <- S4Vectors::metadata(res)
+o <- md$outliers                       # one row per library
+head(o[order(-o$distance), c("library", "distance", "flagged")], 3)
+md$ruv$k                               # unwanted-variation factors removed
+md$ruv$clusters                        # discrete sample groups per factor
+```
+
+`distance` says how far a library's residuals stand out (1 is typical);
+`flagged` libraries stand far above the others. The RUV step estimates
+hidden factors from replicates of the same time and photoperiod and adds
+them as covariates. If a factor splits the samples into discrete groups
+(`clusters` above 1), the package warns: that points to a hidden technical
+batch, such as library preparation, and is better given as `batch`.
+`melica` ships without its two worst libraries, so nothing is flagged
+here and no warning fires. If your data trigger one, the message names
+the libraries or factors. If a library is flagged, drop it and refit:
+
+```{r drop, eval = FALSE}
+bad <- o$library[o$flagged]
+res2 <- compareCurves(melica[, !colnames(melica) %in% bad], time = "ZT",
+    group = "photoperiod", batch = "block",
+    basis = timeBasis("fourier", K = "auto", period = 24))
+```
+
+## Results
+
+Every feature has curve summaries: amplitude (`ampA`, `ampB`) and peak
+time (`peakA`, `peakB`) for LD and SD, the L2 distance between the curves
+(`l2`), and the `shift` that best aligns SD onto LD. If `l2Registered`, the
+distance after that alignment, is much smaller than `l2`, the change is
+mainly in timing. For mash, `hoursDiff` is the number of hours over which
+the curves credibly differ.
 
 ```{r effects}
-chg <- res[res$category == "change", ]
-head(chg[, c("ampA", "ampB", "peakA", "peakB", "shift", "l2",
-    "l2Registered")])
+top <- rownames(res)[order(res$qDiff)[1:3]]
+as.data.frame(res[top, c("category", "ampA", "ampB", "peakA", "peakB",
+    "shift", "l2", "l2Registered", "hoursDiff")])
 ```
 
-```{r plot, fig.width = 6, fig.height = 4}
-plotCurves(res, rownames(chg)[1])
-```
+`plotCurves()` draws the data and fitted curves with 95% bands (LD blue,
+SD red). Shading marks the times at which the curves credibly differ
+(local false sign rate below 0.05). We pick genes by symbol. Symbols come
+from automated annotation, so check `rowData(melica)` (rice and
+Arabidopsis hits) before trusting one.
 
-# Propagating replicate variance
-
-Biological replicates enter the model as separate samples, so their
-variation is part of the covariance of each feature's fitted
-coefficients (stored in `metadata(res)$vcov`). Technical replicates
-should instead be pooled: pass `techRep` naming the `colData` column
-that identifies the biological sample, and their counts are summed.
-
-The covariance is propagated to every functional summary. `plotCurves()`
-draws pointwise 95% bands (see above), and `curveUncertainty()` gives
-Monte Carlo standard errors and intervals for amplitudes, peak times,
-L2 distances and the registered shift (circular for periodic bases):
-
-```{r uncertainty}
-u <- curveUncertainty(res, nsim = 200)
-head(u[, c("shift", "shiftSE", "shiftLower", "shiftUpper", "l2", "l2SE")])
-```
-
-The intervals treat the dispersion estimate as known, so with few
-replicates they are slightly narrower than nominal (about 90% coverage
-for a nominal 95% with six time points and four replicates in our
-simulations).
-
-# Clustering waveforms with functional PCA
-
-`functionalPCA()` decomposes fitted curves in $L^2(T)$: the eigenproblem
-uses the Gram matrix of the basis, so the components are orthonormal
-functions rather than orthonormal coefficient vectors (the two differ for
-non-orthonormal bases such as B-splines). Here we take the change curve
-(group B minus group A) of every DiffR feature, scaled to unit norm so
-only its shape matters, and cluster the scores:
-
-```{r fpca, fig.width = 7, fig.height = 3.5}
-fp <- functionalPCA(res, curves = "difference", scale = TRUE)
-round(fp$varExplained, 3)
-cl <- kmeans(fp$scores[, 1:2], centers = 4, nstart = 20)$cluster
+```{r plot, fig.width = 8, fig.height = 3.5}
+rd <- SummarizedExperiment::rowData(melica)
+lhy <- "Mecil.6G089500"
+toc1 <- rownames(rd)[rd$symbol %in% "TOC1"]
+rd[c(lhy, toc1), "symbol"]
 op <- par(mfrow = c(1, 2))
-matplot(fp$grid, fp$harmonics[, 1:2], type = "l", lty = 1,
-    xlab = "time", ylab = "eigenfunction")
-plot(fp$scores[, 1:2], col = cl, pch = 16)
+plotCurves(res, lhy)   # LHY
+plotCurves(res, toc1)  # TOC1
 par(op)
 ```
 
-By default (`denoise = TRUE`) the average estimation covariance of the
-curves is subtracted from their between-feature covariance before the
-eigendecomposition, and scores are conditional expectations given each
-curve's own uncertainty (PACE; Yao, Müller and Wang 2005). Poorly
-estimated curves are shrunk towards the mean rather than spread out in
-score space, and `fp$scoreSE` gives each score's standard error.
+Which anchor do the timing changes follow? Take the changes that are
+mainly in timing and look at their shifts:
 
-With cosinor fits every change curve is a sinusoid, so two components
-(cosine and sine, i.e. phase) explain all variance; richer bases give
-components that also describe waveform shape.
-
-`clusterCurves()` clusters the fitted curves by extreme deconvolution
-(Bovy, Hogg and Roweis 2011), a Gaussian mixture that takes each curve's
-estimation covariance into account, so a noisy gene is assigned softly
-instead of being forced into the nearest centre. The number of clusters
-is chosen by ICL, clusters are numbered by the peak time of their mean
-curve, and `metadata()` has the gene lists (`members`, `universe`) for
-enrichment analysis:
-
-```{r cluster, fig.width = 4, fig.height = 3}
-cc <- clusterCurves(res, K = 2:4, nstart = 1)
-table(cc$cluster, useNA = "ifany")
-md <- S4Vectors::metadata(cc)
-matplot(md$grid, md$meanCurve, type = "l", lty = 1, xlab = "time",
-    ylab = "change in log2 expression")
+```{r shift, fig.width = 5, fig.height = 3}
+timing <- res$category == "change" & res$ampA > 0.5 & res$ampB > 0.5 &
+    res$l2Registered < res$l2 / 2
+hist(res$shift[timing], breaks = seq(-12, 12), main = "",
+    xlab = "shift SD - LD (h)")
+abline(v = c(0, -4, -8), lty = 2, col = c("grey40", "#1b6ca8", "#d1495b"))
 ```
 
-# Empirical Bayes: mash
+Dashed lines mark dawn (0 h), noon (-4 h) and dusk (-8 h). Shifts are
+wrapped to +/-12 h. Few genes sit at dawn; most lie between the noon and
+dusk lines or beyond dusk, so no single anchor explains the timing changes.
 
-`method = "mash"` is the empirical Bayes counterpart of model selection.
-It models both group curves of a gene jointly, by multivariate adaptive
-shrinkage (Urbut et al. 2019), with a prior whose covariance classes are
-the five categories: no rhythm, the same curve in both groups, a curve in
-one group only (gain, loss), and two independent curves (change). The
-mixture weights are learned across all genes, so the model learns how
-often rhythms are shared, and each gene gets posterior probabilities of
-the five categories. Their running means give Bayesian FDRs for calling
-time variation (`qRhythm`), a difference (`qDiff`) and the same curves
-(`qSame`).
+## Timing
 
-Besides independent curves, the change class includes changes of a shared
-curve (partly shared, rescaled or phase-shifted), the common way rhythms
-differ between conditions. Each gene's error covariance is inflated to
-match its exact test, which keeps the calls calibrated with few
-replicates, and the prior weight of "no difference" is kept at a
-conservative Bayes-factor bound, which guards against noise that a few
-samples share across many genes. `qDiff` is therefore conservative.
+`curveTimes()` gives the times at which each fitted curve rises above
+(`on`) and falls below (`off`) half of its range, with the SD-LD shift, a
+Monte Carlo interval and a p-value. We use five genes and `nsim = 200`
+for speed; use at least 1000 draws if you want q-values.
+`curveUncertainty()` gives intervals in the same way for amplitudes,
+peaks, distances and `shift`.
 
-```{r mash}
-mres <- compareCurves(se) # method = "mash", the default
-table(truth, call = mres$category)
-round(S4Vectors::metadata(mres)$mash$pi, 3)
+```{r times}
+set.seed(1)
+few <- head(which(timing)[order(res$qDiff[timing])], 5)
+tm <- curveTimes(res, features = few, nsim = 200)
+as.data.frame(tm[, c("onA", "onB", "onShift", "offA", "offB", "offShift")])
+```
+
+## Groups of change curves
+
+`clusterCurves()` groups the fitted change curves (SD minus LD) of the
+DiffR genes by extreme deconvolution, a Gaussian mixture that takes each
+curve's uncertainty into account, so a noisy gene is assigned softly.
+`shape = TRUE` ignores size and clusters shapes only. ICL chooses the
+number of clusters; `K = 2:5` limits the search. Clusters are numbered by
+the peak time of their mean curve. Cluster `0` holds curves too small to
+have a usable shape, and `NA` genes fit no cluster with enough certainty.
+
+```{r cluster, fig.width = 5, fig.height = 3}
+set.seed(1)
+cl <- withCallingHandlers(   # k-means notice, harmless here
+    clusterCurves(res, curves = "difference", shape = TRUE, K = 2:5),
+    warning = function(w) if (grepl("Quick-TRANSfer", conditionMessage(w)))
+        invokeRestart("muffleWarning"))
+table(cl$cluster, useNA = "ifany")
+cm <- S4Vectors::metadata(cl)
+matplot(cm$grid, cm$meanCurve, type = "l", lty = 1, lwd = 2,
+    xlab = "ZT (h)", ylab = "shape of change (SD - LD)")
+```
+
+`metadata(cl)$members` lists the gene IDs of each cluster and `$universe`
+the background, ready for GO enrichment. `functionalPCA()` gives the main
+modes of variation of the same curves.
+
+## Hypothesis test and equivalence
+
+`method = "test"` replaces the empirical Bayes model by per-gene tests with
+p- and q-values. Curves that differ must vary in at least one group, so
+there is no rhythm prefilter (one would make the q-values
+anti-conservative). `qFlatA` and `qFlatB` test that a curve is smaller
+than a cosine of amplitude `ampCutoff`, and `qSame` that the two curves
+differ by less than that. This is evidence of absence, which few
+replicates rarely reach. We use the first 3000 genes to save time.
+
+```{r test}
+tres <- compareCurves(melica[1:3000, ], time = "ZT", group = "photoperiod",
+    batch = "block", method = "test", basis = timeBasis("fourier", K = 2))
+table(tres$category)
+c(different = sum(tres$qDiff < 0.05, na.rm = TRUE),
+    shownSame = sum(tres$qSame < 0.05, na.rm = TRUE))
 ```
 
 ## How strict is `compareFDR`?
 
-`compareFDR = 0.05` promises that at most 5% of the genes called
-different are false alarms. With `method = "mash"` the promise is kept
-with room to spare: in simulations only 1-2% of the calls were false.
-The ranking of genes is not affected, and at an equal share of false
-alarms mash finds more real changes than the other methods we compared
-(compareRhythms, `method = "test"`), but the cut-off is stricter than it
-says.
+With mash, `compareFDR = 0.05` is conservative: in simulations only 1-2%
+of the calls were false. The caution is deliberate. Samples carry small
+quirks (RNA quality, harvest minute, chamber position) that nudge
+thousands of genes the same way, and when a few land in one group they
+look like a condition effect. In pretend splits of a single condition,
+less cautious versions reported up to about 2,000 false genes, while this
+one reported none or a handful. `ruv = "auto"` removes such factors where
+replicates allow it. For one-harmonic fits `compareFDR = 0.1` gives about
+5% false calls; for richer curves keep 0.05.
 
-The caution is deliberate. In a real experiment each sample carries its
-own small quirks: RNA quality, the exact minute of harvest, a spot in the
-growth chamber. Such a quirk nudges thousands of genes at once, in the
-same direction. When a few such samples end up in one group, their
-shared nudge looks exactly like a condition that shifted the rhythms of
-many genes a little. We checked this by splitting the replicates of a
-single condition into two pretend groups, where no gene truly differs:
-less cautious versions of the method then reported up to about 2,000
-"different" genes, all false, while the cautious version reported none
-or a handful. Nothing in the data of a single experiment tells the two
-situations apart, so the method stays on the safe side.
+# Repeated individuals
 
-Since quirks of single samples are the problem, `compareCurves()` also
-removes them where the design allows (`ruv = "auto"`, the default):
-replicates taken at the same time in the same group should differ only by
-noise, so the leading patterns in their differences are sample quirks,
-and these enter the model as covariates. In simulations with a strong
-quirk in a few samples the cautious weight alone let 16-60% false calls
-through; with the quirks removed this fell to about 1%, also when the
-quirk went with the time of sampling or with the group, or sat in a
-single sample. Without replicates at each time point nothing can be
-removed (`metadata(res)$ruv` says why). `ruv = "auto"` is used with mash
-only: with the hypothesis test, factors estimated from the same data let
-8-13% false calls through at 5% in spike-ins into real data, while mash
-stayed below 0.5%. Two warnings flag factors to look at: one that goes with
-the time x group cells (it may be a batch confounded with the design, or
-biology), and one that splits the samples into discrete groups (a hidden
-technical batch such as library preparation or sequencing lane, better given
-as `batch` if known).
+When the same trees or animals are sampled at every time, their libraries
+are not independent, and a few individuals can carry a result. Pass the
+column that names them as `individual =`; the model then adds a random
+curve per individual. Two diagnostics refit `compareCurves()` with the
+same arguments and are recommended for every such design (for single
+samples, pass a column of sample ids):
 
-In practice:
+- `permuteIndividuals()` reassigns whole individuals to the two groups.
+  DiffR calls in these mixed splits cannot come from the groups, so their
+  number relative to the real split (`falseShare`, an upper bound) and the
+  empirical `p` say how far individual differences alone reach.
+- `leaveOneOut()` refits without each individual in turn. A DiffR call is
+  `stable` if the difference between the curves keeps at least `minRatio`
+  of its size (`l2Ratio`) whichever individual leaves. Stability is judged
+  by effect size, not by significance, because fewer individuals cost
+  power even when no individual is to blame. `driver` names the individual
+  behind an unstable call.
 
-- For simple rhythms (one harmonic, the default `timeBasis()`),
-  `compareFDR = 0.1` gives about 5% false alarms (3-5% in simulations
-  with 2-4 replicates), and on the pretend-group splits of real data
-  from plants and mouse liver it made at most 4 false calls.
-- For more complex curve shapes (two or more harmonics, splines) keep
-  `compareFDR = 0.05`: at 0.1 the sample quirks got through again in one
-  of the real splits.
-- Whatever the cut-off, `qDiff` ranks the genes, and `pChange`, `pGain`
-  and `pLoss` say how sure the model is about the kind of change.
-
-For each time of day, the local false sign rate of the change curve says
-whether the curves credibly differ there and in which direction:
-`hoursDiff` is the time over which they do, and `plotCurves()` shades it.
-
-```{r mashlfsr, eval = requireNamespace("mixsqp", quietly = TRUE)}
-head(mres[mres$category == "change", c("qDiff", "lfsrMin", "hoursDiff")])
-plotCurves(mres, which(mres$category == "change")[1])
-```
-
-The posterior mean change curves are shrunk according to their
-uncertainty (`l2Shrunk` versus `l2`), which makes them a good input for
-clustering:
-
-```{r mashfpca, eval = requireNamespace("mixsqp", quietly = TRUE)}
-fpm <- functionalPCA(mres, curves = "mash", scale = TRUE)
-round(fpm$varExplained, 3)
-```
-
-# Checking results against your individuals
-
-With repeated individuals (trees, plants sampled at every time), a few
-individuals can carry a result. Two functions check this by refitting
-[compareCurves()] with the same arguments, and are recommended for every
-repeated-measures design (for single samples, pass a column of sample ids
-as the units). `permuteIndividuals()` reassigns whole individuals to the
-two groups, keeping the group sizes; the DiffR calls in these mixed splits
-cannot come from the groups, so their number relative to the real split
-(`falseShare`, an upper bound, as mixed groups keep part of a true
-effect) and the empirical `p` say how far individual differences alone
-reach. `leaveOneOut()` refits without each individual in turn and names
-the individual (`driver`) behind each DiffR call that does not survive
-(`stable = FALSE`). Both are diagnostics, not corrections. The example
-uses few splits to be fast; use the default `nmax = 50` in practice.
+Both are diagnostics, not corrections. `melica` has one plant per library,
+so we simulate individuals. We use few splits to be fast; use the default
+`nmax = 50` in practice.
 
 ```{r individuals}
 set.seed(2)
 ise <- simulateCurves(200, nRep = 3, individualSD = 0.3)
-perm <- permuteIndividuals(ise, "individual", method = "test", ruv = FALSE, nmax = 5)
+perm <- permuteIndividuals(ise, "individual", method = "test", ruv = FALSE,
+    nmax = 5)
 perm[, c("units", "real", "diffR")]
 S4Vectors::metadata(perm)[c("falseShare", "p")]
 loo <- leaveOneOut(ise, "individual", method = "test", ruv = FALSE)
@@ -306,16 +294,12 @@ table(stable = loo$stable, driver = loo$driver, useNA = "ifany")
 # Log-scale data: qPCR and microarrays
 
 `engine = "limma"` fits the same model to data on a log scale, such as
-qPCR expression relative to a reference gene (`Ct(reference) - Ct(gene)`
-is log2 relative expression), microarray intensities or log CPM. Each
-gene is fitted by least squares on its observed samples, and its
-variance is moderated across genes by limma's empirical Bayes. Missing
-values are allowed: a value that is missing here and there just drops
-out, and a gene with no value at all in one group (not detected in any
-of its samples) counts as not expressed there, so a rhythm in the other
-group is called `loss` or `gain`. With a small panel of genes use
-`method = "test"` or `"select"`; `"mash"` learns its prior from many
-genes.
+qPCR expression relative to a reference gene, microarray intensities or
+log CPM. Each gene is fitted by least squares, and its variance is
+moderated across genes. Missing values are allowed. A gene with no value
+at all in one group counts as not expressed there, so a rhythm in the
+other group is called `loss` or `gain`. With a small panel of genes use
+`method = "test"` or `"select"`; `"mash"` learns its prior from many genes.
 
 ```{r limma}
 lse <- se[1:20, ]
@@ -333,14 +317,11 @@ compareCurves(se, basis = timeBasis("bspline", df = 6))  # not periodic
 ```
 
 More flexible bases need more time points: the full model has
-`2 + 2 * ncol(basis)` coefficients plus any batch terms.
-
-How many harmonics does a data set need? With `K = "auto"`, harmonics
-2, 3, ... are added while at least 5% of the genes carry the added one
-(1 minus Storey's \(\pi_0\) of a per-gene F-test on the log scale, a
-least-squares periodogram that also works for uneven sampling) and every
-group has enough distinct times of day. Light/dark cycles often give
-square-ish waveforms that need two harmonics; the choice is stored:
+`2 + 2 * ncol(basis)` coefficients plus any batch terms. With
+`K = "auto"`, harmonics 2, 3, ... are added while at least 5% of the genes
+carry the added one (1 minus Storey's \(\pi_0\) of a per-gene F-test) and
+every group has enough distinct times of day. Light/dark cycles often give
+square-ish waveforms that need two harmonics. The choice is stored:
 
 ```{r autoK}
 ares <- compareCurves(se, basis = timeBasis("fourier", K = "auto"))
@@ -349,15 +330,12 @@ S4Vectors::metadata(ares)$harmonics
 
 # Different periods
 
-In constant conditions, or with clock mutants, groups can differ in
-period rather than in phase or amplitude. A fixed-period basis reads that
-as an unexplained change. `comparePeriods()` estimates each gene's period
-in each group (grid search with refinement over all genes at once, with a
-standard error from the nonlinear least-squares fit), tests the
-difference for genes rhythmic in both groups (`qPeriod`), and gives each
-group's period as a whole. Periods are only well determined when the
-sampling covers more than one cycle, ideally two; per gene, a period is
-typically known to about an hour from two days of sampling every 2 h.
+In constant conditions, or with clock mutants, groups can differ in period
+rather than in phase or amplitude. A fixed-period basis reads that as an
+unexplained change. `comparePeriods()` estimates each gene's period in each
+group, tests the difference for genes rhythmic in both (`qPeriod`), and
+gives each group's period as a whole. Periods are only well determined when
+sampling covers more than one cycle, ideally two.
 
 ```{r periods}
 set.seed(2)
