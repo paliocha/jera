@@ -10,6 +10,8 @@ clusterCurves(
   curves = c("difference", "A", "B"),
   features = res$category \%in\% c("change", "gain", "loss"),
   flat = TRUE,
+  shape = FALSE,
+  gate = 4,
   criterion = c("ICL", "BIC"),
   nstart = 3L,
   nfit = 5000L,
@@ -33,7 +35,19 @@ group A), \code{"A"} or \code{"B"}.}
 \item{features}{Logical or integer index of rows of \code{res} to cluster;
 defaults to DiffR features.}
 
-\item{flat}{Add the flat component.}
+\item{flat}{Add the flat component (not with \code{shape = TRUE}).}
+
+\item{shape}{Cluster the shape of the curves, not their size: each
+curve is divided by its L2 norm and its covariance by the squared
+norm (the noise relative to the size, radial part included: the
+projected form is singular and over-splits the curved set of
+directions). Curves with a squared norm
+below \code{gate} times the trace of their covariance have no usable
+direction and go to cluster \code{0}, which has no flat component here.
+The mean curves are then unit-norm directions.}
+
+\item{gate}{Squared signal-to-noise below which a curve is not
+normalised (\code{shape = TRUE}).}
 
 \item{criterion}{\code{"ICL"} or \code{"BIC"}, the criterion that picks \code{K}.}
 

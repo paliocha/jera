@@ -99,3 +99,25 @@ test_that("clusterCurves runs on compareCurves output", {
   expect_equal(nrow(cl), sum(res$category %in% c("change", "gain", "loss")))
   expect_s4_class(cl, "DataFrame")
 })
+
+test_that("shape = TRUE recovers shapes across amplitudes, shape = FALSE does not", {
+  sh <- cbind(
+    shapes[, 2], shapes[, 2] + 0.5 * shapes[, 3], shapes[, 2] - 0.5 * shapes[, 3]
+  )
+  f <- fakeFit(900, sh, c(0.4, 0.3, 0.3), sdrange = c(0.03, 0.3), amp = 1)
+  set.seed(1)
+  a <- clusterCurves(f$res, K = 2:5, shape = TRUE, nstart = 2)
+  set.seed(1)
+  b <- clusterCurves(f$res, K = 3, flat = FALSE, nstart = 2)
+  md <- S4Vectors::metadata(a)
+  g <- a$cluster %in% "0" # curves too small to have a direction
+  expect_gt(mean(g), 0.05)
+  expect_lt(mean(g), 0.4)
+  expect_equal(nlevels(a$cluster), 4L)
+  expect_gt(ari(f$truth[!g], droplevels(a$cluster[!g])), 0.8)
+  nb <- !is.na(b$cluster)
+  expect_lt(ari(f$truth[nb], b$cluster[nb]), 0.5)
+  ## unit-norm mean curves
+  expect_equal(unname(colMeans(md$meanCurve^2)), rep(1, 3), tolerance = 0.02)
+  expect_equal(length(md$universe), 900L)
+})

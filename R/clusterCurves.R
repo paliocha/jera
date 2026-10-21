@@ -46,7 +46,17 @@
 #'     group A), `"A"` or `"B"`.
 #' @param features Logical or integer index of rows of `res` to cluster;
 #'     defaults to DiffR features.
-#' @param flat Add the flat component.
+#' @param flat Add the flat component (not with `shape = TRUE`).
+#' @param shape Cluster the shape of the curves, not their size: each
+#'     curve is divided by its L2 norm and its covariance by the squared
+#'     norm (the noise relative to the size, radial part included: the
+#'     projected form is singular and over-splits the curved set of
+#'     directions). Curves with a squared norm
+#'     below `gate` times the trace of their covariance have no usable
+#'     direction and go to cluster `0`, which has no flat component here.
+#'     The mean curves are then unit-norm directions.
+#' @param gate Squared signal-to-noise below which a curve is not
+#'     normalised (`shape = TRUE`).
 #' @param criterion `"ICL"` or `"BIC"`, the criterion that picks `K`.
 #' @param nstart Number of k-means starts for the initial clusters.
 #' @param nfit Number of features used to choose `K`.
@@ -97,7 +107,7 @@
 clusterCurves <- function(
   res, K = 2:8, curves = c("difference", "A", "B"),
   features = res$category %in% c("change", "gain", "loss"), flat = TRUE,
-  criterion = c("ICL", "BIC"), nstart = 3L, nfit = 5000L, minProb = 0.8,
+  shape = FALSE, gate = 4, criterion = c("ICL", "BIC"), nstart = 3L, nfit = 5000L, minProb = 0.8,
   level = 0.95, ngrid = 96L, nthreads = 1L, maxit = 100L, tol = 1e-5
 ) {
   curves <- match.arg(curves)
@@ -124,9 +134,22 @@ clusterCurves <- function(
   ## usable features: finite curve and a positive definite covariance
   ok <- rowSums(is.finite(Z)) == R & colSums(is.finite(matrix(V, R * R))) == R * R
   ok[ok] <- !is.na(.cholInverse(V[, , ok, drop = FALSE], nthreads)[1L, 1L, ])
+  ## shape: curves too close to zero to have a direction go to cluster 0
+  gated <- rep(FALSE, length(ok))
+  if (shape) {
+    flat <- FALSE
+    n2 <- rowSums(Z^2)
+    gated <- ok & !(n2 >= gate * colSums(matrix(V, R * R)[1L + (seq_len(R) - 1L) * (R + 1L), ]))
+    ok <- ok & !gated
+  }
   if (sum(ok) < 2 * (R + 2)) stop("too few usable features")
   Zo <- Z[ok, , drop = FALSE]
   Vo <- V[, , ok, drop = FALSE]
+  if (shape) {
+    u <- .unitShape(Zo, Vo)
+    Zo <- u$Z
+    Vo <- u$V
+  }
   J <- nrow(Zo)
   ## typical error variance: median over features of the mean variance
   tau2 <- stats::median(colMeans(matrix(Vo, R * R)[1L + (seq_len(R) - 1L) * (R + 1L), , drop = FALSE]))
@@ -162,13 +185,17 @@ clusterCurves <- function(
   H <- sweep(.evalBasis(b, tg), 2, gr$m) %*% gr$Ghi %*% E
   meanCurve <- H %*% fit$mu
   o <- order(tg[max.col(t(meanCurve), ties.method = "first")])
-  lab <- c(if (flat) "0", seq_len(k))
-  cols <- c(if (flat) k + 1L, o)
+  lab <- c(if (flat || shape) "0", seq_len(k))
   prob <- matrix(NA_real_, length(features), length(lab), dimnames = list(ids, lab))
-  prob[ok, ] <- fit$resp[, cols, drop = FALSE]
+  prob[ok, ] <- if (shape) {
+    cbind(0, fit$resp[, o, drop = FALSE])
+  } else {
+    fit$resp[, c(if (flat) k + 1L, o), drop = FALSE]
+  }
+  prob[gated, ] <- rep(c(1, rep(0, k)), each = sum(gated))
   pm <- replace(prob, is.na(prob), -1)
   w <- max.col(pm, ties.method = "first")
-  maxProb <- ifelse(ok, pm[cbind(seq_along(w), w)], NA_real_)
+  maxProb <- ifelse(ok | gated, pm[cbind(seq_along(w), w)], NA_real_)
   cl <- factor(lab[w], levels = lab)
   cl[!(maxProb >= minProb)] <- NA
   out <- S4Vectors::DataFrame(cluster = cl, maxProb = maxProb, row.names = ids)
@@ -184,22 +211,40 @@ clusterCurves <- function(
   }, numeric(length(tg)))
   Tk <- fit$T[, , o, drop = FALSE]
   mu <- fit$mu[, o, drop = FALSE]
+  ## shape: the mean of unit directions is shorter than 1; report the
+  ## direction, a unit-norm curve
+  sc <- if (shape) 1 / sqrt(colSums(mu^2)) else rep(1, k)
   lab1 <- as.character(seq_len(k))
   nm <- function(m) `colnames<-`(m, lab1)
   S4Vectors::metadata(out) <- list(
-    centers = `rownames<-`(t(mu), lab1),
-    coef = `dimnames<-`(t(gr$Ghi %*% E %*% mu), list(lab1, colnames(.evalBasis(b, 0)))),
+    centers = `rownames<-`(t(mu) * sc, lab1),
+    coef = `dimnames<-`(t(gr$Ghi %*% E %*% mu) * sc, list(lab1, colnames(.evalBasis(b, 0)))),
     cov = `dimnames<-`(Tk, list(NULL, NULL, lab1)),
-    pi = `names<-`(fit$pi[c(if (flat) k + 1L, o)], lab),
-    grid = tg, meanCurve = nm(H %*% mu),
-    lower = nm(H %*% mu - z * se), upper = nm(H %*% mu + z * se),
+    pi = `names<-`(if (shape) {
+      g <- sum(gated) / sum(ok | gated)
+      c(g, (1 - g) * fit$pi[o])
+    } else {
+      fit$pi[c(if (flat) k + 1L, o)]
+    }, lab),
+    grid = tg, meanCurve = nm(H %*% mu * rep(sc, each = ngrid)),
+    lower = nm((H %*% mu - z * se) * rep(sc, each = ngrid)),
+    upper = nm((H %*% mu + z * se) * rep(sc, each = ngrid)),
     spread = nm(vapply(seq_len(k), function(i) {
-      sqrt(pmax(rowSums((H %*% Tk[, , i]) * H), 0))
+      sc[i] * sqrt(pmax(rowSums((H %*% Tk[, , i]) * H), 0))
     }, numeric(length(tg)))),
-    criteria = crit, curves = curves, minProb = minProb,
-    members = split(ids, cl), universe = ids[ok]
+    criteria = crit, curves = curves, shape = shape, minProb = minProb,
+    members = split(ids, cl), universe = ids[ok | gated]
   )
   out
+}
+
+## Directions z / ||z|| with covariance V / ||z||^2: the noise of the
+## curve relative to its size, radial component included (the projected
+## delta-method form is singular on the sphere and, with a small radial
+## ridge, over-splits the curved set of directions).
+.unitShape <- function(Z, V) {
+  n2 <- rowSums(Z^2)
+  list(Z = Z / sqrt(n2), V = V / rep(n2, each = prod(dim(V)[1:2])))
 }
 
 ## k-means start for the mixture: cluster covariances are the within-cluster
