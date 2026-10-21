@@ -253,7 +253,9 @@ clusterCurves <- function(
 ## component starts with a tenth of the weight.
 .xdInit <- function(Z, V, k, flat, tau2, nstart) {
   R <- ncol(Z)
-  cl <- stats::kmeans(Z, k, nstart = nstart, iter.max = 30L)$cluster
+  ## start values only: MacQueen avoids Hartigan-Wong's Quick-TRANSfer
+  ## warnings on large sets of nearly tied directions
+  cl <- stats::kmeans(Z, k, nstart = nstart, iter.max = 200L, algorithm = "MacQueen")$cluster
   Tc <- vapply(seq_len(k), function(i) {
     S <- if (sum(cl == i) > R) stats::cov(Z[cl == i, , drop = FALSE]) else diag(tau2, R)
     e <- eigen(S, symmetric = TRUE)

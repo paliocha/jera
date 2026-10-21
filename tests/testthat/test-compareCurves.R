@@ -584,3 +584,11 @@ test_that("mash results are those of the inline coordinate code", {
     tolerance = 1e-8
   )
 })
+
+test_that("plotCurves takes main and axis labels from the user", {
+  set.seed(1)
+  res <- compareCurves(simulateCurves(50), method = "test")
+  pdf(NULL)
+  on.exit(dev.off())
+  expect_silent(plotCurves(res, 1, main = "my title", xlab = "ZT"))
+})

@@ -54,14 +54,15 @@ plotCurves <- function(
   fB <- band(XB)
   y <- md$logNorm[i, ]
   if (deriv) y[] <- NA
-  graphics::plot(md$time, y,
-    col = col[md$group], pch = 16,
+  ## defaults that ... may override (main, xlab, ...)
+  do.call(graphics::plot, utils::modifyList(list(
+    x = md$time, y = y, col = col[md$group], pch = 16,
     ylim = range(y, fA, fB, na.rm = TRUE), xlab = "time",
     ylab = if (deriv) paste("derivative of order", deriv) else "log2 normalized expression",
     main = paste(c(rownames(res)[i], as.character(res$category[i])),
       collapse = ": "
-    ), ...
-  )
+    )
+  ), list(...)))
   lf <- if (!deriv) md$mash$lfsr
   if (!is.na(lfsrLevel) && !anyNA(cf[c(3:(2 + 2 * K))])) {
     b <- md$basis

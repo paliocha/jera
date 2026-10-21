@@ -212,10 +212,7 @@ have a usable shape, and `NA` genes fit no cluster with enough certainty.
 
 ```{r cluster, fig.width = 5, fig.height = 3}
 set.seed(1)
-cl <- withCallingHandlers(   # k-means notice, harmless here
-    clusterCurves(res, curves = "difference", shape = TRUE, K = 2:5),
-    warning = function(w) if (grepl("Quick-TRANSfer", conditionMessage(w)))
-        invokeRestart("muffleWarning"))
+cl <- clusterCurves(res, curves = "difference", shape = TRUE, K = 2:5)
 table(cl$cluster, useNA = "ifany")
 cm <- S4Vectors::metadata(cl)
 matplot(cm$grid, cm$meanCurve, type = "l", lty = 1, lwd = 2,
