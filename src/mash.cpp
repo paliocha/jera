@@ -430,3 +430,128 @@ Rcpp::NumericMatrix mixLfsr(const Rcpp::NumericMatrix& Z,
     }
     return out;
 }
+
+// Features per block of the sums in xdStep: blocks are summed in order,
+// so the totals do not depend on the number of threads.
+static const int XD_BLOCK = 512;
+
+// E-step of one extreme-deconvolution iteration (Bovy, Hogg and Roweis
+// 2011) for z_j ~ sum_k pi_k N(mu_k, T_k + V_j), with an optional extra
+// "flat" component N(0, V_j) (last in pi). Z: J x R; V: R x R x J; Mu:
+// R x K; T: R x R x K. Returns the responsibilities r_jk (J x (K + flat)),
+// the log-likelihood of each feature, and the sufficient statistics of the
+// M-step: S1 = sum_j r_jk b_jk (R x K), Sbb = sum_j r_jk (b_jk b_jk' + B_jk)
+// and the information F = sum_j r_jk (T_k + V_j)^-1 (R x R x K), with
+// b_jk = mu_k + T_k A_jk (z_j - mu_k), B_jk = T_k - T_k A_jk T_k and
+// A_jk = (T_k + V_j)^-1. Components with r_jk < 1e-8 are skipped.
+// [[Rcpp::export(.xdStep)]]
+Rcpp::List xdStep(const Rcpp::NumericMatrix& Z, const Rcpp::NumericVector& V,
+                  const Rcpp::NumericMatrix& Mu, const Rcpp::NumericVector& T,
+                  const Rcpp::NumericVector& pi, bool flat, int nthreads = 1) {
+    const int J = Z.nrow(), R = Z.ncol(), RR = R * R, K = Mu.ncol(),
+              Kt = K + (flat ? 1 : 0), nb = (J + XD_BLOCK - 1) / XD_BLOCK;
+    if (pi.size() != Kt) Rcpp::stop("pi must have K + flat elements");
+    const double c = R * std::log(2 * M_PI), ninf = R_NegInf;
+    const double *zp = Z.begin(), *vp = V.begin(), *mp = Mu.begin(),
+                 *tp = T.begin(), *pip = pi.begin();
+    const size_t sz = (size_t) K * (R + 2 * RR);
+    std::vector<double> acc((size_t) nb * sz, 0.0);
+    Rcpp::NumericMatrix resp(J, Kt);
+    Rcpp::NumericVector ll(J);
+    double *rp = resp.begin(), *llp = ll.begin();
+#pragma omp parallel num_threads(nthreads)
+    {
+        std::vector<double> L((size_t) Kt * RR), lw(Kt), d(R), x(R), A(RR),
+            TA(RR), bk(R), z(R);
+#pragma omp for schedule(static)
+        for (int blk = 0; blk < nb; ++blk) {
+            double* S1 = acc.data() + (size_t) blk * sz;
+            double* Sbb = S1 + (size_t) K * R;
+            double* F = Sbb + (size_t) K * RR;
+            for (int j = blk * XD_BLOCK; j < std::min(J, (blk + 1) * XD_BLOCK); ++j) {
+                const double* vj = vp + (size_t) j * RR;
+                for (int r = 0; r < R; ++r) z[r] = zp[j + (size_t) r * J];
+                double mx = ninf;
+                for (int k = 0; k < Kt; ++k) {
+                    double* l = L.data() + (size_t) k * RR;
+                    for (int m = 0; m < RR; ++m)
+                        l[m] = vj[m] + (k < K ? tp[(size_t) k * RR + m] : 0.0);
+                    const double logdet = cholLogdet(l, R);
+                    lw[k] = ninf;
+                    if (std::isnan(logdet) || !(pip[k] > 0)) continue;
+                    for (int r = 0; r < R; ++r)
+                        d[r] = z[r] - (k < K ? mp[r + (size_t) k * R] : 0.0);
+                    cholSolve(l, d.data(), R, false);
+                    double q = 0;
+                    for (int r = 0; r < R; ++r) q += d[r] * d[r];
+                    const double v = std::log(pip[k]) - 0.5 * (c + logdet + q);
+                    if (std::isnan(v)) continue;
+                    lw[k] = v;
+                    mx = std::max(mx, v);
+                }
+                if (!(mx > ninf)) {  // no component can have produced z_j
+                    llp[j] = ninf;
+                    continue;
+                }
+                double s = 0;
+                for (int k = 0; k < Kt; ++k) s += std::exp(lw[k] - mx);
+                llp[j] = mx + std::log(s);
+                for (int k = 0; k < Kt; ++k) {
+                    const double w = std::exp(lw[k] - mx) / s;
+                    rp[j + (size_t) k * J] = w;
+                    if (k >= K || w < 1e-8) continue;
+                    const double* l = L.data() + (size_t) k * RR;
+                    const double* tk = tp + (size_t) k * RR;
+                    for (int cc = 0; cc < R; ++cc) {  // A = (T + V)^-1
+                        for (int r = 0; r < R; ++r) A[r + cc * R] = r == cc;
+                        cholSolve(l, A.data() + cc * R, R, true);
+                    }
+                    for (int r = 0; r < R; ++r) {
+                        double a = 0;
+                        for (int m = 0; m < R; ++m)
+                            a += A[r + m * R] * (z[m] - mp[m + (size_t) k * R]);
+                        x[r] = a;
+                    }
+                    for (int r = 0; r < R; ++r) {
+                        double a = mp[r + (size_t) k * R];
+                        for (int m = 0; m < R; ++m) a += tk[r + m * R] * x[m];
+                        bk[r] = a;
+                    }
+                    for (int cc = 0; cc < R; ++cc)  // TA = T A
+                        for (int r = 0; r < R; ++r) {
+                            double a = 0;
+                            for (int m = 0; m < R; ++m) a += tk[r + m * R] * A[m + cc * R];
+                            TA[r + cc * R] = a;
+                        }
+                    double* s1 = S1 + (size_t) k * R;
+                    double* sb = Sbb + (size_t) k * RR;
+                    double* f = F + (size_t) k * RR;
+                    for (int r = 0; r < R; ++r) s1[r] += w * bk[r];
+                    for (int cc = 0; cc < R; ++cc)
+                        for (int r = 0; r < R; ++r) {
+                            double tat = 0;  // (T A T)[r, cc]
+                            for (int m = 0; m < R; ++m) tat += TA[r + m * R] * tk[m + cc * R];
+                            sb[r + cc * R] += w * (bk[r] * bk[cc] + tk[r + cc * R] - tat);
+                            f[r + cc * R] += w * A[r + cc * R];
+                        }
+                }
+            }
+        }
+    }
+    Rcpp::NumericMatrix S1m(R, K);
+    Rcpp::NumericVector Sbb((size_t) RR * K), Fm((size_t) RR * K);
+    for (int blk = 0; blk < nb; ++blk) {  // in block order
+        const double* a = acc.data() + (size_t) blk * sz;
+        for (int i = 0; i < K * R; ++i) S1m[i] += a[i];
+        for (int i = 0; i < K * RR; ++i) {
+            Sbb[i] += a[(size_t) K * R + i];
+            Fm[i] += a[(size_t) K * R + (size_t) K * RR + i];
+        }
+    }
+    Sbb.attr("dim") = Rcpp::IntegerVector::create(R, R, K);
+    Fm.attr("dim") = Rcpp::IntegerVector::create(R, R, K);
+    return Rcpp::List::create(
+        Rcpp::Named("resp") = resp, Rcpp::Named("ll") = ll,
+        Rcpp::Named("S1") = S1m, Rcpp::Named("Sbb") = Sbb,
+        Rcpp::Named("F") = Fm);
+}

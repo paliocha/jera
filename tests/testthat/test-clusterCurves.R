@@ -1,0 +1,101 @@
+## Fabricated fit: difference curves of J features from known shapes
+## (columns of `shapes`, cos1 cos2 sin1 sin2 coefficients), lognormal
+## amplitudes and error covariances whose scale varies 20-fold.
+fakeFit <- function(J, shapes, wts, sdrange = c(0.03, 0.6), amp = 0.15,
+                    seed = 1) {
+  set.seed(seed)
+  truth <- sample(ncol(shapes), J, TRUE, wts)
+  s <- exp(stats::runif(J, log(sdrange[1]), log(sdrange[2])))
+  coef <- matrix(0, J, 10)
+  vcov <- array(0, c(J, 10, 10))
+  for (j in seq_len(J)) {
+    Q <- crossprod(matrix(stats::rnorm(16), 4)) / 4 + diag(4)
+    vcov[j, 7:10, 7:10] <- Q * s[j]^2
+    coef[j, 7:10] <- shapes[, truth[j]] * exp(stats::rnorm(1, 0, amp)) +
+      drop(stats::rnorm(4) %*% chol(Q)) * s[j]
+  }
+  res <- S4Vectors::DataFrame(
+    category = factor(rep("change", J)), row.names = paste0("g", seq_len(J))
+  )
+  S4Vectors::metadata(res) <- list(
+    basis = timeBasis("fourier", K = 2), coef = coef, vcov = vcov
+  )
+  list(res = res, truth = truth)
+}
+
+ari <- function(a, b) {
+  t <- table(a, b)
+  s <- function(x) sum(choose(x, 2))
+  e <- s(rowSums(t)) * s(colSums(t)) / choose(sum(t), 2)
+  (s(t) - e) / ((s(rowSums(t)) + s(colSums(t))) / 2 - e)
+}
+
+w <- 2 * pi / 24
+shapes <- cbind(
+  c(1, 0, 0, 0.3),
+  c(cos(8 * w), 0.3, sin(8 * w), 0),
+  c(cos(16 * w), -0.3, sin(16 * w), 0.3)
+)
+
+test_that("heteroscedastic clusters are recovered better than by k-means", {
+  f <- fakeFit(600, shapes, c(0.4, 0.3, 0.3), sdrange = c(0.05, 1))
+  set.seed(1)
+  cl <- clusterCurves(f$res, K = 2:5, flat = FALSE, nstart = 2)
+  md <- S4Vectors::metadata(cl)
+  expect_equal(nlevels(cl$cluster), 3L)
+  expect_equal(md$criteria$Keff[which.min(md$criteria$BIC)], 3L)
+  ## numbered by the peak time of the mean curve
+  expect_false(is.unsorted(md$grid[max.col(t(md$meanCurve))]))
+  expect_equal(unname(rowSums(cl$prob)), rep(1, nrow(cl)))
+  ## k-means on the curve coordinates, plain and scaled to unit norm
+  gr <- .centredGram(S4Vectors::metadata(f$res)$basis)
+  Z <- .curveCoords(S4Vectors::metadata(f$res), gr$Gh, 7:10)$Z
+  set.seed(2)
+  km <- kmeans(Z, 3, nstart = 5)$cluster
+  kn <- kmeans(Z / sqrt(rowSums(Z^2)), 3, nstart = 5)$cluster
+  a <- ari(f$truth, cl$cluster)
+  expect_gt(a, 0.9)
+  expect_gt(a, ari(f$truth, km) + 0.1)
+  expect_gt(a, ari(f$truth, kn) + 0.1)
+  ## mean curves and the lists for enrichment
+  expect_equal(dim(md$meanCurve), c(96L, 3L))
+  expect_true(all(md$lower <= md$meanCurve & md$meanCurve <= md$upper))
+  expect_equal(length(md$universe), 600L)
+  expect_true(all(unlist(md$members) %in% md$universe))
+})
+
+test_that("results are reproducible and do not depend on the number of threads", {
+  f <- fakeFit(300, shapes, c(0.4, 0.3, 0.3), seed = 3)
+  run <- function(nt) {
+    set.seed(5)
+    clusterCurves(f$res, K = 3, nthreads = nt, nstart = 1)
+  }
+  a <- run(1L)
+  expect_identical(a, run(1L))
+  b <- run(2L)
+  expect_identical(a$prob, b$prob)
+  expect_identical(
+    S4Vectors::metadata(a)$centers, S4Vectors::metadata(b)$centers
+  )
+})
+
+test_that("a single cloud is one cluster and zero curves go to cluster 0", {
+  f <- fakeFit(500, shapes[, 1, drop = FALSE], 1, seed = 4)
+  set.seed(1)
+  cl <- clusterCurves(f$res, K = 1:4, flat = FALSE, nstart = 2)
+  expect_equal(nlevels(cl$cluster), 1L)
+  ## half of the features have a zero curve
+  g <- fakeFit(600, cbind(shapes[, 2], 0 * shapes[, 1]), c(0.5, 0.5), seed = 6)
+  set.seed(1)
+  cl <- clusterCurves(g$res, K = 1, flat = TRUE, nstart = 1)
+  expect_gt(mean(cl$cluster[g$truth == 2] %in% "0"), 0.8)
+  expect_lt(mean(cl$cluster[g$truth == 1] %in% "0"), 0.1)
+})
+
+test_that("clusterCurves runs on compareCurves output", {
+  set.seed(1)
+  res <- suppressMessages(compareCurves(simulateCurves(300)))
+  cl <- clusterCurves(res, K = 2, nstart = 1)
+  expect_equal(nrow(cl), sum(res$category %in% c("change", "gain", "loss")))
+  expect_s4_class(cl, "DataFrame")
+})

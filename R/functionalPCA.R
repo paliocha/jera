@@ -45,7 +45,8 @@
 #'     total variance), `scores` and `scoreSE` (features x components),
 #'     `grid`, `harmonics` (eigenfunctions on `grid`, one column per
 #'     component) and `meanCurve`. Scores can be clustered directly, e.g.
-#'     with [stats::kmeans()].
+#'     with [stats::kmeans()], which ignores the scores' uncertainty;
+#'     [clusterCurves()] clusters the curves with it.
 #'
 #' @references Yao F, Müller HG, Wang JL (2005). Functional data analysis
 #'     for sparse longitudinal data. J Am Stat Assoc 100:577-590.
