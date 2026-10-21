@@ -32,8 +32,8 @@ not depend on the backend or the number of workers, set its
 }
 \value{
 A \code{DataFrame} with one row per selected feature and, for each
-summary \code{x} (\code{ampA}, \code{ampB}, \code{peakA}, \code{peakB}, \code{l2}, and for
-periodic bases \code{shift}, \code{l2Registered}), columns \code{x} (the
+summary \code{x} (\code{ampA}, \code{ampB}, \code{peakA}, \code{peakB}, \code{l2}, and \code{shift},
+\code{l2Registered} unless the search is off), columns \code{x} (the
 estimate), \code{xSE}, \code{xLower} and \code{xUpper}. Intervals for \code{l2} and
 \code{l2Registered} are bounded below by 0 and are not centred on the
 estimate; amplitude intervals of periodic bases can be negative.
@@ -43,7 +43,9 @@ Propagates the estimation uncertainty of each feature's fitted curves,
 which comes from the variation between biological replicates through
 the negative binomial fit, to the curve summaries of \code{\link[=compareCurves]{compareCurves()}}.
 Coefficients are drawn from their approximate sampling distribution
-\eqn{N(\hat\beta, \hat V)} and the summaries recomputed for each draw.
+\eqn{N(\hat\beta, \hat V)} (a multivariate t on the residual degrees of
+freedom when the fit stored them, because the covariance is itself
+estimated) and the summaries recomputed for each draw.
 This handles summaries that are not smooth in the coefficients
 (amplitude and peak time are a max/argmax) where the delta method
 would not. Peak times and shifts of periodic bases are treated as
@@ -54,7 +56,11 @@ amplitudes, as in LimoRhyde2 (Obodo et al. 2023): a draw whose peak lies
 more than a quarter period from the circular mean peak of the draws
 counts as negative. An amplitude is biased upwards near zero, so
 intervals of unsigned draws exclude 0 even for flat curves; signed
-intervals reach 0 when the phase is not determined.
+intervals reach 0 when the phase is not determined. The \code{shift} of a
+B-spline basis is clamped at \code{+-maxShift} (see \code{\link[=timeBasis]{timeBasis()}}); interval
+ends at the bound mean that the shift is larger than the search window,
+and when the best alignment flips between distant modes the percentile
+interval, not the standard error, is the meaningful summary.
 }
 \examples{
 set.seed(1)

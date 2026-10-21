@@ -11,6 +11,7 @@ plotCurves(
   col = c("#1b6ca8", "#d1495b"),
   level = 0.95,
   lfsrLevel = 0.05,
+  deriv = 0L,
   ...
 )
 }
@@ -31,6 +32,11 @@ for \code{compareCurves(method = "mash")} where the local false sign
 rate of the change curve is below this level, otherwise where the
 simultaneous (Scheffe) band of the change curve at level
 \code{1 - lfsrLevel} excludes zero; \code{NA} for none.}
+
+\item{deriv}{Order of the derivative to plot (Ramsay and Silverman
+2005, ch. 5). For \code{deriv > 0} the data are not drawn and the shading
+marks where the simultaneous band of the derivative of the change
+curve excludes zero (the mash \code{lfsr} is of the curve itself).}
 
 \item{...}{Passed to \code{\link[graphics:plot]{graphics::plot()}}.}
 }

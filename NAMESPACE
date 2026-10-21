@@ -2,6 +2,7 @@
 
 export(compareCurves)
 export(comparePeriods)
+export(curveTimes)
 export(curveUncertainty)
 export(functionalPCA)
 export(plotCurves)

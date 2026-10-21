@@ -41,3 +41,65 @@ test_that("plotCurves draws derivative curves", {
   on.exit(dev.off())
   expect_no_error(plotCurves(res, f, deriv = 1L))
 })
+
+test_that("event times are exact for known curves", {
+  b <- timeBasis("fourier", K = 1, period = 24)
+  w <- 2 * pi / 24
+  co <- function(a, ph) cbind(a * cos(w * ph), a * sin(w * ph))
+  ev <- c("on", "off", "rise", "fall")
+  ## a cosine peaking at 3: steepest rise and half-maximum a quarter
+  ## period before the peak, across t = 0
+  e <- .curveTimes(b, co(1, 3), co(1, 7), 96, events = ev)
+  expect_equal(unlist(e[c("onA", "offA", "riseA", "fallA")]), c(21, 9, 21, 9),
+    tolerance = 1e-3, ignore_attr = TRUE
+  )
+  expect_equal(e$onShift, 4, tolerance = 1e-3)
+  ## shifts wrap to half a period
+  expect_equal(.curveTimes(b, co(1, 22), co(1, 1), 96)$onShift, 3, tolerance = 1e-3)
+  ## a curve with a range below minRange has no events, nor a shift
+  e <- .curveTimes(b, co(0.1, 22), co(1, 1), 96)
+  expect_true(is.na(e$onA) && is.na(e$offShift))
+  expect_equal(e$onB, 19, tolerance = 1e-3)
+  ## a sigmoid spline: half-maximum and inflection at 50, no downward crossing
+  bs <- timeBasis("bspline", df = 6, range = c(0, 100))
+  tg <- seq(0, 100, length.out = 200)
+  cf <- qr.solve(cbind(1, .evalBasis(bs, tg)), 3 / (1 + exp(-(tg - 50) / 5)))[-1]
+  e <- .curveTimes(bs, rbind(cf), rbind(cf), 96, events = c("on", "off", "rise"))
+  expect_equal(c(e$onA, e$riseA), c(50, 50), tolerance = 0.01)
+  expect_true(is.na(e$offA))
+})
+
+test_that("a known onset shift is recovered with calibrated intervals", {
+  set.seed(7)
+  nf <- 60
+  tt <- rep(seq(0, 44, 4), each = 3)
+  w <- 2 * pi / 24
+  ## a non-sinusoidal rhythm, translated by 3 h in group B
+  f <- function(t, ph) cos(w * (t - ph)) + 0.5 * cos(2 * w * (t - ph) + 1)
+  ph <- runif(nf, 0, 24)
+  y <- cbind(
+    sapply(tt, function(t) 2 * f(t, ph) + rnorm(nf, 0, 0.3)),
+    sapply(tt, function(t) 2 * f(t, ph + 3) + rnorm(nf, 0, 0.3))
+  )
+  se <- SummarizedExperiment::SummarizedExperiment(list(logexpr = y),
+    colData = S4Vectors::DataFrame(
+      time = c(tt, tt), group = rep(c("A", "B"), each = length(tt))
+    )
+  )
+  res <- compareCurves(se,
+    engine = "limma", method = "test", ruv = FALSE,
+    basis = timeBasis("fourier", K = 2)
+  )
+  tm <- curveTimes(res, c("on", "off"), features = seq_len(nf), nsim = 200)
+  expect_lt(abs(median(tm$onShift) - 3), 0.1)
+  cover <- tm$onShiftLower <= 3 & 3 <= tm$onShiftUpper
+  expect_gt(mean(cover), 0.85)
+  expect_true(all(tm$onShiftQ >= 0, na.rm = TRUE))
+  expect_equal(unname(tm$onAPDef[1]), 1)
+  expect_error(curveTimes(res, posterior = TRUE), "not implemented")
+  ## stored residual degrees of freedom: multivariate t draws are wider
+  S4Vectors::metadata(res)$df <- rep(3, nf)
+  set.seed(1)
+  tt3 <- curveTimes(res, "on", features = 1:20, nsim = 500)
+  expect_gt(median(tt3$onShiftSE), median(tm$onShiftSE[1:20]))
+})
