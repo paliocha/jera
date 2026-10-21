@@ -10,9 +10,15 @@
 #' @param period Rhythm period.
 #' @param prop Proportions of the five categories.
 #' @param dispersion Negative binomial dispersion.
+#' @param individualSD If positive, the `nRep` replicates of a group are
+#'     individuals sampled at every time, each with a random level and
+#'     cosine and sine coefficient (independent normal, this standard
+#'     deviation on the log2 scale; a number or one per feature) in every
+#'     feature, for
+#'     `compareCurves(individual = "individual")`.
 #'
 #' @return A `SummarizedExperiment` with assay `counts`, `colData` columns
-#'     `time` and `group`, and `rowData` with `truth`, `ampA`, `ampB`,
+#'     `time`, `group` (and `individual` if `individualSD > 0`), and `rowData` with `truth`, `ampA`, `ampB`,
 #'     `phaseA`, `phaseB`.
 #'
 #' @examples
@@ -28,7 +34,7 @@ simulateCurves <- function(
     arrhythmic = 0.5, same = 0.2, change = 0.1, gain = 0.1,
     loss = 0.1
   ),
-  dispersion = 0.05
+  dispersion = 0.05, individualSD = 0
 ) {
   n <- nFeatures
   tt <- rep(rep(times, each = nRep), 2)
@@ -46,6 +52,15 @@ simulateCurves <- function(
   ph <- cbind(phA, phB)[, as.integer(g)]
   eta <- stats::runif(n, 5, 10) +
     a * cos(2 * pi * (rep(tt, each = n) - ph) / period)
+  ## the nRep replicates of a group are individuals sampled at every time,
+  ## each with a random level and cosine and sine coefficient
+  ind <- factor(paste0(g, rep(seq_len(nRep), length(times) * 2L)))
+  if (any(individualSD > 0)) {
+    u <- array(stats::rnorm(n * nlevels(ind) * 3L, 0, individualSD), c(n, nlevels(ind), 3L))
+    w <- 2 * pi * rep(tt, each = n) / period
+    ii <- as.integer(ind)
+    eta <- eta + u[, ii, 1] + u[, ii, 2] * cos(w) + u[, ii, 3] * sin(w)
+  }
   y <- matrix(
     stats::rnbinom(length(eta),
       mu = 2^eta,
@@ -54,7 +69,11 @@ simulateCurves <- function(
     dimnames = list(paste0("f", seq_len(n)), paste0("s", seq_along(tt)))
   )
   SummarizedExperiment::SummarizedExperiment(list(counts = y),
-    colData = S4Vectors::DataFrame(time = tt, group = g),
+    colData = if (any(individualSD > 0)) {
+      S4Vectors::DataFrame(time = tt, group = g, individual = ind)
+    } else {
+      S4Vectors::DataFrame(time = tt, group = g)
+    },
     rowData = S4Vectors::DataFrame(truth, ampA, ampB,
       phaseA = phA,
       phaseB = phB

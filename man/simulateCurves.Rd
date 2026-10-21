@@ -10,7 +10,8 @@ simulateCurves(
   nRep = 2L,
   period = 24,
   prop = c(arrhythmic = 0.5, same = 0.2, change = 0.1, gain = 0.1, loss = 0.1),
-  dispersion = 0.05
+  dispersion = 0.05,
+  individualSD = 0
 )
 }
 \arguments{
@@ -25,10 +26,17 @@ simulateCurves(
 \item{prop}{Proportions of the five categories.}
 
 \item{dispersion}{Negative binomial dispersion.}
+
+\item{individualSD}{If positive, the \code{nRep} replicates of a group are
+individuals sampled at every time, each with a random level and
+cosine and sine coefficient (independent normal, this standard
+deviation on the log2 scale; a number or one per feature) in every
+feature, for
+\code{compareCurves(individual = "individual")}.}
 }
 \value{
 A \code{SummarizedExperiment} with assay \code{counts}, \code{colData} columns
-\code{time} and \code{group}, and \code{rowData} with \code{truth}, \code{ampA}, \code{ampB},
+\code{time}, \code{group} (and \code{individual} if \code{individualSD > 0}), and \code{rowData} with \code{truth}, \code{ampA}, \code{ampB},
 \code{phaseA}, \code{phaseB}.
 }
 \description{
