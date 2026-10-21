@@ -22,6 +22,7 @@ Encoding: UTF-8
 Depends: R (>= 4.6.0)
 Imports:
     BiocParallel,
+    cluster,
     DESeq2,
     edgeR,
     graphics,

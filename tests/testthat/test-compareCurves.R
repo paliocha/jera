@@ -517,3 +517,22 @@ test_that("native RUV finds an injected sample factor and none in clean data", {
   expect_gte(S4Vectors::metadata(res)$ruv$k, 1L)
   expect_gt(abs(cor(S4Vectors::metadata(res)$ruv$W[, 1], w)), 0.8)
 })
+
+test_that("RUV auto is mash-only and flags discrete sample groups", {
+  set.seed(20)
+  se <- simulateCurves(1500, nRep = 3)
+  y <- SummarizedExperiment::assay(se)
+  w <- rep(c(-1, 1), length.out = ncol(y))
+  y[] <- rnbinom(length(y), mu = y * exp(outer(rnorm(nrow(y), 0, 0.5), w)), size = 50)
+  SummarizedExperiment::assay(se) <- y
+  expect_warning(res <- compareCurves(se), "discrete groups")
+  expect_gt(max(S4Vectors::metadata(res)$ruv$clusters), 1L)
+  r <- compareCurves(se, method = "test")
+  expect_identical(S4Vectors::metadata(r)$ruv$k, 0L)
+})
+
+test_that("gain and loss need support for a flat curve in the other group", {
+  call <- diffFDA:::.classify(rep(TRUE, 3), rep(TRUE, 3), rep(FALSE, 3), rep(TRUE, 3),
+    c(TRUE, FALSE, FALSE), rep(FALSE, 3))
+  expect_identical(call, c("gain", "change", "change"))
+})

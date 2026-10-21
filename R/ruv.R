@@ -19,11 +19,13 @@
 ## no shared factor; unlike sign flips it also breaks a factor carried by
 ## a single library), at most `kmax`, leaving residual degrees of freedom.
 .ruvFactors <- function(L, cell, X, k = "auto", kmax = 5L, maxR2 = 0.99,
-                        nperm = 50L, seed = 1L) {
+                        nperm = 50L, seed = 1L, bio = cell) {
   none <- function(why) structure(matrix(0, ncol(L), 0), k = 0L, why = why)
   if (identical(k, 0L) || identical(k, 0)) {
     return(none("ruv = FALSE"))
   }
+  ## permutations and the gap statistic: reproducible, user's RNG kept
+  .withSeed(seed)
   cell <- factor(cell)
   rep <- cell %in% names(which(table(cell) >= 2))
   dfRes <- sum(rep) - nlevels(droplevels(cell[rep]))
@@ -41,15 +43,6 @@
   if (identical(k, "auto")) {
     Z <- R / s[ok]
     ev <- eigen(crossprod(Z), symmetric = TRUE, only.values = TRUE)$values
-    ## the seed is local, so results are reproducible and the caller's
-    ## RNG state is kept
-    old <- if (exists(".Random.seed", globalenv())) get(".Random.seed", globalenv())
-    on.exit(if (is.null(old)) {
-      rm(".Random.seed", envir = globalenv())
-    } else {
-      assign(".Random.seed", old, globalenv())
-    })
-    set.seed(seed)
     J <- nrow(Z)
     cols <- split(seq_len(ncol(Z)), cr)
     ## all orders of small cells, drawn per feature (fast); larger cells by
@@ -86,7 +79,63 @@
   r2 <- 1 - colSums(qr.resid(qr(X), W)^2) / colSums(W^2)
   W <- W[, r2 <= maxR2, drop = FALSE]
   colnames(W) <- if (ncol(W)) paste0("ruvW", seq_len(ncol(W)))
-  structure(W, k = ncol(W), r2 = r2, why = if (!ncol(W)) "collinear with the design")
+  if (!ncol(W)) {
+    return(structure(W, k = 0L, r2 = r2, why = "collinear with the design"))
+  }
+  ## diagnostics: factors that go with the time x group cells `bio`
+  ## (chance R^2 is (cells - 1) / (samples - 1)), and discrete sample
+  ## groups in each factor (a continuous factor next to a batch would
+  ## hide it in a joint clustering)
+  n <- nrow(W)
+  bio <- factor(bio)
+  nc <- nlevels(bio)
+  cellR2 <- 1 - colSums(qr.resid(qr(stats::model.matrix(~bio)), W)^2) / colSums(W^2)
+  cellP <- if (nc > 1 && n > nc) {
+    stats::pf(cellR2 / (nc - 1) / ((1 - cellR2) / (n - nc)), nc - 1, n - nc,
+      lower.tail = FALSE
+    )
+  } else {
+    rep(NA_real_, ncol(W))
+  }
+  for (j in which(cellP < 0.05)) {
+    warning(sprintf(
+      "RUV factor %s goes with the time x group cells (R^2 %.2f, %.2f by chance): it may be a confounded batch or carry biology; see metadata(res)$ruv",
+      colnames(W)[j], cellR2[j], (nc - 1) / (n - 1)
+    ), call. = FALSE)
+  }
+  clusters <- vapply(seq_len(ncol(W)), function(j) {
+    gap <- cluster::clusGap(W[, j, drop = FALSE], stats::kmeans,
+      K.max = min(5L, n - 1L), B = 50L, nstart = 5L, verbose = FALSE
+    )$Tab
+    cluster::maxSE(gap[, "gap"], gap[, "SE.sim"], "Tibs2001SEmax")
+  }, integer(1))
+  names(clusters) <- colnames(W)
+  for (j in which(clusters > 1)) {
+    warning(sprintf(
+      "RUV factor %s splits the samples into %d discrete groups, which points to a hidden technical batch (library preparation, lane); give it as batch if known",
+      colnames(W)[j], clusters[j]
+    ), call. = FALSE)
+  }
+  structure(W,
+    k = ncol(W), r2 = r2, cellR2 = cellR2, cellP = cellP,
+    clusters = clusters
+  )
+}
+
+## Sets the seed in the caller and restores the user's RNG state when the
+## caller exits, so results are reproducible and the caller's RNG state is
+## kept
+.withSeed <- function(seed, envir = parent.frame()) {
+  old <- if (exists(".Random.seed", globalenv())) get(".Random.seed", globalenv())
+  do.call(on.exit, list(substitute(
+    if (is.null(old)) {
+      rm(".Random.seed", envir = globalenv())
+    } else {
+      assign(".Random.seed", old, globalenv())
+    },
+    list(old = old)
+  ), add = TRUE), envir = envir)
+  set.seed(seed)
 }
 
 ## All orders of 1..r (r! x r)

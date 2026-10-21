@@ -91,12 +91,24 @@ quality, harvest time); left in, they look like small effects in
 many features and make the calls anti-conservative. Their sample
 scores enter the design as covariates; estimated within cells, they
 do not absorb rhythms or group effects, even when the nuisance goes
-with time or group. \code{"auto"} keeps the factors whose within-cell
+with time or group. \code{"auto"} is used with \code{method = "mash"} only:
+with the hypothesis test, factors estimated from the same data made
+the calls anti-conservative (false discovery proportion 0.08-0.13 at
+0.05 in spike-ins), while mash stayed calibrated; give a number to
+use RUV with \code{"test"} or \code{"select"}. \code{"auto"} keeps the factors whose within-cell
 eigenvalue exceeds the 95\% quantile after permuting each feature's
 residuals within cells (parallel analysis), at most 5 and leaving
 residual degrees of freedom. Needs cells with two or more
 replicates; without them nothing is removed. The number of factors,
-the scores and the reason for none are in \code{metadata(res)$ruv}.}
+the scores and the reason for none are in \code{metadata(res)$ruv}.
+Two diagnostics are stored there and warned about: \code{cellR2}, each
+factor's R^2 on the time x group cells, whose chance value is
+(cells - 1) / (samples - 1) (\code{cellP}, its F-test, warned below
+0.05; a factor that goes with the cells may be a confounded batch
+or carry biology), and \code{clusters}, the number of discrete sample
+groups in each factor's scores by the gap statistic (Tibshirani et al. 2001; more than one
+points to a hidden technical batch, such as library preparation or
+sequencing lane, best given as \code{batch} if known).}
 
 \item{BPPARAM}{A \link[BiocParallel:BiocParallelParam]{BiocParallel::BiocParallelParam}; its number of
 workers is the number of threads for the compiled computations
@@ -126,9 +138,17 @@ the group-by-basis interaction at \code{compareFDR}, among all features:
 differing curves imply time variation in at least one group, so no
 rhythm prefilter is needed, and one would bias the q-values (its
 statistic contains the difference; Bourgon et al. 2010).
-Features with a difference and a minimum amplitude are \code{change},
-\code{gain} or \code{loss} according to the per-group tests at \code{rhythmFDR}; the
-others are \code{same} if time-varying in either group, else \code{arrhythmic}.
+Features with a difference and a minimum amplitude are \code{gain}
+(\code{loss}) when the second (first) group is time-varying at \code{rhythmFDR},
+the other is not, and the data favour a flat curve in the other group
+over a curve: by the Schwarz criterion (the likelihood ratio statistic
+of that group's curve below its degrees of freedom times log n). A
+rhythm that is missed but supported (e.g. a weak but large curve)
+leaves the call \code{change}; the others are \code{same} if time-varying in
+either group, else \code{arrhythmic}. Strict evidence of absence, an
+equivalence test of H0: the L2 norm of a group's centred curve is at
+least \code{ampCutoff / sqrt(2)}, is reported as Storey q-values
+\code{qFlatA}/\code{qFlatB}; with few replicates it is rarely reached.
 A group without expression has no estimable curve, so a difference is
 undefined: a feature time-varying in the other group, with a different
 expression level (Storey q-value of the group effect below
@@ -172,7 +192,10 @@ variation is called from the rhythm test as in \code{"test"} (\code{pRhythm},
 \code{qRhythm}).
 DiffR features (\code{qDiff < compareFDR} and a minimum amplitude) are
 \code{change}, \code{gain} or \code{loss} from the per-group rhythm tests, as in
-\code{"test"}; the posterior class probabilities are reported alongside.
+\code{"test"}, with a flat curve in the other group favoured when
+\code{pGain} (\code{pLoss}) exceeds \code{pChange}; in simulations this names the
+class more often than either the rhythm tests alone or the most
+probable mash class.
 \code{lfsrMin} is the smallest local false sign rate (Stephens 2017) of the
 centred change curve over the time grid, and \code{hoursDiff} the time over
 which it is below \code{compareFDR}, i.e. when the curves credibly differ in
@@ -222,6 +245,10 @@ studies with multiple conditions. Nat Genet 51:187-195.
 Risso D, Ngai J, Speed TP, Dudoit S (2014). Normalization of
 RNA-seq data using factor analysis of control genes or samples.
 Nat Biotechnol 32:896-902.
+
+Tibshirani R, Walther G, Hastie T (2001). Estimating the number of
+clusters in a data set via the gap statistic. J R Stat Soc B
+63:411-423.
 
 Buja A, Eyuboglu N (1992). Remarks on parallel analysis.
 Multivariate Behav Res 27:509-540.

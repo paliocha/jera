@@ -119,6 +119,18 @@
 ## The change curve (group B minus A) of every feature in L2-orthonormal
 ## coordinates, z = d G^(1/2), with its covariance (J x R x R), so that
 ## ||z|| is the L2 norm of the centred change curve.
+## Equivalence p-values for a negligible curve of one group (coefficients
+## i): H0 its centred L2 norm is at least that of a cosine of amplitude
+## ampCutoff; NA where the group has no estimable curve
+.flatP <- function(fit, basis, i, ampCutoff, nthreads) {
+  Gh <- .centredGram(basis)$Gh
+  .equivP(
+    fit$coef[, i, drop = FALSE] %*% Gh,
+    aperm(.sandwich(fit$vcov[, i, i, drop = FALSE], Gh), c(2, 3, 1)),
+    ampCutoff^2 / 2, nthreads
+  )
+}
+
 .diffCoords <- function(fit, basis, iA, iB) {
   gr <- .centredGram(basis)
   V <- fit$vcov

@@ -12,9 +12,17 @@
 #' differing curves imply time variation in at least one group, so no
 #' rhythm prefilter is needed, and one would bias the q-values (its
 #' statistic contains the difference; Bourgon et al. 2010).
-#' Features with a difference and a minimum amplitude are `change`,
-#' `gain` or `loss` according to the per-group tests at `rhythmFDR`; the
-#' others are `same` if time-varying in either group, else `arrhythmic`.
+#' Features with a difference and a minimum amplitude are `gain`
+#' (`loss`) when the second (first) group is time-varying at `rhythmFDR`,
+#' the other is not, and the data favour a flat curve in the other group
+#' over a curve: by the Schwarz criterion (the likelihood ratio statistic
+#' of that group's curve below its degrees of freedom times log n). A
+#' rhythm that is missed but supported (e.g. a weak but large curve)
+#' leaves the call `change`; the others are `same` if time-varying in
+#' either group, else `arrhythmic`. Strict evidence of absence, an
+#' equivalence test of H0: the L2 norm of a group's centred curve is at
+#' least `ampCutoff / sqrt(2)`, is reported as Storey q-values
+#' `qFlatA`/`qFlatB`; with few replicates it is rarely reached.
 #' A group without expression has no estimable curve, so a difference is
 #' undefined: a feature time-varying in the other group, with a different
 #' expression level (Storey q-value of the group effect below
@@ -58,7 +66,10 @@
 #' `qRhythm`).
 #' DiffR features (`qDiff < compareFDR` and a minimum amplitude) are
 #' `change`, `gain` or `loss` from the per-group rhythm tests, as in
-#' `"test"`; the posterior class probabilities are reported alongside.
+#' `"test"`, with a flat curve in the other group favoured when
+#' `pGain` (`pLoss`) exceeds `pChange`; in simulations this names the
+#' class more often than either the rhythm tests alone or the most
+#' probable mash class.
 #' `lfsrMin` is the smallest local false sign rate (Stephens 2017) of the
 #' centred change curve over the time grid, and `hoursDiff` the time over
 #' which it is below `compareFDR`, i.e. when the curves credibly differ in
@@ -131,12 +142,24 @@
 #'     many features and make the calls anti-conservative. Their sample
 #'     scores enter the design as covariates; estimated within cells, they
 #'     do not absorb rhythms or group effects, even when the nuisance goes
-#'     with time or group. `"auto"` keeps the factors whose within-cell
+#'     with time or group. `"auto"` is used with `method = "mash"` only:
+#'     with the hypothesis test, factors estimated from the same data made
+#'     the calls anti-conservative (false discovery proportion 0.08-0.13 at
+#'     0.05 in spike-ins), while mash stayed calibrated; give a number to
+#'     use RUV with `"test"` or `"select"`. `"auto"` keeps the factors whose within-cell
 #'     eigenvalue exceeds the 95% quantile after permuting each feature's
 #'     residuals within cells (parallel analysis), at most 5 and leaving
 #'     residual degrees of freedom. Needs cells with two or more
 #'     replicates; without them nothing is removed. The number of factors,
 #'     the scores and the reason for none are in `metadata(res)$ruv`.
+#'     Two diagnostics are stored there and warned about: `cellR2`, each
+#'     factor's R^2 on the time x group cells, whose chance value is
+#'     (cells - 1) / (samples - 1) (`cellP`, its F-test, warned below
+#'     0.05; a factor that goes with the cells may be a confounded batch
+#'     or carry biology), and `clusters`, the number of discrete sample
+#'     groups in each factor's scores by the gap statistic (Tibshirani et al. 2001; more than one
+#'     points to a hidden technical batch, such as library preparation or
+#'     sequencing lane, best given as `batch` if known).
 #' @param BPPARAM A [BiocParallel::BiocParallelParam]; its number of
 #'     workers is the number of threads for the compiled computations
 #'     (likelihoods, posteriors, covariances), which run in parallel over
@@ -173,6 +196,10 @@
 #'     Risso D, Ngai J, Speed TP, Dudoit S (2014). Normalization of
 #'     RNA-seq data using factor analysis of control genes or samples.
 #'     Nat Biotechnol 32:896-902.
+#'
+#'     Tibshirani R, Walther G, Hastie T (2001). Estimating the number of
+#'     clusters in a data set via the gap statistic. J R Stat Soc B
+#'     63:411-423.
 #'
 #'     Buja A, Eyuboglu N (1992). Remarks on parallel analysis.
 #'     Multivariate Behav Res 27:509-540.
@@ -302,8 +329,12 @@ compareCurves <- function(
       edgeR::cpm(edgeR::normLibSizes(edgeR::DGEList(y)), log = TRUE, prior.count = 2)
     },
     paste(tt, g, if (!is.null(batch)) cd[[batch]]), X,
-    k = if (isFALSE(ruv)) 0L else ruv
+    k = if (isFALSE(ruv) || (identical(ruv, "auto") && method != "mash")) 0L else ruv,
+    bio = paste(tt, g)
   )
+  if (identical(ruv, "auto") && method != "mash") {
+    attr(W, "why") <- "ruv = \"auto\" is used with method = \"mash\" only"
+  }
   X <- cbind(X, W)
 
   I <- diag(ncol(X))
@@ -321,11 +352,15 @@ compareCurves <- function(
     basis, .estimable(fit$coef, fit$vcov, iA),
     .estimable(fit$coef, fit$vcov, iB), ngrid
   )
+  ## evidence of absence of a group's rhythm, for gain and loss
+  qFlat <- lapply(list(A = iA, B = iB), function(i) {
+    .qvalue(.flatP(fit, basis, i, ampCutoff, nthreads))
+  })
   res <- if (method == "mash") {
     p <- lapply(L[c("rhythm", "A", "B", "level")], fit$test)
     ms <- .mashJoint(fit, basis, iA, iB, ngrid, nthreads)
     r <- .byMash(ms$prob, p, eff, rhythmFDR, compareFDR, ampCutoff,
-      fit$absent
+      qFlat, fit$absent
     )
     r$l2Shrunk <- ms$l2Shrunk
     ## when the curves differ: the time spent with a credible sign
@@ -336,7 +371,7 @@ compareCurves <- function(
     r
   } else if (method == "test") {
     dc <- .diffCoords(fit, basis, iA, iB)
-    .byTest(fit, L, eff, rhythmFDR, compareFDR, ampCutoff,
+    .byTest(fit, L, eff, rhythmFDR, compareFDR, ampCutoff, qFlat,
       ## negligible change: L2 norm below that of a cosine of amplitude
       ## ampCutoff
       pEquiv = .equivP(
@@ -364,7 +399,11 @@ compareCurves <- function(
     vcov = fit$vcov[i, , , drop = FALSE], pi0 = pi0, mash = mash,
     logNorm = fit$logNorm[i, , drop = FALSE], time = tt, group = g,
     method = method, engine = engine, filtered = !keep,
-    ruv = list(k = attr(W, "k"), W = W, r2 = attr(W, "r2"), why = attr(W, "why")),
+    ruv = list(
+      k = attr(W, "k"), W = W, r2 = attr(W, "r2"), why = attr(W, "why"),
+      cellR2 = attr(W, "cellR2"), cellP = attr(W, "cellP"),
+      clusters = attr(W, "clusters")
+    ),
     harmonics = harmonics
   )
   out
@@ -375,7 +414,8 @@ compareCurves <- function(
 ## Categories follow Pelikan et al. (same: time-varying without a
 ## detected change); qSame, Storey q-values of the equivalence p-values
 ## pEquiv, says which of them are shown to be the same.
-.byTest <- function(fit, L, eff, rhythmFDR, compareFDR, ampCutoff, pEquiv) {
+.byTest <- function(fit, L, eff, rhythmFDR, compareFDR, ampCutoff, qFlat,
+                    pEquiv) {
   p <- lapply(L, fit$test)
   q <- lapply(p, .qvalue)
   ## all q-values over all features: a difference between curves implies
@@ -390,17 +430,18 @@ compareCurves <- function(
   diff <- (q$diff < compareFDR & big) %in% TRUE
   rhyA <- (q$A < rhythmFDR & eff$ampA >= ampCutoff) %in% TRUE
   rhyB <- (q$B < rhythmFDR & eff$ampB >= ampCutoff) %in% TRUE
-  call <- ifelse(diff,
-    ifelse(rhyA == rhyB, "change", ifelse(rhyA, "loss", "gain")),
-    ifelse(rhy, "same", "arrhythmic")
-  )
+  ## Schwarz: the flat model of a group wins when its likelihood ratio
+  ## statistic is below df log n
+  pen <- ncol(L$A) * log(ncol(fit$logNorm))
+  flat <- function(p) (stats::qchisq(p, ncol(L$A), lower.tail = FALSE) < pen) %in% TRUE
+  call <- .classify(diff, rhy, rhyA, rhyB, flat(p$A), flat(p$B))
   call <- .oneGroup(call, eff, rhyA, rhyB,
     q$level < compareFDR | (fit$absent %||% FALSE)
   )
   out <- data.frame(
     category = factor(call, .categories),
     pRhythm = p$rhythm, qRhythm = q$rhythm, pA = p$A, pB = p$B,
-    pDiff = p$diff, qDiff = q$diff
+    pDiff = p$diff, qDiff = q$diff, qFlatA = qFlat$A, qFlatB = qFlat$B
   )
   out$pEquiv <- pEquiv
   out$qSame <- q$same
@@ -418,7 +459,7 @@ compareCurves <- function(
 ## rhythm tests. Time variation is called from the rhythm test's Storey
 ## q-values, as in "test".
 .byMash <- function(prob, p, eff, rhythmFDR, compareFDR, ampCutoff,
-                    absent = NULL) {
+                    qFlat, absent = NULL) {
   pRhythm <- p$rhythm
   q <- list(
     rhythm = .qvalue(pRhythm),
@@ -435,9 +476,9 @@ compareCurves <- function(
   ## group as gain/loss), and pGain/pLoss/pChange stay available
   rhyA <- (.qvalue(p$A) < rhythmFDR & eff$ampA >= ampCutoff) %in% TRUE
   rhyB <- (.qvalue(p$B) < rhythmFDR & eff$ampB >= ampCutoff) %in% TRUE
-  call <- ifelse(diff,
-    ifelse(rhyA == rhyB, "change", ifelse(rhyA, "loss", "gain")),
-    ifelse(rhy, "same", "arrhythmic")
+  call <- .classify(diff, rhy, rhyA, rhyB,
+    (prob[, "gain"] > prob[, "change"]) %in% TRUE,
+    (prob[, "loss"] > prob[, "change"]) %in% TRUE
   )
   call <- .oneGroup(
     call, eff, rhyA, rhyB,
@@ -446,10 +487,23 @@ compareCurves <- function(
   colnames(prob) <- c("pArrhythmic", "pSame", "pGain", "pLoss", "pChange")
   out <- data.frame(
     category = factor(call, .categories), prob, pRhythm,
-    qRhythm = q$rhythm, qDiff = q$diff, qSame = q$same
+    qRhythm = q$rhythm, qDiff = q$diff, qSame = q$same,
+    qFlatA = qFlat$A, qFlatB = qFlat$B
   )
   attr(out, "pi0") <- c(rhythm = attr(q$rhythm, "pi0"))
   out
+}
+
+## DiffR features are gain (loss) when only the second (first) group is
+## time-varying and the data favour a flat curve in the other (flatA,
+## flatB); a missed but supported rhythm leaves them change
+.classify <- function(diff, rhy, rhyA, rhyB, flatA, flatB) {
+  ifelse(diff,
+    ifelse(rhyB & !rhyA & flatA, "gain",
+      ifelse(rhyA & !rhyB & flatB, "loss", "change")
+    ),
+    ifelse(rhy, "same", "arrhythmic")
+  )
 }
 
 ## A group without expression has no estimable curve (NA summaries), so a

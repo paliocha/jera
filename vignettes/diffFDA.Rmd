@@ -55,7 +55,12 @@ time in at least one group, so no rhythm prefilter is needed; one would
 make the q-values anti-conservative, because "rhythmic in either group"
 contains the difference itself. Genes that differ, with a minimum
 amplitude (`ampCutoff`), are then classed as change, gain or loss from the
-per-group rhythm tests (`rhythmFDR`):
+per-group rhythm tests (`rhythmFDR`). A gain needs more than a missed rhythm
+in the first group: the data must favour a flat curve there over a curve
+(by the Schwarz criterion; for mash, `pGain` above `pChange`). A missed but
+supported rhythm leaves the gene a change. `qFlatA` and `qFlatB` give
+strict evidence of absence, an equivalence test that the curve is smaller
+than a cosine of amplitude `ampCutoff`, which few replicates rarely reach.
 
 ```{r test}
 res <- compareCurves(se, time = "time", group = "group", method = "test")
@@ -217,7 +222,14 @@ quirk in a few samples the cautious weight alone let 16-60% false calls
 through; with the quirks removed this fell to about 1%, also when the
 quirk went with the time of sampling or with the group, or sat in a
 single sample. Without replicates at each time point nothing can be
-removed (`metadata(res)$ruv` says why).
+removed (`metadata(res)$ruv` says why). `ruv = "auto"` is used with mash
+only: with the hypothesis test, factors estimated from the same data let
+8-13% false calls through at 5% in spike-ins into real data, while mash
+stayed below 0.5%. Two warnings flag factors to look at: one that goes with
+the time x group cells (it may be a batch confounded with the design, or
+biology), and one that splits the samples into discrete groups (a hidden
+technical batch such as library preparation or sequencing lane, better given
+as `batch` if known).
 
 In practice:
 
