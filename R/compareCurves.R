@@ -239,6 +239,18 @@
 #'     robust z-score across libraries has p < 0.05 / samples.
 #'     RUV removes deviations several libraries share; this flags single
 #'     ones (degraded RNA, a failed library).
+#' @param trend If `TRUE`, a linear drift of each group over the time
+#'     course enters the model as a nuisance and is left out of the curves,
+#'     their tests and summaries. Use it when the samples span only one or
+#'     two cycles in free-running conditions (constant light or darkness)
+#'     or another drifting background, where a drift adds to the residual
+#'     variance and can be read in part as a rhythm. It can change the
+#'     calls a lot: in barley under constant light (1.5 cycles) it roughly
+#'     doubled the genes found time-varying, by removing a drift that all
+#'     genotypes share. Not for a full cycle of an entrained rhythm, whose
+#'     own shape a trend would absorb in part; over few cycles the drift
+#'     and the rhythm are separated only by the model, so compare both
+#'     fits. [plotCurves()] then shows the data without the drift.
 #' @param BPPARAM A [BiocParallel::BiocParallelParam]; its number of
 #'     workers is the number of threads for the compiled computations
 #'     (likelihoods, posteriors, covariances), which run in parallel over
@@ -335,7 +347,8 @@ compareCurves <- function(
   individual = NULL, basis = timeBasis(), method = c("mash", "test", "select"),
   engine = c("edgeR", "DESeq2", "limma"), assay = 1L, rhythmFDR = 0.05,
   compareFDR = 0.05, ampCutoff = 0.25, weightCutoff = 0.6, ngrid = 96L,
-  filter = TRUE, ruv = "auto", BPPARAM = BiocParallel::SerialParam()
+  filter = TRUE, ruv = "auto", trend = FALSE,
+  BPPARAM = BiocParallel::SerialParam()
 ) {
   method <- match.arg(method)
   engine <- match.arg(engine)
@@ -413,6 +426,7 @@ compareCurves <- function(
     Xb <- if (!is.null(batch)) {
       stats::model.matrix(~ factor(cd[[batch]]))[, -1, drop = FALSE]
     }
+    if (trend) Xb <- cbind(Xb, .trendCols(tt, g))
     basis$K <- .autoHarmonics(basis, La, tt, g, Xb)
     harmonics <- list(K = as.integer(basis$K), share = attr(basis$K, "share"))
     basis$K <- as.integer(basis$K)
@@ -437,6 +451,9 @@ compareCurves <- function(
     dep <- dep[dep > ncol(X) - ncol(Xb)]
     if (length(dep)) X <- X[, -dep, drop = FALSE]
   }
+  ## a linear drift per group, as a nuisance: over a cycle or two in free
+  ## running conditions (LL, DD) a drift otherwise reads as a rhythm
+  if (trend) X <- cbind(X, .trendCols(tt, g))
   if (qr(X)$rank < ncol(X)) {
     stop("design is not of full rank: lower K/df or check 'batch'")
   }
@@ -579,6 +596,13 @@ compareCurves <- function(
 }
 
 .categories <- c("arrhythmic", "same", "change", "gain", "loss")
+
+## Centred linear time per group (nuisance columns of the design)
+.trendCols <- function(tt, g) {
+  tc <- tt - mean(tt)
+  inB <- as.numeric(g == levels(g)[2])
+  cbind(trendA = tc * (1 - inB), trendB = tc * inB)
+}
 
 ## Categories follow Pelikan et al. (same: time-varying without a
 ## detected change); qSame, Storey q-values of the equivalence p-values

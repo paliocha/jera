@@ -22,6 +22,7 @@ compareCurves(
   ngrid = 96L,
   filter = TRUE,
   ruv = "auto",
+  trend = FALSE,
   BPPARAM = BiocParallel::SerialParam()
 )
 }
@@ -132,6 +133,19 @@ standardised residual relative to the median library (\code{distance},
 robust z-score across libraries has p < 0.05 / samples.
 RUV removes deviations several libraries share; this flags single
 ones (degraded RNA, a failed library).}
+
+\item{trend}{If \code{TRUE}, a linear drift of each group over the time
+course enters the model as a nuisance and is left out of the curves,
+their tests and summaries. Use it when the samples span only one or
+two cycles in free-running conditions (constant light or darkness)
+or another drifting background, where a drift adds to the residual
+variance and can be read in part as a rhythm. It can change the
+calls a lot: in barley under constant light (1.5 cycles) it roughly
+doubled the genes found time-varying, by removing a drift that all
+genotypes share. Not for a full cycle of an entrained rhythm, whose
+own shape a trend would absorb in part; over few cycles the drift
+and the rhythm are separated only by the model, so compare both
+fits. \code{\link[=plotCurves]{plotCurves()}} then shows the data without the drift.}
 
 \item{BPPARAM}{A \link[BiocParallel:BiocParallelParam]{BiocParallel::BiocParallelParam}; its number of
 workers is the number of threads for the compiled computations

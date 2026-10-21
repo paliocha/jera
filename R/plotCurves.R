@@ -53,6 +53,9 @@ plotCurves <- function(
   fA <- band(XA)
   fB <- band(XB)
   y <- md$logNorm[i, ]
+  ## compareCurves(trend = TRUE): the data without the fitted drift
+  tr <- intersect(c("trendA", "trendB"), colnames(md$coef))
+  if (length(tr)) y <- y - drop(md$design[, tr, drop = FALSE] %*% md$coef[i, tr])
   if (deriv) y[] <- NA
   ## defaults that ... may override (main, xlab, ...)
   do.call(graphics::plot, utils::modifyList(list(

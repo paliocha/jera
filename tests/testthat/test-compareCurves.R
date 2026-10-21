@@ -592,3 +592,33 @@ test_that("plotCurves takes main and axis labels from the user", {
   on.exit(dev.off())
   expect_silent(plotCurves(res, 1, main = "my title", xlab = "ZT"))
 })
+
+test_that("trend = TRUE estimates a drift apart from the curves", {
+  set.seed(9)
+  tt <- rep(seq(36, 72, by = 4), each = 3)
+  g <- factor(rep(c("A", "B"), each = length(tt)), c("A", "B"))
+  t2 <- c(tt, tt)
+  J <- 300
+  amp <- c(rep(1, J / 2), rep(0, J / 2))
+  ## A: rhythmic in every feature; B: no rhythm, but a strong drift
+  ## gene-specific drifts in B (a drift shared by all genes would be
+  ## absorbed by the library-size normalisation)
+  slope <- stats::rnorm(J, 0, 0.04)
+  mu <- exp(5 + outer(amp, cos(2 * pi * t2 / 24) * (g == "A")) +
+    outer(slope, (t2 - 54) * (g == "B")))
+  y <- matrix(rnbinom(length(mu), mu = mu, size = 20), J)
+  se <- SummarizedExperiment::SummarizedExperiment(list(counts = y),
+    colData = S4Vectors::DataFrame(time = t2, group = g))
+  b <- timeBasis("fourier", K = 1, period = 24)
+  r0 <- compareCurves(se, basis = b, method = "test", ruv = FALSE)
+  r1 <- compareCurves(se, basis = b, method = "test", ruv = FALSE, trend = TRUE)
+  ## the drifts go to the nuisance columns (log2 slopes), not into the
+  ## curves: B's apparent rhythms shrink, and A's rhythms are lost in B
+  cf <- S4Vectors::metadata(r1)$coef
+  expect_gt(cor(cf[, "trendB"], slope / log(2)), 0.95)
+  expect_lt(median(r1$ampB), median(r0$ampB))
+  expect_gt(mean(r1$category[seq_len(J / 2)] == "loss"), 0.8)
+  pdf(NULL)
+  on.exit(dev.off())
+  expect_silent(plotCurves(r1, 1))
+})
