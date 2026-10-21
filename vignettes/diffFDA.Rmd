@@ -96,8 +96,8 @@ rhythm DiffR when one group's rhythm was missed.
 
 Every result also has curve summaries computed from the fitted curves:
 amplitude and peak time per group, the L2 distance between the centred
-curves, and for periodic bases the registered `shift` that best aligns
-group B onto group A. If `l2Registered` is much smaller than `l2`, the
+curves, and the registered `shift` that best aligns group B onto group A
+(circular for periodic bases, a bounded translation for B-splines). If `l2Registered` is much smaller than `l2`, the
 change is mainly in phase.
 
 ```{r effects}
@@ -121,7 +121,8 @@ that identifies the biological sample, and their counts are summed.
 The covariance is propagated to every functional summary. `plotCurves()`
 draws pointwise 95% bands (see above), and `curveUncertainty()` gives
 Monte Carlo standard errors and intervals for amplitudes, peak times,
-L2 distances and the registered shift (circular for periodic bases):
+L2 distances and the registered shift (circular for periodic bases; event
+times such as onset and offset are in `curveTimes()`):
 
 ```{r uncertainty}
 u <- curveUncertainty(res, nsim = 200)

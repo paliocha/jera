@@ -69,6 +69,39 @@ test_that("event times are exact for known curves", {
   expect_true(is.na(e$offA))
 })
 
+test_that("a translation of a B-spline curve is registered, with sign and bound", {
+  b <- timeBasis("bspline", df = 8, range = c(0, 100))
+  tg <- seq(0, 100, length.out = 400)
+  X <- cbind(1, .evalBasis(b, tg))
+  fit <- function(m) rbind(qr.solve(X, 2 * exp(-(tg - m)^2 / (2 * 10^2)))[-1])
+  e <- .curveEffects(b, fit(40), fit(55), 96)
+  ## positive: B is later; within a grid step (1.05)
+  expect_equal(e$shift, 15, tolerance = 0.07)
+  expect_lt(e$l2Registered, 0.1 * e$l2)
+  expect_equal(.curveEffects(b, fit(55), fit(40), 96)$shift, -15, tolerance = 0.07)
+  ## the same curve: no shift, no distance
+  e0 <- .curveEffects(b, fit(40), fit(40), 96)
+  expect_equal(c(e0$shift, e0$l2Registered), c(0, 0), tolerance = 1e-6)
+  ## a shift beyond the window is clamped at the bound
+  e <- .curveEffects(b, fit(25), fit(70), 96)
+  expect_equal(e$shift, 25, tolerance = 0.05)
+  expect_gt(e$l2Registered, 0.1 * e$l2)
+  ## flat curve: no shift
+  e <- .curveEffects(b, fit(40), 0 * fit(40), 96)
+  expect_true(is.na(e$shift))
+  expect_equal(e$l2Registered, e$l2)
+  ## maxShift = 0 switches the search off; Fourier bases are untouched
+  b0 <- timeBasis("bspline", df = 8, range = c(0, 100), maxShift = 0)
+  expect_null(.curveEffects(b0, fit(40), fit(55), 96)$shift)
+  bf <- timeBasis("fourier", K = 2)
+  cf <- rbind(c(1, .5, -.3, .2))
+  bm <- `[[<-`(bf, "maxShift", 3)
+  expect_identical(
+    .curveEffects(bf, cf, cf[, c(2, 1, 4, 3), drop = FALSE], 96),
+    .curveEffects(bm, cf, cf[, c(2, 1, 4, 3), drop = FALSE], 96)
+  )
+})
+
 test_that("a known onset shift is recovered with calibrated intervals", {
   set.seed(7)
   nf <- 60
