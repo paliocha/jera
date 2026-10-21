@@ -23,6 +23,10 @@
 #'     least 3.
 #' @param range Time range covered by a `"bspline"` basis. `NULL` uses the
 #'     observed range.
+#' @param maxShift Largest translation searched by the registered `shift`
+#'     of a `"bspline"` basis (see [compareCurves()]), in time units.
+#'     `NULL` is a quarter of the time range, values above half the range
+#'     are lowered to it, and `0` switches the search off.
 #'
 #' @return A `timeBasis` object (a list) to pass to [compareCurves()].
 #'
@@ -33,7 +37,8 @@
 #' @export
 timeBasis <- function(
   type = c("fourier", "pbspline", "bspline"), K = 1L,
-  period = 24, df = 5L, range = NULL, Kmax = 3L, minShare = 0.05
+  period = 24, df = 5L, range = NULL, Kmax = 3L, minShare = 0.05,
+  maxShift = NULL
 ) {
   type <- match.arg(type)
   auto <- identical(K, "auto")
@@ -43,7 +48,7 @@ timeBasis <- function(
   structure(list(
     type = type, K = if (auto) 1L else as.integer(K), period = period,
     df = as.integer(df), range = range, auto = auto,
-    Kmax = as.integer(Kmax), minShare = minShare
+    Kmax = as.integer(Kmax), minShare = minShare, maxShift = maxShift
   ), class = "timeBasis")
 }
 
@@ -79,17 +84,19 @@ timeBasis <- function(
 }
 
 ## Basis matrix at times t, without the constant function (group
-## intercepts carry the mean).
-.evalBasis <- function(basis, t) {
+## intercepts carry the mean); deriv > 0 gives its derivative of that order
+## (d^m/dt^m cos(wt) = w^m cos(wt + m pi/2)).
+.evalBasis <- function(basis, t, deriv = 0L) {
   P <- basis$period
   B <- switch(basis$type,
     fourier = {
-      w <- 2 * pi * outer(t, seq_len(basis$K)) / P
-      cbind(cos(w), sin(w))
+      w <- 2 * pi * outer(t, seq_len(basis$K)) / P + deriv * pi / 2
+      cbind(cos(w), sin(w)) *
+        rep((2 * pi * seq_len(basis$K) / P)^deriv, each = length(t))
     },
     pbspline = {
       nb <- basis$df + 1L
-      B <- splines::splineDesign(seq(-3, nb + 3) * P / nb, t %% P)
+      B <- splines::splineDesign(seq(-3, nb + 3) * P / nb, t %% P, derivs = deriv)
       ## splines j and j + nb are the same periodic function
       B <- B[, seq_len(nb)] +
         cbind(B[, nb + seq_len(3)], matrix(0, length(t), nb - 3))
@@ -99,7 +106,7 @@ timeBasis <- function(
       r <- basis$range
       inner <- seq(r[1], r[2], length.out = basis$df - 1)
       k <- c(rep(r[1], 4), inner[-c(1, basis$df - 1)], rep(r[2], 4))
-      splines::splineDesign(k, t)[, -1, drop = FALSE]
+      splines::splineDesign(k, t, derivs = deriv)[, -1, drop = FALSE]
     }
   )
   colnames(B) <- if (basis$type == "fourier") {

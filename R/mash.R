@@ -144,13 +144,19 @@
 ## ellipsoid of the coefficients, chi-square on the rank of the centred
 ## basis, projected on each time, so the band covers the whole curve at
 ## `level` and excludes zero somewhere only if the curves differ at that
-## level. d: features x K, Vd: features x K x K.
-.changeBand <- function(basis, d, Vd, tg, level) {
+## level. d: features x K, Vd: features x K x K. With deriv > 0 the band is
+## of the derivative of that order (the constant drops out of centring),
+## chi-square on the rank of the derivative basis.
+.changeBand <- function(basis, d, Vd, tg, level, deriv = 0L) {
   gr <- .centredGram(basis)
-  Bc <- sweep(.evalBasis(basis, tg), 2, gr$m)
+  Bc <- if (deriv) {
+    .evalBasis(basis, tg, deriv)
+  } else {
+    sweep(.evalBasis(basis, tg), 2, gr$m)
+  }
   K <- ncol(Bc)
   ev <- eigen(gr$G, symmetric = TRUE, only.values = TRUE)$values
-  r <- sum(ev > 1e-10 * max(ev))
+  r <- if (deriv) qr(Bc)$rank else sum(ev > 1e-10 * max(ev))
   f <- d %*% t(Bc)
   se <- sqrt(pmax(matrix(Vd, nrow(d)) %*% t(Bc[, rep(seq_len(K), K)] * Bc[, rep(seq_len(K), each = K)]), 0))
   w <- sqrt(stats::qchisq(level, r)) * se

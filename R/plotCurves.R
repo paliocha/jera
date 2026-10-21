@@ -11,6 +11,10 @@
 #'     rate of the change curve is below this level, otherwise where the
 #'     simultaneous (Scheffe) band of the change curve at level
 #'     `1 - lfsrLevel` excludes zero; `NA` for none.
+#' @param deriv Order of the derivative to plot (Ramsay and Silverman
+#'     2005, ch. 5). For `deriv > 0` the data are not drawn and the shading
+#'     marks where the simultaneous band of the derivative of the change
+#'     curve excludes zero (the mash `lfsr` is of the curve itself).
 #' @param ... Passed to [graphics::plot()].
 #'
 #' @return `NULL`, invisibly; called for the plot. With a batch term the
@@ -24,7 +28,7 @@
 #' @export
 plotCurves <- function(
   res, feature, ngrid = 200L,
-  col = c("#1b6ca8", "#d1495b"), level = 0.95, lfsrLevel = 0.05, ...
+  col = c("#1b6ca8", "#d1495b"), level = 0.95, lfsrLevel = 0.05, deriv = 0L, ...
 ) {
   md <- S4Vectors::metadata(res)
   i <- if (is.character(feature)) match(feature, rownames(res)) else feature
@@ -32,12 +36,12 @@ plotCurves <- function(
     stop("'feature' must identify one row of 'res'")
   }
   tg <- seq(min(md$time), max(md$time), length.out = ngrid)
-  Bg <- .evalBasis(md$basis, tg)
+  Bg <- .evalBasis(md$basis, tg, deriv)
   K <- ncol(Bg)
   p <- ncol(md$coef)
   ## rows of the design for each group (reference batch)
-  XA <- cbind(1, 0, Bg, 0 * Bg, matrix(0, ngrid, p - 2 - 2 * K))
-  XB <- cbind(1, 1, 0 * Bg, Bg, matrix(0, ngrid, p - 2 - 2 * K))
+  XA <- cbind(deriv == 0, 0, Bg, 0 * Bg, matrix(0, ngrid, p - 2 - 2 * K))
+  XB <- cbind(deriv == 0, deriv == 0, 0 * Bg, Bg, matrix(0, ngrid, p - 2 - 2 * K))
   cf <- md$coef[i, ]
   V <- md$vcov[i, , ]
   z <- stats::qnorm(1 - (1 - level) / 2)
@@ -49,15 +53,16 @@ plotCurves <- function(
   fA <- band(XA)
   fB <- band(XB)
   y <- md$logNorm[i, ]
+  if (deriv) y[] <- NA
   graphics::plot(md$time, y,
     col = col[md$group], pch = 16,
-    ylim = range(y, fA, fB), xlab = "time",
-    ylab = "log2 normalized expression",
+    ylim = range(y, fA, fB, na.rm = TRUE), xlab = "time",
+    ylab = if (deriv) paste("derivative of order", deriv) else "log2 normalized expression",
     main = paste(c(rownames(res)[i], as.character(res$category[i])),
       collapse = ": "
     ), ...
   )
-  lf <- md$mash$lfsr
+  lf <- if (!deriv) md$mash$lfsr
   if (!is.na(lfsrLevel) && !anyNA(cf[c(3:(2 + 2 * K))])) {
     b <- md$basis
     periodic <- b$type != "bspline"
@@ -69,7 +74,7 @@ plotCurves <- function(
       iA <- 2 + seq_len(K)
       iB <- iA + K
       Vd <- V[iB, iB] + V[iA, iA] - V[iA, iB] - V[iB, iA]
-      bd <- .changeBand(b, matrix(cf[iB] - cf[iA], 1), array(Vd, c(1, K, K)), tl, 1 - lfsrLevel)
+      bd <- .changeBand(b, matrix(cf[iB] - cf[iA], 1), array(Vd, c(1, K, K)), tl, 1 - lfsrLevel, deriv)
       on <- which(bd$lower > 0 | bd$upper < 0)
     }
     step <- if (periodic) b$period / length(tl) else diff(tl[1:2])
