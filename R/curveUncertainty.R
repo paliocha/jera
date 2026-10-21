@@ -103,7 +103,7 @@ curveUncertainty <- function(
                        extra = function(est, sim) NULL) {
   md <- S4Vectors::metadata(res)
   b <- md$basis
-  if (is.logical(features)) features <- which(features %in% TRUE)
+  if (is.logical(features)) features <- which(rep_len(features, nrow(res)) %in% TRUE)
   K <- ncol(.evalBasis(b, .grid(b, 2L)))
   j <- 2 + seq_len(2 * K)
   P <- b$period

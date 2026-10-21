@@ -136,3 +136,9 @@ test_that("a known onset shift is recovered with calibrated intervals", {
   tt3 <- curveTimes(res, "on", features = 1:20, nsim = 500)
   expect_gt(median(tt3$onShiftSE), median(tm$onShiftSE[1:20]))
 })
+
+test_that("features = TRUE selects every row", {
+  set.seed(1)
+  res <- compareCurves(simulateCurves(30), method = "test")
+  expect_identical(nrow(curveUncertainty(res, features = TRUE, nsim = 20)), nrow(res))
+})

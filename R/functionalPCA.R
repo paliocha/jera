@@ -68,7 +68,7 @@ functionalPCA <- function(
   curves <- match.arg(curves)
   md <- S4Vectors::metadata(res)
   b <- md$basis
-  if (is.logical(features)) features <- which(features %in% TRUE)
+  if (is.logical(features)) features <- which(rep_len(features, nrow(res)) %in% TRUE)
   n <- length(features)
   if (n < 2L) stop("need at least two features")
   K <- ncol(.evalBasis(b, .grid(b, 2L)))
