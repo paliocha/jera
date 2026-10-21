@@ -52,7 +52,12 @@ Individuals must be nested in the groups (a unit that cannot be told
 apart, such as two trees swapped between dates, is one level), there
 must be at least three, and \code{batch} must not be the same factor.
 Not available for \code{method = "select"}. Without repeated individuals
-the fit is unchanged.}
+the fit is unchanged.
+An individual not sampled over part of the time course (a gap
+between its sampling times more than twice the largest gap of the
+design) is warned about and left out of the between-individual
+variance: its curve is extrapolated there, and in a null split of
+unevenly sampled trees this kept false calls in the hundreds.}
 
 \item{basis}{A \code{\link[=timeBasis]{timeBasis()}}.}
 

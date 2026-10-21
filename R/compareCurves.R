@@ -175,6 +175,11 @@
 #'     must be at least three, and `batch` must not be the same factor.
 #'     Not available for `method = "select"`. Without repeated individuals
 #'     the fit is unchanged.
+#'     An individual not sampled over part of the time course (a gap
+#'     between its sampling times more than twice the largest gap of the
+#'     design) is warned about and left out of the between-individual
+#'     variance: its curve is extrapolated there, and in a null split of
+#'     unevenly sampled trees this kept false calls in the hundreds.
 #' @param basis A [timeBasis()].
 #' @param method `"mash"` (default), `"test"` or `"select"`.
 #' @param engine `"edgeR"` (quasi-likelihood F-tests) or `"DESeq2"`
@@ -410,6 +415,13 @@ compareCurves <- function(
     if (nlevels(id) < 3L) {
       stop("random individual curves need at least three individuals")
     }
+    covered <- .coverage(tt, id, basis)
+    if (!all(covered)) {
+      warning(sprintf(
+        "individuals %s were not sampled over part of the time course (a gap more than twice the largest of the design): their curves are left out of the between-individual variance, and calls that rest on that part of the course need care",
+        paste(levels(id)[!covered], collapse = ", ")
+      ), call. = FALSE)
+    }
   }
   if (is.null(basis$range)) {
     basis$range <- range(tt)
@@ -453,6 +465,9 @@ compareCurves <- function(
   }
   ## a linear drift per group, as a nuisance: over a cycle or two in free
   ## running conditions (LL, DD) a drift otherwise reads as a rhythm
+  if (trend && basis$type == "bspline") {
+    stop("trend = TRUE is redundant with a B-spline basis, whose curves already contain linear drifts")
+  }
   if (trend) X <- cbind(X, .trendCols(tt, g))
   if (qr(X)$rank < ncol(X)) {
     stop("design is not of full rank: lower K/df or check 'batch'")
@@ -502,7 +517,7 @@ compareCurves <- function(
       gr <- .centredGram(basis)
       nuis <- 2L + 2L * K + seq_len(ncol(X) - 2L - 2L * K - ncol(W))
       fit <- .randomCurves(
-        fit, X, cbind(1, B %*% gr$Ghi), id, g, nuis, nthreads
+        fit, X, cbind(1, B %*% gr$Ghi), id, g, nuis, nthreads, covered
       )
       random <- fit$random
     }
@@ -598,6 +613,23 @@ compareCurves <- function(
 .categories <- c("arrhythmic", "same", "change", "gain", "loss")
 
 ## Centred linear time per group (nuisance columns of the design)
+## Individuals sampled over the whole time course: their largest gap
+## between sampling times (around the cycle for periodic bases) is at most
+## twice the largest gap of the design
+.coverage <- function(tt, id, basis) {
+  gap <- function(t) {
+    t <- sort(unique(t))
+    if (basis$type == "bspline") {
+      r <- basis$range %||% range(tt)
+      max(diff(c(r[1], t, r[2])))
+    } else {
+      t <- sort(unique(t %% basis$period))
+      max(diff(c(t, t[1] + basis$period)))
+    }
+  }
+  vapply(split(tt, id), gap, 0) <= 2 * gap(tt)
+}
+
 .trendCols <- function(tt, g) {
   tc <- tt - mean(tt)
   inB <- as.numeric(g == levels(g)[2])

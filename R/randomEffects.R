@@ -124,12 +124,19 @@
 ## 3 individuals; a second harmonic's own variance is not estimable from
 ## 4 df. Per-feature shapes, or a variance per harmonic, would need more
 ## individuals.
-.randomCurves <- function(fit, X, D, id, g, nuis = integer(0), nthreads = 1L) {
+.randomCurves <- function(fit, X, D, id, g, nuis = integer(0), nthreads = 1L,
+                          covered = TRUE) {
   m <- ncol(D)
   K <- m - 1L
   p <- ncol(X)
   J <- nrow(fit$coef)
   ic <- .individualCurves(fit, X, id, D, nuis, nthreads)
+  ## an individual not sampled over the whole course has no curve there
+  for (i in which(!rep_len(covered, nlevels(id)))) {
+    ic$ok[, i] <- FALSE
+    ic$coef[, i, ] <- 0
+    ic$cov[, i, , ] <- 0
+  }
   ok <- ic$ok
   gi <- as.integer(g)[match(levels(id), as.character(id))]
   if (!any(ok)) {

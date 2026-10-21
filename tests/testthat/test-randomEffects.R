@@ -150,3 +150,18 @@ test_that("individual is validated", {
   se$two <- ifelse(se$group == "A", "a", "b")
   expect_error(compareCurves(se, individual = "two"), "three")
 })
+
+test_that("an individual sampled over part of the course is warned about and left out of the moments", {
+  set.seed(11)
+  se <- simulateCurves(300, nRep = 4, individualSD = 0.3)
+  ## drop the second half of the day for one individual
+  u <- levels(factor(se$individual))[1]
+  se <- se[, !(se$individual == u & se$time >= 12)]
+  expect_warning(r <- compareCurves(se, individual = "individual", method = "test", ruv = FALSE),
+    "not sampled over part of the time course")
+})
+
+test_that("trend with a B-spline basis stops with a clear message", {
+  se <- simulateCurves(50)
+  expect_error(compareCurves(se, basis = timeBasis("bspline", df = 5), trend = TRUE), "redundant")
+})
