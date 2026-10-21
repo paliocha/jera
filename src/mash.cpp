@@ -276,6 +276,12 @@ static double spaCdf(const double* lam, const double* b2, int n, double x) {
 // delta^2 over the eigen-directions matters, and the largest probability
 // is attained with all of it on one direction (checked numerically
 // against random splits), so the maximum is over the R directions.
+// the saddlepoint can overflow for extreme eigenvalue ratios: a p-value
+// outside [0, 1] is rounding, not information
+static inline double clampP(double p) {
+    return std::isnan(p) ? NA_REAL : std::min(1.0, std::max(0.0, p));
+}
+
 // [[Rcpp::export(.equivP)]]
 Rcpp::NumericVector equivP(const Rcpp::NumericMatrix& Z,
                            const Rcpp::NumericVector& V, double delta2,
@@ -314,7 +320,7 @@ Rcpp::NumericVector equivP(const Rcpp::NumericMatrix& Z,
             for (int r = 0; r < R; ++r)
                 if (lam[r] > 1e-12 * lmax) lam[n++] = lam[r];
             if (n == 1) {
-                op[j] = R::pnchisq(o / lam[0], 1, delta2 / lam[0], 1, 0);
+                op[j] = clampP(R::pnchisq(o / lam[0], 1, delta2 / lam[0], 1, 0));
                 continue;
             }
             double p = 0;
@@ -322,7 +328,7 @@ Rcpp::NumericVector equivP(const Rcpp::NumericMatrix& Z,
                 for (int r = 0; r < n; ++r) b2[r] = r == i ? delta2 / lam[r] : 0;
                 p = std::max(p, spaCdf(lam.data(), b2.data(), n, o));
             }
-            op[j] = p;
+            op[j] = clampP(p);
             if (p < 0.3) {  // refine exactly below
                 neig[j] = n;
                 obs[j] = o;
@@ -342,7 +348,7 @@ Rcpp::NumericVector equivP(const Rcpp::NumericMatrix& Z,
             for (int r = 0; r < n; ++r) b2[r] = r == i ? delta2 / lam[r] : 0;
             p = std::max(p, 1 - imhofUpper(lam, b2.data(), n, obs[j]));
         }
-        op[j] = p;
+        op[j] = clampP(p);
     }
     return out;
 }
