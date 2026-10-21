@@ -180,6 +180,9 @@
 #'     design) is warned about and left out of the between-individual
 #'     variance: its curve is extrapolated there, and in a null split of
 #'     unevenly sampled trees this kept false calls in the hundreds.
+#'     Use at least three individuals per group: with two, the between-
+#'     individual variance rests on too few degrees of freedom and the
+#'     tests are anti-conservative (warned).
 #' @param basis A [timeBasis()].
 #' @param method `"mash"` (default), `"test"` or `"select"`.
 #' @param engine `"edgeR"` (quasi-likelihood F-tests) or `"DESeq2"`
@@ -416,6 +419,13 @@ compareCurves <- function(
       stop("random individual curves need at least three individuals")
     }
     covered <- .coverage(tt, id, basis)
+    nCov <- tapply(covered, g[match(levels(id), id)], sum)
+    if (any(nCov < 3L)) {
+      warning(sprintf(
+        "random individual curves with fewer than three individuals in a group (%s) are anti-conservative: the between-individual variance has too few degrees of freedom (null splits of 2 vs 3 trees called up to a thousand false changes); check with permuteIndividuals()",
+        paste(names(nCov), nCov, sep = ": ", collapse = ", ")
+      ), call. = FALSE)
+    }
     if (!all(covered)) {
       warning(sprintf(
         "individuals %s were not sampled over part of the time course (a gap more than twice the largest of the design): their curves are left out of the between-individual variance, and calls that rest on that part of the course need care",

@@ -165,3 +165,10 @@ test_that("trend with a B-spline basis stops with a clear message", {
   se <- simulateCurves(50)
   expect_error(compareCurves(se, basis = timeBasis("bspline", df = 5), trend = TRUE), "redundant")
 })
+
+test_that("fewer than three individuals in a group is warned about", {
+  set.seed(12)
+  se <- simulateCurves(100, nRep = 2, individualSD = 0.3)
+  expect_warning(compareCurves(se, individual = "individual", method = "test", ruv = FALSE),
+    "fewer than three individuals in a group")
+})

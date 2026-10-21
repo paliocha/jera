@@ -57,7 +57,10 @@ An individual not sampled over part of the time course (a gap
 between its sampling times more than twice the largest gap of the
 design) is warned about and left out of the between-individual
 variance: its curve is extrapolated there, and in a null split of
-unevenly sampled trees this kept false calls in the hundreds.}
+unevenly sampled trees this kept false calls in the hundreds.
+Use at least three individuals per group: with two, the between-
+individual variance rests on too few degrees of freedom and the
+tests are anti-conservative (warned).}
 
 \item{basis}{A \code{\link[=timeBasis]{timeBasis()}}.}
 
