@@ -77,7 +77,10 @@
     g <- (Wi * z[, s, drop = FALSE]) %*% Di
     ci <- vapply(seq_len(m), function(a) rowSums(matrix(V[, a, ], J) * g), numeric(J))
     n[, i] <- rowSums(Wi > 0)
-    ok[, i] <- n[, i] >= m & qr(Di)$rank == m & rowSums(is.finite(ci)) == m
+    ## an individual (almost) without counts of a feature has weights near
+    ## 0 and a curve of no information: not estimable, as with too few times
+    ok[, i] <- n[, i] >= m & qr(Di)$rank == m & rowSums(is.finite(ci)) == m &
+      V[, 1, 1] < 1e6 * stats::median(V[, 1, 1], na.rm = TRUE)
     ssw[, i] <- rowSums(Wi * (z[, s, drop = FALSE] - tcrossprod(ci, Di))^2)
     ci[!ok[, i], ] <- 0
     V[!ok[, i], , ] <- 0
@@ -216,7 +219,9 @@
     Sigma0 = S0, tau2 = tau2, s2 = s2, nuTau = nuT, nuS = nuS,
     d0 = c(s2 = stats::median(sq$df.prior), tau2 = stats::median(sq2$df.prior)),
     coef = ic$coef, cov = ic$cov, ok = ok, group = gi,
-    sdIndividual = sqrt(tau2 * sum(diag(S0)[-1]))
+    ## beyond 10 (a 1000-fold spread on log2) the variance comes from
+    ## near-zero counts in some individual, not from curves: NA
+    sdIndividual = replace(sqrt(tau2 * sum(diag(S0)[-1])), sqrt(tau2 * sum(diag(S0)[-1])) > 10, NA)
   )
   fit
 }

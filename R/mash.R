@@ -41,17 +41,27 @@
 ## inflate V_j (R x R x J) so that its Wald statistic W_j keeps the
 ## p-value it has as F(R, df_j) (the multivariate form of mashr's
 ## Shat = Bhat / qnorm(p / 2) for t statistics). NULL df: no inflation.
-.tInflate <- function(Z, V, df, nthreads = 1L) {
-  R <- ncol(Z)
+## D (R x r) takes W_j for the contrast z_j D instead: the statistic the
+## mixture decides on. Matching a huge W_j (strong rhythms) would inflate
+## by the ratio of F to chi-square tails far out, up to several-fold at
+## 20 df, and drown the contrast.
+.tInflate <- function(Z, V, df, nthreads = 1L, D = NULL) {
   if (is.null(df)) return(V)
-  W <- rowSums(Z[, rep(seq_len(R), R), drop = FALSE] *
-    Z[, rep(seq_len(R), each = R), drop = FALSE] *
-    t(matrix(.cholInverse(V, nthreads), R * R)))
+  Zw <- Z
+  Vw <- V
+  if (!is.null(D)) {
+    Zw <- Z %*% D
+    Vw <- aperm(.sandwich(aperm(V, c(3, 1, 2)), t(D)), c(2, 3, 1))
+  }
+  R <- ncol(Zw)
+  W <- rowSums(Zw[, rep(seq_len(R), R), drop = FALSE] *
+    Zw[, rep(seq_len(R), each = R), drop = FALSE] *
+    t(matrix(.cholInverse(Vw, nthreads), R * R)))
   k <- W / stats::qchisq(
     stats::pf(W / R, R, df, lower.tail = FALSE, log.p = TRUE),
     R, lower.tail = FALSE, log.p = TRUE
   )
-  V * rep(ifelse(is.finite(k) & k > 1, k, 1), each = R * R)
+  V * rep(ifelse(is.finite(k) & k > 1, k, 1), each = ncol(Z)^2)
 }
 
 ## Rotation of the Fourier coefficients (cos, sin per harmonic) that shifts
@@ -82,7 +92,14 @@
   iAB <- c(iA, iB)
   cc <- .curveCoords(fit, kronecker(diag(2), gr$Gh), iAB)
   Z <- cc$Z
-  V <- .tInflate(Z, cc$V, fit$df, nthreads)
+  ## with random individual curves the uncertainty of the curves is
+  ## modelled and the degrees of freedom are few: inflate from the change
+  ## z_B - z_A, which the mixture decides on. Without them, matching the
+  ## joint statistic is kept: its extra penalty on strong rhythms absorbs
+  ## sample quirks the model lacks (difference-based inflation raised the
+  ## false calls in real-data null splits from at most 31 to 86 of 20,000)
+  D <- if (!is.null(fit$random$tau2)) rbind(-diag(K), diag(K))
+  V <- .tInflate(Z, cc$V, fit$df, nthreads, D = D)
   O <- matrix(0, K, K)
   S <- diag(K)
   blk <- function(a, b, c, d) rbind(cbind(a, b), cbind(c, d))

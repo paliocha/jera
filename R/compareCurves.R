@@ -111,7 +111,9 @@
 #' bands of `hoursDiff` multiply the covariance by the variance of a
 #' t distribution, `df / (df - 2)`, an approximation that has not been
 #' validated. `sdIndividual` is the root mean square L2 norm (log2) of an
-#' individual's random curve. The RUV factors (`ruv`) are estimated from
+#' individual's random curve (`NA` above 10, where near-zero counts in
+#' some individual drive it; an individual without counts of a feature has
+#' no curve of its own for that feature and is left out of its moments). The RUV factors (`ruv`) are estimated from
 #' replicates in the same cell, which are different individuals, so they
 #' partly follow persistent individual effects. They stay in the model
 #' as covariates, and the individuals' curves are fitted to the response

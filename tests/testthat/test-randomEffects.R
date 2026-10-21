@@ -150,3 +150,15 @@ test_that("individual is validated", {
   se$two <- ifelse(se$group == "A", "a", "b")
   expect_error(compareCurves(se, individual = "two"), "three")
 })
+
+test_that("set scores give one feature per set and work with the limma engine", {
+  set.seed(2)
+  se <- simulateCurves(400)
+  sets <- split(rownames(se), rep(seq_len(40), length.out = nrow(se)))
+  names(sets) <- paste0("s", names(sets))
+  sc <- setScores(se, sets, minSize = 5)
+  expect_identical(nrow(sc), 40L)
+  expect_equal(unname(colMeans(t(SummarizedExperiment::assay(sc)))), rep(0, 40), tolerance = 1e-8)
+  res <- compareCurves(sc, engine = "limma", method = "test")
+  expect_identical(nrow(res), 40L)
+})
