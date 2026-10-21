@@ -204,14 +204,13 @@ test_that("q-values follow Storey and fall back to BH", {
   ## too few p-values to estimate pi0: BH
   p <- runif(20) * 0.5
   expect_equal(.qvalue(c(p, NA)), c(p.adjust(p, "BH"), NA), ignore_attr = TRUE)
-  res <- compareCurves(simulateCurves(200))
+  res <- compareCurves(simulateCurves(200), method = "test")
   pi0 <- S4Vectors::metadata(res)$pi0
   expect_named(pi0, c("rhythm", "A", "B", "diff", "same"))
   expect_false(anyNA(pi0))
 })
 
 test_that("mash finds true DiffR and gives shrunk change curves", {
-  skip_if_not_installed("mixsqp")
   set.seed(8)
   se <- simulateCurves(300, times = seq(0, 20, by = 4), nRep = 4)
   truth <- SummarizedExperiment::rowData(se)$truth
@@ -228,7 +227,7 @@ test_that("mash finds true DiffR and gives shrunk change curves", {
   expect_lt(median(res$l2Shrunk / res$l2), 1)
   fp <- functionalPCA(res, curves = "mash")
   expect_equal(nrow(fp$scores), sum(hit))
-  expect_error(functionalPCA(compareCurves(se), curves = "mash"), "mash")
+  expect_error(functionalPCA(compareCurves(se, method = "test"), curves = "mash"), "mash")
 })
 
 test_that("lfdr-based q-values are running means of sorted lfdr", {
@@ -237,7 +236,6 @@ test_that("lfdr-based q-values are running means of sorted lfdr", {
 
 test_that("compiled mixture fit reproduces mashr::mash", {
   skip_if_not_installed("mashr")
-  skip_if_not_installed("mixsqp")
   set.seed(1)
   J <- 300
   R <- 3
@@ -298,7 +296,6 @@ test_that("a gene with zero counts in one group does not break any method", {
     res <- compareCurves(se, method = m)
     expect_equal(nrow(res), 200L)
   }
-  skip_if_not_installed("mixsqp")
   res <- compareCurves(se, method = "mash")
   expect_equal(nrow(res), 200L)
   expect_true(all(is.na(res$pSame) | (res$pSame >= 0 & res$pSame <= 1)))
@@ -412,7 +409,6 @@ test_that("a rhythm in one group only is loss even without reads in the other", 
 })
 
 test_that("lfsr shading follows features when some are filtered", {
-  skip_if_not_installed("mixsqp")
   set.seed(14)
   se <- simulateCurves(300)
   y <- SummarizedExperiment::assay(se)
@@ -433,7 +429,7 @@ test_that("limma engine reproduces limma's moderated F-tests", {
   se <- simulateCurves(200)
   y <- log2(SummarizedExperiment::assay(se) + 1)
   SummarizedExperiment::assay(se) <- y
-  res <- compareCurves(se, engine = "limma")
+  res <- compareCurves(se, engine = "limma", method = "test")
   B <- .evalBasis(timeBasis(), se$time)
   inB <- as.numeric(se$group == "B")
   X <- cbind(1, inB, B * (1 - inB), B * inB)
@@ -452,7 +448,7 @@ test_that("limma engine calls a rhythm undetected in the other group loss", {
   y[2, sample(ncol(y), 3)] <- NA # scattered missing values
   SummarizedExperiment::assay(se) <- y
   for (method in c("test", "mash")) {
-    if (method == "mash") skip_if_not_installed("mixsqp")
+
     res <- compareCurves(se, engine = "limma", method = method)
     expect_identical(as.character(res$category[1]), "loss")
     expect_true(is.na(res$ampB[1]))

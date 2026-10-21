@@ -37,9 +37,6 @@
 ## shared, and each feature gets posterior probabilities of the five
 ## categories.
 .mashJoint <- function(fit, basis, iA, iB, ngrid, nthreads = 1L) {
-  if (!requireNamespace("mixsqp", quietly = TRUE)) {
-    stop("method = \"mash\" needs the 'mixsqp' package")
-  }
   gr <- .centredGram(basis)
   K <- length(iA)
   R <- 2L * K

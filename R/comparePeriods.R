@@ -19,6 +19,8 @@
 #' (better two) at a resolution finer than the differences of interest.
 #'
 #' @inheritParams compareCurves
+#' @param time,group Names of `colData` columns: numeric sampling times
+#'     and the two groups.
 #' @param period Nominal period; the default grid spans +-25% of it.
 #' @param periods Grid of candidate periods.
 #' @param engine `"edgeR"` for counts (log CPM after TMM normalisation)

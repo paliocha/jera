@@ -23,6 +23,9 @@ comparePeriods(
 expression, microarray intensities, log CPM), \code{NA} where missing or
 not detected.}
 
+\item{time, group}{Names of \code{colData} columns: numeric sampling times
+and the two groups.}
+
 \item{assay}{Assay name or index.}
 
 \item{period}{Nominal period; the default grid spans +-25\% of it.}

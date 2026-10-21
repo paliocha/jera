@@ -11,7 +11,7 @@ compareCurves(
   batch = NULL,
   techRep = NULL,
   basis = timeBasis(),
-  method = c("test", "select", "mash"),
+  method = c("mash", "test", "select"),
   engine = c("edgeR", "DESeq2", "limma"),
   assay = 1L,
   rhythmFDR = 0.05,
@@ -44,7 +44,7 @@ column and their variation enters the coefficient covariance.}
 
 \item{basis}{A \code{\link[=timeBasis]{timeBasis()}}.}
 
-\item{method}{\code{"test"}, \code{"select"} or \code{"mash"}.}
+\item{method}{\code{"mash"} (default), \code{"test"} or \code{"select"}.}
 
 \item{engine}{\code{"edgeR"} (quasi-likelihood F-tests) or \code{"DESeq2"}
 (likelihood ratio tests) for counts; \code{"limma"} for log-scale data:
@@ -180,7 +180,7 @@ a known direction; the full lfsr curves are in
 \code{metadata(res)$mash$lfsr} and shaded by \code{\link[=plotCurves]{plotCurves()}}.
 \code{l2Shrunk} is the L2 norm of the posterior mean change curve; posterior
 mean change curves are stored for \code{\link[=functionalPCA]{functionalPCA()}} with
-\code{curves = "mash"}. Requires the mixsqp package; likelihoods and
+\code{curves = "mash"}. Likelihoods and
 posteriors with feature-specific error covariances run in compiled
 code.
 

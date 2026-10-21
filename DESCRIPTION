@@ -28,6 +28,7 @@ Imports:
     grDevices,
     limma,
     methods,
+    mixsqp,
     qvalue,
     Rcpp,
     S4Vectors,
@@ -36,10 +37,8 @@ Imports:
     SummarizedExperiment
 Suggests:
     BiocStyle,
-    flashier,
     knitr,
     mashr,
-    mixsqp,
     rmarkdown,
     testthat (>= 3.0.0)
 LinkingTo: Rcpp

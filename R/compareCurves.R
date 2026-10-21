@@ -66,7 +66,7 @@
 #' `metadata(res)$mash$lfsr` and shaded by [plotCurves()].
 #' `l2Shrunk` is the L2 norm of the posterior mean change curve; posterior
 #' mean change curves are stored for [functionalPCA()] with
-#' `curves = "mash"`. Requires the mixsqp package; likelihoods and
+#' `curves = "mash"`. Likelihoods and
 #' posteriors with feature-specific error covariances run in compiled
 #' code.
 #'
@@ -98,7 +98,7 @@
 #'     Biological replicates need no special treatment: each is a separate
 #'     column and their variation enters the coefficient covariance.
 #' @param basis A [timeBasis()].
-#' @param method `"test"`, `"select"` or `"mash"`.
+#' @param method `"mash"` (default), `"test"` or `"select"`.
 #' @param engine `"edgeR"` (quasi-likelihood F-tests) or `"DESeq2"`
 #'     (likelihood ratio tests) for counts; `"limma"` for log-scale data:
 #'     least squares on each feature's observed samples with empirical
@@ -195,7 +195,7 @@
 #' @export
 compareCurves <- function(
   se, time = "time", group = "group", batch = NULL, techRep = NULL,
-  basis = timeBasis(), method = c("test", "select", "mash"),
+  basis = timeBasis(), method = c("mash", "test", "select"),
   engine = c("edgeR", "DESeq2", "limma"), assay = 1L, rhythmFDR = 0.05,
   compareFDR = 0.05, ampCutoff = 0.25, weightCutoff = 0.6, ngrid = 96L,
   filter = TRUE, ruv = "auto", BPPARAM = BiocParallel::SerialParam()

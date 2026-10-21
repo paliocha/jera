@@ -49,7 +49,7 @@ se
 truth <- SummarizedExperiment::rowData(se)$truth
 ```
 
-Hypothesis testing (default) tests whether the two curves differ
+Hypothesis testing (`method = "test"`) tests whether the two curves differ
 (`compareFDR`) in every expressed gene. Curves that differ must vary over
 time in at least one group, so no rhythm prefilter is needed; one would
 make the q-values anti-conservative, because "rhythmic in either group"
@@ -58,7 +58,7 @@ amplitude (`ampCutoff`), are then classed as change, gain or loss from the
 per-group rhythm tests (`rhythmFDR`):
 
 ```{r test}
-res <- compareCurves(se, time = "time", group = "group")
+res <- compareCurves(se, time = "time", group = "group", method = "test")
 table(truth, call = res$category)
 ```
 
@@ -180,8 +180,8 @@ replicates, and the prior weight of "no difference" is kept at a
 conservative Bayes-factor bound, which guards against noise that a few
 samples share across many genes. `qDiff` is therefore conservative.
 
-```{r mash, eval = requireNamespace("mixsqp", quietly = TRUE)}
-mres <- compareCurves(se, method = "mash")
+```{r mash}
+mres <- compareCurves(se) # method = "mash", the default
 table(truth, call = mres$category)
 round(S4Vectors::metadata(mres)$mash$pi, 3)
 ```
