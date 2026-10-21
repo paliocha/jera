@@ -87,6 +87,56 @@
 #' posteriors with feature-specific error covariances run in compiled
 #' code.
 #'
+#' Repeated individuals (`individual`): columns from the same tree or
+#' plant share its own deviations from the group curve, so treating them
+#' as independent replicates counts them as more evidence than they are
+#' (pseudo-replication), and the tests and posteriors are
+#' anti-conservative. With `individual`, each individual has a random
+#' curve, `u_i ~ N(0, tau2 * Sigma0)` in the intercept and the basis (in
+#' L2-orthonormal coordinates, Sigma0 of trace `1 + K`, shared by all
+#' features) with a variance `tau2` per feature; the working model of the
+#' fitted negative binomial regression is linear in it (Breslow and
+#' Clayton 1993). It is estimated from moments of the individuals' own
+#' fitted curves, within and between individuals as in a split-plot
+#' analysis of variance (Jackson et al. 2010 for the between-individual
+#' covariance), and moderated across features (`limma::squeezeVar()`,
+#' Smyth 2004; Phipson et al. 2016): a fit by maximum likelihood per feature
+#' would have as few as four degrees of freedom for `tau2`. The covariance
+#' of the coefficients (`metadata(res)$vcov`) becomes the covariance with
+#' the random curves, with a degrees of freedom per feature
+#' (`metadata(res)$df`, that of the joint test of both curves) by
+#' Satterthwaite (1946), and replaces the quasi-likelihood or likelihood
+#' ratio tests by F-tests (for all engines) and the covariance in `mash`.
+#' The equivalence tests (`qFlatA`, `qFlatB`, `qSame` for `"test"`) and the
+#' bands of `hoursDiff` multiply the covariance by the variance of a
+#' t distribution, `df / (df - 2)`, an approximation that has not been
+#' validated. `sdIndividual` is the root mean square L2 norm (log2) of an
+#' individual's random curve. The RUV factors (`ruv`) are estimated from
+#' replicates in the same cell, which are different individuals, so they
+#' partly follow persistent individual effects. They stay in the model
+#' as covariates, and the individuals' curves are fitted to the response
+#' without removing them, so `tau2` includes the part of the individual
+#' effects that they absorb (removing it underestimated the variance of
+#' the coefficients in simulations). Batch columns are removed first.
+#' Without any individual with repeated samples (e.g. one plant per
+#' library) the fit is unchanged and `metadata(res)$random$why` says so.
+#' `metadata(res)$outlierIndividuals` flags an individual whose curve
+#' stands out from the others across features, as a table of `level`
+#' (intercept) and `shape` (the basis coefficients; the split into level
+#' and shape of the outlyingness follows Dai and Genton 2018): the median
+#' over features of the squared deviation from the group curve relative to
+#' its noise variance (1 under noise alone; the same value above 1 for all
+#' individuals when the individual effects are persistent, a readout like
+#' an intraclass correlation), and `levelRatio`, `shapeRatio`: the ratio
+#' to the median of the other individuals, flagged at 2.5 or more. In
+#' simulations with six or eight individuals, the 99th percentile of the
+#' largest ratio between exchangeable individuals was at most 1.6, and 2.6
+#' with 20 co-expression modules that each carry a strong individual
+#' effect; a shift of 0.4 to 0.6 (log2) in a quarter to half of the
+#' features of one individual gave 2.7 to 3.4. A shift in all features is
+#' removed by the normalisation. It is a diagnostic, not a test; refit
+#' without the individual to see its influence.
+#'
 #' Curve summaries are computed on a grid from the fitted full model:
 #' `ampA`/`ampB` (half the peak-to-trough range, log2 scale; equals the
 #' cosinor amplitude for a one-harmonic Fourier basis), `peakA`/`peakB`
@@ -121,6 +171,15 @@
 #'     binomial dispersion models variation between biological replicates.
 #'     Biological replicates need no special treatment: each is a separate
 #'     column and their variation enters the coefficient covariance.
+#' @param individual Optional `colData` column identifying the individual
+#'     (tree, plant) each column comes from, for individuals sampled
+#'     repeatedly: each gets a random curve (see Details), so that the
+#'     columns of one individual are not counted as independent replicates.
+#'     Individuals must be nested in the groups (a unit that cannot be told
+#'     apart, such as two trees swapped between dates, is one level), there
+#'     must be at least three, and `batch` must not be the same factor.
+#'     Not available for `method = "select"`. Without repeated individuals
+#'     the fit is unchanged.
 #' @param basis A [timeBasis()].
 #' @param method `"mash"` (default), `"test"` or `"select"`.
 #' @param engine `"edgeR"` (quasi-likelihood F-tests) or `"DESeq2"`
@@ -200,10 +259,41 @@
 #'     `qRhythm`, `qDiff`) or Schwarz weights (`w_*`), and the curve summaries.
 #'     `metadata()` holds the fit, including the per-feature covariance
 #'     of the log2 coefficients (`vcov`, features x p x p), used by
-#'     [plotCurves()], [curveUncertainty()] and [functionalPCA()].
+#'     [plotCurves()], [curveUncertainty()] and [functionalPCA()], the
+#'     degrees of freedom per feature (`df`, where the engine has them),
+#'     and the design matrix (`design`). With `individual`: the individual
+#'     per column (`individual`), `random` (the shared shape `Sigma0`, per
+#'     feature `tau2`, the noise variance `s2`, the degrees of freedom of
+#'     the two strata `nuS` and `nuTau`, the prior degrees of freedom `d0`,
+#'     or `why` if nothing was estimated, and `coef`, features x
+#'     individuals x (1 + K) coefficients of each individual's curve in
+#'     L2-orthonormal coordinates) and `outlierIndividuals`; the column
+#'     `sdIndividual` is added to the table.
 #'
 #' @references Stephens M (2017). False discovery rates: a new deal.
 #'     Biostatistics 18:275-294.
+#'
+#'     Breslow NE, Clayton DG (1993). Approximate inference in generalized
+#'     linear mixed models. J Am Stat Assoc 88:9-25.
+#'
+#'     Jackson D, White IR, Thompson SG (2010). Extending DerSimonian and
+#'     Laird's methodology to perform multivariate random effects
+#'     meta-analyses. Stat Med 29:1282-1297.
+#'
+#'     Smyth GK (2004). Linear models and empirical Bayes methods for
+#'     assessing differential expression in microarray experiments. Stat
+#'     Appl Genet Mol Biol 3:Article 3.
+#'
+#'     Phipson B, Lee S, Majewski IJ, Alexander WS, Smyth GK (2016). Robust
+#'     hyperparameter estimation protects against hypervariable genes and
+#'     improves power to detect differential expression. Ann Appl Stat
+#'     10:946-963.
+#'
+#'     Satterthwaite FE (1946). An approximate distribution of estimates of
+#'     variance components. Biometrics Bulletin 2:110-114.
+#'
+#'     Dai W, Genton MG (2018). Multivariate functional data visualization
+#'     and outlier detection. J Comput Graph Stat 27:923-934.
 #'
 #'     Dette H, Moellenhoff K, Volgushev S, Bretz F (2018).
 #'     Equivalence of regression curves. JASA 113:711-729.
@@ -248,7 +338,7 @@
 #' @export
 compareCurves <- function(
   se, time = "time", group = "group", batch = NULL, techRep = NULL,
-  basis = timeBasis(), method = c("mash", "test", "select"),
+  individual = NULL, basis = timeBasis(), method = c("mash", "test", "select"),
   engine = c("edgeR", "DESeq2", "limma"), assay = 1L, rhythmFDR = 0.05,
   compareFDR = 0.05, ampCutoff = 0.25, weightCutoff = 0.6, ngrid = 96L,
   filter = TRUE, ruv = "auto", BPPARAM = BiocParallel::SerialParam()
@@ -293,6 +383,26 @@ compareCurves <- function(
     }
   } else if (anyNA(y) || any(y < 0) || any(y != round(y))) {
     stop("the assay must contain non-negative integer counts")
+  }
+  id <- NULL
+  if (!is.null(individual)) {
+    if (method == "select") {
+      stop("'individual' is not supported with method = \"select\"")
+    }
+    if (is.null(cd[[individual]]) || anyNA(cd[[individual]])) {
+      stop("colData column '", individual, "' must exist without NAs")
+    }
+    id <- factor(cd[[individual]])
+    if (any(rowSums(table(id, g) > 0) > 1)) {
+      stop("individuals must be nested in the groups")
+    }
+    if (!is.null(batch) && nlevels(id) == nlevels(factor(cd[[batch]])) &&
+      nlevels(interaction(id, cd[[batch]], drop = TRUE)) == nlevels(id)) {
+      stop("'batch' must not be the same factor as 'individual'")
+    }
+    if (nlevels(id) < 3L) {
+      stop("random individual curves need at least three individuals")
+    }
   }
   if (is.null(basis$range)) {
     basis$range <- range(tt)
@@ -373,13 +483,33 @@ compareCurves <- function(
   )
 
   fit <- .engine(engine, y, X, nthreads)
+  random <- NULL
+  if (!is.null(id)) {
+    if (all(tabulate(id) < 2L)) {
+      random <- list(why = "no repeated individuals")
+    } else {
+      gr <- .centredGram(basis)
+      nuis <- 2L + 2L * K + seq_len(ncol(X) - 2L - 2L * K - ncol(W))
+      fit <- .randomCurves(
+        fit, X, cbind(1, B %*% gr$Ghi), id, g, nuis, nthreads
+      )
+      random <- fit$random
+    }
+  }
+  ## the estimated random-curve variance makes estimates t-distributed with
+  ## few degrees of freedom: the equivalence tests and bands, which assume
+  ## normal estimates, use the variance of a t distribution (approximate)
+  fitT <- fit
+  if (!is.null(random$tau2)) {
+    fitT$vcov <- fit$vcov * (fit$df / pmax(fit$df - 2, 1))
+  }
   eff <- .curveEffects(
     basis, .estimable(fit$coef, fit$vcov, iA),
     .estimable(fit$coef, fit$vcov, iB), ngrid
   )
   ## evidence of absence of a group's rhythm, for gain and loss
   qFlat <- lapply(list(A = iA, B = iB), function(i) {
-    .qvalue(.flatP(fit, basis, i, ampCutoff, nthreads))
+    .qvalue(.flatP(fitT, basis, i, ampCutoff, nthreads))
   })
   res <- if (method == "mash") {
     p <- lapply(L[c("rhythm", "A", "B", "level")], fit$test)
@@ -396,7 +526,7 @@ compareCurves <- function(
     attr(r, "mash") <- ms$mash
     r
   } else if (method == "test") {
-    dc <- .diffCoords(fit, basis, iA, iB)
+    dc <- .diffCoords(fitT, basis, iA, iB)
     r <- .byTest(fit, L, eff, rhythmFDR, compareFDR, ampCutoff, qFlat,
       ## negligible change: L2 norm below that of a cosine of amplitude
       ## ampCutoff
@@ -417,6 +547,11 @@ compareCurves <- function(
   }
 
   outliers <- .outlierLibraries(fit, X)
+  outlierIndividuals <- NULL
+  if (!is.null(random$tau2)) {
+    res$sdIndividual <- random$sdIndividual
+    outlierIndividuals <- .outlierIndividuals(fit, gr$Gh, id, levels(g))
+  }
   pi0 <- attr(res, "pi0")
   mash <- attr(res, "mash")
   ## filtered features keep their rows, with NA results
@@ -424,6 +559,12 @@ compareCurves <- function(
   if (!is.null(mash)) {
     mash$posteriorDiff <- mash$posteriorDiff[i, , drop = FALSE]
     mash$lfsr <- mash$lfsr[i, , drop = FALSE]
+  }
+  if (!is.null(random$tau2)) {
+    v <- c("tau2", "s2", "nuTau", "nuS")
+    random[v] <- lapply(random[v], `[`, i)
+    random$coef <- random$coef[i, , , drop = FALSE]
+    random[c("cov", "ok", "group", "sdIndividual")] <- NULL
   }
   out <- S4Vectors::DataFrame(cbind(res, eff)[i, , drop = FALSE],
     row.names = rownames(se), check.names = FALSE
@@ -437,7 +578,9 @@ compareCurves <- function(
       k = attr(W, "k"), W = W, why = attr(W, "why"),
       clusters = attr(W, "clusters")
     ),
-    harmonics = harmonics, outliers = outliers
+    harmonics = harmonics, outliers = outliers, design = X,
+    df = fit$df[i], individual = id, random = random,
+    outlierIndividuals = outlierIndividuals
   )
   out
 }
@@ -618,18 +761,27 @@ compareCurves <- function(
 ## information, s2 * (X' W X)^-1 with W = mu / (1 + phi * mu); s2 is the
 ## quasi-likelihood scale (1 for DESeq2). Returns features x p x p.
 .nbVcov <- function(X, mu, disp, s2 = 1, nthreads = 1L) {
+  .infoInverse(X, mu / (1 + disp * mu), nthreads) * s2 / log(2)^2
+}
+
+## Inverses of all information matrices X' W_j X (features x p x p) for
+## weights W (features x samples): W times the row-wise Kronecker products
+## x_i (x) x_i (samples x p^2), i.e. Khatri-Rao, then a batched inverse;
+## singular information (e.g. zero counts in a whole group) gives NA.
+.infoInverse <- function(X, W, nthreads = 1L) {
   p <- ncol(X)
-  W <- mu / (1 + disp * mu)
-  ## all information matrices X' W_j X at once: W (J x n) times the
-  ## row-wise Kronecker products x_i (x) x_i (n x p^2), i.e. Khatri-Rao
-  Q <- X[, rep(seq_len(p), p), drop = FALSE] *
-    X[, rep(seq_len(p), each = p), drop = FALSE]
-  info <- array(t(W %*% Q), c(p, p, nrow(W)))
-  ## batched inverse; singular information (e.g. zero counts in a whole
-  ## group) gives NA
+  info <- array(t(W %*% .rowKron(X)), c(p, p, nrow(W)))
   V <- aperm(.cholInverse(info, nthreads), c(3, 1, 2))
-  dimnames(V) <- list(rownames(mu), colnames(X), colnames(X))
-  V * s2 / log(2)^2
+  dimnames(V) <- list(rownames(W), colnames(X), colnames(X))
+  V
+}
+
+## Working residuals and weights of a negative binomial fit (the last
+## iteration of the iteratively reweighted least squares) on the log2
+## scale: the residual variance is s2 / w and (X' W X)^-1 s2 the
+## covariance of the coefficients, as in .nbVcov.
+.nbWork <- function(y, mu, disp) {
+  list(r = (y - mu) / mu / log(2), w = mu / (1 + disp * mu) * log(2)^2)
 }
 
 .engine <- function(engine, y, X, nthreads = 1L) {
@@ -651,6 +803,7 @@ compareCurves <- function(
       ## residual + prior df of the quasi-likelihood variances
       df = edgeR::glmQLFTest(qf, coef = 2)$df.total,
       vcov = .nbVcov(X, qf$fitted.values, disp, qf$s2.post, nthreads),
+      work = .nbWork(y, qf$fitted.values, disp),
       test = function(L) {
         edgeR::glmQLFTest(qf, contrast = L)$table$PValue
       },
@@ -679,12 +832,11 @@ compareCurves <- function(
   full <- wald(X)
   coef <- stats::coef(full)
   colnames(coef) <- colnames(X)
+  mu <- SummarizedExperiment::assay(full, "mu")
   list(
     coef = coef,
-    vcov = .nbVcov(
-      X, SummarizedExperiment::assay(full, "mu"),
-      DESeq2::dispersions(full)
-    ),
+    vcov = .nbVcov(X, mu, DESeq2::dispersions(full)),
+    work = .nbWork(y, mu, DESeq2::dispersions(full)),
     logNorm = log2(DESeq2::counts(dds, normalized = TRUE) + 1),
     test = function(L) {
       S4Vectors::mcols(DESeq2::nbinomLRT(dds,
@@ -732,13 +884,9 @@ compareCurves <- function(
       rowSums(obs[, !inB, drop = FALSE]) == 0,
       rowSums(obs[, inB, drop = FALSE]) == 0
     ),
+    work = list(r = replace(y - coef0 %*% t(X), !obs, 0), w = obs + 0),
     test = function(L) {
-      r <- ncol(L)
-      b <- coef0 %*% L
-      Vi <- .cholInverse(aperm(.sandwich(V0, t(L)), c(2, 3, 1)), nthreads)
-      W <- rowSums(b[, rep(seq_len(r), r), drop = FALSE] *
-        b[, rep(seq_len(r), each = r), drop = FALSE] * t(matrix(Vi, r * r)))
-      p <- stats::pf(W / r, r, eb$df.total, lower.tail = FALSE)
+      p <- .waldTest(coef0, V0, eb$df.total, L, nthreads)
       p[drop(none %*% (rowSums(L != 0) > 0)) > 0] <- NA
       p
     },
