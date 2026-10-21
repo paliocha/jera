@@ -109,6 +109,32 @@ test_that("without repeated individuals the fit is unchanged", {
   }
 })
 
+test_that("a planted atypical individual is the only one flagged", {
+  set.seed(21)
+  se <- simulateCurves(300,
+    nRep = 4, individualSD = 0.05,
+    prop = c(arrhythmic = 0.5, same = 0.5, change = 0, gain = 0, loss = 0)
+  )
+  expect_no_warning(
+    r <- compareCurves(se, individual = "individual", method = "test", ruv = FALSE)
+  )
+  o <- S4Vectors::metadata(r)$outlierIndividuals
+  expect_equal(o$nLib, rep(12L, 8))
+  expect_false(any(o$flagged))
+  ## a level shift of 2^0.6 in half the features of one individual
+  y <- SummarizedExperiment::assay(se)
+  i <- which(se$individual == "B4")
+  hit <- seq_len(nrow(y)) %% 2 == 0
+  y[hit, i] <- round(y[hit, i] * 2^0.6)
+  SummarizedExperiment::assay(se) <- y
+  expect_warning(
+    r <- compareCurves(se, individual = "individual", method = "test", ruv = FALSE),
+    "B4"
+  )
+  o <- S4Vectors::metadata(r)$outlierIndividuals
+  expect_equal(o$individual[o$flagged], "B4")
+})
+
 test_that("individual is validated", {
   set.seed(1)
   se <- simulateCurves(30, nRep = 3, individualSD = 0.1)

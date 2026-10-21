@@ -151,7 +151,7 @@ feature \code{tau2}, the noise variance \code{s2}, the degrees of freedom of
 the two strata \code{nuS} and \code{nuTau}, the prior degrees of freedom \code{d0},
 or \code{why} if nothing was estimated, and \code{coef}, features x
 individuals x (1 + K) coefficients of each individual's curve in
-L2-orthonormal coordinates); the column
+L2-orthonormal coordinates) and \code{outlierIndividuals}; the column
 \code{sdIndividual} is added to the table.
 }
 \description{
@@ -276,6 +276,22 @@ effects that they absorb (removing it underestimated the variance of
 the coefficients in simulations). Batch columns are removed first.
 Without any individual with repeated samples (e.g. one plant per
 library) the fit is unchanged and \code{metadata(res)$random$why} says so.
+\code{metadata(res)$outlierIndividuals} flags an individual whose curve
+stands out from the others across features, as a table of \code{level}
+(intercept) and \code{shape} (the basis coefficients; the split into level
+and shape of the outlyingness follows Dai and Genton 2018): the median
+over features of the squared deviation from the group curve relative to
+its noise variance (1 under noise alone; the same value above 1 for all
+individuals when the individual effects are persistent, a readout like
+an intraclass correlation), and \code{levelRatio}, \code{shapeRatio}: the ratio
+to the median of the other individuals, flagged at 2.5 or more. In
+simulations with six or eight individuals, the 99th percentile of the
+largest ratio between exchangeable individuals was at most 1.6, and 2.6
+with 20 co-expression modules that each carry a strong individual
+effect; a shift of 0.4 to 0.6 (log2) in a quarter to half of the
+features of one individual gave 2.7 to 3.4. A shift in all features is
+removed by the normalisation. It is a diagnostic, not a test; refit
+without the individual to see its influence.
 
 Curve summaries are computed on a grid from the fitted full model:
 \code{ampA}/\code{ampB} (half the peak-to-trough range, log2 scale; equals the
@@ -319,6 +335,9 @@ improves power to detect differential expression. Ann Appl Stat
 
 Satterthwaite FE (1946). An approximate distribution of estimates of
 variance components. Biometrics Bulletin 2:110-114.
+
+Dai W, Genton MG (2018). Multivariate functional data visualization
+and outlier detection. J Comput Graph Stat 27:923-934.
 
 Dette H, Moellenhoff K, Volgushev S, Bretz F (2018).
 Equivalence of regression curves. JASA 113:711-729.

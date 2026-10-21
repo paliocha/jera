@@ -120,6 +120,22 @@
 #' the coefficients in simulations). Batch columns are removed first.
 #' Without any individual with repeated samples (e.g. one plant per
 #' library) the fit is unchanged and `metadata(res)$random$why` says so.
+#' `metadata(res)$outlierIndividuals` flags an individual whose curve
+#' stands out from the others across features, as a table of `level`
+#' (intercept) and `shape` (the basis coefficients; the split into level
+#' and shape of the outlyingness follows Dai and Genton 2018): the median
+#' over features of the squared deviation from the group curve relative to
+#' its noise variance (1 under noise alone; the same value above 1 for all
+#' individuals when the individual effects are persistent, a readout like
+#' an intraclass correlation), and `levelRatio`, `shapeRatio`: the ratio
+#' to the median of the other individuals, flagged at 2.5 or more. In
+#' simulations with six or eight individuals, the 99th percentile of the
+#' largest ratio between exchangeable individuals was at most 1.6, and 2.6
+#' with 20 co-expression modules that each carry a strong individual
+#' effect; a shift of 0.4 to 0.6 (log2) in a quarter to half of the
+#' features of one individual gave 2.7 to 3.4. A shift in all features is
+#' removed by the normalisation. It is a diagnostic, not a test; refit
+#' without the individual to see its influence.
 #'
 #' Curve summaries are computed on a grid from the fitted full model:
 #' `ampA`/`ampB` (half the peak-to-trough range, log2 scale; equals the
@@ -244,7 +260,7 @@
 #'     the two strata `nuS` and `nuTau`, the prior degrees of freedom `d0`,
 #'     or `why` if nothing was estimated, and `coef`, features x
 #'     individuals x (1 + K) coefficients of each individual's curve in
-#'     L2-orthonormal coordinates); the column
+#'     L2-orthonormal coordinates) and `outlierIndividuals`; the column
 #'     `sdIndividual` is added to the table.
 #'
 #' @references Stephens M (2017). False discovery rates: a new deal.
@@ -268,6 +284,9 @@
 #'
 #'     Satterthwaite FE (1946). An approximate distribution of estimates of
 #'     variance components. Biometrics Bulletin 2:110-114.
+#'
+#'     Dai W, Genton MG (2018). Multivariate functional data visualization
+#'     and outlier detection. J Comput Graph Stat 27:923-934.
 #'
 #'     Dette H, Moellenhoff K, Volgushev S, Bretz F (2018).
 #'     Equivalence of regression curves. JASA 113:711-729.
@@ -517,8 +536,10 @@ compareCurves <- function(
   }
 
   outliers <- .outlierLibraries(fit, X)
+  outlierIndividuals <- NULL
   if (!is.null(random$tau2)) {
     res$sdIndividual <- random$sdIndividual
+    outlierIndividuals <- .outlierIndividuals(fit, gr$Gh, id, levels(g))
   }
   pi0 <- attr(res, "pi0")
   mash <- attr(res, "mash")
@@ -547,7 +568,8 @@ compareCurves <- function(
       clusters = attr(W, "clusters")
     ),
     harmonics = harmonics, outliers = outliers, design = X,
-    df = fit$df[i], individual = id, random = random
+    df = fit$df[i], individual = id, random = random,
+    outlierIndividuals = outlierIndividuals
   )
   out
 }

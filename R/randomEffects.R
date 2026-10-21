@@ -220,3 +220,73 @@
   )
   fit
 }
+
+## Individuals whose curves stand out from those of the others, by the
+## genome-wide size of their deviation from the group curve relative to
+## the noise of the curve (as .outlierLibraries does for libraries): level
+## (the intercept) and shape (the basis coefficients, Mahalanobis), each
+## the median over features of the squared standardised deviation relative
+## to its null median (1 under independent noise and no individual effect;
+## the same value > 1 for all individuals means persistent individual
+## effects), and the ratio to the median of the other individuals. No
+## p-values: with a few individuals and correlated features there is no
+## valid null; flagged at `ratio` times the others (2.5: the 99th
+## percentile of the largest ratio between exchangeable individuals was
+## at most 1.6 in null simulations, 2.6 with 20 strong co-expression
+## modules). The deviation of an
+## individual from the fitted group curve has the noise covariance
+## s2 A_i^-1 (1 - 1/n_g). Needs three individuals with a statistic.
+.outlierIndividuals <- function(fit, Gh, id, glev, ratio = 2.5, minFeatures = 50L) {
+  rd <- fit$random
+  J <- dim(rd$coef)[1]
+  I <- dim(rd$coef)[2]
+  m <- dim(rd$coef)[3]
+  K <- m - 1L
+  iA <- 2L + seq_len(K)
+  mu <- list(
+    cbind(fit$coef[, 1], fit$coef[, iA, drop = FALSE] %*% Gh),
+    cbind(fit$coef[, 1] + fit$coef[, 2], fit$coef[, iA + K, drop = FALSE] %*% Gh)
+  )
+  nG <- vapply(1:2, function(k) rowSums(rd$ok[, rd$group == k, drop = FALSE]), numeric(J))
+  sh <- c(outer(2:m, m * seq_len(K), `+`))
+  stat <- vapply(seq_len(I), function(i) {
+    k <- rd$group[i]
+    d <- rd$coef[, i, ] - mu[[k]]
+    S <- matrix(rd$cov[, i, , ], J) * rd$s2 * (1 - 1 / nG[, k])
+    use <- rd$ok[, i] & nG[, k] >= 2 & is.finite(rowSums(d)) & is.finite(rowSums(S))
+    if (sum(use) < minFeatures) {
+      return(c(NA_real_, NA_real_))
+    }
+    Si <- .cholInverse(array(t(S[use, sh, drop = FALSE]), c(K, K, sum(use))))
+    dd <- d[use, -1, drop = FALSE]
+    c(
+      stats::median(d[use, 1]^2 / S[use, 1]) / stats::qchisq(0.5, 1),
+      stats::median(rowSums(.rowKron(dd) * t(matrix(Si, K * K))), na.rm = TRUE) /
+        stats::qchisq(0.5, K)
+    )
+  }, numeric(2))
+  vs <- function(x) {
+    if (sum(!is.na(x)) < 3) {
+      return(rep(NA_real_, I))
+    }
+    vapply(seq_len(I), function(i) x[i] / stats::median(x[-i], na.rm = TRUE), numeric(1))
+  }
+  out <- data.frame(
+    individual = levels(id), group = glev[rd$group], nLib = tabulate(id),
+    level = stat[1, ], shape = stat[2, ],
+    levelRatio = vs(stat[1, ]), shapeRatio = vs(stat[2, ])
+  )
+  out$flagged <- (pmax(out$levelRatio, out$shapeRatio, na.rm = TRUE) >= ratio) %in% TRUE
+  if (sum(out$flagged) > I / 2) {
+    warning(sprintf(
+      "%d of %d individuals stand out together: a shared factor rather than single atypical individuals; see metadata(res)$outlierIndividuals",
+      sum(out$flagged), I
+    ), call. = FALSE)
+  } else if (any(out$flagged)) {
+    warning(sprintf(
+      "individuals %s stand out from the other individuals (squared deviation of the curve at least %g times theirs); see metadata(res)$outlierIndividuals",
+      paste(out$individual[out$flagged], collapse = ", "), ratio
+    ), call. = FALSE)
+  }
+  out
+}
