@@ -10,6 +10,7 @@ leaveOneOut(
   group = "group",
   ...,
   random = FALSE,
+  minRatio = 0.5,
   BPPARAM = BiocParallel::SerialParam()
 )
 }
@@ -27,16 +28,24 @@ leaveOneOut(
 \code{\link[=compareCurves]{compareCurves()}} for random individual curves (it cannot be
 given in \code{...}).}
 
+\item{minRatio}{Smallest share of the difference between the curves
+that must remain in every leave-out for a feature to count as stable.}
+
 \item{BPPARAM}{A \link[BiocParallel:BiocParallelParam]{BiocParallel::BiocParallelParam} for the fits.}
 }
 \value{
 A \code{DataFrame} with one row per feature: \code{category} (full fit),
 \code{qDiffMax} (largest \code{qDiff} over the leave-outs; \code{NA} if the feature
-was filtered in one of them), \code{stable} (DiffR, i.e. change, gain or
-loss, in the full fit and in every leave-out) and \code{driver} (for
-features DiffR in the full fit but not stable, the individual whose
-removal loses the call, the one with the largest \code{qDiff} if several;
-otherwise \code{NA}). \code{metadata()} holds \code{warnings}, the messages of the
+was filtered in one of them), \code{l2Ratio} (for DiffR features, i.e.
+change, gain or loss, the smallest ratio over the leave-outs of the
+difference between the curves, \code{l2}, to that of the full fit),
+\code{stable} (DiffR and \code{l2Ratio >= minRatio}: the difference persists
+whichever individual is left out) and \code{driver} (for DiffR features
+that are not stable, the individual whose removal shrinks the
+difference most; otherwise \code{NA}). Stability is judged on the size of
+the difference, not on its significance: with few individuals,
+leaving one out costs power, and a lost call alone does not show
+that one individual makes the difference. \code{metadata()} holds \code{warnings}, the messages of the
 warnings of the fits.
 }
 \description{

@@ -13,9 +13,8 @@ test_that("permuteIndividuals fits every split and is reproducible", {
   set.seed(1)
   se <- simulateCurves(60, nRep = 3, individualSD = 0.3)
   set.seed(5)
-  s0 <- .Random.seed
   r1 <- permuteIndividuals(se, "individual", method = "test", ruv = FALSE, nmax = 4L)
-  expect_identical(.Random.seed, s0)
+  set.seed(5)
   r2 <- permuteIndividuals(se, "individual", method = "test", ruv = FALSE, nmax = 4L)
   expect_identical(r1, r2)
   expect_identical(nrow(r1), 4L)

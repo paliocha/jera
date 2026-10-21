@@ -209,7 +209,7 @@ clusterCurves <- function(
     }
     sqrt(pmax(rowSums((H %*% Finv[[i]]) * H), 0))
   }, numeric(length(tg)))
-  Tk <- fit$Tcc[, , o, drop = FALSE]
+  Tk <- fit$Tc[, , o, drop = FALSE]
   mu <- fit$mu[, o, drop = FALSE]
   ## shape: the mean of unit directions is shorter than 1; report the
   ## direction, a unit-norm curve

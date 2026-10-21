@@ -8,8 +8,6 @@
   simultaneous bands. Draws of `curveUncertainty()` and `curveTimes()` are
   multivariate t on the residual degrees of freedom when the fit stored them
   (wider intervals for few replicates).
-* `shift` and `l2Registered` for B-spline bases: translation registration
-  within `timeBasis(maxShift =)` (default a quarter of the time range).
 * `clusterCurves()`: clustering of fitted curves by extreme deconvolution, with per-feature uncertainty.
 * `compareCurves(individual = )`: random curves for repeated individuals
   (trees, plants). The covariance of the coefficients, the degrees of

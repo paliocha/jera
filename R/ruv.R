@@ -21,14 +21,13 @@
 ## feature's residuals within each cell independently (exchangeable under
 ## no shared factor; unlike sign flips it also breaks a factor carried by
 ## a single library), at most `kmax`, leaving residual degrees of freedom.
-.ruvFactors <- function(L, cell, X, k = "auto", kmax = 5L, nperm = 50L,
-                        seed = 1L) {
+.ruvFactors <- function(L, cell, X, k = "auto", kmax = 5L, nperm = 50L) {
   none <- function(why) structure(matrix(0, ncol(L), 0), k = 0L, why = why)
   if (identical(k, 0L) || identical(k, 0)) {
     return(none("ruv = FALSE"))
   }
-  ## permutations and the gap statistic: reproducible, user's RNG kept
-  .withSeed(seed)
+  ## permutations and the gap statistic draw from the user's random
+  ## number stream (set.seed() for reproducible factor counts)
   cell <- factor(cell)
   rep <- cell %in% names(which(table(cell) >= 2))
   dfRes <- sum(rep) - nlevels(droplevels(cell[rep]))
@@ -96,22 +95,6 @@
     ), call. = FALSE)
   }
   structure(W, k = k, clusters = clusters)
-}
-
-## Sets the seed in the caller and restores the user's RNG state when the
-## caller exits, so results are reproducible and the caller's RNG state is
-## kept
-.withSeed <- function(seed, envir = parent.frame()) {
-  old <- if (exists(".Random.seed", globalenv())) get(".Random.seed", globalenv())
-  do.call(on.exit, list(substitute(
-    if (is.null(old)) {
-      rm(".Random.seed", envir = globalenv())
-    } else {
-      assign(".Random.seed", old, globalenv())
-    },
-    list(old = old)
-  ), add = TRUE), envir = envir)
-  set.seed(seed)
 }
 
 ## All orders of 1..r (r! x r)

@@ -11,7 +11,6 @@ permuteIndividuals(
   ...,
   random = FALSE,
   nmax = 50L,
-  seed = 1L,
   BPPARAM = BiocParallel::SerialParam()
 )
 }
@@ -30,9 +29,6 @@ permuteIndividuals(
 given in \code{...}).}
 
 \item{nmax}{Maximum number of splits, including the real one.}
-
-\item{seed}{Seed for the random splits; the user's random number state
-is restored.}
 
 \item{BPPARAM}{A \link[BiocParallel:BiocParallelParam]{BiocParallel::BiocParallelParam} for the fits.}
 }
@@ -60,7 +56,8 @@ must be nested in the groups; for a design without repeated individuals
 pass a column of sample ids. All reassignments of the units that keep
 the group sizes are fitted (without mirror images for equal sizes) if
 there are at most \code{nmax} of them; otherwise \code{nmax - 1} random ones and
-the real split.
+the real split (drawn from the random number stream: call \code{\link[=set.seed]{set.seed()}}
+first for reproducible splits).
 
 Mixed splits keep part of any true group effect (a mixed group still
 contains some units of each group), so \code{falseShare} is an upper bound

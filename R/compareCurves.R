@@ -146,18 +146,11 @@
 #' curves, \eqn{(|T|^{-1}\int_T (f_A - f_B - \bar f_A + \bar f_B)^2
 #' dt)^{1/2}}{sqrt(mean over T of (fA - fB - mean difference)^2)},
 #' integrated exactly by quadrature, not as an average over sample
-#' points or coefficients) and `shift` (the shift that best aligns curve B
-#' onto curve A; positive means B peaks later) with `l2Registered`, the
-#' distance left after that shift. The shift is circular for periodic
-#' bases. For `"bspline"` it is a translation within `maxShift` of
-#' [timeBasis()] (default a quarter of the time range; Ramsay and Li 1998),
-#' compared on the common support, which is at least half of the range, with
-#' the mean difference removed, and clamped at the bound: `l2Registered` is
-#' then on a smaller support than `l2` and descriptive, not a test statistic.
-#' It describes the smooth fit, so it depends on `df` and the range, and a
-#' stretch of time is not a translation (see [curveTimes()] for onset and
-#' offset times). `l2Registered` close to `l2` means a change in shape or
-#' amplitude rather than phase or timing.
+#' points or coefficients) and, for periodic bases, `shift` (the circular
+#' shift that best aligns curve B onto curve A; positive means B peaks
+#' later) with `l2Registered`, the distance left after that shift.
+#' `l2Registered` close to `l2` means a change in shape or amplitude
+#' rather than phase.
 #'
 #' @param se A `SummarizedExperiment` with counts, or for
 #'     `engine = "limma"` log-scale expression (e.g. log2 relative qPCR
@@ -230,6 +223,8 @@
 #'     residual degrees of freedom. Needs cells with two or more
 #'     replicates; without them nothing is removed. The number of factors,
 #'     the scores and the reason for none are in `metadata(res)$ruv`.
+#'     The permutations and the cluster check draw random numbers: call
+#'     [set.seed()] first for a reproducible number of factors.
 #'     A diagnostic is stored there and warned about: `clusters`, the
 #'     number of discrete sample groups in each factor's scores by the
 #'     gap statistic (Tibshirani et al. 2001; more than one
@@ -325,9 +320,6 @@
 #'     Pelikan A, Herzel H, Kramer A, Ananthasubramaniam B (2022).
 #'     Venn diagram analysis overestimates the extent of circadian rhythm
 #'     reprogramming. FEBS J 289:6605-6621. doi:10.1111/febs.16095
-#'
-#'     Ramsay JO, Li X (1998). Curve registration. J R Stat Soc B
-#'     60:351-363. doi:10.1111/1467-9868.00129
 #'
 #' @examples
 #' set.seed(1)
@@ -516,8 +508,7 @@ compareCurves <- function(
   res <- if (method == "mash") {
     p <- lapply(L[c("rhythm", "A", "B", "level")], fit$test)
     ms <- .mashJoint(fit, basis, iA, iB, ngrid, nthreads)
-    r <- .byMash(
-      ms$prob, p, eff, rhythmFDR, compareFDR, ampCutoff,
+    r <- .byMash(ms$prob, p, eff, rhythmFDR, compareFDR, ampCutoff,
       qFlat, fit$absent
     )
     r$l2Shrunk <- ms$l2Shrunk
@@ -613,8 +604,7 @@ compareCurves <- function(
   pen <- ncol(L$A) * log(ncol(fit$logNorm))
   flat <- function(p) (stats::qchisq(p, ncol(L$A), lower.tail = FALSE) < pen) %in% TRUE
   call <- .classify(diff, rhy, rhyA, rhyB, flat(p$A), flat(p$B))
-  call <- .oneGroup(
-    call, eff, rhyA, rhyB,
+  call <- .oneGroup(call, eff, rhyA, rhyB,
     q$level < compareFDR | (fit$absent %||% FALSE)
   )
   out <- data.frame(
@@ -655,8 +645,7 @@ compareCurves <- function(
   ## group as gain/loss), and pGain/pLoss/pChange stay available
   rhyA <- (.qvalue(p$A) < rhythmFDR & eff$ampA >= ampCutoff) %in% TRUE
   rhyB <- (.qvalue(p$B) < rhythmFDR & eff$ampB >= ampCutoff) %in% TRUE
-  call <- .classify(
-    diff, rhy, rhyA, rhyB,
+  call <- .classify(diff, rhy, rhyA, rhyB,
     (prob[, "gain"] > prob[, "change"]) %in% TRUE,
     (prob[, "loss"] > prob[, "change"]) %in% TRUE
   )
@@ -997,18 +986,6 @@ compareCurves <- function(
     flat <- (nA == 0 | nB == 0) %in% TRUE
     out$shift[flat] <- NA_real_
     out$l2Registered[flat] <- out$l2[flat]
-  } else {
-    ## translation within +-maxShift (default a quarter of the time range,
-    ## at most half so that the curves overlap on at least half of it)
-    r <- diff(basis$range)
-    W <- min(basis$maxShift %||% (r / 4), r / 2)
-    if (W > 0) {
-      h <- diff(tg[1:2])
-      out[c("shift", "l2Registered")] <- .shiftWindow(fA, fB, floor(W / h), h)
-      flat <- (colSums(fA^2) == 0 | colSums(fB^2) == 0) %in% TRUE
-      out$shift[flat] <- NA_real_
-      out$l2Registered[flat] <- out$l2[flat]
-    }
   }
   out
 }

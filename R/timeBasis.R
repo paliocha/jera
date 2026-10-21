@@ -23,10 +23,6 @@
 #'     least 3.
 #' @param range Time range covered by a `"bspline"` basis. `NULL` uses the
 #'     observed range.
-#' @param maxShift Largest translation searched by the registered `shift`
-#'     of a `"bspline"` basis (see [compareCurves()]), in time units.
-#'     `NULL` is a quarter of the time range, values above half the range
-#'     are lowered to it, and `0` switches the search off.
 #'
 #' @return A `timeBasis` object (a list) to pass to [compareCurves()].
 #'
@@ -37,8 +33,7 @@
 #' @export
 timeBasis <- function(
   type = c("fourier", "pbspline", "bspline"), K = 1L,
-  period = 24, df = 5L, range = NULL, Kmax = 3L, minShare = 0.05,
-  maxShift = NULL
+  period = 24, df = 5L, range = NULL, Kmax = 3L, minShare = 0.05
 ) {
   type <- match.arg(type)
   auto <- identical(K, "auto")
@@ -48,7 +43,7 @@ timeBasis <- function(
   structure(list(
     type = type, K = if (auto) 1L else as.integer(K), period = period,
     df = as.integer(df), range = range, auto = auto,
-    Kmax = as.integer(Kmax), minShare = minShare, maxShift = maxShift
+    Kmax = as.integer(Kmax), minShare = minShare
   ), class = "timeBasis")
 }
 

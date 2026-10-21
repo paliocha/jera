@@ -116,6 +116,8 @@ residuals within cells (parallel analysis), at most 5 and leaving
 residual degrees of freedom. Needs cells with two or more
 replicates; without them nothing is removed. The number of factors,
 the scores and the reason for none are in \code{metadata(res)$ruv}.
+The permutations and the cluster check draw random numbers: call
+\code{\link[=set.seed]{set.seed()}} first for a reproducible number of factors.
 A diagnostic is stored there and warned about: \code{clusters}, the
 number of discrete sample groups in each factor's scores by the
 gap statistic (Tibshirani et al. 2001; more than one
@@ -302,18 +304,11 @@ cosinor amplitude for a one-harmonic Fourier basis), \code{peakA}/\code{peakB}
 curves, \eqn{(|T|^{-1}\int_T (f_A - f_B - \bar f_A + \bar f_B)^2
 dt)^{1/2}}{sqrt(mean over T of (fA - fB - mean difference)^2)},
 integrated exactly by quadrature, not as an average over sample
-points or coefficients) and \code{shift} (the shift that best aligns curve B
-onto curve A; positive means B peaks later) with \code{l2Registered}, the
-distance left after that shift. The shift is circular for periodic
-bases. For \code{"bspline"} it is a translation within \code{maxShift} of
-\code{\link[=timeBasis]{timeBasis()}} (default a quarter of the time range; Ramsay and Li 1998),
-compared on the common support, which is at least half of the range, with
-the mean difference removed, and clamped at the bound: \code{l2Registered} is
-then on a smaller support than \code{l2} and descriptive, not a test statistic.
-It describes the smooth fit, so it depends on \code{df} and the range, and a
-stretch of time is not a translation (see \code{\link[=curveTimes]{curveTimes()}} for onset and
-offset times). \code{l2Registered} close to \code{l2} means a change in shape or
-amplitude rather than phase or timing.
+points or coefficients) and, for periodic bases, \code{shift} (the circular
+shift that best aligns curve B onto curve A; positive means B peaks
+later) with \code{l2Registered}, the distance left after that shift.
+\code{l2Registered} close to \code{l2} means a change in shape or amplitude
+rather than phase.
 }
 \examples{
 set.seed(1)
@@ -376,8 +371,5 @@ for genomewide studies. PNAS 100:9440-9445.
 Pelikan A, Herzel H, Kramer A, Ananthasubramaniam B (2022).
 Venn diagram analysis overestimates the extent of circadian rhythm
 reprogramming. FEBS J 289:6605-6621. doi:10.1111/febs.16095
-
-Ramsay JO, Li X (1998). Curve registration. J R Stat Soc B
-60:351-363. doi:10.1111/1467-9868.00129
 }\if{html}{\out{</div>}}
 }

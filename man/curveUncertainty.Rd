@@ -56,11 +56,7 @@ amplitudes, as in LimoRhyde2 (Obodo et al. 2023): a draw whose peak lies
 more than a quarter period from the circular mean peak of the draws
 counts as negative. An amplitude is biased upwards near zero, so
 intervals of unsigned draws exclude 0 even for flat curves; signed
-intervals reach 0 when the phase is not determined. The \code{shift} of a
-B-spline basis is clamped at \code{+-maxShift} (see \code{\link[=timeBasis]{timeBasis()}}); interval
-ends at the bound mean that the shift is larger than the search window,
-and when the best alignment flips between distant modes the percentile
-interval, not the standard error, is the meaningful summary.
+intervals reach 0 when the phase is not determined.
 }
 \examples{
 set.seed(1)

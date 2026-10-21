@@ -11,8 +11,7 @@ timeBasis(
   df = 5L,
   range = NULL,
   Kmax = 3L,
-  minShare = 0.05,
-  maxShift = NULL
+  minShare = 0.05
 )
 }
 \arguments{
@@ -38,11 +37,6 @@ observed range.}
 
 \item{Kmax, minShare}{Largest number of harmonics and smallest share of
 features for \code{K = "auto"}.}
-
-\item{maxShift}{Largest translation searched by the registered \code{shift}
-of a \code{"bspline"} basis (see \code{\link[=compareCurves]{compareCurves()}}), in time units.
-\code{NULL} is a quarter of the time range, values above half the range
-are lowered to it, and \code{0} switches the search off.}
 }
 \value{
 A \code{timeBasis} object (a list) to pass to \code{\link[=compareCurves]{compareCurves()}}.

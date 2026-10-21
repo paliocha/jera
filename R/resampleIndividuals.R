@@ -13,7 +13,8 @@
     }
   )
   out <- S4Vectors::DataFrame(
-    category = res$category, qDiff = res$qDiff, row.names = rownames(res)
+    category = res$category, qDiff = res$qDiff, l2 = res$l2,
+    row.names = rownames(res)
   )
   attr(out, "warnings") <- w
   out
@@ -80,7 +81,8 @@
 #' pass a column of sample ids. All reassignments of the units that keep
 #' the group sizes are fitted (without mirror images for equal sizes) if
 #' there are at most `nmax` of them; otherwise `nmax - 1` random ones and
-#' the real split.
+#' the real split (drawn from the random number stream: call [set.seed()]
+#' first for reproducible splits).
 #'
 #' Mixed splits keep part of any true group effect (a mixed group still
 #' contains some units of each group), so `falseShare` is an upper bound
@@ -97,8 +99,6 @@
 #'     [compareCurves()] for random individual curves (it cannot be
 #'     given in `...`).
 #' @param nmax Maximum number of splits, including the real one.
-#' @param seed Seed for the random splits; the user's random number state
-#'     is restored.
 #' @param BPPARAM A [BiocParallel::BiocParallelParam] for the fits.
 #'
 #' @return A `DataFrame` with one row per split: `units` (the units of the
@@ -121,10 +121,9 @@
 #'
 #' @export
 permuteIndividuals <- function(se, individual, group = "group", ...,
-                               random = FALSE, nmax = 50L, seed = 1L,
+                               random = FALSE, nmax = 50L,
                                BPPARAM = BiocParallel::SerialParam()) {
   u <- .units(se, individual, group)
-  .withSeed(seed)
   n <- nlevels(u$ind)
   lev <- levels(u$unitGroup)
   sp <- .splits(n, which(u$unitGroup == lev[1L]), nmax)
@@ -163,13 +162,20 @@ permuteIndividuals <- function(se, individual, group = "group", ...,
 #'
 #' @inheritParams permuteIndividuals
 #'
+#' @param minRatio Smallest share of the difference between the curves
+#'     that must remain in every leave-out for a feature to count as stable.
 #' @return A `DataFrame` with one row per feature: `category` (full fit),
 #'     `qDiffMax` (largest `qDiff` over the leave-outs; `NA` if the feature
-#'     was filtered in one of them), `stable` (DiffR, i.e. change, gain or
-#'     loss, in the full fit and in every leave-out) and `driver` (for
-#'     features DiffR in the full fit but not stable, the individual whose
-#'     removal loses the call, the one with the largest `qDiff` if several;
-#'     otherwise `NA`). `metadata()` holds `warnings`, the messages of the
+#'     was filtered in one of them), `l2Ratio` (for DiffR features, i.e.
+#'     change, gain or loss, the smallest ratio over the leave-outs of the
+#'     difference between the curves, `l2`, to that of the full fit),
+#'     `stable` (DiffR and `l2Ratio >= minRatio`: the difference persists
+#'     whichever individual is left out) and `driver` (for DiffR features
+#'     that are not stable, the individual whose removal shrinks the
+#'     difference most; otherwise `NA`). Stability is judged on the size of
+#'     the difference, not on its significance: with few individuals,
+#'     leaving one out costs power, and a lost call alone does not show
+#'     that one individual makes the difference. `metadata()` holds `warnings`, the messages of the
 #'     warnings of the fits.
 #'
 #' @examples
@@ -180,7 +186,7 @@ permuteIndividuals <- function(se, individual, group = "group", ...,
 #'
 #' @export
 leaveOneOut <- function(se, individual, group = "group", ..., random = FALSE,
-                        BPPARAM = BiocParallel::SerialParam()) {
+                        minRatio = 0.5, BPPARAM = BiocParallel::SerialParam()) {
   u <- .units(se, individual, group)
   units <- levels(u$ind)
   if (any(table(u$unitGroup) < 3L)) {
@@ -192,18 +198,21 @@ leaveOneOut <- function(se, individual, group = "group", ..., random = FALSE,
   }, BPPARAM = BPPARAM)
   full <- fits[[1L]]
   diffR <- function(f) f$category %in% .categories[3:5]
-  D <- vapply(fits[-1L], diffR, logical(nrow(full)))
-  Q <- vapply(fits[-1L], function(f) f$qDiff, numeric(nrow(full)))
-  D <- matrix(D, nrow(full))
-  Q <- matrix(Q, nrow(full))
-  stable <- diffR(full) & rowSums(D) == length(units)
-  ## the units whose removal loses the call, ranked by qDiff (filtered last)
-  score <- ifelse(D, -Inf, ifelse(is.na(Q), -1, Q))
+  Q <- matrix(vapply(fits[-1L], function(f) f$qDiff, numeric(nrow(full))), nrow(full))
+  ## effect, not significance: with few individuals, leaving one out costs
+  ## power, so a lost call alone does not show that one individual makes
+  ## the difference; its removal shrinking the change curve does
+  R <- matrix(vapply(fits[-1L], function(f) f$l2, numeric(nrow(full))), nrow(full)) / full$l2
+  R[is.na(R)] <- 0
+  low <- max.col(-R, "first")
+  ratio <- R[cbind(seq_len(nrow(R)), low)]
+  stable <- diffR(full) & ratio >= minRatio
   res <- S4Vectors::DataFrame(
     category = full$category,
     qDiffMax = apply(Q, 1L, max),
+    l2Ratio = ifelse(diffR(full), ratio, NA_real_),
     stable = stable,
-    driver = ifelse(diffR(full) & !stable, units[max.col(score, "first")], NA_character_),
+    driver = ifelse(diffR(full) & !stable, units[low], NA_character_),
     row.names = rownames(full)
   )
   S4Vectors::metadata(res) <- list(
