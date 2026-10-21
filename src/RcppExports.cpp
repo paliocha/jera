@@ -82,19 +82,19 @@ BEGIN_RCPP
 END_RCPP
 }
 // xdStep
-Rcpp::List xdStep(const Rcpp::NumericMatrix& Z, const Rcpp::NumericVector& V, const Rcpp::NumericMatrix& Mu, const Rcpp::NumericVector& T, const Rcpp::NumericVector& pi, bool flat, int nthreads);
-RcppExport SEXP _diffFDA_xdStep(SEXP ZSEXP, SEXP VSEXP, SEXP MuSEXP, SEXP TSEXP, SEXP piSEXP, SEXP flatSEXP, SEXP nthreadsSEXP) {
+Rcpp::List xdStep(const Rcpp::NumericMatrix& Z, const Rcpp::NumericVector& V, const Rcpp::NumericMatrix& Mu, const Rcpp::NumericVector& Tc, const Rcpp::NumericVector& pi, bool flat, int nthreads);
+RcppExport SEXP _diffFDA_xdStep(SEXP ZSEXP, SEXP VSEXP, SEXP MuSEXP, SEXP TcSEXP, SEXP piSEXP, SEXP flatSEXP, SEXP nthreadsSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
     Rcpp::traits::input_parameter< const Rcpp::NumericMatrix& >::type Z(ZSEXP);
     Rcpp::traits::input_parameter< const Rcpp::NumericVector& >::type V(VSEXP);
     Rcpp::traits::input_parameter< const Rcpp::NumericMatrix& >::type Mu(MuSEXP);
-    Rcpp::traits::input_parameter< const Rcpp::NumericVector& >::type T(TSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::NumericVector& >::type Tc(TcSEXP);
     Rcpp::traits::input_parameter< const Rcpp::NumericVector& >::type pi(piSEXP);
     Rcpp::traits::input_parameter< bool >::type flat(flatSEXP);
     Rcpp::traits::input_parameter< int >::type nthreads(nthreadsSEXP);
-    rcpp_result_gen = Rcpp::wrap(xdStep(Z, V, Mu, T, pi, flat, nthreads));
+    rcpp_result_gen = Rcpp::wrap(xdStep(Z, V, Mu, Tc, pi, flat, nthreads));
     return rcpp_result_gen;
 END_RCPP
 }

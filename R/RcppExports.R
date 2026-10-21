@@ -21,7 +21,7 @@
     .Call(`_diffFDA_mixLfsr`, Z, V, U, W, A, nthreads)
 }
 
-.xdStep <- function(Z, V, Mu, T, pi, flat, nthreads = 1L) {
-    .Call(`_diffFDA_xdStep`, Z, V, Mu, T, pi, flat, nthreads)
+.xdStep <- function(Z, V, Mu, Tc, pi, flat, nthreads = 1L) {
+    .Call(`_diffFDA_xdStep`, Z, V, Mu, Tc, pi, flat, nthreads)
 }
 

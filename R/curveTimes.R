@@ -174,7 +174,7 @@ curveTimes <- function(
     mn <- f[cbind(max.col(-tf, ties.method = "first"), j)]
     s <- f - rep(mn + frac * (mx - mn), each = ngrid)
     d1 <- if (any(events %in% c("rise", "fall"))) tcrossprod(.evalBasis(basis, tg, 1L), cf)
-    sapply(events, function(e) {
+    lapply(stats::setNames(nm = events), function(e) {
       x <- switch(e,
         on = cross(s),
         off = cross(-s),
@@ -184,7 +184,7 @@ curveTimes <- function(
       if (periodic) x <- x %% P
       x[!((mx - mn >= minRange) %in% TRUE)] <- NA_real_
       x
-    }, simplify = FALSE)
+    })
   }
   a <- one(cA)
   b <- one(cB)

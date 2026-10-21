@@ -103,7 +103,7 @@
   O <- matrix(0, K, K)
   S <- diag(K)
   blk <- function(a, b, c, d) rbind(cbind(a, b), cbind(c, d))
-  shift <- function(T) blk(S, S %*% t(T), T %*% S, T %*% S %*% t(T))
+  shift <- function(M) blk(S, S %*% t(M), M %*% S, M %*% S %*% t(M))
   base <- c(list(S), lapply(seq_len(K), function(i) `[<-`(O, i, i, 1)))
   Ul <- c(
     unlist(lapply(base, function(B) list(

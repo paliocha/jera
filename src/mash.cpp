@@ -452,14 +452,14 @@ static const int XD_BLOCK = 512;
 // A_jk = (T_k + V_j)^-1. Components with r_jk < 1e-8 are skipped.
 // [[Rcpp::export(.xdStep)]]
 Rcpp::List xdStep(const Rcpp::NumericMatrix& Z, const Rcpp::NumericVector& V,
-                  const Rcpp::NumericMatrix& Mu, const Rcpp::NumericVector& T,
+                  const Rcpp::NumericMatrix& Mu, const Rcpp::NumericVector& Tc,
                   const Rcpp::NumericVector& pi, bool flat, int nthreads = 1) {
     const int J = Z.nrow(), R = Z.ncol(), RR = R * R, K = Mu.ncol(),
               Kt = K + (flat ? 1 : 0), nb = (J + XD_BLOCK - 1) / XD_BLOCK;
     if (pi.size() != Kt) Rcpp::stop("pi must have K + flat elements");
     const double c = R * std::log(2 * M_PI), ninf = R_NegInf;
     const double *zp = Z.begin(), *vp = V.begin(), *mp = Mu.begin(),
-                 *tp = T.begin(), *pip = pi.begin();
+                 *tp = Tc.begin(), *pip = pi.begin();
     const size_t sz = (size_t) K * (R + 2 * RR);
     std::vector<double> acc((size_t) nb * sz, 0.0);
     Rcpp::NumericMatrix resp(J, Kt);

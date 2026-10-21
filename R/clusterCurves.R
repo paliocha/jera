@@ -209,7 +209,7 @@ clusterCurves <- function(
     }
     sqrt(pmax(rowSums((H %*% Finv[[i]]) * H), 0))
   }, numeric(length(tg)))
-  Tk <- fit$T[, , o, drop = FALSE]
+  Tk <- fit$Tcc[, , o, drop = FALSE]
   mu <- fit$mu[, o, drop = FALSE]
   ## shape: the mean of unit directions is shorter than 1; report the
   ## direction, a unit-norm curve
@@ -254,7 +254,7 @@ clusterCurves <- function(
 .xdInit <- function(Z, V, k, flat, tau2, nstart) {
   R <- ncol(Z)
   cl <- stats::kmeans(Z, k, nstart = nstart, iter.max = 30L)$cluster
-  T <- vapply(seq_len(k), function(i) {
+  Tc <- vapply(seq_len(k), function(i) {
     S <- if (sum(cl == i) > R) stats::cov(Z[cl == i, , drop = FALSE]) else diag(tau2, R)
     e <- eigen(S, symmetric = TRUE)
     e$vectors %*% (pmax(e$values, tau2) * t(e$vectors))
@@ -262,11 +262,11 @@ clusterCurves <- function(
   w <- tabulate(cl, k) / nrow(Z)
   list(
     mu = vapply(seq_len(k), function(i) colMeans(Z[cl == i, , drop = FALSE]), numeric(R)),
-    T = array(T, c(R, R, k)), pi = if (flat) c(0.9 * w, 0.1) else w
+    Tc = array(Tc, c(R, R, k)), pi = if (flat) c(0.9 * w, 0.1) else w
   )
 }
 
-## EM for the mixture from start p (mu, T, pi), with the M-step of Bovy et
+## EM for the mixture from start p (mu, Tc, pi), with the M-step of Bovy et
 ## al. (2011) plus an inverse-Wishart prior (R + 2 degrees of freedom,
 ## scale tau2 I) on every T_k. Components with fewer than R + 2 effective
 ## members are dropped. Returns the final parameters, the responsibilities
@@ -276,12 +276,12 @@ clusterCurves <- function(
   J <- nrow(Z)
   nu <- R + 2
   mu <- p$mu
-  T <- p$T
+  Tc <- p$Tc
   pi <- p$pi
   ll0 <- -Inf
   for (it in seq_len(maxit)) {
     k <- ncol(mu)
-    s <- .xdStep(Z, V, mu, T, pi, flat, nthreads)
+    s <- .xdStep(Z, V, mu, Tc, pi, flat, nthreads)
     ll <- sum(s$ll)
     done <- abs(ll - ll0) < tol * J
     ll0 <- ll
@@ -291,7 +291,7 @@ clusterCurves <- function(
     if (!any(keep)) break
     if (!all(keep)) ll0 <- -Inf
     mu <- s$S1[, keep, drop = FALSE] / rep(n[seq_len(k)][keep], each = R)
-    T <- array(vapply(which(keep), function(i) {
+    Tc <- array(vapply(which(keep), function(i) {
       m <- mu[, match(i, which(keep))]
       S <- (s$Sbb[, , i] - n[i] * tcrossprod(m) + nu * tau2 * diag(R)) / (n[i] + nu)
       (S + t(S)) / 2
@@ -299,5 +299,5 @@ clusterCurves <- function(
     pi <- n[c(which(keep), if (flat) k + 1L)]
     pi <- pi / sum(pi)
   }
-  list(mu = mu, T = T, pi = pi, resp = s$resp, F = s$F, ll = ll)
+  list(mu = mu, Tc = Tc, pi = pi, resp = s$resp, Fc = s$F, ll = ll)
 }
