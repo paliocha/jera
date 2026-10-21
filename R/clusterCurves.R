@@ -14,7 +14,7 @@
 #' with error covariance \eqn{V_j} from the fit, inflated to the F-test
 #' where `metadata(res)$df` is available. The model is \eqn{z_j \sim
 #' \sum_k \pi_k N(\mu_k, T_k + V_j)}, fitted by EM from a k-means start
-#' (`nstart` starts, best likelihood kept). The covariance \eqn{T_k} has
+#' (the best of `nstart` k-means runs). The covariance \eqn{T_k} has
 #' an inverse-Wishart prior centred at the typical error variance, and a
 #' cluster with fewer than \eqn{r + 2} effective members (\eqn{r} the
 #' dimension of the coordinates) is dropped. Cluster covariances are full,
@@ -48,7 +48,7 @@
 #'     defaults to DiffR features.
 #' @param flat Add the flat component.
 #' @param criterion `"ICL"` or `"BIC"`, the criterion that picks `K`.
-#' @param nstart Number of starts of the EM algorithm per `K`.
+#' @param nstart Number of k-means starts for the initial clusters.
 #' @param nfit Number of features used to choose `K`.
 #' @param minProb Smallest posterior probability for a feature to be
 #'     given a cluster; below it `cluster` is `NA`.
@@ -98,7 +98,7 @@ clusterCurves <- function(
   res, K = 2:8, curves = c("difference", "A", "B"),
   features = res$category %in% c("change", "gain", "loss"), flat = TRUE,
   criterion = c("ICL", "BIC"), nstart = 3L, nfit = 5000L, minProb = 0.8,
-  level = 0.95, ngrid = 96L, nthreads = 1L, maxit = 300L, tol = 1e-6
+  level = 0.95, ngrid = 96L, nthreads = 1L, maxit = 100L, tol = 1e-5
 ) {
   curves <- match.arg(curves)
   criterion <- match.arg(criterion)
@@ -134,14 +134,11 @@ clusterCurves <- function(
   if (!length(K)) stop("'K' is too large for the number of features")
 
   sub <- if (J > nfit) sort(sample.int(J, nfit)) else seq_len(J)
-  bestFit <- function(k, i) {
-    f <- lapply(seq_len(nstart), function(s) {
-      p <- .xdInit(Zo[i, , drop = FALSE], Vo[, , i, drop = FALSE], k, flat, tau2)
-      .xdFit(Zo[i, , drop = FALSE], Vo[, , i, drop = FALSE], p, flat, tau2, maxit, tol, nthreads)
-    })
-    f[[which.max(vapply(f, `[[`, 0, "ll"))]]
-  }
-  fits <- lapply(K, bestFit, i = sub)
+  fits <- lapply(K, function(k) {
+    Zs <- Zo[sub, , drop = FALSE]
+    Vs <- Vo[, , sub, drop = FALSE]
+    .xdFit(Zs, Vs, .xdInit(Zs, Vs, k, flat, tau2, nstart), flat, tau2, maxit, tol, nthreads)
+  })
   crit <- do.call(rbind, lapply(seq_along(fits), function(i) {
     f <- fits[[i]]
     k <- ncol(f$mu)
@@ -205,16 +202,16 @@ clusterCurves <- function(
   out
 }
 
-## k-means start for the mixture: cluster covariances are the within
-## covariances less the mean error covariance, floored at the typical error
-## variance tau2; the flat component starts with a tenth of the weight.
-.xdInit <- function(Z, V, k, flat, tau2) {
+## k-means start for the mixture: cluster covariances are the within-cluster
+## covariances (overdispersed, which EM tightens faster than it widens
+## narrow ones), floored at the typical error variance tau2; the flat
+## component starts with a tenth of the weight.
+.xdInit <- function(Z, V, k, flat, tau2, nstart) {
   R <- ncol(Z)
-  cl <- stats::kmeans(Z, k, nstart = 1L, iter.max = 30L)$cluster
-  Vb <- matrix(rowMeans(matrix(V, R * R)), R)
+  cl <- stats::kmeans(Z, k, nstart = nstart, iter.max = 30L)$cluster
   T <- vapply(seq_len(k), function(i) {
-    S <- if (sum(cl == i) > R) stats::cov(Z[cl == i, , drop = FALSE]) else Vb
-    e <- eigen(S - Vb, symmetric = TRUE)
+    S <- if (sum(cl == i) > R) stats::cov(Z[cl == i, , drop = FALSE]) else diag(tau2, R)
+    e <- eigen(S, symmetric = TRUE)
     e$vectors %*% (pmax(e$values, tau2) * t(e$vectors))
   }, matrix(0, R, R))
   w <- tabulate(cl, k) / nrow(Z)

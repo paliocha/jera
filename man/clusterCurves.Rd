@@ -17,8 +17,8 @@ clusterCurves(
   level = 0.95,
   ngrid = 96L,
   nthreads = 1L,
-  maxit = 300L,
-  tol = 1e-06
+  maxit = 100L,
+  tol = 1e-05
 )
 }
 \arguments{
@@ -37,7 +37,7 @@ defaults to DiffR features.}
 
 \item{criterion}{\code{"ICL"} or \code{"BIC"}, the criterion that picks \code{K}.}
 
-\item{nstart}{Number of starts of the EM algorithm per \code{K}.}
+\item{nstart}{Number of k-means starts for the initial clusters.}
 
 \item{nfit}{Number of features used to choose \code{K}.}
 
@@ -83,7 +83,7 @@ so that Euclidean distance is the L2 distance of the centred curves,
 with error covariance \eqn{V_j} from the fit, inflated to the F-test
 where \code{metadata(res)$df} is available. The model is \eqn{z_j \sim
 \sum_k \pi_k N(\mu_k, T_k + V_j)}, fitted by EM from a k-means start
-(\code{nstart} starts, best likelihood kept). The covariance \eqn{T_k} has
+(the best of \code{nstart} k-means runs). The covariance \eqn{T_k} has
 an inverse-Wishart prior centred at the typical error variance, and a
 cluster with fewer than \eqn{r + 2} effective members (\eqn{r} the
 dimension of the coordinates) is dropped. Cluster covariances are full,
