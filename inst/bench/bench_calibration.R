@@ -10,10 +10,10 @@
 #   *_SraRunTable.csv from github.com/bharathananth/FEBSJ-VDA-overestimates
 #   (data/; no licence, so not distributed here).
 # Needs fauxseq and compareRhythms (github.com/bharathananth), and
-# diffFDA installed (R CMD INSTALL .): load_all() compiles without
+# jera installed (R CMD INSTALL .): load_all() compiles without
 # optimisation.
 suppressMessages({
-  library(diffFDA)
+  library(jera)
   library(SummarizedExperiment)
 })
 arms <- commandArgs(TRUE)

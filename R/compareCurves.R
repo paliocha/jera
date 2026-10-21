@@ -327,7 +327,7 @@
 #' res <- compareCurves(se)
 #' table(truth = SummarizedExperiment::rowData(se)$truth, res$category)
 #'
-#' @useDynLib diffFDA, .registration = TRUE
+#' @useDynLib jera, .registration = TRUE
 #' @importFrom Rcpp sourceCpp
 #' @export
 compareCurves <- function(

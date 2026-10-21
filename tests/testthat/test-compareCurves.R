@@ -325,7 +325,7 @@ test_that("curveUncertainty is reproducible across BiocParallel backends", {
 })
 
 test_that("the melica example data are clean counts with clock and ZT axes", {
-  data(melica, package = "diffFDA", envir = environment())
+  data(melica, package = "jera", envir = environment())
   y <- SummarizedExperiment::assay(melica)
   expect_type(y, "integer")
   expect_true(all(rowSums(y) > 0))
@@ -537,7 +537,7 @@ test_that("RUV auto is mash-only and flags discrete sample groups", {
 })
 
 test_that("gain and loss need support for a flat curve in the other group", {
-  call <- diffFDA:::.classify(
+  call <- jera:::.classify(
     rep(TRUE, 3), rep(TRUE, 3), rep(FALSE, 3), rep(TRUE, 3),
     c(TRUE, FALSE, FALSE), rep(FALSE, 3)
   )
@@ -551,7 +551,7 @@ test_that("the simultaneous band of the change curve matches the Wald test", {
   Vd <- array(0, c(2, 2, 2))
   Vd[1, , ] <- Vd[2, , ] <- diag(0.04, 2)
   tg <- seq(0, 24, length.out = 97)[-97]
-  bd <- diffFDA:::.changeBand(b, d, Vd, tg, 0.95)
+  bd <- jera:::.changeBand(b, d, Vd, tg, 0.95)
   ## band excludes zero somewhere iff the Wald statistic exceeds its quantile
   wald <- rowSums(d^2) / 0.04
   expect_identical(apply(bd$lower > 0 | bd$upper < 0, 1, any), wald > qchisq(0.95, 2) * 1.0005 | FALSE)

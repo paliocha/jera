@@ -1,10 +1,10 @@
 ---
-title: "Comparing time courses as functional data with diffFDA"
+title: "Comparing time courses as functional data with jera"
 author: "Martin Paliocha"
 date: "`r Sys.Date()`"
 output: BiocStyle::html_document
 vignette: >
-  %\VignetteIndexEntry{Comparing time courses with diffFDA}
+  %\VignetteIndexEntry{Comparing time courses with jera}
   %\VignetteEngine{knitr::rmarkdown}
   %\VignetteEncoding{UTF-8}
 ---
@@ -22,7 +22,7 @@ produces many false differential rhythmicity (DiffR) calls: a rhythm
 missed in one group reads as a lost or gained rhythm. It also misses
 rhythms that change in amplitude or phase.
 
-`diffFDA` compares the two groups' curves directly. Each feature's log
+`jera` compares the two groups' curves directly. Each feature's log
 mean expression is modelled as `group + group:basis(time)` in a negative
 binomial GLM (edgeR or DESeq2), or, for log-scale data such as qPCR, in a
 linear model (limma). Features are classified as `arrhythmic`, `same`,
@@ -34,7 +34,7 @@ Only simulated data have a known truth, so we use them to show the
 problem. `simulateCurves()` makes 1000 features with known categories.
 
 ```{r simulate}
-library(diffFDA)
+library(jera)
 set.seed(1)
 se <- simulateCurves(1000)
 truth <- SummarizedExperiment::rowData(se)$truth
@@ -44,11 +44,11 @@ rhyB <- qvalue::qvalue(sim$pB)$qvalues < 0.05
 vda <- ifelse(rhyA & !rhyB, "loss", ifelse(rhyB & !rhyA, "gain",
     ifelse(rhyA & rhyB, "both", "arrhythmic")))
 table(truth, vda)                    # Venn-style calls
-table(truth, call = sim$category)    # diffFDA
+table(truth, call = sim$category)    # jera
 ```
 
 VDA never reports `change`, and it calls `same` rhythms gains or losses
-whenever one group's rhythm is missed. diffFDA calls a `gain` only if the
+whenever one group's rhythm is missed. jera calls a `gain` only if the
 data favour a flat curve in the first group over a curve (by the Schwarz
 criterion; for mash, `pGain` above `pChange`). A missed but supported
 rhythm stays a `change`.

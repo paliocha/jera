@@ -4,10 +4,10 @@
 # Each method ranks features by its own evidence for DiffR (features it
 # never calls rank last); power is read off where the true FDP of the top
 # features reaches 5% and 10%, and at the method's own nominal 5% calls.
-# Needs fauxseq and compareRhythms (github.com/bharathananth) and diffFDA
+# Needs fauxseq and compareRhythms (github.com/bharathananth) and jera
 # installed (R CMD INSTALL .).
 suppressMessages({
-  library(diffFDA)
+  library(jera)
   library(SummarizedExperiment)
 })
 reps <- as.integer(commandArgs(TRUE))

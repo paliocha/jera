@@ -2,26 +2,26 @@
 # Generator token: 10BE3573-1514-4C36-9D1C-5A225CD40393
 
 .mixLoglik <- function(Z, V, U, nthreads = 1L) {
-    .Call(`_diffFDA_mixLoglik`, Z, V, U, nthreads)
+    .Call(`_jera_mixLoglik`, Z, V, U, nthreads)
 }
 
 .mixPosteriorMean <- function(Z, V, U, W, nthreads = 1L) {
-    .Call(`_diffFDA_mixPosteriorMean`, Z, V, U, W, nthreads)
+    .Call(`_jera_mixPosteriorMean`, Z, V, U, W, nthreads)
 }
 
 .cholInverse <- function(A, nthreads = 1L) {
-    .Call(`_diffFDA_cholInverse`, A, nthreads)
+    .Call(`_jera_cholInverse`, A, nthreads)
 }
 
 .equivP <- function(Z, V, delta2, nthreads = 1L) {
-    .Call(`_diffFDA_equivP`, Z, V, delta2, nthreads)
+    .Call(`_jera_equivP`, Z, V, delta2, nthreads)
 }
 
 .mixLfsr <- function(Z, V, U, W, A, nthreads = 1L) {
-    .Call(`_diffFDA_mixLfsr`, Z, V, U, W, A, nthreads)
+    .Call(`_jera_mixLfsr`, Z, V, U, W, A, nthreads)
 }
 
 .xdStep <- function(Z, V, Mu, Tc, pi, flat, nthreads = 1L) {
-    .Call(`_diffFDA_xdStep`, Z, V, Mu, Tc, pi, flat, nthreads)
+    .Call(`_jera_xdStep`, Z, V, Mu, Tc, pi, flat, nthreads)
 }
 

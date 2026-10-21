@@ -1,4 +1,4 @@
 library(testthat)
-library(diffFDA)
+library(jera)
 
-test_check("diffFDA")
+test_check("jera")

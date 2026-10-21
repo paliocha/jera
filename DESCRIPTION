@@ -1,22 +1,25 @@
-Package: diffFDA
+Package: jera
 Title: Differential Rhythmicity and Time-Course Analysis as Functional Data
 Version: 0.99.0
 Authors@R:
     person("Martin", "Paliocha", email = "martin.paliocha@nmbu.no",
         role = c("aut", "cre"),
         comment = c(ORCID = "0000-0001-6717-1021"))
-Description: Compares omics time courses between two conditions by treating
-    each feature's expression profile as a curve in a basis of time
-    (Fourier harmonics, periodic B-splines, or B-splines). Following
-    Pelikan et al. (2022) <doi:10.1111/febs.16095>, rhythms are compared
-    directly rather than via Venn diagrams of per-condition rhythm lists,
-    and features are classified as gaining, losing, changing, or keeping
-    the same rhythm, either by hypothesis testing or by BIC model
-    selection. Extending the cosinor model to richer bases handles
-    non-sinusoidal waveforms and non-periodic time courses, and
-    functional effect sizes (curve amplitude, peak time, L2 distance,
-    registered phase shift) separate phase from shape changes. Count data
-    are modelled with edgeR or DESeq2.
+Description: jera (Joint Empirical-Bayes Rhythm Analysis; named after the
+    year rune) compares omics time courses between two conditions, diel or
+    seasonal, by treating each feature's expression profile as a curve in
+    a basis of time (Fourier harmonics or B-splines). Following Pelikan et
+    al. (2022) <doi:10.1111/febs.16095>, rhythms are compared directly
+    rather than via Venn diagrams of per-condition rhythm lists, and
+    features are classified as arrhythmic, same, change, gain or loss.
+    Both curves are shrunk jointly by multivariate adaptive shrinkage with
+    category-structured priors (Urbut et al. 2019
+    <doi:10.1038/s41588-018-0268-8>); hypothesis tests with Storey
+    q-values and equivalence tests are available. Count data are modelled
+    with edgeR or DESeq2 and log-scale data with limma. Replicate variance
+    is propagated to functional effect sizes (amplitude, peak, onset
+    times, L2 distance, phase shift), repeated individuals get random
+    curves, and unwanted variation is removed from replicate sets.
 License: GPL-3
 Encoding: UTF-8
 Depends: R (>= 4.6.0)

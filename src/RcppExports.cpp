@@ -12,7 +12,7 @@ Rcpp::Rostream<false>& Rcpp::Rcerr = Rcpp::Rcpp_cerr_get();
 
 // mixLoglik
 Rcpp::NumericMatrix mixLoglik(const Rcpp::NumericMatrix& Z, const Rcpp::NumericVector& V, const Rcpp::NumericVector& U, int nthreads);
-RcppExport SEXP _diffFDA_mixLoglik(SEXP ZSEXP, SEXP VSEXP, SEXP USEXP, SEXP nthreadsSEXP) {
+RcppExport SEXP _jera_mixLoglik(SEXP ZSEXP, SEXP VSEXP, SEXP USEXP, SEXP nthreadsSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
@@ -26,7 +26,7 @@ END_RCPP
 }
 // mixPosteriorMean
 Rcpp::NumericMatrix mixPosteriorMean(const Rcpp::NumericMatrix& Z, const Rcpp::NumericVector& V, const Rcpp::NumericVector& U, const Rcpp::NumericMatrix& W, int nthreads);
-RcppExport SEXP _diffFDA_mixPosteriorMean(SEXP ZSEXP, SEXP VSEXP, SEXP USEXP, SEXP WSEXP, SEXP nthreadsSEXP) {
+RcppExport SEXP _jera_mixPosteriorMean(SEXP ZSEXP, SEXP VSEXP, SEXP USEXP, SEXP WSEXP, SEXP nthreadsSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
@@ -41,7 +41,7 @@ END_RCPP
 }
 // cholInverse
 Rcpp::NumericVector cholInverse(const Rcpp::NumericVector& A, int nthreads);
-RcppExport SEXP _diffFDA_cholInverse(SEXP ASEXP, SEXP nthreadsSEXP) {
+RcppExport SEXP _jera_cholInverse(SEXP ASEXP, SEXP nthreadsSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
@@ -53,7 +53,7 @@ END_RCPP
 }
 // equivP
 Rcpp::NumericVector equivP(const Rcpp::NumericMatrix& Z, const Rcpp::NumericVector& V, double delta2, int nthreads);
-RcppExport SEXP _diffFDA_equivP(SEXP ZSEXP, SEXP VSEXP, SEXP delta2SEXP, SEXP nthreadsSEXP) {
+RcppExport SEXP _jera_equivP(SEXP ZSEXP, SEXP VSEXP, SEXP delta2SEXP, SEXP nthreadsSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
@@ -67,7 +67,7 @@ END_RCPP
 }
 // mixLfsr
 Rcpp::NumericMatrix mixLfsr(const Rcpp::NumericMatrix& Z, const Rcpp::NumericVector& V, const Rcpp::NumericVector& U, const Rcpp::NumericMatrix& W, const Rcpp::NumericMatrix& A, int nthreads);
-RcppExport SEXP _diffFDA_mixLfsr(SEXP ZSEXP, SEXP VSEXP, SEXP USEXP, SEXP WSEXP, SEXP ASEXP, SEXP nthreadsSEXP) {
+RcppExport SEXP _jera_mixLfsr(SEXP ZSEXP, SEXP VSEXP, SEXP USEXP, SEXP WSEXP, SEXP ASEXP, SEXP nthreadsSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
@@ -83,7 +83,7 @@ END_RCPP
 }
 // xdStep
 Rcpp::List xdStep(const Rcpp::NumericMatrix& Z, const Rcpp::NumericVector& V, const Rcpp::NumericMatrix& Mu, const Rcpp::NumericVector& Tc, const Rcpp::NumericVector& pi, bool flat, int nthreads);
-RcppExport SEXP _diffFDA_xdStep(SEXP ZSEXP, SEXP VSEXP, SEXP MuSEXP, SEXP TcSEXP, SEXP piSEXP, SEXP flatSEXP, SEXP nthreadsSEXP) {
+RcppExport SEXP _jera_xdStep(SEXP ZSEXP, SEXP VSEXP, SEXP MuSEXP, SEXP TcSEXP, SEXP piSEXP, SEXP flatSEXP, SEXP nthreadsSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
@@ -100,16 +100,16 @@ END_RCPP
 }
 
 static const R_CallMethodDef CallEntries[] = {
-    {"_diffFDA_mixLoglik", (DL_FUNC) &_diffFDA_mixLoglik, 4},
-    {"_diffFDA_mixPosteriorMean", (DL_FUNC) &_diffFDA_mixPosteriorMean, 5},
-    {"_diffFDA_cholInverse", (DL_FUNC) &_diffFDA_cholInverse, 2},
-    {"_diffFDA_equivP", (DL_FUNC) &_diffFDA_equivP, 4},
-    {"_diffFDA_mixLfsr", (DL_FUNC) &_diffFDA_mixLfsr, 6},
-    {"_diffFDA_xdStep", (DL_FUNC) &_diffFDA_xdStep, 7},
+    {"_jera_mixLoglik", (DL_FUNC) &_jera_mixLoglik, 4},
+    {"_jera_mixPosteriorMean", (DL_FUNC) &_jera_mixPosteriorMean, 5},
+    {"_jera_cholInverse", (DL_FUNC) &_jera_cholInverse, 2},
+    {"_jera_equivP", (DL_FUNC) &_jera_equivP, 4},
+    {"_jera_mixLfsr", (DL_FUNC) &_jera_mixLfsr, 6},
+    {"_jera_xdStep", (DL_FUNC) &_jera_xdStep, 7},
     {NULL, NULL, 0}
 };
 
-RcppExport void R_init_diffFDA(DllInfo *dll) {
+RcppExport void R_init_jera(DllInfo *dll) {
     R_registerRoutines(dll, NULL, CallEntries, NULL, NULL);
     R_useDynamicSymbols(dll, FALSE);
 }

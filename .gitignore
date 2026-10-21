@@ -9,3 +9,4 @@ Melica/
 *.so
 *.dll
 inst/bench/ref.rds
+.claude/
