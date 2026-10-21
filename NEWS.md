@@ -18,3 +18,9 @@
   its samples as replicates counts as independent evidence. Individuals
   whose curves stand out are reported in `metadata(res)$outlierIndividuals`.
   `simulateCurves(individualSD = )` simulates individual effects.
+* `permuteIndividuals()` and `leaveOneOut()`: diagnostics for repeated-measures
+  designs. The first refits with whole individuals reassigned between the
+  groups (DiffR calls that individual differences alone produce: `falseShare`,
+  empirical `p`, per-feature `nullFreq`); the second refits without each
+  individual in turn and reports DiffR calls that hinge on one individual
+  (`stable`, `driver`).

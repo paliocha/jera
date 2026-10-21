@@ -278,6 +278,32 @@ fpm <- functionalPCA(mres, curves = "mash", scale = TRUE)
 round(fpm$varExplained, 3)
 ```
 
+# Checking results against your individuals
+
+With repeated individuals (trees, plants sampled at every time), a few
+individuals can carry a result. Two functions check this by refitting
+[compareCurves()] with the same arguments, and are recommended for every
+repeated-measures design (for single samples, pass a column of sample ids
+as the units). `permuteIndividuals()` reassigns whole individuals to the
+two groups, keeping the group sizes; the DiffR calls in these mixed splits
+cannot come from the groups, so their number relative to the real split
+(`falseShare`, an upper bound, as mixed groups keep part of a true
+effect) and the empirical `p` say how far individual differences alone
+reach. `leaveOneOut()` refits without each individual in turn and names
+the individual (`driver`) behind each DiffR call that does not survive
+(`stable = FALSE`). Both are diagnostics, not corrections. The example
+uses few splits to be fast; use the default `nmax = 50` in practice.
+
+```{r individuals}
+set.seed(2)
+ise <- simulateCurves(200, nRep = 3, individualSD = 0.3)
+perm <- permuteIndividuals(ise, "individual", method = "test", ruv = FALSE, nmax = 5)
+perm[, c("units", "real", "diffR")]
+S4Vectors::metadata(perm)[c("falseShare", "p")]
+loo <- leaveOneOut(ise, "individual", method = "test", ruv = FALSE)
+table(stable = loo$stable, driver = loo$driver, useNA = "ifany")
+```
+
 # Log-scale data: qPCR and microarrays
 
 `engine = "limma"` fits the same model to data on a log scale, such as
