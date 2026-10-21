@@ -35,7 +35,8 @@ Imports:
     S4Vectors,
     splines,
     stats,
-    SummarizedExperiment
+    SummarizedExperiment,
+    utils
 Suggests:
     BiocStyle,
     knitr,

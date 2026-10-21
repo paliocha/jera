@@ -1,0 +1,213 @@
+## Fits compareCurves() on `se` with the group column relabelled (`labels`)
+## and/or the columns `keep`; returns only category and qDiff, and the
+## messages of its warnings as the attribute "warnings"
+.refitLabels <- function(se, args, group, labels = NULL, keep = NULL) {
+  if (!is.null(keep)) se <- se[, keep]
+  if (!is.null(labels)) se[[group]] <- labels
+  w <- character()
+  res <- withCallingHandlers(
+    do.call(compareCurves, c(list(se), args, list(group = group))),
+    warning = function(cnd) {
+      w <<- c(w, conditionMessage(cnd))
+      invokeRestart("muffleWarning")
+    }
+  )
+  out <- S4Vectors::DataFrame(
+    category = res$category, qDiff = res$qDiff, row.names = rownames(res)
+  )
+  attr(out, "warnings") <- w
+  out
+}
+
+## Individuals (units) of a design nested in the two groups
+.units <- function(se, individual, group) {
+  cd <- SummarizedExperiment::colData(se)
+  if (is.null(cd[[individual]]) || anyNA(cd[[individual]])) {
+    stop("colData column '", individual, "' must exist without NAs")
+  }
+  ind <- factor(cd[[individual]])
+  g <- factor(cd[[group]])
+  if (nlevels(g) != 2L || anyNA(g)) {
+    stop("colData column '", group, "' must have exactly two levels")
+  }
+  if (any(rowSums(table(ind, g) > 0) > 1)) {
+    stop("individuals must be nested in the groups")
+  }
+  list(ind = ind, unitGroup = g[match(levels(ind), ind)])
+}
+
+## Units (indices) of the first group in the real split, then in the other
+## splits with the same group sizes: all of them if there are at most nmax
+## (without mirror images for equal sizes, which keep unit 1 in the first
+## group), else nmax - 1 random ones
+.splits <- function(n, real, nmax) {
+  n1 <- length(real)
+  half <- 2L * n1 == n
+  canon <- function(s) sort(if (half && !1L %in% s) seq_len(n)[-s] else s)
+  real <- canon(real)
+  if (choose(n, n1) / (1 + half) <= nmax) {
+    all <- if (half) {
+      lapply(utils::combn(seq_len(n - 1L) + 1L, n1 - 1L, simplify = FALSE), function(s) c(1L, s))
+    } else {
+      utils::combn(n, n1, simplify = FALSE)
+    }
+    return(c(list(real), Filter(function(s) !identical(s, real), all)))
+  }
+  out <- list(real)
+  keys <- paste(real, collapse = " ")
+  while (length(out) < nmax) {
+    s <- canon(sample.int(n, n1))
+    k <- paste(s, collapse = " ")
+    if (!k %in% keys) {
+      out[[length(out) + 1L]] <- s
+      keys <- c(keys, k)
+    }
+  }
+  out
+}
+
+#' Permuting individuals between the groups
+#'
+#' A diagnostic for repeated-measures designs: refits [compareCurves()]
+#' with whole individuals (trees, plants; or single samples) reassigned to
+#' the two groups, keeping the group sizes. Individuals keep their own
+#' curves, so the DiffR calls in these mixed splits come from differences
+#' between individuals and not from the groups; their number says how many
+#' calls such differences alone can give.
+#'
+#' The units are the levels of the `colData` column `individual`, which
+#' must be nested in the groups; for a design without repeated individuals
+#' pass a column of sample ids. All reassignments of the units that keep
+#' the group sizes are fitted (without mirror images for equal sizes) if
+#' there are at most `nmax` of them; otherwise `nmax - 1` random ones and
+#' the real split.
+#'
+#' Mixed splits keep part of any true group effect (a mixed group still
+#' contains some units of each group), so `falseShare` is an upper bound
+#' of the share of calls that individual differences can explain. It is a
+#' diagnostic, not a correction, and `p` is an empirical p-value of the
+#' number of DiffR features, not of any one feature.
+#'
+#' @param se A `SummarizedExperiment` for [compareCurves()].
+#' @param individual Name of the `colData` column of the units.
+#' @param group Name of the `colData` column of the two groups.
+#' @param ... Further arguments of [compareCurves()] (for example `method`,
+#'     `engine`, `ruv`).
+#' @param random If `TRUE`, `individual` is also passed to
+#'     [compareCurves()] for random individual curves (it cannot be
+#'     given in `...`).
+#' @param nmax Maximum number of splits, including the real one.
+#' @param seed Seed for the random splits; the user's random number state
+#'     is restored.
+#' @param BPPARAM A [BiocParallel::BiocParallelParam] for the fits.
+#'
+#' @return A `DataFrame` with one row per split: `units` (the units of the
+#'     first group, collapsed with `+`), `real`, the number of features
+#'     per category and `diffR` (change, gain and loss). `metadata()`
+#'     holds `falseShare` (median `diffR` of the mixed splits over the
+#'     real `diffR`), `p` (empirical: (1 + mixed splits with `diffR` at
+#'     least the real one) / (1 + mixed splits)), `nullFreq` (per feature,
+#'     the share of mixed splits in which it is DiffR) and `warnings`
+#'     (messages of the warnings of the fits).
+#'
+#' @examples
+#' set.seed(1)
+#' se <- simulateCurves(300, nRep = 3, individualSD = 0.3)
+#' res <- permuteIndividuals(se, "individual",
+#'   method = "test", ruv = FALSE, nmax = 5
+#' )
+#' res
+#' S4Vectors::metadata(res)$falseShare
+#'
+#' @export
+permuteIndividuals <- function(se, individual, group = "group", ...,
+                               random = FALSE, nmax = 50L, seed = 1L,
+                               BPPARAM = BiocParallel::SerialParam()) {
+  u <- .units(se, individual, group)
+  .withSeed(seed)
+  n <- nlevels(u$ind)
+  lev <- levels(u$unitGroup)
+  sp <- .splits(n, which(u$unitGroup == lev[1L]), nmax)
+  if (length(sp) < 2L) stop("the design has no other split of the individuals")
+  args <- c(list(...), if (random) list(individual = individual))
+  fits <- BiocParallel::bplapply(sp, function(s) {
+    lab <- factor(ifelse(seq_len(n) %in% s, lev[1L], lev[2L]), lev)
+    .refitLabels(se, args, group, lab[u$ind])
+  }, BPPARAM = BPPARAM)
+  cnt <- t(vapply(fits, function(f) tabulate(f$category, 5L), integer(5L)))
+  colnames(cnt) <- .categories
+  res <- S4Vectors::DataFrame(
+    units = vapply(sp, function(s) paste(levels(u$ind)[s], collapse = "+"), ""),
+    real = seq_along(sp) == 1L, cnt, diffR = rowSums(cnt[, 3:5])
+  )
+  mixed <- !res$real
+  S4Vectors::metadata(res) <- list(
+    falseShare = stats::median(res$diffR[mixed]) / res$diffR[1L],
+    p = (1 + sum(res$diffR[mixed] >= res$diffR[1L])) / (1 + sum(mixed)),
+    nullFreq = rowMeans(vapply(
+      fits[mixed], function(f) f$category %in% .categories[3:5],
+      logical(nrow(fits[[1L]]))
+    )),
+    warnings = unique(unlist(lapply(fits, attr, "warnings")))
+  )
+  res
+}
+
+#' Leaving out one individual at a time
+#'
+#' A diagnostic for repeated-measures designs: fits [compareCurves()] on
+#' the full data and again without each individual in turn, and reports
+#' which DiffR calls hinge on a single individual (an atypical tree or
+#' plant) and which individual that is. Every group must keep at least two
+#' individuals in each leave-out.
+#'
+#' @inheritParams permuteIndividuals
+#'
+#' @return A `DataFrame` with one row per feature: `category` (full fit),
+#'     `qDiffMax` (largest `qDiff` over the leave-outs; `NA` if the feature
+#'     was filtered in one of them), `stable` (DiffR, i.e. change, gain or
+#'     loss, in the full fit and in every leave-out) and `driver` (for
+#'     features DiffR in the full fit but not stable, the individual whose
+#'     removal loses the call, the one with the largest `qDiff` if several;
+#'     otherwise `NA`). `metadata()` holds `warnings`, the messages of the
+#'     warnings of the fits.
+#'
+#' @examples
+#' set.seed(1)
+#' se <- simulateCurves(300, nRep = 3, individualSD = 0.3)
+#' res <- leaveOneOut(se, "individual", method = "test", ruv = FALSE)
+#' table(res$stable, res$driver, useNA = "ifany")
+#'
+#' @export
+leaveOneOut <- function(se, individual, group = "group", ..., random = FALSE,
+                        BPPARAM = BiocParallel::SerialParam()) {
+  u <- .units(se, individual, group)
+  units <- levels(u$ind)
+  if (any(table(u$unitGroup) < 3L)) {
+    stop("leaving out an individual would leave fewer than 2 in a group")
+  }
+  args <- c(list(...), if (random) list(individual = individual))
+  fits <- BiocParallel::bplapply(c(list(NULL), units), function(i) {
+    .refitLabels(se, args, group, keep = if (!is.null(i)) u$ind != i)
+  }, BPPARAM = BPPARAM)
+  full <- fits[[1L]]
+  diffR <- function(f) f$category %in% .categories[3:5]
+  D <- vapply(fits[-1L], diffR, logical(nrow(full)))
+  Q <- vapply(fits[-1L], function(f) f$qDiff, numeric(nrow(full)))
+  D <- matrix(D, nrow(full))
+  Q <- matrix(Q, nrow(full))
+  stable <- diffR(full) & rowSums(D) == length(units)
+  ## the units whose removal loses the call, ranked by qDiff (filtered last)
+  score <- ifelse(D, -Inf, ifelse(is.na(Q), -1, Q))
+  res <- S4Vectors::DataFrame(
+    category = full$category,
+    qDiffMax = apply(Q, 1L, max),
+    stable = stable,
+    driver = ifelse(diffR(full) & !stable, units[max.col(score, "first")], NA_character_),
+    row.names = rownames(full)
+  )
+  S4Vectors::metadata(res) <- list(
+    warnings = unique(unlist(lapply(fits, attr, "warnings")))
+  )
+  res
+}
