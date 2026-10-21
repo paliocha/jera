@@ -39,7 +39,8 @@ A list with \code{values} (eigenvalues), \code{varExplained} (fraction of
 total variance), \code{scores} and \code{scoreSE} (features x components),
 \code{grid}, \code{harmonics} (eigenfunctions on \code{grid}, one column per
 component) and \code{meanCurve}. Scores can be clustered directly, e.g.
-with \code{\link[stats:kmeans]{stats::kmeans()}}.
+with \code{\link[stats:kmeans]{stats::kmeans()}}, which ignores the scores' uncertainty;
+\code{\link[=clusterCurves]{clusterCurves()}} clusters the curves with it.
 }
 \description{
 Principal components of the fitted time courses as elements of

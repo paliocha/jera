@@ -449,7 +449,6 @@ test_that("limma engine calls a rhythm undetected in the other group loss", {
   y[2, sample(ncol(y), 3)] <- NA # scattered missing values
   SummarizedExperiment::assay(se) <- y
   for (method in c("test", "mash")) {
-
     res <- compareCurves(se, engine = "limma", method = method)
     expect_identical(as.character(res$category[1]), "loss")
     expect_true(is.na(res$ampB[1]))
@@ -538,8 +537,10 @@ test_that("RUV auto is mash-only and flags discrete sample groups", {
 })
 
 test_that("gain and loss need support for a flat curve in the other group", {
-  call <- diffFDA:::.classify(rep(TRUE, 3), rep(TRUE, 3), rep(FALSE, 3), rep(TRUE, 3),
-    c(TRUE, FALSE, FALSE), rep(FALSE, 3))
+  call <- diffFDA:::.classify(
+    rep(TRUE, 3), rep(TRUE, 3), rep(FALSE, 3), rep(TRUE, 3),
+    c(TRUE, FALSE, FALSE), rep(FALSE, 3)
+  )
   expect_identical(call, c("gain", "change", "change"))
 })
 
@@ -565,4 +566,21 @@ test_that("a degraded library is flagged by its residual profile", {
   res <- suppressWarnings(compareCurves(se, method = "test"))
   o <- S4Vectors::metadata(res)$outliers
   expect_identical(which(o$flagged), 7L)
+})
+
+test_that("mash results are those of the inline coordinate code", {
+  ## reference values from before .curveCoords, .tInflate and
+  ## .shiftMatrix were extracted from .mashJoint
+  set.seed(1)
+  res <- suppressMessages(compareCurves(simulateCurves(150)))
+  m <- S4Vectors::metadata(res)$mash
+  expect_equal(as.vector(m$pi), c(
+    0, 0.72, 0.0685190133, 0.0769349880, 0.1345459986
+  ), tolerance = 1e-8)
+  expect_equal(sum(res$l2Shrunk, na.rm = TRUE), 34.4279886425, tolerance = 1e-8)
+  expect_equal(sum(m$lfsr, na.rm = TRUE), 10000.4373104048, tolerance = 1e-8)
+  expect_equal(
+    sum(abs(m$posteriorDiff), na.rm = TRUE), 61.8476219343,
+    tolerance = 1e-8
+  )
 })

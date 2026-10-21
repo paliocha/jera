@@ -26,6 +26,46 @@
   q
 }
 
+## Orthonormal coordinates z = c M of the coefficients i of every feature
+## (rows) and their covariances t(M) V M as an R x R x J array. fit holds
+## coef (J x p) and vcov (J x p x p), as in the fit and in metadata(res).
+.curveCoords <- function(fit, M, i, rows = TRUE) {
+  list(
+    Z = fit$coef[rows, i, drop = FALSE] %*% M,
+    V = aperm(.sandwich(fit$vcov[rows, i, i, drop = FALSE], t(M)), c(2, 3, 1))
+  )
+}
+
+## The covariance is estimated (quasi-likelihood scale on df_j residual +
+## prior degrees of freedom), so z_j is heavier-tailed than N(0, V_j):
+## inflate V_j (R x R x J) so that its Wald statistic W_j keeps the
+## p-value it has as F(R, df_j) (the multivariate form of mashr's
+## Shat = Bhat / qnorm(p / 2) for t statistics). NULL df: no inflation.
+.tInflate <- function(Z, V, df, nthreads = 1L) {
+  R <- ncol(Z)
+  if (is.null(df)) return(V)
+  W <- rowSums(Z[, rep(seq_len(R), R), drop = FALSE] *
+    Z[, rep(seq_len(R), each = R), drop = FALSE] *
+    t(matrix(.cholInverse(V, nthreads), R * R)))
+  k <- W / stats::qchisq(
+    stats::pf(W / R, R, df, lower.tail = FALSE, log.p = TRUE),
+    R, lower.tail = FALSE, log.p = TRUE
+  )
+  V * rep(ifelse(is.finite(k) & k > 1, k, 1), each = R * R)
+}
+
+## Rotation of the Fourier coefficients (cos, sin per harmonic) that shifts
+## the curve in time by tau.
+.shiftMatrix <- function(basis, tau) {
+  Rm <- diag(2L * basis$K)
+  for (h in seq_len(basis$K)) {
+    th <- 2 * pi * h * tau / basis$period
+    Rm[c(h, basis$K + h), c(h, basis$K + h)] <-
+      matrix(c(cos(th), sin(th), -sin(th), cos(th)), 2)
+  }
+  Rm
+}
+
 ## Joint multivariate adaptive shrinkage of both group curves. Each
 ## feature's pair of curves (A, B) is expressed in L2-orthonormal
 ## coordinates with its own error covariance, and the prior is a mixture
@@ -39,39 +79,14 @@
 .mashJoint <- function(fit, basis, iA, iB, ngrid, nthreads = 1L) {
   gr <- .centredGram(basis)
   K <- length(iA)
-  R <- 2L * K
   iAB <- c(iA, iB)
-  M <- kronecker(diag(2), gr$Gh)
-  Z <- fit$coef[, iAB, drop = FALSE] %*% M
-  V <- aperm(.sandwich(fit$vcov[, iAB, iAB, drop = FALSE], t(M)), c(2, 3, 1))
-  ## the covariance is estimated (quasi-likelihood scale on df_j residual
-  ## + prior degrees of freedom), so z_j is heavier-tailed than N(0, V_j):
-  ## inflate V_j so that its Wald statistic W_j keeps the p-value it has
-  ## as F(R, df_j) (the multivariate form of mashr's
-  ## Shat = Bhat / qnorm(p / 2) for t statistics)
-  if (!is.null(fit$df)) {
-    W <- rowSums(Z[, rep(seq_len(R), R), drop = FALSE] *
-      Z[, rep(seq_len(R), each = R), drop = FALSE] *
-      t(matrix(.cholInverse(V, nthreads), R * R)))
-    k <- W / stats::qchisq(
-      stats::pf(W / R, R, fit$df, lower.tail = FALSE, log.p = TRUE),
-      R, lower.tail = FALSE, log.p = TRUE
-    )
-    V <- V * rep(ifelse(is.finite(k) & k > 1, k, 1), each = R * R)
-  }
+  cc <- .curveCoords(fit, kronecker(diag(2), gr$Gh), iAB)
+  Z <- cc$Z
+  V <- .tInflate(Z, cc$V, fit$df, nthreads)
   O <- matrix(0, K, K)
   S <- diag(K)
   blk <- function(a, b, c, d) rbind(cbind(a, b), cbind(c, d))
   shift <- function(T) blk(S, S %*% t(T), T %*% S, T %*% S %*% t(T))
-  rot <- function(tau) { # phase shift by tau: rotate each harmonic
-    Rm <- diag(K)
-    for (h in seq_len(basis$K)) {
-      th <- 2 * pi * h * tau / basis$period
-      Rm[c(h, basis$K + h), c(h, basis$K + h)] <-
-        matrix(c(cos(th), sin(th), -sin(th), cos(th)), 2)
-    }
-    Rm
-  }
   base <- c(list(S), lapply(seq_len(K), function(i) `[<-`(O, i, i, 1)))
   Ul <- c(
     unlist(lapply(base, function(B) list(
@@ -83,7 +98,7 @@
     lapply(c(change = 0.5, change = 2), function(a) shift(a * S)),
     if (basis$type == "fourier") {
       lapply(c(change = -6, change = -3, change = 3, change = 6), function(tau) {
-        shift(rot(tau * basis$period / 24))
+        shift(.shiftMatrix(basis, tau * basis$period / 24))
       })
     }
   )

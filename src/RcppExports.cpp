@@ -81,6 +81,23 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
+// xdStep
+Rcpp::List xdStep(const Rcpp::NumericMatrix& Z, const Rcpp::NumericVector& V, const Rcpp::NumericMatrix& Mu, const Rcpp::NumericVector& T, const Rcpp::NumericVector& pi, bool flat, int nthreads);
+RcppExport SEXP _diffFDA_xdStep(SEXP ZSEXP, SEXP VSEXP, SEXP MuSEXP, SEXP TSEXP, SEXP piSEXP, SEXP flatSEXP, SEXP nthreadsSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< const Rcpp::NumericMatrix& >::type Z(ZSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::NumericVector& >::type V(VSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::NumericMatrix& >::type Mu(MuSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::NumericVector& >::type T(TSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::NumericVector& >::type pi(piSEXP);
+    Rcpp::traits::input_parameter< bool >::type flat(flatSEXP);
+    Rcpp::traits::input_parameter< int >::type nthreads(nthreadsSEXP);
+    rcpp_result_gen = Rcpp::wrap(xdStep(Z, V, Mu, T, pi, flat, nthreads));
+    return rcpp_result_gen;
+END_RCPP
+}
 
 static const R_CallMethodDef CallEntries[] = {
     {"_diffFDA_mixLoglik", (DL_FUNC) &_diffFDA_mixLoglik, 4},
@@ -88,6 +105,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"_diffFDA_cholInverse", (DL_FUNC) &_diffFDA_cholInverse, 2},
     {"_diffFDA_equivP", (DL_FUNC) &_diffFDA_equivP, 4},
     {"_diffFDA_mixLfsr", (DL_FUNC) &_diffFDA_mixLfsr, 6},
+    {"_diffFDA_xdStep", (DL_FUNC) &_diffFDA_xdStep, 7},
     {NULL, NULL, 0}
 };
 

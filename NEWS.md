@@ -10,3 +10,4 @@
   (wider intervals for few replicates).
 * `shift` and `l2Registered` for B-spline bases: translation registration
   within `timeBasis(maxShift =)` (default a quarter of the time range).
+* `clusterCurves()`: clustering of fitted curves by extreme deconvolution, with per-feature uncertainty.

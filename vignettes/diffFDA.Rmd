@@ -165,6 +165,22 @@ With cosinor fits every change curve is a sinusoid, so two components
 (cosine and sine, i.e. phase) explain all variance; richer bases give
 components that also describe waveform shape.
 
+`clusterCurves()` clusters the fitted curves by extreme deconvolution
+(Bovy, Hogg and Roweis 2011), a Gaussian mixture that takes each curve's
+estimation covariance into account, so a noisy gene is assigned softly
+instead of being forced into the nearest centre. The number of clusters
+is chosen by ICL, clusters are numbered by the peak time of their mean
+curve, and `metadata()` has the gene lists (`members`, `universe`) for
+enrichment analysis:
+
+```{r cluster, fig.width = 4, fig.height = 3}
+cc <- clusterCurves(res, K = 2:4, nstart = 1)
+table(cc$cluster, useNA = "ifany")
+md <- S4Vectors::metadata(cc)
+matplot(md$grid, md$meanCurve, type = "l", lty = 1, xlab = "time",
+    ylab = "change in log2 expression")
+```
+
 # Empirical Bayes: mash
 
 `method = "mash"` is the empirical Bayes counterpart of model selection.
