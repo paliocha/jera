@@ -217,6 +217,9 @@
   Vs <- Ainv * s2
   Vt <- .bmm(.bmm(Ainv, array(N, c(J, p, p))), Ainv) * tau2
   V <- Vs + Vt
+  ## a nearly separated fit (A nearly singular) times a large tau2 breaks
+  ## down numerically (negative variances): such features are not estimable
+  V[rowSums(matrix(V, J)[, (seq_len(p) - 1) * (p + 1) + 1, drop = FALSE] < 0, na.rm = TRUE) > 0, , ] <- NA
   nuS <- dfW + sq$df.prior
   nuT <- dfM + sq2$df.prior
   ## Satterthwaite: the strata's shares of the contrast's variance
