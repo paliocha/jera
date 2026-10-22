@@ -176,13 +176,17 @@
 #'     Not available for `method = "select"`. Without repeated individuals
 #'     the fit is unchanged.
 #'     An individual not sampled over part of the time course (a gap
-#'     between its sampling times more than twice the largest gap of the
-#'     design) is warned about and left out of the between-individual
-#'     variance: its curve is extrapolated there, and in a null split of
-#'     unevenly sampled trees this kept false calls in the hundreds.
-#'     Use at least three individuals per group: with two, the between-
-#'     individual variance rests on too few degrees of freedom and the
-#'     tests are anti-conservative (warned).
+#'     between its sampling times more than twice that of the median
+#'     individual, or more than half the course) is warned about and left
+#'     out of the between-individual variance: its curve is extrapolated
+#'     there, and in a null split of unevenly sampled trees this kept false
+#'     calls in the hundreds. The between-individual variance is pooled
+#'     over the groups and needs two individuals with their own curve
+#'     (sampled over the whole course at enough distinct times for the
+#'     basis) in a group. With fewer than two in a group, or fewer than
+#'     two degrees of freedom in all, the tests rely on that variance being
+#'     equal in the two groups and are anti-conservative where it is not
+#'     (warned).
 #' @param basis A [timeBasis()].
 #' @param method `"mash"` (default), `"test"` or `"select"`.
 #' @param engine `"edgeR"` (quasi-likelihood F-tests) or `"DESeq2"`
@@ -369,9 +373,10 @@ compareCurves <- function(
   if (!is.null(techRep)) {
     id <- factor(cd[[techRep]], unique(cd[[techRep]]))
     keep <- !duplicated(id)
-    if (any(cd[[time]] != cd[[time]][keep][id]) ||
-      any(cd[[group]] != cd[[group]][keep][id])) {
-      stop("technical replicates must share time and group")
+    differs <- function(v) any(as.character(v) != as.character(v)[keep][id], na.rm = TRUE)
+    if (differs(cd[[time]]) || differs(cd[[group]]) ||
+      (!is.null(individual) && differs(cd[[individual]]))) {
+      stop("technical replicates must share time, group and individual")
     }
     y <- if (engine == "limma") {
       ## log scale: average the observed technical replicates
@@ -418,20 +423,6 @@ compareCurves <- function(
     if (nlevels(id) < 3L) {
       stop("random individual curves need at least three individuals")
     }
-    covered <- .coverage(tt, id, basis)
-    nCov <- tapply(covered, g[match(levels(id), id)], sum)
-    if (any(nCov < 3L)) {
-      warning(sprintf(
-        "random individual curves with fewer than three individuals in a group (%s) are anti-conservative: the between-individual variance has too few degrees of freedom (null splits of 2 vs 3 trees called up to a thousand false changes); check with permuteIndividuals()",
-        paste(names(nCov), nCov, sep = ": ", collapse = ", ")
-      ), call. = FALSE)
-    }
-    if (!all(covered)) {
-      warning(sprintf(
-        "individuals %s were not sampled over part of the time course (a gap more than twice the largest of the design): their curves are left out of the between-individual variance, and calls that rest on that part of the course need care",
-        paste(levels(id)[!covered], collapse = ", ")
-      ), call. = FALSE)
-    }
   }
   if (is.null(basis$range)) {
     basis$range <- range(tt)
@@ -456,6 +447,37 @@ compareCurves <- function(
 
   B <- .evalBasis(basis, tt)
   K <- ncol(B)
+  repeated <- !is.null(id) && any(tabulate(id) >= 2L)
+  if (repeated) {
+    ## once K is known: the individuals with their own curve
+    gr <- .centredGram(basis)
+    D <- cbind(1, B %*% gr$Ghi)
+    covered <- .coverage(tt, id, basis)
+    if (!all(covered)) {
+      warning(sprintf(
+        "individuals %s were not sampled over part of the time course (a gap more than twice that of the median individual, or more than half the course): their curves are left out of the between-individual variance, and calls that rest on that part of the course need care",
+        paste(levels(id)[!covered], collapse = ", ")
+      ), call. = FALSE)
+    }
+    own <- covered & vapply(levels(id), function(i) {
+      qr(D[id == i, , drop = FALSE])$rank == ncol(D)
+    }, TRUE)
+    nOwn <- tapply(own, g[match(levels(id), id)], sum)
+    dfB <- sum(pmax(nOwn - 1L, 0L))
+    counts <- paste(names(nOwn), nOwn, sep = ": ", collapse = ", ")
+    if (dfB < 1L) {
+      stop(sprintf(
+        "random individual curves need two individuals with their own curve (sampled over the whole course at %d or more distinct times) in a group; there are %s",
+        ncol(D), counts
+      ))
+    }
+    if (any(nOwn < 2L) || dfB < 2L) {
+      warning(sprintf(
+        "the between-individual variance rests on %d degree(s) of freedom (individuals with their own curve: %s) and is pooled over the groups: the tests are anti-conservative where it differs between the groups; check with permuteIndividuals(random = TRUE)",
+        dfB, counts
+      ), call. = FALSE)
+    }
+  }
   inB <- as.numeric(g == levels(g)[2])
   X <- cbind(Intercept = 1, group = inB, B * (1 - inB), B * inB)
   colnames(X)[2 + seq_len(2 * K)] <-
@@ -521,14 +543,11 @@ compareCurves <- function(
   fit <- .engine(engine, y, X, nthreads)
   random <- NULL
   if (!is.null(id)) {
-    if (all(tabulate(id) < 2L)) {
+    if (!repeated) {
       random <- list(why = "no repeated individuals")
     } else {
-      gr <- .centredGram(basis)
       nuis <- 2L + 2L * K + seq_len(ncol(X) - 2L - 2L * K - ncol(W))
-      fit <- .randomCurves(
-        fit, X, cbind(1, B %*% gr$Ghi), id, g, nuis, nthreads, covered
-      )
+      fit <- .randomCurves(fit, X, D, id, g, nuis, nthreads, covered)
       random <- fit$random
     }
   }
@@ -622,24 +641,29 @@ compareCurves <- function(
 
 .categories <- c("arrhythmic", "same", "change", "gain", "loss")
 
-## Centred linear time per group (nuisance columns of the design)
 ## Individuals sampled over the whole time course: their largest gap
 ## between sampling times (around the cycle for periodic bases) is at most
-## twice the largest gap of the design
+## twice that of the median individual and at most half the course. The
+## individuals' own gaps, not the design's: pooled over individuals with
+## staggered times the design is denser than any of them.
 .coverage <- function(tt, id, basis) {
+  periodic <- basis$type != "bspline"
+  r <- basis$range %||% range(tt)
+  span <- if (periodic) basis$period else diff(r)
   gap <- function(t) {
-    t <- sort(unique(t))
-    if (basis$type == "bspline") {
-      r <- basis$range %||% range(tt)
-      max(diff(c(r[1], t, r[2])))
-    } else {
-      t <- sort(unique(t %% basis$period))
+    if (periodic) {
+      ## rounded as in .autoHarmonics: times typed in decimal hours
+      t <- sort(unique(round(t %% basis$period, 6)))
       max(diff(c(t, t[1] + basis$period)))
+    } else {
+      max(diff(c(r[1], sort(unique(t)), r[2])))
     }
   }
-  vapply(split(tt, id), gap, 0) <= 2 * gap(tt)
+  gi <- vapply(split(tt, id), gap, 0)
+  gi <= min(2 * stats::median(gi), span / 2) + 1e-6 * span
 }
 
+## Centred linear time per group (nuisance columns of the design)
 .trendCols <- function(tt, g) {
   tc <- tt - mean(tt)
   inB <- as.numeric(g == levels(g)[2])

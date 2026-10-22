@@ -98,7 +98,10 @@ test_that("without repeated individuals the fit is unchanged", {
   se$plant <- paste0("p", seq_len(ncol(se)))
   for (m in c("test", "mash")) {
     r0 <- compareCurves(se, method = m)
-    r1 <- compareCurves(se, method = m, individual = "plant")
+    expect_no_warning(
+      r1 <- compareCurves(se, method = m, individual = "plant"),
+      message = "individual|time course"
+    )
     expect_identical(as.data.frame(r1), as.data.frame(r0))
     drop <- c("individual", "random")
     m0 <- S4Vectors::metadata(r0)
@@ -166,9 +169,97 @@ test_that("trend with a B-spline basis stops with a clear message", {
   expect_error(compareCurves(se, basis = timeBasis("bspline", df = 5), trend = TRUE), "redundant")
 })
 
-test_that("fewer than three individuals in a group is warned about", {
+## the columns of individuals `u` restricted to the first half of the day
+halfDay <- function(se, u) se[, !(se$individual %in% u & se$time %% 24 >= 12)]
+
+test_that("few individuals with their own curve are warned about, counted from the curves", {
   set.seed(12)
+  fit <- function(se) {
+    compareCurves(se, individual = "individual", method = "test", ruv = FALSE)
+  }
+  ## 3 + 3 and 2 + 2: silent
+  expect_no_warning(fit(simulateCurves(100, nRep = 3, individualSD = 0.3)),
+    message = "degree"
+  )
   se <- simulateCurves(100, nRep = 2, individualSD = 0.3)
-  expect_warning(compareCurves(se, individual = "individual", method = "test", ruv = FALSE),
-    "fewer than three individuals in a group")
+  expect_no_warning(fit(se), message = "degree")
+  ## 2 + 1 with their own curve, out of 2 + 2
+  expect_warning(
+    expect_warning(fit(halfDay(se, "B1")), "1 degree.*A: 2, B: 1"),
+    "B1 were not sampled"
+  )
+  ## 1 + 1: no between-individual variance at all, an error before the fit
+  expect_error(
+    suppressWarnings(fit(halfDay(se, c("A1", "B1")))),
+    "two individuals with their own curve"
+  )
+  ## 3 + 3 trees at three phases each: no curve with K = 2 (5 coefficients)
+  se3 <- simulateCurves(100, nRep = 3, individualSD = 0.3)
+  se3 <- se3[, se3$time %% 8 == (as.integer(factor(se3$individual)) %% 2) * 4]
+  expect_error(
+    suppressWarnings(compareCurves(se3,
+      individual = "individual", method = "test", ruv = FALSE,
+      basis = timeBasis(K = 2)
+    )),
+    "5 or more distinct times"
+  )
+})
+
+test_that("coverage compares individuals with each other, robust to rounding", {
+  b <- timeBasis()
+  ## 3 + 3 every 6 h, staggered by 2 h: the pooled design is denser than any
+  t1 <- seq(0, 46, by = 6)
+  tt <- c(t1, t1 + 2, t1 + 4, t1, t1 + 2, t1 + 4)
+  id <- factor(rep(c("A1", "A2", "A3", "B1", "B2", "B3"), each = length(t1)))
+  expect_true(all(.coverage(tt, id, b)))
+  ## every 4 h from ZT 0.2 in group A, 2 h later in group B
+  t2 <- seq(0.2, 44.2, by = 4)
+  tt <- c(rep(t2, 3), rep(t2 + 2, 3))
+  id <- factor(rep(c("A1", "A2", "A3", "B1", "B2", "B3"), each = length(t2)))
+  expect_true(all(.coverage(tt, id, b)))
+  ## one individual over half of the day
+  tt[id == "A1"] <- tt[id == "A1"] %% 12
+  expect_identical(unname(.coverage(tt, id, b)), c(FALSE, rep(TRUE, 5)))
+})
+
+test_that("an individual without a curve does not make the variances NA", {
+  set.seed(12)
+  se <- simulateCurves(150, nRep = 3, individualSD = 0.3)
+  ## a replacement plant with one library
+  se$individual <- as.character(se$individual)
+  se$individual[se$individual == "A3" & se$time == 20] <- "A3b"
+  r <- suppressWarnings(
+    compareCurves(se, individual = "individual", method = "test", ruv = FALSE)
+  )
+  expect_lt(mean(is.na(r$pDiff)), 0.05)
+  ## its curve is not estimable: zero coefficients
+  cf <- S4Vectors::metadata(r)$random$coef
+  expect_true(all(cf[, levels(factor(se$individual)) == "A3b", ] == 0, na.rm = TRUE))
+})
+
+test_that("technical replicates must belong to one individual", {
+  set.seed(1)
+  se <- simulateCurves(50, nRep = 3, individualSD = 0.3)
+  se$lib <- paste(se$individual, se$time)
+  i <- se$individual == "A3"
+  se$lib[i] <- paste("A2", se$time[i])
+  expect_error(
+    compareCurves(se, techRep = "lib", individual = "individual", method = "test", ruv = FALSE),
+    "share time, group and individual"
+  )
+})
+
+test_that("permuteIndividuals leaves out splits that cannot be fitted", {
+  set.seed(1)
+  ## only A2 and A3 have their own curve: the splits that part them fail
+  se <- halfDay(simulateCurves(60, nRep = 3, individualSD = 0.3), c("A1", "B1", "B2", "B3"))
+  expect_warning(
+    r <- permuteIndividuals(se, "individual",
+      method = "test", ruv = FALSE, random = TRUE
+    ),
+    "refits failed"
+  )
+  md <- S4Vectors::metadata(r)
+  expect_length(md$failed, 6L)
+  expect_identical(nrow(r), 4L)
 })

@@ -54,13 +54,17 @@ must be at least three, and \code{batch} must not be the same factor.
 Not available for \code{method = "select"}. Without repeated individuals
 the fit is unchanged.
 An individual not sampled over part of the time course (a gap
-between its sampling times more than twice the largest gap of the
-design) is warned about and left out of the between-individual
-variance: its curve is extrapolated there, and in a null split of
-unevenly sampled trees this kept false calls in the hundreds.
-Use at least three individuals per group: with two, the between-
-individual variance rests on too few degrees of freedom and the
-tests are anti-conservative (warned).}
+between its sampling times more than twice that of the median
+individual, or more than half the course) is warned about and left
+out of the between-individual variance: its curve is extrapolated
+there, and in a null split of unevenly sampled trees this kept false
+calls in the hundreds. The between-individual variance is pooled
+over the groups and needs two individuals with their own curve
+(sampled over the whole course at enough distinct times for the
+basis) in a group. With fewer than two in a group, or fewer than
+two degrees of freedom in all, the tests rely on that variance being
+equal in the two groups and are anti-conservative where it is not
+(warned).}
 
 \item{basis}{A \code{\link[=timeBasis]{timeBasis()}}.}
 

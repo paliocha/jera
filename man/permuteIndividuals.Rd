@@ -39,8 +39,11 @@ per category and \code{diffR} (change, gain and loss). \code{metadata()}
 holds \code{falseShare} (median \code{diffR} of the mixed splits over the
 real \code{diffR}), \code{p} (empirical: (1 + mixed splits with \code{diffR} at
 least the real one) / (1 + mixed splits)), \code{nullFreq} (per feature,
-the share of mixed splits in which it is DiffR) and \code{warnings}
-(messages of the warnings of the fits).
+the share of mixed splits in which it is DiffR), \code{warnings}
+(messages of the warnings of the fits) and \code{failed} (the splits
+whose fit failed, e.g. with \code{random = TRUE} a split that leaves a
+group without two individuals with their own curve; they are left
+out and warned about).
 }
 \description{
 A diagnostic for repeated-measures designs: refits \code{\link[=compareCurves]{compareCurves()}}

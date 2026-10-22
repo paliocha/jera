@@ -20,6 +20,24 @@
   out
 }
 
+## The refits of a diagnostic: the first (the real design) must succeed;
+## the others that fail (e.g. a split leaving a group without two
+## individuals with their own curve, for random = TRUE) are left out, with
+## a warning. Returns the successful fits and the labels of the failed ones.
+.keepFits <- function(fits, labels) {
+  bad <- vapply(fits, inherits, TRUE, "error")
+  if (bad[1L]) stop(conditionMessage(fits[[1L]]), call. = FALSE)
+  if (all(bad[-1L])) stop("all refits failed: ", conditionMessage(fits[[2L]]), call. = FALSE)
+  if (any(bad)) {
+    warning(sprintf(
+      "%d of %d refits failed and are left out (%s): %s", sum(bad),
+      length(bad) - 1L, paste(labels[bad], collapse = ", "),
+      paste(unique(vapply(fits[bad], conditionMessage, "")), collapse = "; ")
+    ), call. = FALSE)
+  }
+  list(fits = fits[!bad], failed = labels[bad], ok = !bad)
+}
+
 ## Individuals (units) of a design nested in the two groups
 .units <- function(se, individual, group) {
   cd <- SummarizedExperiment::colData(se)
@@ -107,8 +125,11 @@
 #'     holds `falseShare` (median `diffR` of the mixed splits over the
 #'     real `diffR`), `p` (empirical: (1 + mixed splits with `diffR` at
 #'     least the real one) / (1 + mixed splits)), `nullFreq` (per feature,
-#'     the share of mixed splits in which it is DiffR) and `warnings`
-#'     (messages of the warnings of the fits).
+#'     the share of mixed splits in which it is DiffR), `warnings`
+#'     (messages of the warnings of the fits) and `failed` (the splits
+#'     whose fit failed, e.g. with `random = TRUE` a split that leaves a
+#'     group without two individuals with their own curve; they are left
+#'     out and warned about).
 #'
 #' @examples
 #' set.seed(1)
@@ -131,8 +152,11 @@ permuteIndividuals <- function(se, individual, group = "group", ...,
   args <- c(list(...), if (random) list(individual = individual))
   fits <- BiocParallel::bplapply(sp, function(s) {
     lab <- factor(ifelse(seq_len(n) %in% s, lev[1L], lev[2L]), lev)
-    .refitLabels(se, args, group, lab[u$ind])
+    tryCatch(.refitLabels(se, args, group, lab[u$ind]), error = identity)
   }, BPPARAM = BPPARAM)
+  kf <- .keepFits(fits, vapply(sp, function(s) paste(levels(u$ind)[s], collapse = "+"), ""))
+  fits <- kf$fits
+  sp <- sp[kf$ok]
   cnt <- t(vapply(fits, function(f) tabulate(f$category, 5L), integer(5L)))
   colnames(cnt) <- .categories
   res <- S4Vectors::DataFrame(
@@ -147,7 +171,8 @@ permuteIndividuals <- function(se, individual, group = "group", ...,
       fits[mixed], function(f) f$category %in% .categories[3:5],
       logical(nrow(fits[[1L]]))
     )),
-    warnings = unique(unlist(lapply(fits, attr, "warnings")))
+    warnings = unique(unlist(lapply(fits, attr, "warnings"))),
+    failed = kf$failed
   )
   res
 }
@@ -175,8 +200,9 @@ permuteIndividuals <- function(se, individual, group = "group", ...,
 #'     difference most; otherwise `NA`). Stability is judged on the size of
 #'     the difference, not on its significance: with few individuals,
 #'     leaving one out costs power, and a lost call alone does not show
-#'     that one individual makes the difference. `metadata()` holds `warnings`, the messages of the
-#'     warnings of the fits.
+#'     that one individual makes the difference. `metadata()` holds
+#'     `warnings`, the messages of the warnings of the fits, and `failed`,
+#'     the individuals whose leave-out fit failed (left out, warned).
 #'
 #' @examples
 #' set.seed(1)
@@ -194,8 +220,13 @@ leaveOneOut <- function(se, individual, group = "group", ..., random = FALSE,
   }
   args <- c(list(...), if (random) list(individual = individual))
   fits <- BiocParallel::bplapply(c(list(NULL), units), function(i) {
-    .refitLabels(se, args, group, keep = if (!is.null(i)) u$ind != i)
+    tryCatch(.refitLabels(se, args, group, keep = if (!is.null(i)) u$ind != i),
+      error = identity
+    )
   }, BPPARAM = BPPARAM)
+  kf <- .keepFits(fits, c("none", units))
+  fits <- kf$fits
+  units <- units[kf$ok[-1L]]
   full <- fits[[1L]]
   diffR <- function(f) f$category %in% .categories[3:5]
   Q <- matrix(vapply(fits[-1L], function(f) f$qDiff, numeric(nrow(full))), nrow(full))
@@ -216,7 +247,8 @@ leaveOneOut <- function(se, individual, group = "group", ..., random = FALSE,
     row.names = rownames(full)
   )
   S4Vectors::metadata(res) <- list(
-    warnings = unique(unlist(lapply(fits, attr, "warnings")))
+    warnings = unique(unlist(lapply(fits, attr, "warnings"))),
+    failed = kf$failed
   )
   res
 }

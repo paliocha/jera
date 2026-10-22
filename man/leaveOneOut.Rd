@@ -45,8 +45,9 @@ that are not stable, the individual whose removal shrinks the
 difference most; otherwise \code{NA}). Stability is judged on the size of
 the difference, not on its significance: with few individuals,
 leaving one out costs power, and a lost call alone does not show
-that one individual makes the difference. \code{metadata()} holds \code{warnings}, the messages of the
-warnings of the fits.
+that one individual makes the difference. \code{metadata()} holds
+\code{warnings}, the messages of the warnings of the fits, and \code{failed},
+the individuals whose leave-out fit failed (left out, warned).
 }
 \description{
 A diagnostic for repeated-measures designs: fits \code{\link[=compareCurves]{compareCurves()}} on

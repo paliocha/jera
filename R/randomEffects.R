@@ -53,11 +53,13 @@
 ## scale s2 (features x individuals x m x m), the weighted residual sum of
 ## squares and the number of observations. D: samples x m, the design of an
 ## individual's curve (the intercept and the basis). `ok` marks the curves
-## that are estimable (m observations, a full-rank D_i); the others are 0.
+## that are estimable (m observations, a full-rank D_i, sampled over the
+## whole course: `covered`, one per individual); the others are 0.
 ## ponytail: all individuals' curves and covariances are held at once
 ## (features x individuals x m^2 doubles: 70 MB at 30k features, 6
 ## individuals and K = 3); loop over blocks of features if memory binds.
-.individualCurves <- function(fit, X, id, D, nuis = integer(0), nthreads = 1L) {
+.individualCurves <- function(fit, X, id, D, nuis = integer(0), nthreads = 1L,
+                              covered = TRUE) {
   m <- ncol(D)
   w <- fit$work$w
   J <- nrow(w)
@@ -69,6 +71,7 @@
   cov <- array(0, c(J, I, m, m))
   ssw <- n <- matrix(0, J, I)
   ok <- matrix(FALSE, J, I)
+  covered <- rep_len(covered, I)
   for (i in seq_len(I)) {
     s <- which(id == levels(id)[i])
     Di <- D[s, , drop = FALSE]
@@ -79,9 +82,13 @@
     n[, i] <- rowSums(Wi > 0)
     ## an individual (almost) without counts of a feature has weights near
     ## 0 and a curve of no information: not estimable, as with too few times
-    ok[, i] <- n[, i] >= m & qr(Di)$rank == m & rowSums(is.finite(ci)) == m &
+    ## an individual not sampled over the whole course has no curve there
+    ok[, i] <- covered[i] & n[, i] >= m & qr(Di)$rank == m &
+      rowSums(is.finite(ci)) == m &
       V[, 1, 1] < 1e6 * stats::median(V[, 1, 1], na.rm = TRUE)
     ssw[, i] <- rowSums(Wi * (z[, s, drop = FALSE] - tcrossprod(ci, Di))^2)
+    ## 0, not NA, where not estimable: the sums over individuals skip it
+    ssw[!ok[, i], i] <- 0
     ci[!ok[, i], ] <- 0
     V[!ok[, i], , ] <- 0
     coef[, i, ] <- ci
@@ -130,13 +137,7 @@
   K <- m - 1L
   p <- ncol(X)
   J <- nrow(fit$coef)
-  ic <- .individualCurves(fit, X, id, D, nuis, nthreads)
-  ## an individual not sampled over the whole course has no curve there
-  for (i in which(!rep_len(covered, nlevels(id)))) {
-    ic$ok[, i] <- FALSE
-    ic$coef[, i, ] <- 0
-    ic$cov[, i, , ] <- 0
-  }
+  ic <- .individualCurves(fit, X, id, D, nuis, nthreads, covered)
   ok <- ic$ok
   gi <- as.integer(g)[match(levels(id), as.character(id))]
   if (!any(ok)) {
@@ -147,7 +148,7 @@
   ## within stratum: noise
   dfW <- rowSums(ic$n * ok) - m * rowSums(ok) - length(nuis)
   dfW[dfW < 1] <- NA
-  sq <- limma::squeezeVar(rowSums(ic$ssw * ok) / dfW, dfW,
+  sq <- limma::squeezeVar(rowSums(ic$ssw) / dfW, dfW,
     covariate = avg, robust = TRUE
   )
   s2 <- sq$var.post
@@ -194,6 +195,15 @@
   v <- s2 * drop(Cn %*% c(S0i)) / dfB / m
   dfM <- dfB * m * deff
   sq2 <- limma::squeezeVar(M, dfM, covariate = avg, robust = TRUE)
+  ## ponytail: the prior df of tau2 capped at the residual df. With few
+  ## individuals (dfM about 5) squeezeVar overestimated it (median 28, up
+  ## to Inf against a true 8), which inflated nuTau and made 2 + 2 designs
+  ## anti-conservative (2.6% of null p-values below 0.01; 1.4% capped, as
+  ## 3 + 3). Conservative where the prior is truly stronger; an unbiased
+  ## estimate of d0 at small df would replace it.
+  d0 <- pmin(sq2$df.prior, dfM)
+  sq2$var.post <- (d0 * sq2$var.prior + dfM * M) / (d0 + dfM)
+  sq2$df.prior <- d0
   tau2 <- pmax(sq2$var.post - v, 0)
   ## covariance of the coefficients: noise plus the individuals' share
   w <- fit$work$w
@@ -247,7 +257,9 @@
 ## at most 1.6 in null simulations, 2.6 with 20 strong co-expression
 ## modules). The deviation of an
 ## individual from the fitted group curve has the noise covariance
-## s2 A_i^-1 (1 - 1/n_g). Needs three individuals with a statistic.
+## s2 A_i^-1 (1 - 1/n_g). Needs three individuals with a statistic, and
+## three in its group: with two, their deviations from the group curve
+## mirror each other and an atypical individual's partner stands out too.
 .outlierIndividuals <- function(fit, Gh, id, glev, ratio = 2.5, minFeatures = 50L) {
   rd <- fit$random
   J <- dim(rd$coef)[1]
@@ -265,7 +277,7 @@
     k <- rd$group[i]
     d <- rd$coef[, i, ] - mu[[k]]
     S <- matrix(rd$cov[, i, , ], J) * rd$s2 * (1 - 1 / nG[, k])
-    use <- rd$ok[, i] & nG[, k] >= 2 & is.finite(rowSums(d)) & is.finite(rowSums(S))
+    use <- rd$ok[, i] & nG[, k] >= 3 & is.finite(rowSums(d)) & is.finite(rowSums(S))
     if (sum(use) < minFeatures) {
       return(c(NA_real_, NA_real_))
     }
