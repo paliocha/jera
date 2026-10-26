@@ -219,13 +219,11 @@
 #'     deviations that a few samples share across many features (RNA
 #'     quality, harvest time); left in, they look like small effects in
 #'     many features and make the calls anti-conservative. Their sample
-#'     scores enter the design as covariates. Unlike RUVs, only the
-#'     within-cell part of the scores is used (zero for samples without
-#'     replicates), so the covariates are orthogonal to the time curves,
-#'     the group and the batch: they can only remove noise, never absorb
-#'     an effect (RUVs scores absorb effects whenever the unwanted
-#'     loadings correlate with them). A nuisance that goes with the cells
-#'     is confounded with the design and stays. `"auto"` is used with `method = "mash"` only:
+#'     scores, as in RUVs every sample's profile projected on the factor
+#'     loadings, enter the design as covariates. The projection includes
+#'     the factor's shift of the cell means (a harvest that differs
+#'     between the groups at one time), which otherwise reads as a
+#'     difference in the curves. `"auto"` is used with `method = "mash"` only:
 #'     with the hypothesis test, factors estimated from the same data made
 #'     the calls anti-conservative (false discovery proportion 0.08-0.13 at
 #'     0.05 in spike-ins), while mash stayed calibrated; give a number to
@@ -569,7 +567,8 @@ compareCurves <- function(
   res <- if (method == "mash") {
     p <- lapply(L[c("rhythm", "A", "B", "level")], fit$test)
     ms <- .mashJoint(fit, basis, iA, iB, ngrid, nthreads)
-    r <- .byMash(ms$prob, p, eff, rhythmFDR, compareFDR, ampCutoff,
+    r <- .byMash(
+      ms$prob, p, eff, rhythmFDR, compareFDR, ampCutoff,
       qFlat, fit$absent
     )
     r$l2Shrunk <- ms$l2Shrunk
@@ -694,7 +693,8 @@ compareCurves <- function(
   pen <- ncol(L$A) * log(ncol(fit$logNorm))
   flat <- function(p) (stats::qchisq(p, ncol(L$A), lower.tail = FALSE) < pen) %in% TRUE
   call <- .classify(diff, rhy, rhyA, rhyB, flat(p$A), flat(p$B))
-  call <- .oneGroup(call, eff, rhyA, rhyB,
+  call <- .oneGroup(
+    call, eff, rhyA, rhyB,
     q$level < compareFDR | (fit$absent %||% FALSE)
   )
   out <- data.frame(
@@ -735,7 +735,8 @@ compareCurves <- function(
   ## group as gain/loss), and pGain/pLoss/pChange stay available
   rhyA <- (.qvalue(p$A) < rhythmFDR & eff$ampA >= ampCutoff) %in% TRUE
   rhyB <- (.qvalue(p$B) < rhythmFDR & eff$ampB >= ampCutoff) %in% TRUE
-  call <- .classify(diff, rhy, rhyA, rhyB,
+  call <- .classify(
+    diff, rhy, rhyA, rhyB,
     (prob[, "gain"] > prob[, "change"]) %in% TRUE,
     (prob[, "loss"] > prob[, "change"]) %in% TRUE
   )

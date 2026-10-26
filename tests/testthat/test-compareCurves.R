@@ -516,11 +516,25 @@ test_that("native RUV finds an injected sample factor and none in clean data", {
   res <- compareCurves(se)
   expect_gte(S4Vectors::metadata(res)$ruv$k, 1L)
   expect_gt(abs(cor(S4Vectors::metadata(res)$ruv$W[, 1], w)), 0.8)
-  ## within-cell scores: orthogonal to the time x group cells, so no effect
-  ## can be absorbed
-  W <- S4Vectors::metadata(res)$ruv$W
+})
+
+test_that("RUV removes a harvest factor that shifts the cell means", {
+  ## no DiffR at all; a factor shared by the libraries of a time x group
+  ## cell (harvest) plus a per-library part. Scores kept within cells left
+  ## the cell-mean part in the curves and called many false DiffR
+  set.seed(3)
+  se <- simulateCurves(2000,
+    times = seq(0, 20, 4), nRep = 3,
+    prop = c(arrhythmic = 0.6, same = 0.4, change = 0, gain = 0, loss = 0)
+  )
+  y <- SummarizedExperiment::assay(se)
   cell <- factor(paste(se$time, se$group))
-  expect_lt(max(abs(qr.fitted(qr(model.matrix(~cell)), W))), 1e-8)
+  u <- rnorm(nlevels(cell), 0, 0.6)[cell] + rnorm(ncol(y), 0, 0.6)
+  y[] <- rnbinom(length(y), mu = y * 2^outer(rnorm(nrow(y), 0, 0.5), u), size = 50)
+  SummarizedExperiment::assay(se) <- y
+  res <- compareCurves(se, basis = timeBasis("fourier", K = 2))
+  expect_gte(S4Vectors::metadata(res)$ruv$k, 1L)
+  expect_lt(sum(res$category %in% c("change", "gain", "loss")), 20)
 })
 
 test_that("RUV auto is mash-only and flags discrete sample groups", {
@@ -608,7 +622,8 @@ test_that("trend = TRUE estimates a drift apart from the curves", {
     outer(slope, (t2 - 54) * (g == "B")))
   y <- matrix(rnbinom(length(mu), mu = mu, size = 20), J)
   se <- SummarizedExperiment::SummarizedExperiment(list(counts = y),
-    colData = S4Vectors::DataFrame(time = t2, group = g))
+    colData = S4Vectors::DataFrame(time = t2, group = g)
+  )
   b <- timeBasis("fourier", K = 1, period = 24)
   r0 <- compareCurves(se, basis = b, method = "test", ruv = FALSE)
   r1 <- compareCurves(se, basis = b, method = "test", ruv = FALSE, trend = TRUE)

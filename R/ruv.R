@@ -3,15 +3,15 @@
 ## differ only by noise, so the differences within cells hold no rhythm
 ## and no group effect: their leading factors are the deviations that a
 ## few samples share across many features (RNA quality, harvest), which
-## would otherwise be read as small effects in many features. Each
-## factor's sample scores W enter the design as covariates. Unlike RUVs,
-## which projects all samples (cell means included) on the factor
-## loadings, W keeps only the within-cell part of the scores (zero for
-## samples without replicates): RUVs scores absorb biology whenever the
-## unwanted loadings correlate with the effects, while these are
-## orthogonal to every cell-level term of the design (group, time curves,
-## batch), so RUV only removes noise. A nuisance that goes with the cells
-## is confounded with the design and is not removed.
+## would otherwise be read as small effects in many features. As in RUVs,
+## every sample's centred profile is projected on the factor loadings and
+## these scores W enter the design as covariates. Their cell-mean part
+## matters: a factor such as the harvest of a time point also shifts the
+## cell means, by chance differently in the groups. Scores kept within
+## cells (an earlier version) removed the factor's variance from the
+## noise but left its cell-mean part in the curves, which at K = 2 gave
+## up to 885 false DiffR in a real-data null split (1 with these scores)
+## and a true FDR of 0.27-0.44 with an injected harvest factor (0.01-0.02).
 ##
 ## L: features x samples, log scale (no NA); cell: replicate-set id per
 ## sample; X: the design without W. The number of factors is chosen by
@@ -73,11 +73,12 @@
   if (k < 1) {
     return(none("no shared factor"))
   }
-  ## within-cell scores: R = U D V' (samples U), so projecting the
-  ## residuals on the loadings D V' gives U; zero outside replicate sets
+  ## loadings from the within-cell residuals (R = U D V': R U = V D), then
+  ## every sample's centred profile projected on them, standardised
   e <- eigen(crossprod(R), symmetric = TRUE)
-  W <- matrix(0, ncol(L), k, dimnames = list(NULL, paste0("ruvW", seq_len(k))))
-  W[rep, ] <- e$vectors[, seq_len(k)] * sqrt(ncol(L) - 1)
+  A <- R %*% e$vectors[, seq_len(k), drop = FALSE]
+  W <- scale(crossprod(Lc, A) %*% solve(crossprod(A)))
+  attributes(W) <- list(dim = dim(W), dimnames = list(NULL, paste0("ruvW", seq_len(k))))
   ## discrete sample groups in each factor (a continuous factor next to a
   ## batch would hide it in a joint clustering)
   n <- nrow(W)
@@ -99,7 +100,9 @@
 
 ## All orders of 1..r (r! x r)
 .allPerms <- function(r) {
-  if (r == 1L) return(matrix(1L))
+  if (r == 1L) {
+    return(matrix(1L))
+  }
   do.call(rbind, lapply(seq_len(r), function(i) {
     cbind(i, matrix(setdiff(seq_len(r), i)[.allPerms(r - 1L)], ncol = r - 1L))
   }))
@@ -125,7 +128,8 @@
   if (sum(keep) < 10 || sum(ok) < 50) {
     return(NULL)
   }
-  R <- sweep(L[ok, keep, drop = FALSE] - fit$coef[ok, , drop = FALSE] %*% t(X[keep, , drop = FALSE]),
+  R <- sweep(
+    L[ok, keep, drop = FALSE] - fit$coef[ok, , drop = FALSE] %*% t(X[keep, , drop = FALSE]),
     2, sqrt(1 - h[keep]), "/"
   )
   v <- apply(R^2, 1, stats::median)

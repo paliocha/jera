@@ -113,13 +113,11 @@ only by noise, so the leading factors of their differences are
 deviations that a few samples share across many features (RNA
 quality, harvest time); left in, they look like small effects in
 many features and make the calls anti-conservative. Their sample
-scores enter the design as covariates. Unlike RUVs, only the
-within-cell part of the scores is used (zero for samples without
-replicates), so the covariates are orthogonal to the time curves,
-the group and the batch: they can only remove noise, never absorb
-an effect (RUVs scores absorb effects whenever the unwanted
-loadings correlate with them). A nuisance that goes with the cells
-is confounded with the design and stays. \code{"auto"} is used with \code{method = "mash"} only:
+scores, as in RUVs every sample's profile projected on the factor
+loadings, enter the design as covariates. The projection includes
+the factor's shift of the cell means (a harvest that differs
+between the groups at one time), which otherwise reads as a
+difference in the curves. \code{"auto"} is used with \code{method = "mash"} only:
 with the hypothesis test, factors estimated from the same data made
 the calls anti-conservative (false discovery proportion 0.08-0.13 at
 0.05 in spike-ins), while mash stayed calibrated; give a number to
