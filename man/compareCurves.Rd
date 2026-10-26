@@ -109,10 +109,10 @@ an error.}
 \item{ruv}{Removal of unwanted variation from replicate sets (RUVs,
 Risso et al. 2014): \code{FALSE} (default), \code{"auto"} or a number of
 factors. Off by default: on real data the factors can line up with
-the design and absorb biology (high-fat diet in mouse liver: 208
-DiffR without the factors' removal, 1 with it), which RUV cannot
-tell from a batch confounded with time; a factor that lines up
-with the design more than chance (F-test, p < 0.01) is warned about. Replicates in the same time x group (x batch) cell differ
+the design (R^2 up to 0.6 in a wheat time course where each time
+point is a separate batch of plants), and RUV cannot tell such a
+batch from biology; a factor that lines up with the design more
+than chance (F-test, p < 0.01) is warned about. Replicates in the same time x group (x batch) cell differ
 only by noise, so the leading factors of their differences are
 deviations that a few samples share across many features (RNA
 quality, harvest time); left in, they look like small effects in
