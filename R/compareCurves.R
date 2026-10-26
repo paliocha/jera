@@ -213,8 +213,12 @@
 #' @param weightCutoff Minimum Schwarz weight for model selection.
 #' @param ngrid Number of grid points for curve summaries.
 #' @param ruv Removal of unwanted variation from replicate sets (RUVs,
-#'     Risso et al. 2014): `"auto"` (default), a number of factors, or
-#'     `FALSE`. Replicates in the same time x group (x batch) cell differ
+#'     Risso et al. 2014): `FALSE` (default), `"auto"` or a number of
+#'     factors. Off by default: on real data the factors can line up with
+#'     the design and absorb biology (high-fat diet in mouse liver: 208
+#'     DiffR without the factors' removal, 1 with it), which RUV cannot
+#'     tell from a batch confounded with time; a factor that lines up
+#'     with the design more than chance (F-test, p < 0.01) is warned about. Replicates in the same time x group (x batch) cell differ
 #'     only by noise, so the leading factors of their differences are
 #'     deviations that a few samples share across many features (RNA
 #'     quality, harvest time); left in, they look like small effects in
@@ -357,7 +361,7 @@ compareCurves <- function(
   individual = NULL, basis = timeBasis(), method = c("mash", "test", "select"),
   engine = c("edgeR", "DESeq2", "limma"), assay = 1L, rhythmFDR = 0.05,
   compareFDR = 0.05, ampCutoff = 0.25, weightCutoff = 0.6, ngrid = 96L,
-  filter = TRUE, ruv = "auto", trend = FALSE,
+  filter = TRUE, ruv = FALSE, trend = FALSE,
   BPPARAM = BiocParallel::SerialParam()
 ) {
   method <- match.arg(method)
@@ -629,7 +633,7 @@ compareCurves <- function(
     method = method, engine = engine, filtered = !keep,
     ruv = list(
       k = attr(W, "k"), W = W, why = attr(W, "why"),
-      clusters = attr(W, "clusters")
+      clusters = attr(W, "clusters"), overlap = attr(W, "overlap")
     ),
     harmonics = harmonics, outliers = outliers, design = X,
     df = fit$df[i], individual = id, random = random,

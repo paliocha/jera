@@ -79,6 +79,20 @@
   A <- R %*% e$vectors[, seq_len(k), drop = FALSE]
   W <- scale(crossprod(Lc, A) %*% solve(crossprod(A)))
   attributes(W) <- list(dim = dim(W), dimnames = list(NULL, paste0("ruvW", seq_len(k))))
+  ## overlap with the design: R^2 of each factor's scores on X and its
+  ## F-test; by chance R^2 is about (ncol(X) - 1) / (n - 1)
+  q <- qr(X)
+  r2 <- 1 - colSums(qr.resid(q, W)^2) / colSums(W^2)
+  d1 <- q$rank - 1L
+  d2 <- nrow(W) - q$rank
+  p <- stats::pf(r2 / d1 / ((1 - r2) / d2), d1, d2, lower.tail = FALSE)
+  overlap <- data.frame(factor = colnames(W), r2 = r2, p = p, row.names = NULL)
+  for (j in which(p < 0.01)) {
+    warning(sprintf(
+      "RUV factor %s lines up with the design (R^2 %.2f, chance about %.2f, p = %.2g): it may carry biology or a batch confounded with time; compare with ruv = FALSE",
+      colnames(W)[j], r2[j], d1 / (nrow(W) - 1), p[j]
+    ), call. = FALSE)
+  }
   ## discrete sample groups in each factor (a continuous factor next to a
   ## batch would hide it in a joint clustering)
   n <- nrow(W)
@@ -95,7 +109,7 @@
       colnames(W)[j], clusters[j]
     ), call. = FALSE)
   }
-  structure(W, k = k, clusters = clusters)
+  structure(W, k = k, clusters = clusters, overlap = overlap)
 }
 
 ## All orders of 1..r (r! x r)

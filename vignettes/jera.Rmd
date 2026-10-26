@@ -116,8 +116,7 @@ caught
 md <- S4Vectors::metadata(res)
 o <- md$outliers                       # one row per library
 head(o[order(-o$distance), c("library", "distance", "flagged")], 3)
-md$ruv$k                               # unwanted-variation factors removed
-md$ruv$clusters                        # discrete sample groups per factor
+md$ruv$why                             # RUV is off by default (ruv = "auto" to use it)
 ```
 
 `distance` says how far a library's residuals stand out (1 is typical);
@@ -249,8 +248,9 @@ quirks (RNA quality, harvest minute, chamber position) that nudge
 thousands of genes the same way, and when a few land in one group they
 look like a condition effect. In pretend splits of a single condition,
 less cautious versions reported up to about 2,000 false genes, while this
-one reported none or a handful. `ruv = "auto"` removes such factors where
-replicates allow it. For one-harmonic fits `compareFDR = 0.1` gives about
+one reported none or a handful. `ruv = "auto"` can remove such factors
+where replicates allow it, but it is off by default: on real data the
+factors can line up with the design and take biology with them. For one-harmonic fits `compareFDR = 0.1` gives about
 5% false calls; for richer curves keep 0.05.
 
 # Repeated individuals

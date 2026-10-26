@@ -507,13 +507,16 @@ test_that("comparePeriods recovers group periods and holds its size", {
 test_that("native RUV finds an injected sample factor and none in clean data", {
   set.seed(20)
   se <- simulateCurves(1500, nRep = 3)
-  res <- compareCurves(se)
+  res <- compareCurves(se, ruv = "auto")
   expect_identical(S4Vectors::metadata(res)$ruv$k, 0L)
   y <- SummarizedExperiment::assay(se)
   w <- rnorm(ncol(y)) * (seq_len(ncol(y)) %in% sample(ncol(y), 8))
   y[] <- rnbinom(length(y), mu = y * exp(outer(rnorm(nrow(y), 0, 0.5), w)), size = 50)
   SummarizedExperiment::assay(se) <- y
-  res <- compareCurves(se)
+  ## off by default (the factor's libraries then stand out as outliers)
+  expect_warning(r0 <- compareCurves(se), "stand out")
+  expect_identical(S4Vectors::metadata(r0)$ruv$k, 0L)
+  res <- compareCurves(se, ruv = "auto")
   expect_gte(S4Vectors::metadata(res)$ruv$k, 1L)
   expect_gt(abs(cor(S4Vectors::metadata(res)$ruv$W[, 1], w)), 0.8)
 })
@@ -532,9 +535,24 @@ test_that("RUV removes a harvest factor that shifts the cell means", {
   u <- rnorm(nlevels(cell), 0, 0.6)[cell] + rnorm(ncol(y), 0, 0.6)
   y[] <- rnbinom(length(y), mu = y * 2^outer(rnorm(nrow(y), 0, 0.5), u), size = 50)
   SummarizedExperiment::assay(se) <- y
-  res <- compareCurves(se, basis = timeBasis("fourier", K = 2))
+  ## a harvest factor shifts whole cells, so it lines up with the design
+  expect_warning(
+    res <- compareCurves(se, basis = timeBasis("fourier", K = 2), ruv = "auto"),
+    "lines up with the design"
+  )
   expect_gte(S4Vectors::metadata(res)$ruv$k, 1L)
   expect_lt(sum(res$category %in% c("change", "gain", "loss")), 20)
+})
+
+test_that("RUV warns about a factor that lines up with the design", {
+  set.seed(4)
+  se <- simulateCurves(1500, nRep = 3)
+  y <- SummarizedExperiment::assay(se)
+  u <- (se$group == "B") + rnorm(ncol(y), 0, 0.5)
+  y[] <- rnbinom(length(y), mu = y * 2^outer(rnorm(nrow(y), 0, 0.5), u), size = 50)
+  SummarizedExperiment::assay(se) <- y
+  expect_warning(res <- compareCurves(se, ruv = 1), "lines up with the design")
+  expect_lt(S4Vectors::metadata(res)$ruv$overlap$p[1], 0.01)
 })
 
 test_that("RUV auto is mash-only and flags discrete sample groups", {
@@ -544,9 +562,9 @@ test_that("RUV auto is mash-only and flags discrete sample groups", {
   w <- rep(c(-1, 1), length.out = ncol(y))
   y[] <- rnbinom(length(y), mu = y * exp(outer(rnorm(nrow(y), 0, 0.5), w)), size = 50)
   SummarizedExperiment::assay(se) <- y
-  expect_warning(res <- compareCurves(se), "discrete groups")
+  expect_warning(res <- compareCurves(se, ruv = "auto"), "discrete groups")
   expect_gt(max(S4Vectors::metadata(res)$ruv$clusters), 1L)
-  r <- compareCurves(se, method = "test")
+  r <- compareCurves(se, method = "test", ruv = "auto")
   expect_identical(S4Vectors::metadata(r)$ruv$k, 0L)
 })
 
