@@ -2,6 +2,17 @@
 
 * Initial Bioconductor submission.
 
+* More than two conditions: `compareCurves()` fits all groups together and
+  compares the `contrast` pair (default: the first two levels). With
+  `method = "mash"` the prior is over all curves jointly, its classes the
+  patterns of shared, separate and flat curves (as in dryR): `qDiffAny` (any
+  difference among the groups), the most probable `pattern`, and the pattern
+  probabilities in `metadata(res)$mash$patterns`. `method = "test"` adds the
+  omnibus `pDiffAny`/`qDiffAny`. Two groups give the same results as before.
+  `permuteIndividuals()` and `leaveOneOut()` resample only the contrast pair.
+* `comparePeriods()`: `K` harmonics with a free period (mFourfit-like, for
+  peaked waveforms), more than two groups (`contrast`; `groupPeriod` for all),
+  and a warning below three cycles (Zielinski et al. 2014).
 * `curveTimes()`: on, off, steepest-rise and steepest-fall times of the fitted
   curves with Monte Carlo intervals and p-values and q-values of their
   difference between the groups; `plotCurves(deriv =)` plots derivatives with

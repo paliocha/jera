@@ -493,9 +493,11 @@ test_that("comparePeriods recovers group periods and holds its size", {
     ph <- runif(n, 0, 2 * pi)
     mu <- 6 + runif(n, 0.8, 1.5) * cos(2 * pi * outer(rep(1, n), tt) / P + ph)
     y <- matrix(rnbinom(length(mu), mu = 2^mu, size = 50), n)
-    comparePeriods(SummarizedExperiment::SummarizedExperiment(list(counts = y),
+    ## two cycles: warned (periods need about three)
+    expect_warning(r <- comparePeriods(SummarizedExperiment::SummarizedExperiment(list(counts = y),
       colData = S4Vectors::DataFrame(time = tt, group = g)
-    ))
+    )), "cycles")
+    r
   }
   r <- sim(27)
   expect_equal(unname(S4Vectors::metadata(r)$groupPeriod), c(24, 27), tolerance = 0.02)

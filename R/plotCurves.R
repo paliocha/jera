@@ -54,9 +54,12 @@ plotCurves <- function(
   fB <- band(XB)
   y <- md$logNorm[i, ]
   ## compareCurves(trend = TRUE): the data without the fitted drift
-  tr <- intersect(c("trendA", "trendB"), colnames(md$coef))
+  tr <- grep("^trend", colnames(md$coef))
   if (length(tr)) y <- y - drop(md$design[, tr, drop = FALSE] %*% md$coef[i, tr])
   if (deriv) y[] <- NA
+  ## the samples of the contrast pair (the first two groups)
+  pair <- as.integer(md$group) <= 2L
+  y[!pair] <- NA
   ## defaults that ... may override (main, xlab, ...)
   do.call(graphics::plot, utils::modifyList(list(
     x = md$time, y = y, col = col[md$group], pch = 16,
@@ -103,7 +106,7 @@ plotCurves <- function(
     )
     graphics::lines(tg, f[, 1], col = col[k], lwd = 2)
   }
-  graphics::legend("topright", levels(md$group),
+  graphics::legend("topright", levels(md$group)[1:2],
     col = col, pch = 16,
     lwd = 2, bty = "n"
   )

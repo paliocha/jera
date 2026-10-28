@@ -2,7 +2,7 @@
 % Please edit documentation in R/comparePeriods.R
 \name{comparePeriods}
 \alias{comparePeriods}
-\title{Compare the period of rhythms between two conditions}
+\title{Compare the period of rhythms between conditions}
 \usage{
 comparePeriods(
   se,
@@ -14,7 +14,9 @@ comparePeriods(
   engine = c("edgeR", "limma"),
   ampCutoff = 0.25,
   rhythmFDR = 0.05,
-  trend = TRUE
+  trend = TRUE,
+  K = 1L,
+  contrast = NULL
 )
 }
 \arguments{
@@ -24,7 +26,7 @@ expression, microarray intensities, log CPM), \code{NA} where missing or
 not detected.}
 
 \item{time, group}{Names of \code{colData} columns: numeric sampling times
-and the two groups.}
+and the groups (two or more; each is fitted on its own).}
 
 \item{assay}{Assay name or index.}
 
@@ -43,42 +45,59 @@ peak-to-trough range.}
 
 \item{rhythmFDR}{FDR level for rhythmicity in each group.}
 
-\item{trend}{Fit a linear trend with the cosinor (default): over one or
-two cycles a drift or damping otherwise looks like a long period.}
+\item{trend}{Fit a linear trend with the series (default): over few
+cycles a drift otherwise looks like a long period.}
+
+\item{K}{Number of harmonics.}
+
+\item{contrast}{Two levels of \code{group}, the reference first, whose
+periods are compared; by default the first two levels.}
 }
 \value{
-A \code{DataFrame} with one row per feature: \code{periodA}, \code{periodB},
-their standard errors \code{sePeriodA}, \code{sePeriodB}, amplitudes (log2,
-half the peak-to-trough range) \code{ampA}, \code{ampB}, \code{shift} (B minus A),
-\code{pPeriod} and \code{qPeriod}. \code{metadata()} holds the group periods
-(\code{groupPeriod}) and the grid.
+A \code{DataFrame} with one row per feature: for the \code{contrast}
+pair \code{periodA}, \code{periodB}, their standard errors \code{sePeriodA},
+\code{sePeriodB}, amplitudes (log2, half the peak-to-trough range of the
+fitted waveform) \code{ampA}, \code{ampB}, \code{shift} (B minus A), \code{pPeriod} and
+\code{qPeriod}. \code{metadata()} holds the period of every group
+(\code{groupPeriod}), the grid and \code{contrast}.
 }
 \description{
 For free-running time courses (constant conditions, clock mutants) the
 groups may differ in period, which a fixed-period basis reads as an
 unexplained change. Each feature's period is estimated in each group
-by least squares of a cosinor with free period on the log scale: a
-grid search over \code{periods} (all features at once, like a Lomb-Scargle
-periodogram, valid for uneven sampling) refined by parabolic
-interpolation, with a standard error from the information of the
-nonlinear model. Features rhythmic in both groups (F-test of a cosinor
-at the nominal \code{period}, which involves no search over periods, with
-Storey q-value below \code{rhythmFDR}, and amplitude at least \code{ampCutoff})
-get a Wald test of the
+by least squares of a Fourier series with \code{K} harmonics at
+\eqn{\tau/h}{tau/h} and a free period \eqn{\tau}{tau} on the log scale
+(one harmonic: a cosinor; more harmonics fit peaked or skewed
+waveforms, as mFourfit does): a grid search over \code{periods} (all
+features at once, like a Lomb-Scargle periodogram, valid for uneven
+sampling) refined by parabolic interpolation, with a standard error
+from the information of the nonlinear model. Every method finds a
+period in arrhythmic data, so only features rhythmic in both groups of
+the \code{contrast} pair (F-test of the series at the nominal \code{period},
+which involves no search over periods, with Storey q-value below
+\code{rhythmFDR}, and amplitude at least \code{ampCutoff}) get a Wald test of the
 difference of periods with Storey q-values. The period of each group
 as a whole is the minimiser of the residual sum of squares summed over
 its rhythmic features (\code{NA} with fewer than 10: an arrhythmic group).
 }
 \details{
-Periods are only estimable when the sampling covers more than a cycle
-(better two) at a resolution finer than the differences of interest.
+Periods need several cycles: in the comparison of Zielinski et al.
+(2014) about five cycles gave periods to +-0.5 h, three only in
+favourable conditions, and fewer told circadian from not but resolved
+small differences poorly; fewer than three cycles are warned about.
+A drift of the baseline biases every method, so a linear trend is
+fitted by default (damping of the amplitude is harmless over about
+three cycles). Sampling every one or two hours is enough. Confirm
+important differences with a second method built on a different
+principle (Zielinski et al. recommend, for example, mFourfit with
+maximum entropy spectral analysis).
 }
 \examples{
 set.seed(1)
-tt <- rep(seq(0, 46, by = 2), 2)
-g <- factor(rep(c("A", "B"), each = 24))
+tt <- rep(seq(0, 94, by = 2), 2)
+g <- factor(rep(c("A", "B"), each = 48))
 P <- ifelse(g == "A", 24, 26)
-mu <- outer(rnorm(100, 5), rep(1, 48)) +
+mu <- outer(rnorm(100, 5), rep(1, 96)) +
   outer(rep(1, 100), cos(2 * pi * tt / P))
 y <- matrix(rnbinom(length(mu), mu = 2^mu * 10, size = 20), 100)
 se <- SummarizedExperiment::SummarizedExperiment(list(counts = y),
@@ -86,4 +105,9 @@ se <- SummarizedExperiment::SummarizedExperiment(list(counts = y),
 )
 S4Vectors::metadata(comparePeriods(se))$groupPeriod
 
+}
+\references{
+Zielinski T, Moore AM, Troup E, Halliday KJ, Millar AJ
+(2014). Strengths and limitations of period estimation methods for
+circadian data. PLoS ONE 9:e96462.
 }

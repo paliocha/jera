@@ -76,51 +76,97 @@
   Rm
 }
 
-## Joint multivariate adaptive shrinkage of both group curves. Each
-## feature's pair of curves (A, B) is expressed in L2-orthonormal
-## coordinates with its own error covariance, and the prior is a mixture
-## whose covariance classes are the categories of Pelikan et al.: no
-## rhythm (point mass), the same curve in both groups (A = B), a curve in
-## B only (gain) or A only (loss), and changes: independent curves and
-## changes of a shared curve (partly shared, rescaled, phase-shifted),
-## each on a grid of scales. The mixture learns how often curves are
-## shared, and each feature gets posterior probabilities of the five
-## categories.
-.mashJoint <- function(fit, basis, iA, iB, ngrid, nthreads = 1L) {
+## Patterns of G curves, as in dryR (Weger et al. 2021): each group is
+## flat (0) or in a block of groups sharing one curve (1, 2, ... in order
+## of first appearance), without the all-flat pattern (the point mass).
+## Ordered by the number of blocks, then of flat groups, so that G = 2
+## gives same (1 1), gain (0 1), loss (1 0), change (1 2).
+.setPartitions <- function(G) {
+  pats <- list(integer(0))
+  for (i in seq_len(G)) {
+    pats <- unlist(lapply(pats, function(p) {
+      lapply(0:(max(c(0L, p)) + 1L), function(l) c(p, l))
+    }), recursive = FALSE)
+  }
+  pats <- Filter(function(p) any(p > 0), pats)
+  nb <- vapply(pats, max, 0L)
+  nf <- vapply(pats, function(p) sum(p == 0), 0L)
+  pats[order(nb, nf, vapply(pats, paste, "", collapse = " "))]
+}
+
+## A pattern's name from the group levels, e.g. "LD=SD, LL flat"
+.patternLabel <- function(p, glev) {
+  b <- vapply(seq_len(max(p)), function(k) paste(glev[p == k], collapse = "="), "")
+  paste(c(b, if (any(p == 0)) paste(glev[p == 0], "flat")), collapse = ", ")
+}
+
+## Joint multivariate adaptive shrinkage of all group curves. Each
+## feature's curves are expressed in L2-orthonormal coordinates with
+## their own error covariance, and the prior is a mixture whose
+## covariance classes are the patterns of shared, separate and flat curves
+## (.setPartitions; for two groups the categories of Pelikan et al.: no
+## rhythm (point mass), the same curve in both groups, a curve in B only
+## (gain) or A only (loss), and changes): independent curves and changes
+## of a shared curve (partly shared, rescaled, phase-shifted), each on a
+## grid of scales. The mixture learns how often curves are shared, and
+## each feature gets posterior probabilities of the five categories of
+## the contrast pair (the first two groups) and, with more groups, of the
+## patterns. cols: the coefficient columns of each group's curve.
+.mashJoint <- function(fit, basis, cols, ngrid, nthreads = 1L, glev = NULL) {
   gr <- .centredGram(basis)
-  K <- length(iA)
-  iAB <- c(iA, iB)
-  cc <- .curveCoords(fit, kronecker(diag(2), gr$Gh), iAB)
+  G <- length(cols)
+  K <- length(cols[[1]])
+  cc <- .curveCoords(fit, kronecker(diag(G), gr$Gh), unlist(cols))
   Z <- cc$Z
   ## with random individual curves the uncertainty of the curves is
-  ## modelled and the degrees of freedom are few: inflate from the change
-  ## z_B - z_A, which the mixture decides on. Without them, matching the
+  ## modelled and the degrees of freedom are few: inflate from the changes
+  ## z_g - z_A, which the mixture decides on. Without them, matching the
   ## joint statistic is kept: its extra penalty on strong rhythms absorbs
   ## sample quirks the model lacks (difference-based inflation raised the
   ## false calls in real-data null splits from at most 31 to 86 of 20,000)
-  D <- if (!is.null(fit$random$tau2)) rbind(-diag(K), diag(K))
+  D <- if (!is.null(fit$random$tau2)) kronecker(rbind(-1, diag(G - 1L)), diag(K))
   V <- .tInflate(Z, cc$V, fit$df, nthreads, D = D)
   O <- matrix(0, K, K)
   S <- diag(K)
-  blk <- function(a, b, c, d) rbind(cbind(a, b), cbind(c, d))
-  shift <- function(M) blk(S, S %*% t(M), M %*% S, M %*% S %*% t(M))
+  pats <- .setPartitions(G)
+  nb <- vapply(pats, max, 0L)
+  Pm <- lapply(pats, function(p) outer(p, p, "==") * outer(p > 0, p > 0))
   base <- c(list(S), lapply(seq_len(K), function(i) `[<-`(O, i, i, 1)))
-  Ul <- c(
-    unlist(lapply(base, function(B) list(
-      same = blk(B, B, B, B), gain = blk(O, O, O, B),
-      loss = blk(B, O, O, O), change = blk(B, O, O, B)
-    )), recursive = FALSE),
-    ## changes of a shared curve: partly shared, rescaled, phase-shifted
-    lapply(c(change = 0.5, change = 0.9), function(r) blk(S, r * S, r * S, S)),
-    lapply(c(change = 0.5, change = 2), function(a) shift(a * S)),
+  Ul <- unlist(lapply(base, function(B) lapply(Pm, kronecker, B)), recursive = FALSE)
+  pat <- rep(seq_along(pats), length(base))
+  ## changes of a shared curve: partly shared (patterns of two or more
+  ## curves), rescaled and phase-shifted (the second of two curves)
+  for (r in c(0.5, 0.9)) {
+    for (j in which(nb >= 2L)) {
+      nf <- pats[[j]] > 0
+      Ul <- c(Ul, list(kronecker(Pm[[j]] + r * (outer(nf, nf) - Pm[[j]]), S)))
+      pat <- c(pat, j)
+    }
+  }
+  Tm <- c(
+    lapply(c(0.5, 2), `*`, S),
     if (basis$type == "fourier") {
-      lapply(c(change = -6, change = -3, change = 3, change = 6), function(tau) {
-        shift(.shiftMatrix(basis, tau * basis$period / 24))
-      })
+      lapply(c(-6, -3, 3, 6), function(tau) .shiftMatrix(basis, tau * basis$period / 24))
     }
   )
-  cls <- names(Ul)
-  m <- .mixFit(Z, V, Ul, null = which(cls == "same"), nthreads = nthreads)
+  for (Ti in Tm) {
+    for (j in which(nb == 2L)) {
+      M <- do.call(rbind, lapply(pats[[j]], function(l) list(O, S, Ti)[[l + 1L]]))
+      Ul <- c(Ul, list(M %*% S %*% t(M)))
+      pat <- c(pat, j)
+    }
+  }
+  ## the five categories of the pair (groups 1 and 2) for each pattern
+  pairCat <- vapply(pats, function(p) {
+    if (p[1] == 0 && p[2] == 0) "arrhythmic"
+    else if (p[1] == p[2]) "same"
+    else if (p[1] == 0) "gain"
+    else if (p[2] == 0) "loss"
+    else "change"
+  }, "")
+  cls <- pairCat[pat]
+  ## the null set: all groups share one curve (pattern 1)
+  m <- .mixFit(Z, V, Ul, null = which(pat == 1L), nthreads = nthreads)
   lev <- c("arrhythmic", "same", "gain", "loss", "change")
   comp <- c("arrhythmic", cls)[m$comp + 1L]
   prob <- matrix(NA_real_, nrow(Z), 5L, dimnames = list(rownames(Z), lev))
@@ -129,23 +175,43 @@
   }, numeric(length(m$idx)))
   post <- m$posteriorMean
   dpost <- post[, K + seq_len(K), drop = FALSE] - post[, seq_len(K), drop = FALSE]
-  ## local false sign rate of the centred change curve over the grid:
-  ## d(t) = h(t)' (z_B - z_A), h(t) = (phi(t) - mean phi) G^(-1/2)
+  ## local false sign rate of the centred change curve of the pair over
+  ## the grid: d(t) = h(t)' (z_B - z_A), h(t) = (phi(t) - mean phi) G^(-1/2)
   tg <- .grid(basis, ngrid)
   H <- sweep(.evalBasis(basis, tg), 2, gr$m) %*% gr$Ghi
   lfsr <- matrix(NA_real_, nrow(Z), length(tg),
     dimnames = list(rownames(Z), NULL)
   )
-  lfsr[m$idx, ] <- .mixLfsr(m$Zu, m$Vu, m$U, m$W, cbind(-H, H), nthreads)
-  list(
+  lfsr[m$idx, ] <- .mixLfsr(
+    m$Zu, m$Vu, m$U, m$W,
+    cbind(-H, H, matrix(0, nrow(H), (G - 2L) * K)), nthreads
+  )
+  out <- list(
     prob = prob, l2Shrunk = sqrt(rowSums(dpost^2)), lfsr = lfsr, tg = tg,
     mash = list(
       pi = tapply(m$pi, factor(comp, lev), sum), lfsr = lfsr, lfsrTime = tg,
       posteriorDiff = `dimnames<-`(
-        dpost %*% gr$Ghi, list(rownames(Z), colnames(fit$coef)[iB])
+        dpost %*% gr$Ghi, list(rownames(Z), colnames(fit$coef)[cols[[2]]])
       )
     )
   )
+  if (G > 2L) {
+    ## posterior probabilities of the patterns (all flat: the point mass)
+    po <- c(0L, pat)[m$comp + 1L]
+    plab <- c("all flat", vapply(pats, .patternLabel, "", glev = glev))
+    pp <- matrix(NA_real_, nrow(Z), length(plab), dimnames = list(rownames(Z), plab))
+    pp[m$idx, ] <- vapply(seq_along(plab) - 1L, function(k) {
+      rowSums(m$W[, po == k, drop = FALSE])
+    }, numeric(length(m$idx)))
+    out$mash$patterns <- pp
+    out$mash$patternPi <- tapply(m$pi, factor(po, seq_along(plab) - 1L, plab), sum)
+    ## no difference among the groups: all flat or all one curve
+    out$nullAny <- pp[, 1] + pp[, 2]
+  }
+  if (G > 5L) {
+    warning(sprintf("%d groups give %d patterns of shared curves: the mixture is large and slow", G, length(pats) + 1L), call. = FALSE)
+  }
+  out
 }
 
 ## The change curve (group B minus A) of every feature in L2-orthonormal

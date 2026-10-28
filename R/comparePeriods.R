@@ -1,47 +1,66 @@
-#' Compare the period of rhythms between two conditions
+#' Compare the period of rhythms between conditions
 #'
 #' For free-running time courses (constant conditions, clock mutants) the
 #' groups may differ in period, which a fixed-period basis reads as an
 #' unexplained change. Each feature's period is estimated in each group
-#' by least squares of a cosinor with free period on the log scale: a
-#' grid search over `periods` (all features at once, like a Lomb-Scargle
-#' periodogram, valid for uneven sampling) refined by parabolic
-#' interpolation, with a standard error from the information of the
-#' nonlinear model. Features rhythmic in both groups (F-test of a cosinor
-#' at the nominal `period`, which involves no search over periods, with
-#' Storey q-value below `rhythmFDR`, and amplitude at least `ampCutoff`)
-#' get a Wald test of the
+#' by least squares of a Fourier series with `K` harmonics at
+#' \eqn{\tau/h}{tau/h} and a free period \eqn{\tau}{tau} on the log scale
+#' (one harmonic: a cosinor; more harmonics fit peaked or skewed
+#' waveforms, as mFourfit does): a grid search over `periods` (all
+#' features at once, like a Lomb-Scargle periodogram, valid for uneven
+#' sampling) refined by parabolic interpolation, with a standard error
+#' from the information of the nonlinear model. Every method finds a
+#' period in arrhythmic data, so only features rhythmic in both groups of
+#' the `contrast` pair (F-test of the series at the nominal `period`,
+#' which involves no search over periods, with Storey q-value below
+#' `rhythmFDR`, and amplitude at least `ampCutoff`) get a Wald test of the
 #' difference of periods with Storey q-values. The period of each group
 #' as a whole is the minimiser of the residual sum of squares summed over
 #' its rhythmic features (`NA` with fewer than 10: an arrhythmic group).
 #'
-#' Periods are only estimable when the sampling covers more than a cycle
-#' (better two) at a resolution finer than the differences of interest.
+#' Periods need several cycles: in the comparison of Zielinski et al.
+#' (2014) about five cycles gave periods to +-0.5 h, three only in
+#' favourable conditions, and fewer told circadian from not but resolved
+#' small differences poorly; fewer than three cycles are warned about.
+#' A drift of the baseline biases every method, so a linear trend is
+#' fitted by default (damping of the amplitude is harmless over about
+#' three cycles). Sampling every one or two hours is enough. Confirm
+#' important differences with a second method built on a different
+#' principle (Zielinski et al. recommend, for example, mFourfit with
+#' maximum entropy spectral analysis).
 #'
 #' @inheritParams compareCurves
 #' @param time,group Names of `colData` columns: numeric sampling times
-#'     and the two groups.
+#'     and the groups (two or more; each is fitted on its own).
+#' @param contrast Two levels of `group`, the reference first, whose
+#'     periods are compared; by default the first two levels.
 #' @param period Nominal period; the default grid spans +-25% of it.
 #' @param periods Grid of candidate periods.
+#' @param K Number of harmonics.
 #' @param engine `"edgeR"` for counts (log CPM after TMM normalisation)
 #'     or `"limma"` for log-scale data (features with missing values in a
 #'     group get `NA` there).
 #' @param rhythmFDR FDR level for rhythmicity in each group.
-#' @param trend Fit a linear trend with the cosinor (default): over one or
-#'     two cycles a drift or damping otherwise looks like a long period.
+#' @param trend Fit a linear trend with the series (default): over few
+#'     cycles a drift otherwise looks like a long period.
 #'
-#' @return A `DataFrame` with one row per feature: `periodA`, `periodB`,
-#'     their standard errors `sePeriodA`, `sePeriodB`, amplitudes (log2,
-#'     half the peak-to-trough range) `ampA`, `ampB`, `shift` (B minus A),
-#'     `pPeriod` and `qPeriod`. `metadata()` holds the group periods
-#'     (`groupPeriod`) and the grid.
+#' @return A `DataFrame` with one row per feature: for the `contrast`
+#'     pair `periodA`, `periodB`, their standard errors `sePeriodA`,
+#'     `sePeriodB`, amplitudes (log2, half the peak-to-trough range of the
+#'     fitted waveform) `ampA`, `ampB`, `shift` (B minus A), `pPeriod` and
+#'     `qPeriod`. `metadata()` holds the period of every group
+#'     (`groupPeriod`), the grid and `contrast`.
+#'
+#' @references Zielinski T, Moore AM, Troup E, Halliday KJ, Millar AJ
+#'     (2014). Strengths and limitations of period estimation methods for
+#'     circadian data. PLoS ONE 9:e96462.
 #'
 #' @examples
 #' set.seed(1)
-#' tt <- rep(seq(0, 46, by = 2), 2)
-#' g <- factor(rep(c("A", "B"), each = 24))
+#' tt <- rep(seq(0, 94, by = 2), 2)
+#' g <- factor(rep(c("A", "B"), each = 48))
 #' P <- ifelse(g == "A", 24, 26)
-#' mu <- outer(rnorm(100, 5), rep(1, 48)) +
+#' mu <- outer(rnorm(100, 5), rep(1, 96)) +
 #'   outer(rep(1, 100), cos(2 * pi * tt / P))
 #' y <- matrix(rnbinom(length(mu), mu = 2^mu * 10, size = 20), 100)
 #' se <- SummarizedExperiment::SummarizedExperiment(list(counts = y),
@@ -53,107 +72,123 @@
 comparePeriods <- function(
   se, time = "time", group = "group", assay = 1L, period = 24,
   periods = period * seq(0.75, 1.25, by = 0.005),
-  engine = c("edgeR", "limma"), ampCutoff = 0.25, rhythmFDR = 0.05, trend = TRUE
+  engine = c("edgeR", "limma"), ampCutoff = 0.25, rhythmFDR = 0.05, trend = TRUE,
+  K = 1L, contrast = NULL
 ) {
   engine <- match.arg(engine)
   cd <- SummarizedExperiment::colData(se)
   tt <- cd[[time]]
   g <- factor(cd[[group]])
-  if (nlevels(g) != 2L) stop("colData column '", group, "' must have two levels")
+  if (nlevels(g) < 2L) stop("colData column '", group, "' must have two or more levels")
+  contrast <- contrast %||% levels(g)[1:2]
+  if (length(contrast) != 2L || !all(contrast %in% levels(g)) ||
+    contrast[1] == contrast[2]) {
+    stop("'contrast' must name two different levels of '", group, "'")
+  }
+  K <- as.integer(K)
+  if (length(K) != 1L || is.na(K) || K < 1L) stop("'K' must be a positive integer")
   y <- as.matrix(SummarizedExperiment::assay(se, assay))
   L <- if (engine == "limma") {
     y
   } else {
     edgeR::cpm(edgeR::normLibSizes(edgeR::DGEList(y)), log = TRUE, prior.count = 2)
   }
-  if (diff(range(tt)) < max(periods)) {
-    warning("the sampling covers less than one cycle: periods are poorly ",
-      "determined",
-      call. = FALSE
-    )
+  cycles <- diff(range(tt)) / period
+  if (cycles < 3) {
+    warning(sprintf(
+      "the sampling covers %.1f cycles: periods need about 3 (5 for +-0.5 h at 24 h; Zielinski et al. 2014), and fewer resolve small differences poorly",
+      cycles
+    ), call. = FALSE)
   }
   fits <- lapply(levels(g), function(l) {
-    .periodFit(L[, g == l, drop = FALSE], tt[g == l], periods, trend, period)
+    .periodFit(L[, g == l, drop = FALSE], tt[g == l], periods, trend, period, K)
   })
+  names(fits) <- levels(g)
   ok <- function(f) (.qvalue(f$pRhythm) < rhythmFDR & f$amp >= ampCutoff) %in% TRUE
-  both <- ok(fits[[1]]) & ok(fits[[2]])
-  d <- fits[[2]]$period - fits[[1]]$period
-  s <- sqrt(fits[[1]]$se^2 + fits[[2]]$se^2)
-  df <- min(table(g)) - 4 - trend
+  fA <- fits[[contrast[1]]]
+  fB <- fits[[contrast[2]]]
+  both <- ok(fA) & ok(fB)
+  d <- fB$period - fA$period
+  s <- sqrt(fA$se^2 + fB$se^2)
+  df <- min(table(g)[contrast]) - (1 + trend + 2 * K + 1)
   p <- ifelse(both, 2 * stats::pt(-abs(d / s), df), NA_real_)
   na <- function(f, x) ifelse(ok(f), x, NA_real_)
   out <- S4Vectors::DataFrame(
-    periodA = na(fits[[1]], fits[[1]]$period), periodB = na(fits[[2]], fits[[2]]$period),
-    sePeriodA = na(fits[[1]], fits[[1]]$se), sePeriodB = na(fits[[2]], fits[[2]]$se),
-    ampA = fits[[1]]$amp, ampB = fits[[2]]$amp,
+    periodA = na(fA, fA$period), periodB = na(fB, fB$period),
+    sePeriodA = na(fA, fA$se), sePeriodB = na(fB, fB$se),
+    ampA = fA$amp, ampB = fB$amp,
     shift = ifelse(both, d, NA_real_), pPeriod = p, qPeriod = .qvalue(p),
     row.names = rownames(se)
   )
   S4Vectors::metadata(out) <- list(
-    groupPeriod = vapply(seq_along(fits), function(i) {
-      k <- ok(fits[[i]])
+    groupPeriod = vapply(fits, function(f) {
+      k <- ok(f)
       ## a group period needs rhythmic features (none: arrhythmic group)
-      if (sum(k) < 10) NA_real_ else .refine(colSums(fits[[i]]$rss[k, , drop = FALSE]), periods)
+      if (sum(k) < 10) NA_real_ else .refine(colSums(f$rss[k, , drop = FALSE]), periods)
     }, numeric(1)),
-    periods = periods
+    periods = periods, contrast = contrast
   )
-  names(S4Vectors::metadata(out)$groupPeriod) <- levels(g)
   out
 }
 
-## Cosinor with free period (and a linear trend) for every row of L
-## (features x samples) at times t: residual sums of squares over the grid
-## (features x grid), the refined period, amplitude and their standard
-## errors.
-.periodFit <- function(L, t, periods, trend = TRUE, nominal = 24) {
+## Fourier series of K harmonics with free period (and a linear trend)
+## for every row of L (features x samples) at times t: residual sums of
+## squares over the grid (features x grid), the refined period, the
+## amplitude (half the peak-to-trough range of the fitted waveform) and
+## the standard error of the period.
+.periodFit <- function(L, t, periods, trend = TRUE, nominal = 24, K = 1L) {
   okRow <- rowSums(is.na(L)) == 0
   Y <- t(L[okRow, , drop = FALSE])
   base <- if (trend) cbind(1, t - mean(t)) else matrix(1, length(t))
+  h <- seq_len(K)
+  harm <- function(P) {
+    w <- 2 * pi * outer(t, h) / P
+    cbind(cos(w), sin(w))
+  }
   ss <- colSums(Y^2)
   rss <- vapply(periods, function(P) {
-    Q <- qr.Q(qr(cbind(base, cos(2 * pi * t / P), sin(2 * pi * t / P))))
+    Q <- qr.Q(qr(cbind(base, harm(P))))
     ss - colSums(crossprod(Q, Y)^2)
   }, numeric(ncol(Y)))
   rss <- matrix(rss, ncol(Y))
   ## rhythm F-test at the nominal period (no search, so no selection bias)
   n <- length(t)
   r0 <- ss - colSums(crossprod(qr.Q(qr(base)), Y)^2)
-  Q1 <- qr.Q(qr(cbind(base, cos(2 * pi * t / nominal), sin(2 * pi * t / nominal))))
+  Q1 <- qr.Q(qr(cbind(base, harm(nominal))))
   r1 <- ss - colSums(crossprod(Q1, Y)^2)
   d1 <- n - ncol(Q1)
-  pRhythm <- stats::pf((r0 - r1) / 2 / (r1 / d1), 2, d1, lower.tail = FALSE)
+  pRhythm <- stats::pf((r0 - r1) / (2 * K) / (r1 / d1), 2 * K, d1, lower.tail = FALSE)
   P <- apply(rss, 1, .refine, periods = periods)
   ## coefficients at each feature's period and the information of
-  ## (mean, a, b, period)
-  th <- 2 * pi * outer(P, t, function(p, s) s / p)
-  C <- cos(th)
-  S <- sin(th)
-  n <- length(t)
+  ## (base, cos, sin, period); the waveform on a grid of phases for the
+  ## amplitude
   Yt <- t(Y)
+  q <- ncol(base)
+  ph <- 2 * pi * seq(0, 1, length.out = 97)[-97]
+  Hg <- cbind(cos(outer(ph, h)), sin(outer(ph, h)))
   fit <- vapply(seq_along(P), function(j) {
-    X <- cbind(base, C[j, ], S[j, ])
+    X <- cbind(base, harm(P[j]))
     b <- qr.coef(qr(X), Yt[j, ])
     r <- Yt[j, ] - X %*% b
-    q <- ncol(base)
-    a <- b[q + 1:2]
-    D <- (a[1] * S[j, ] - a[2] * C[j, ]) * th[j, ] / P[j]
+    a <- b[q + h]
+    bs <- b[q + K + h]
+    ## derivative of the series in the period
+    th <- 2 * pi * outer(t, h) / P[j]
+    D <- drop((sin(th) * th) %*% a - (cos(th) * th) %*% bs) / P[j]
     J <- cbind(X, D)
     p <- ncol(J)
     V <- tryCatch(solve(crossprod(J)), error = function(e) matrix(NA, p, p)) *
       sum(r^2) / (n - p)
-    amp <- sqrt(sum(a^2))
-    ## var(amp) by the delta method
-    gr <- c(rep(0, q), a / amp, 0)
-    c(amp, sqrt(drop(gr %*% V %*% gr)), sqrt(V[p, p]))
-  }, numeric(3))
+    amp <- if (K == 1L) sqrt(a^2 + bs^2) else diff(range(Hg %*% c(a, bs))) / 2
+    c(amp, sqrt(V[p, p]))
+  }, numeric(2))
   nr <- nrow(L)
   full <- function(x) replace(rep(NA_real_, nr), which(okRow), x)
   R <- matrix(NA_real_, nr, length(periods))
   R[okRow, ] <- rss
   list(
-    period = full(P), amp = full(fit[1, ]), seAmp = full(fit[2, ]),
-    pRhythm = full(pRhythm),
-    se = full(fit[3, ]), rss = R
+    period = full(P), amp = full(fit[1, ]), pRhythm = full(pRhythm),
+    se = full(fit[2, ]), rss = R
   )
 }
 

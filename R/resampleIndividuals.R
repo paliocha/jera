@@ -38,21 +38,29 @@
   list(fits = fits[!bad], failed = labels[bad], ok = !bad)
 }
 
-## Individuals (units) of a design nested in the two groups
-.units <- function(se, individual, group) {
+## Individuals (units) of a design nested in the groups; `pair` marks
+## the units of the contrast pair (compareCurves' `contrast`, by default
+## the first two levels), the only ones resampled: the other groups stay
+## in every refit
+.units <- function(se, individual, group, contrast = NULL) {
   cd <- SummarizedExperiment::colData(se)
   if (is.null(cd[[individual]]) || anyNA(cd[[individual]])) {
     stop("colData column '", individual, "' must exist without NAs")
   }
   ind <- factor(cd[[individual]])
   g <- factor(cd[[group]])
-  if (nlevels(g) != 2L || anyNA(g)) {
-    stop("colData column '", group, "' must have exactly two levels")
+  if (nlevels(g) < 2L || anyNA(g)) {
+    stop("colData column '", group, "' must have two or more levels")
   }
   if (any(rowSums(table(ind, g) > 0) > 1)) {
     stop("individuals must be nested in the groups")
   }
-  list(ind = ind, unitGroup = g[match(levels(ind), ind)])
+  contrast <- contrast %||% levels(g)[1:2]
+  if (length(contrast) != 2L || !all(contrast %in% levels(g))) {
+    stop("'contrast' must name two levels of '", group, "'")
+  }
+  ug <- g[match(levels(ind), ind)]
+  list(ind = ind, unitGroup = ug, contrast = contrast, pair = ug %in% contrast)
 }
 
 ## Units (indices) of the first group in the real split, then in the other
@@ -144,23 +152,25 @@
 permuteIndividuals <- function(se, individual, group = "group", ...,
                                random = FALSE, nmax = 50L,
                                BPPARAM = BiocParallel::SerialParam()) {
-  u <- .units(se, individual, group)
-  n <- nlevels(u$ind)
-  lev <- levels(u$unitGroup)
-  sp <- .splits(n, which(u$unitGroup == lev[1L]), nmax)
+  u <- .units(se, individual, group, list(...)$contrast)
+  pu <- which(u$pair)
+  n <- length(pu)
+  lev <- u$contrast
+  sp <- .splits(n, which(u$unitGroup[pu] == lev[1L]), nmax)
   if (length(sp) < 2L) stop("the design has no other split of the individuals")
   args <- c(list(...), if (random) list(individual = individual))
   fits <- BiocParallel::bplapply(sp, function(s) {
-    lab <- factor(ifelse(seq_len(n) %in% s, lev[1L], lev[2L]), lev)
+    lab <- u$unitGroup
+    lab[pu] <- ifelse(seq_len(n) %in% s, lev[1L], lev[2L])
     tryCatch(.refitLabels(se, args, group, lab[u$ind]), error = identity)
   }, BPPARAM = BPPARAM)
-  kf <- .keepFits(fits, vapply(sp, function(s) paste(levels(u$ind)[s], collapse = "+"), ""))
+  kf <- .keepFits(fits, vapply(sp, function(s) paste(levels(u$ind)[pu][s], collapse = "+"), ""))
   fits <- kf$fits
   sp <- sp[kf$ok]
   cnt <- t(vapply(fits, function(f) tabulate(f$category, 5L), integer(5L)))
   colnames(cnt) <- .categories
   res <- S4Vectors::DataFrame(
-    units = vapply(sp, function(s) paste(levels(u$ind)[s], collapse = "+"), ""),
+    units = vapply(sp, function(s) paste(levels(u$ind)[pu][s], collapse = "+"), ""),
     real = seq_along(sp) == 1L, cnt, diffR = rowSums(cnt[, 3:5])
   )
   mixed <- !res$real
@@ -213,9 +223,9 @@ permuteIndividuals <- function(se, individual, group = "group", ...,
 #' @export
 leaveOneOut <- function(se, individual, group = "group", ..., random = FALSE,
                         minRatio = 0.5, BPPARAM = BiocParallel::SerialParam()) {
-  u <- .units(se, individual, group)
-  units <- levels(u$ind)
-  if (any(table(u$unitGroup) < 3L)) {
+  u <- .units(se, individual, group, list(...)$contrast)
+  units <- levels(u$ind)[u$pair]
+  if (any(table(u$unitGroup[u$pair])[u$contrast] < 3L)) {
     stop("leaving out an individual would leave fewer than 2 in a group")
   }
   args <- c(list(...), if (random) list(individual = individual))

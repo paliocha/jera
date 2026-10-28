@@ -288,6 +288,42 @@ loo <- leaveOneOut(ise, "individual", method = "test", ruv = FALSE)
 table(stable = loo$stable, driver = loo$driver, useNA = "ifany")
 ```
 
+# More than two conditions
+
+Designs often have more than two conditions: photoperiods, temperatures,
+genotypes, LD/LL/DD. `compareCurves()` fits them all at once, so the
+dispersions and the mash prior are pooled over all groups, and compares the
+pair named by `contrast` (by default the first two levels). With mash the
+prior covers all curves jointly: its classes are the patterns of shared,
+separate and flat curves, as in dryR (Weger et al. 2021). Every gene gets
+`qDiffAny`, the Bayesian FDR of any difference among the groups, and its
+most probable `pattern`. Here a third group C shares A's curve in some
+genes and has its own in others:
+
+```{r threeGroups}
+set.seed(3)
+pats <- list(c(0, 0, 0), c(1, 1, 1), c(1, 1, 2), c(1, 2, 1))
+truth3 <- sample(4, 400, TRUE, c(0.5, 0.2, 0.15, 0.15))
+cd3 <- expand.grid(rep = 1:2, time = seq(0, 44, 4), group = c("A", "B", "C"))
+mu3 <- matrix(rnorm(400, 6), 400, nrow(cd3))
+for (j in 1:400) {
+  p <- pats[[truth3[j]]][as.integer(cd3$group)]
+  ph <- runif(2, 0, 24)[pmax(p, 1)]
+  mu3[j, ] <- mu3[j, ] + (p > 0) * cos(2 * pi * (cd3$time - ph) / 24)
+}
+se3 <- SummarizedExperiment::SummarizedExperiment(
+  list(counts = matrix(rnbinom(length(mu3), mu = 2^mu3, size = 20), 400)),
+  colData = S4Vectors::DataFrame(cd3)
+)
+res3 <- compareCurves(se3)
+truthLab <- c("none", "A=B=C", "A=B, C", "A=C, B")[truth3]
+table(truthLab, res3$pattern)[, c("all flat", "A=B=C", "A=B, C", "A=C, B")]
+table(truthLab, anyDiff = res3$qDiffAny < 0.05)
+```
+
+The categories in `res3$category` are those of A against B. For another
+pair, refit with `contrast = c("A", "C")`.
+
 # Log-scale data: qPCR and microarrays
 
 `engine = "limma"` fits the same model to data on a log scale, such as
@@ -331,14 +367,17 @@ In constant conditions, or with clock mutants, groups can differ in period
 rather than in phase or amplitude. A fixed-period basis reads that as an
 unexplained change. `comparePeriods()` estimates each gene's period in each
 group, tests the difference for genes rhythmic in both (`qPeriod`), and
-gives each group's period as a whole. Periods are only well determined when
-sampling covers more than one cycle, ideally two.
+gives each group's period as a whole. Periods need several cycles: about
+five for a precision of half an hour, three at least (Zielinski et al.
+2014); fewer are warned about. `K = 2` or more harmonics fit peaked or
+skewed waveforms (as mFourfit does), and `contrast` picks the pair to test
+when there are more groups.
 
 ```{r periods}
 set.seed(2)
-tt <- rep(seq(0, 46, by = 2), 2)
-g <- factor(rep(c("A", "B"), each = 24))
-P <- matrix(ifelse(g == "B", 26, 24), 300, 48, byrow = TRUE)
+tt <- rep(seq(0, 94, by = 2), 2)
+g <- factor(rep(c("A", "B"), each = 48))
+P <- matrix(ifelse(g == "B", 26, 24), 300, 96, byrow = TRUE)
 mu <- 6 + cos(2 * pi * outer(rep(1, 300), tt) / P + runif(300, 0, 2 * pi))
 fr <- SummarizedExperiment::SummarizedExperiment(
   list(counts = matrix(rnbinom(length(mu), mu = 2^mu, size = 50), 300)),

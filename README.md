@@ -1,13 +1,16 @@
 # jera <img src="man/figures/logo.png" align="right" height="139" alt="jera logo: the year rune" />
 
 **J**oint **E**mpirical-Bayes **R**hythm **A**nalysis, named after the year
-rune ᛃ: compares diel or seasonal time courses between two conditions as
-functional data. Features are classed as arrhythmic, same, change, gain or
-loss (after Pelikan et al. 2022), with both curves shrunk jointly by
-multivariate adaptive shrinkage, replicate variance propagated to curve
-summaries, random curves for repeated individuals and removal of unwanted
-variation from replicate sets. See the vignette for a worked example on
-*Melica ciliata* under long and short days.
+rune ᛃ: compares time courses of expression between conditions, such as
+long and short days. Each gene becomes a curve in a basis of time, Fourier
+harmonics for daily rhythms or B-splines for seasons, within an edgeR,
+DESeq2 or limma model. The curves are shrunk jointly across all genes, and
+each gene is classed as arrhythmic, same, change, gain or loss (after
+Pelikan et al. 2022); with more than two conditions it also gets the most
+probable pattern of shared curves. Amplitudes, peak times and phase shifts
+come with standard errors, repeatedly sampled plants get their own curves,
+and unwanted variation can be removed (opt-in). See the vignette for a
+worked example on *Melica ciliata* under long and short days.
 
 ```r
 BiocManager::install("jera")   # after acceptance; until then from source

@@ -57,10 +57,10 @@ timeBasis <- function(
   kmax <- min(basis$Kmax, (ntod - 1L) %/% 2L)
   share <- numeric(0)
   Y <- t(L)
-  inB <- as.numeric(g == levels(g)[2])
+  inG <- vapply(levels(g), function(l) as.numeric(g == l), numeric(length(g)))
   design <- function(K) {
     B <- .evalBasis(`[[<-`(basis, "K", K), tt)
-    cbind(1, inB, B * (1 - inB), B * inB, Xextra)
+    cbind(1, inG[, -1], do.call(cbind, lapply(seq_len(ncol(inG)), function(k) B * inG[, k])), Xextra)
   }
   rss <- function(X) colSums(qr.resid(qr(X), Y)^2)
   K <- 1L
@@ -70,7 +70,8 @@ timeBasis <- function(
     if (df1 < 2) break
     r0 <- rss(design(h - 1L))
     r1 <- rss(X1)
-    p <- stats::pf((r0 - r1) / 4 / (r1 / df1), 4, df1, lower.tail = FALSE)
+    q <- 2L * ncol(inG)
+    p <- stats::pf((r0 - r1) / q / (r1 / df1), q, df1, lower.tail = FALSE)
     share[paste0("K", h)] <- 1 - attr(.qvalue(p), "pi0")
     if (share[[paste0("K", h)]] < basis$minShare) break
     K <- h

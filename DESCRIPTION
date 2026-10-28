@@ -6,20 +6,17 @@ Authors@R:
         role = c("aut", "cre"),
         comment = c(ORCID = "0000-0001-6717-1021"))
 Description: jera (Joint Empirical-Bayes Rhythm Analysis; named after the
-    year rune) compares omics time courses between two conditions, diel or
-    seasonal, by treating each feature's expression profile as a curve in
-    a basis of time (Fourier harmonics or B-splines). Following Pelikan et
-    al. (2022) <doi:10.1111/febs.16095>, rhythms are compared directly
-    rather than via Venn diagrams of per-condition rhythm lists, and
-    features are classified as arrhythmic, same, change, gain or loss.
-    Both curves are shrunk jointly by multivariate adaptive shrinkage with
-    category-structured priors (Urbut et al. 2019
-    <doi:10.1038/s41588-018-0268-8>); hypothesis tests with Storey
-    q-values and equivalence tests are available. Count data are modelled
-    with edgeR or DESeq2 and log-scale data with limma. Replicate variance
-    is propagated to functional effect sizes (amplitude, peak, onset
-    times, L2 distance, phase shift), repeated individuals get random
-    curves, and unwanted variation is removed from replicate sets.
+    year rune) compares time courses of expression between conditions,
+    such as long and short days. Each gene becomes a curve in a basis of
+    time, Fourier harmonics for daily rhythms or B-splines for seasons,
+    within an edgeR, DESeq2 or limma model. The curves are shrunk jointly
+    across all genes (Urbut et al. 2019 <doi:10.1038/s41588-018-0268-8>),
+    and each gene is classed as arrhythmic, same, change, gain or loss
+    (Pelikan et al. 2022 <doi:10.1111/febs.16095>); with more than two
+    conditions it also gets the most probable pattern of shared curves.
+    Amplitudes, peak times and phase shifts come with standard errors,
+    repeatedly sampled plants get their own curves, and unwanted variation
+    can be removed (opt-in).
 License: GPL-3
 Encoding: UTF-8
 Depends: R (>= 4.6.0)

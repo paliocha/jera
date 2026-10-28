@@ -2,7 +2,7 @@
 % Please edit documentation in R/compareCurves.R
 \name{compareCurves}
 \alias{compareCurves}
-\title{Compare time courses between two conditions}
+\title{Compare time courses between conditions}
 \usage{
 compareCurves(
   se,
@@ -23,6 +23,7 @@ compareCurves(
   filter = TRUE,
   ruv = FALSE,
   trend = FALSE,
+  contrast = NULL,
   BPPARAM = BiocParallel::SerialParam()
 )
 }
@@ -33,7 +34,7 @@ expression, microarray intensities, log CPM), \code{NA} where missing or
 not detected.}
 
 \item{time, group, batch}{Names of \code{colData} columns: numeric sampling
-time, a two-level grouping (the first level is the reference), and
+time, a grouping of two or more levels, and
 an optional batch factor. The batch may be nested in the groups,
 e.g. individuals sampled at every time (as fixed effects).}
 
@@ -161,6 +162,10 @@ own shape a trend would absorb in part; over few cycles the drift
 and the rhythm are separated only by the model, so compare both
 fits. \code{\link[=plotCurves]{plotCurves()}} then shows the data without the drift.}
 
+\item{contrast}{Two levels of \code{group}, the reference (A) first, whose
+curves are compared and classified; by default the first two
+levels. The group factor is relevelled to put them first.}
+
 \item{BPPARAM}{A \link[BiocParallel:BiocParallelParam]{BiocParallel::BiocParallelParam}; its number of
 workers is the number of threads for the compiled computations
 (likelihoods, posteriors, covariances), which run in parallel over
@@ -182,7 +187,10 @@ the two strata \code{nuS} and \code{nuTau}, the prior degrees of freedom \code{d
 or \code{why} if nothing was estimated, and \code{coef}, features x
 individuals x (1 + K) coefficients of each individual's curve in
 L2-orthonormal coordinates) and \code{outlierIndividuals}; the column
-\code{sdIndividual} is added to the table.
+\code{sdIndividual} is added to the table. With more than two groups the
+columns \code{qDiffAny} (and \code{pDiffAny} for \code{"test"}) and, for
+\code{"mash"}, \code{pattern} are added; \code{metadata()} also holds \code{contrast} and
+\code{gcols}, the design columns of every group's level and curve.
 }
 \description{
 Models each feature's log expression as \code{group + group:basis(time)},
@@ -325,6 +333,24 @@ features of one individual gave 2.7 to 3.4. A shift in all features is
 removed by the normalisation. It is a diagnostic, not a test; refit
 without the individual to see its influence.
 
+More than two groups: all groups are fitted together, so the
+dispersions, variances and the mash prior are pooled over all of them,
+and the categories and curve summaries are those of the \code{contrast}
+pair (by default the first two levels; A is the first). The prior of
+\code{"mash"} is then over all curves at once: its classes are the patterns
+of shared, separate and flat curves, the set partitions enumerated by
+dryR (Weger et al. 2021; 5 patterns for two groups, 15 for three, 52
+for four), with the same changes of a shared curve between two curves.
+The five categories of the pair are read off the joint posterior.
+\code{qDiffAny} is the Bayesian FDR of any difference among the groups (not
+all flat and not all one curve), and \code{pattern} the most probable
+pattern, with the probabilities of all patterns in
+\code{metadata(res)$mash$patterns} and their prior weights in
+\code{metadata(res)$mash$patternPi}. With \code{"test"}, \code{pDiffAny} and
+\code{qDiffAny} come from the joint test of every group's curve against the
+reference. For another pair, refit with another \code{contrast}.
+\code{method = "select"} needs two groups.
+
 Curve summaries are computed on a grid from the fitted full model:
 \code{ampA}/\code{ampB} (half the peak-to-trough range, log2 scale; equals the
 cosinor amplitude for a one-harmonic Fourier basis), \code{peakA}/\code{peakB}
@@ -346,10 +372,15 @@ table(truth = SummarizedExperiment::rowData(se)$truth, res$category)
 
 }
 \references{
-Stephens M (2017). False discovery rates: a new deal.
+Weger BD, Gobet C, David FPA, Atger F, Martin E, Phillips
+NE, Charpagne A, Weger M, Naef F, Gachon F (2021). Systematic analysis
+of differential rhythmic liver gene expression mediated by the
+circadian clock and feeding rhythms. PNAS 118:e2015803118.
+
+\if{html}{\out{<div class="sourceCode">}}\preformatted{Stephens M (2017). False discovery rates: a new deal.
 Biostatistics 18:275-294.
 
-\if{html}{\out{<div class="sourceCode">}}\preformatted{Breslow NE, Clayton DG (1993). Approximate inference in generalized
+Breslow NE, Clayton DG (1993). Approximate inference in generalized
 linear mixed models. J Am Stat Assoc 88:9-25.
 
 Jackson D, White IR, Thompson SG (2010). Extending DerSimonian and

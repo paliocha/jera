@@ -156,9 +156,9 @@
   ## has no usable noise variance: not estimable
   s2[!(s2 < 1e6 * stats::median(s2, na.rm = TRUE))] <- NA
   ## between strata: moments of the individuals' curves per group
-  nG <- vapply(1:2, function(k) rowSums(ok[, gi == k, drop = FALSE]), numeric(J))
+  nG <- vapply(seq_len(nlevels(g)), function(k) rowSums(ok[, gi == k, drop = FALSE]), numeric(J))
   Q <- Cn <- 0
-  for (k in 1:2) {
+  for (k in seq_len(nlevels(g))) {
     ik <- which(gi == k)
     cs <- Reduce(`+`, lapply(ik, function(i) ic$coef[, i, ]))
     css <- Reduce(`+`, lapply(ik, function(i) .rowKron(ic$coef[, i, ])))
@@ -263,18 +263,21 @@
 ## s2 A_i^-1 (1 - 1/n_g). Needs three individuals with a statistic, and
 ## three in its group: with two, their deviations from the group curve
 ## mirror each other and an atypical individual's partner stands out too.
-.outlierIndividuals <- function(fit, Gh, id, glev, ratio = 2.5, minFeatures = 50L) {
+.outlierIndividuals <- function(fit, Gh, id, glev, gcols, ratio = 2.5, minFeatures = 50L) {
   rd <- fit$random
   J <- dim(rd$coef)[1]
   I <- dim(rd$coef)[2]
   m <- dim(rd$coef)[3]
   K <- m - 1L
-  iA <- 2L + seq_len(K)
-  mu <- list(
-    cbind(fit$coef[, 1], fit$coef[, iA, drop = FALSE] %*% Gh),
-    cbind(fit$coef[, 1] + fit$coef[, 2], fit$coef[, iA + K, drop = FALSE] %*% Gh)
-  )
-  nG <- vapply(1:2, function(k) rowSums(rd$ok[, rd$group == k, drop = FALSE]), numeric(J))
+  ## each group's curve: intercept (plus its level) and basis coordinates
+  mu <- lapply(seq_along(glev), function(k) {
+    l <- gcols$level[k]
+    cbind(
+      fit$coef[, 1] + if (is.na(l)) 0 else fit$coef[, l],
+      fit$coef[, gcols$basis[[k]], drop = FALSE] %*% Gh
+    )
+  })
+  nG <- vapply(seq_along(glev), function(k) rowSums(rd$ok[, rd$group == k, drop = FALSE]), numeric(J))
   sh <- c(outer(2:m, m * seq_len(K), `+`))
   stat <- vapply(seq_len(I), function(i) {
     k <- rd$group[i]

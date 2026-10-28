@@ -1,4 +1,4 @@
-#' Compare time courses between two conditions
+#' Compare time courses between conditions
 #'
 #' Models each feature's log expression as `group + group:basis(time)`,
 #' with a negative binomial GLM fitted by edgeR or DESeq2 (counts) or a
@@ -139,6 +139,24 @@
 #' removed by the normalisation. It is a diagnostic, not a test; refit
 #' without the individual to see its influence.
 #'
+#' More than two groups: all groups are fitted together, so the
+#' dispersions, variances and the mash prior are pooled over all of them,
+#' and the categories and curve summaries are those of the `contrast`
+#' pair (by default the first two levels; A is the first). The prior of
+#' `"mash"` is then over all curves at once: its classes are the patterns
+#' of shared, separate and flat curves, the set partitions enumerated by
+#' dryR (Weger et al. 2021; 5 patterns for two groups, 15 for three, 52
+#' for four), with the same changes of a shared curve between two curves.
+#' The five categories of the pair are read off the joint posterior.
+#' `qDiffAny` is the Bayesian FDR of any difference among the groups (not
+#' all flat and not all one curve), and `pattern` the most probable
+#' pattern, with the probabilities of all patterns in
+#' `metadata(res)$mash$patterns` and their prior weights in
+#' `metadata(res)$mash$patternPi`. With `"test"`, `pDiffAny` and
+#' `qDiffAny` come from the joint test of every group's curve against the
+#' reference. For another pair, refit with another `contrast`.
+#' `method = "select"` needs two groups.
+#'
 #' Curve summaries are computed on a grid from the fitted full model:
 #' `ampA`/`ampB` (half the peak-to-trough range, log2 scale; equals the
 #' cosinor amplitude for a one-harmonic Fourier basis), `peakA`/`peakB`
@@ -157,7 +175,7 @@
 #'     expression, microarray intensities, log CPM), `NA` where missing or
 #'     not detected.
 #' @param time,group,batch Names of `colData` columns: numeric sampling
-#'     time, a two-level grouping (the first level is the reference), and
+#'     time, a grouping of two or more levels, and
 #'     an optional batch factor. The batch may be nested in the groups,
 #'     e.g. individuals sampled at every time (as fixed effects).
 #' @param techRep Optional `colData` column identifying the biological
@@ -265,6 +283,9 @@
 #'     own shape a trend would absorb in part; over few cycles the drift
 #'     and the rhythm are separated only by the model, so compare both
 #'     fits. [plotCurves()] then shows the data without the drift.
+#' @param contrast Two levels of `group`, the reference (A) first, whose
+#'     curves are compared and classified; by default the first two
+#'     levels. The group factor is relevelled to put them first.
 #' @param BPPARAM A [BiocParallel::BiocParallelParam]; its number of
 #'     workers is the number of threads for the compiled computations
 #'     (likelihoods, posteriors, covariances), which run in parallel over
@@ -291,9 +312,17 @@
 #'     or `why` if nothing was estimated, and `coef`, features x
 #'     individuals x (1 + K) coefficients of each individual's curve in
 #'     L2-orthonormal coordinates) and `outlierIndividuals`; the column
-#'     `sdIndividual` is added to the table.
+#'     `sdIndividual` is added to the table. With more than two groups the
+#'     columns `qDiffAny` (and `pDiffAny` for `"test"`) and, for
+#'     `"mash"`, `pattern` are added; `metadata()` also holds `contrast` and
+#'     `gcols`, the design columns of every group's level and curve.
 #'
-#' @references Stephens M (2017). False discovery rates: a new deal.
+#' @references Weger BD, Gobet C, David FPA, Atger F, Martin E, Phillips
+#'     NE, Charpagne A, Weger M, Naef F, Gachon F (2021). Systematic analysis
+#'     of differential rhythmic liver gene expression mediated by the
+#'     circadian clock and feeding rhythms. PNAS 118:e2015803118.
+#'
+#'     Stephens M (2017). False discovery rates: a new deal.
 #'     Biostatistics 18:275-294.
 #'
 #'     Breslow NE, Clayton DG (1993). Approximate inference in generalized
@@ -361,7 +390,7 @@ compareCurves <- function(
   individual = NULL, basis = timeBasis(), method = c("mash", "test", "select"),
   engine = c("edgeR", "DESeq2", "limma"), assay = 1L, rhythmFDR = 0.05,
   compareFDR = 0.05, ampCutoff = 0.25, weightCutoff = 0.6, ngrid = 96L,
-  filter = TRUE, ruv = FALSE, trend = FALSE,
+  filter = TRUE, ruv = FALSE, trend = FALSE, contrast = NULL,
   BPPARAM = BiocParallel::SerialParam()
 ) {
   method <- match.arg(method)
@@ -396,8 +425,19 @@ compareCurves <- function(
   if (!is.numeric(tt) || anyNA(tt)) {
     stop("colData column '", time, "' must be numeric without NAs")
   }
-  if (nlevels(g) != 2L || anyNA(g)) {
-    stop("colData column '", group, "' must have exactly two levels")
+  if (nlevels(g) < 2L || anyNA(g)) {
+    stop("colData column '", group, "' must have two or more levels")
+  }
+  contrast <- contrast %||% levels(g)[1:2]
+  if (length(contrast) != 2L || !all(contrast %in% levels(g)) ||
+    contrast[1] == contrast[2]) {
+    stop("'contrast' must name two different levels of '", group, "'")
+  }
+  ## the contrast pair first: its columns keep the two-group layout
+  g <- factor(g, c(contrast, setdiff(levels(g), contrast)))
+  G <- nlevels(g)
+  if (G > 2L && method == "select") {
+    stop("method = \"select\" needs exactly two groups")
   }
   if (engine == "limma") {
     if (!is.numeric(y) || any(is.infinite(y))) {
@@ -480,10 +520,18 @@ compareCurves <- function(
       ), call. = FALSE)
     }
   }
-  inB <- as.numeric(g == levels(g)[2])
-  X <- cbind(Intercept = 1, group = inB, B * (1 - inB), B * inB)
+  inG <- vapply(levels(g), function(l) as.numeric(g == l), numeric(length(g)))
+  X <- cbind(Intercept = 1, group = inG[, 2], B * inG[, 1], B * inG[, 2])
   colnames(X)[2 + seq_len(2 * K)] <-
     paste0(rep(c("A_", "B_"), each = K), colnames(B))
+  ## further groups after the pair: level and curve
+  for (k in seq_len(G)[-(1:2)]) {
+    Xk <- cbind(inG[, k], B * inG[, k])
+    colnames(Xk) <- make.names(paste0(
+      c("group_", rep("g_", K)), levels(g)[k], c("", paste0("_", colnames(B)))
+    ))
+    X <- cbind(X, Xk)
+  }
   if (!is.null(batch)) {
     b <- factor(cd[[batch]])
     Xb <- stats::model.matrix(~b)[, -1, drop = FALSE]
@@ -535,6 +583,12 @@ compareCurves <- function(
   I <- diag(ncol(X))
   iA <- 2 + seq_len(K)
   iB <- iA + K
+  ## columns of every group's level (NA: the reference) and curve
+  lvl <- c(NA, 2L, 2L + 2L * K + (seq_len(G)[-(1:2)] - 3L) * (K + 1L) + 1L)
+  gcols <- list(
+    level = lvl,
+    basis = c(list(iA, iB), lapply(lvl[-(1:2)], function(l) l + seq_len(K)))
+  )
   L <- list(
     rhythm = I[, c(iA, iB)], A = I[, iA, drop = FALSE],
     B = I[, iB, drop = FALSE],
@@ -542,13 +596,13 @@ compareCurves <- function(
     level = I[, 2, drop = FALSE]
   )
 
-  fit <- .engine(engine, y, X, nthreads)
+  fit <- .engine(engine, y, X, nthreads, g)
   random <- NULL
   if (!is.null(id)) {
     if (!repeated) {
       random <- list(why = "no repeated individuals")
     } else {
-      nuis <- 2L + 2L * K + seq_len(ncol(X) - 2L - 2L * K - ncol(W))
+      nuis <- grep("^(batch|trend)", colnames(X))
       fit <- .randomCurves(fit, X, D, id, g, nuis, nthreads, covered)
       random <- fit$random
     }
@@ -570,11 +624,17 @@ compareCurves <- function(
   })
   res <- if (method == "mash") {
     p <- lapply(L[c("rhythm", "A", "B", "level")], fit$test)
-    ms <- .mashJoint(fit, basis, iA, iB, ngrid, nthreads)
+    ms <- .mashJoint(fit, basis, gcols$basis, ngrid, nthreads, levels(g))
     r <- .byMash(
       ms$prob, p, eff, rhythmFDR, compareFDR, ampCutoff,
       qFlat, fit$absent
     )
+    if (G > 2L) {
+      ## any difference among all groups, and the most probable pattern
+      r$qDiffAny <- .lfdrQ(ms$nullAny)
+      pat <- ms$mash$patterns
+      r$pattern <- factor(colnames(pat)[max.col(pat, ties.method = "first")], colnames(pat))
+    }
     r$l2Shrunk <- ms$l2Shrunk
     ## when the curves differ: the time spent with a credible sign
     r$lfsrMin <- apply(ms$lfsr, 1, min)
@@ -598,6 +658,11 @@ compareCurves <- function(
     band <- .changeBand(basis, dc$d, dc$Vd, tg, 1 - compareFDR)
     step <- if (basis$type == "bspline") diff(tg[1:2]) else basis$period / ngrid
     r$hoursDiff <- rowSums(band$lower > 0 | band$upper < 0) * step
+    if (G > 2L) {
+      ## any difference among all groups: every curve against the reference
+      r$pDiffAny <- fit$test(do.call(cbind, lapply(gcols$basis[-1], function(i) I[, i] - I[, iA])))
+      r$qDiffAny <- .qvalue(r$pDiffAny)
+    }
     r
   } else {
     .bySelection(fit, X, L, eff, ampCutoff, weightCutoff)
@@ -607,7 +672,7 @@ compareCurves <- function(
   outlierIndividuals <- NULL
   if (!is.null(random$tau2)) {
     res$sdIndividual <- random$sdIndividual
-    outlierIndividuals <- .outlierIndividuals(fit, gr$Gh, id, levels(g))
+    outlierIndividuals <- .outlierIndividuals(fit, gr$Gh, id, levels(g), gcols)
   }
   pi0 <- attr(res, "pi0")
   mash <- attr(res, "mash")
@@ -616,6 +681,7 @@ compareCurves <- function(
   if (!is.null(mash)) {
     mash$posteriorDiff <- mash$posteriorDiff[i, , drop = FALSE]
     mash$lfsr <- mash$lfsr[i, , drop = FALSE]
+    if (!is.null(mash$patterns)) mash$patterns <- mash$patterns[i, , drop = FALSE]
   }
   if (!is.null(random$tau2)) {
     v <- c("tau2", "s2", "nuTau", "nuS")
@@ -636,6 +702,7 @@ compareCurves <- function(
       clusters = attr(W, "clusters"), overlap = attr(W, "overlap")
     ),
     harmonics = harmonics, outliers = outliers, design = X,
+    contrast = contrast, gcols = gcols,
     df = fit$df[i], individual = id, random = random,
     outlierIndividuals = outlierIndividuals
   )
@@ -669,8 +736,9 @@ compareCurves <- function(
 ## Centred linear time per group (nuisance columns of the design)
 .trendCols <- function(tt, g) {
   tc <- tt - mean(tt)
-  inB <- as.numeric(g == levels(g)[2])
-  cbind(trendA = tc * (1 - inB), trendB = tc * inB)
+  out <- vapply(levels(g), function(l) tc * (g == l), numeric(length(tt)))
+  colnames(out) <- c("trendA", "trendB", make.names(sprintf("trend_%s", levels(g)[-(1:2)])))
+  out
 }
 
 ## Categories follow Pelikan et al. (same: time-varying without a
@@ -870,9 +938,9 @@ compareCurves <- function(
   list(r = (y - mu) / mu / log(2), w = mu / (1 + disp * mu) * log(2)^2)
 }
 
-.engine <- function(engine, y, X, nthreads = 1L) {
+.engine <- function(engine, y, X, nthreads = 1L, g = NULL) {
   if (engine == "limma") {
-    return(.limmaEngine(y, X, nthreads))
+    return(.limmaEngine(y, X, nthreads, g))
   }
   if (engine == "edgeR") {
     d <- edgeR::normLibSizes(edgeR::DGEList(y))
@@ -942,7 +1010,7 @@ compareCurves <- function(
 ## Tests are F-tests of the contrasts on these covariances with the
 ## moderated degrees of freedom. A group without observations counts as
 ## not expressed (`absent`), the analogue of a group without reads.
-.limmaEngine <- function(y, X, nthreads = 1L) {
+.limmaEngine <- function(y, X, nthreads = 1L, g = NULL) {
   p <- ncol(X)
   obs <- !is.na(y)
   ## a group without observations gives NA coefficients (warned)
@@ -963,11 +1031,13 @@ compareCurves <- function(
   ## for contrasts: zeros in place of NAs, which then stay out of them
   coef0 <- replace(coef, is.na(coef), 0)
   V0 <- replace(V, is.na(V), 0)
+  ## the contrast pair: the reference and the group of column 2
   inB <- X[, 2] == 1
+  inA <- if (is.null(g)) !inB else g == levels(g)[1]
   list(
     coef = coef, logNorm = y, df = eb$df.total, vcov = V,
     absent = xor(
-      rowSums(obs[, !inB, drop = FALSE]) == 0,
+      rowSums(obs[, inA, drop = FALSE]) == 0,
       rowSums(obs[, inB, drop = FALSE]) == 0
     ),
     work = list(r = replace(y - coef0 %*% t(X), !obs, 0), w = obs + 0),
