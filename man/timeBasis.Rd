@@ -48,6 +48,12 @@ compareRhythms; more harmonics or periodic B-splines allow
 non-sinusoidal rhythms, and \code{"bspline"} drops periodicity for general
 time courses.
 }
+\details{
+The basis is not penalised: with few sampling times its dimension is
+the smoothing choice, and the calls can depend on it. Compare the calls
+of two choices (for instance \code{K = 1} and \code{K = "auto"}, as in the
+vignette) before relying on those that change.
+}
 \examples{
 timeBasis("fourier", K = 2)
 timeBasis("bspline", df = 4)

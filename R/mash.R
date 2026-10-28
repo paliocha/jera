@@ -17,6 +17,15 @@
   )
 }
 
+## Hours over which a feature's change curve credibly exceeds delta in
+## size: the largest set of grid times whose mean posterior probability of
+## |change| <= delta is at most fdr (the Bayesian FDR over that feature's
+## times, Morris et al. 2008), from exceed (features x grid).
+.hoursExceed <- function(exceed, fdr, step) {
+  q <- t(apply(1 - exceed, 1, .lfdrQ))
+  rowSums(q < fdr) * step
+}
+
 ## Estimated FDR of the set {lfdr <= lfdr_i}: the running mean of the
 ## sorted local false discovery rates (NA kept).
 .lfdrQ <- function(lfdr) {
@@ -112,7 +121,8 @@
 ## each feature gets posterior probabilities of the five categories of
 ## the contrast pair (the first two groups) and, with more groups, of the
 ## patterns. cols: the coefficient columns of each group's curve.
-.mashJoint <- function(fit, basis, cols, ngrid, nthreads = 1L, glev = NULL) {
+.mashJoint <- function(fit, basis, cols, ngrid, nthreads = 1L, glev = NULL,
+                       delta = 0) {
   gr <- .centredGram(basis)
   G <- length(cols)
   K <- length(cols[[1]])
@@ -179,17 +189,21 @@
   ## the grid: d(t) = h(t)' (z_B - z_A), h(t) = (phi(t) - mean phi) G^(-1/2)
   tg <- .grid(basis, ngrid)
   H <- sweep(.evalBasis(basis, tg), 2, gr$m) %*% gr$Ghi
-  lfsr <- matrix(NA_real_, nrow(Z), length(tg),
+  ## and the probability that it exceeds delta in size (Morris et al. 2008)
+  lfsr <- exceed <- matrix(NA_real_, nrow(Z), length(tg),
     dimnames = list(rownames(Z), NULL)
   )
-  lfsr[m$idx, ] <- .mixLfsr(
+  lf <- .mixLfsr(
     m$Zu, m$Vu, m$U, m$W,
-    cbind(-H, H, matrix(0, nrow(H), (G - 2L) * K)), nthreads
+    cbind(-H, H, matrix(0, nrow(H), (G - 2L) * K)), delta, nthreads
   )
+  lfsr[m$idx, ] <- lf$lfsr
+  exceed[m$idx, ] <- lf$exceed
   out <- list(
     prob = prob, l2Shrunk = sqrt(rowSums(dpost^2)), lfsr = lfsr, tg = tg,
     mash = list(
-      pi = tapply(m$pi, factor(comp, lev), sum), lfsr = lfsr, lfsrTime = tg,
+      pi = tapply(m$pi, factor(comp, lev), sum), lfsr = lfsr, exceed = exceed,
+      lfsrTime = tg,
       posteriorDiff = `dimnames<-`(
         dpost %*% gr$Ghi, list(rownames(Z), colnames(fit$coef)[cols[[2]]])
       )
@@ -244,8 +258,15 @@
 ## `level` and excludes zero somewhere only if the curves differ at that
 ## level. d: features x K, Vd: features x K x K. With deriv > 0 the band is
 ## of the derivative of that order (the constant drops out of centring),
-## chi-square on the rank of the derivative basis.
-.changeBand <- function(basis, d, Vd, tg, level, deriv = 0L) {
+## chi-square on the rank of the derivative basis. type = "maxt": the
+## critical value of the maximum over the grid of |change| / se instead
+## (exact for the curve, narrower), per feature by the tube formula of
+## Sun and Loader (1994) for the standardised process on the unit sphere
+## with length kappa: alpha = kappa / pi exp(-c^2 / 2), plus 2 (1 - Phi(c))
+## for an open curve (B-splines; periodic bases give a closed one). Where
+## the formula exceeds the Scheffe value (one harmonic: a great circle,
+## for which both are exact and equal) the Scheffe value is used.
+.changeBand <- function(basis, d, Vd, tg, level, deriv = 0L, type = "scheffe") {
   gr <- .centredGram(basis)
   Bc <- if (deriv) {
     .evalBasis(basis, tg, deriv)
@@ -256,8 +277,31 @@
   ev <- eigen(gr$G, symmetric = TRUE, only.values = TRUE)$values
   r <- if (deriv) qr(Bc)$rank else sum(ev > 1e-10 * max(ev))
   f <- d %*% t(Bc)
-  se <- sqrt(pmax(matrix(Vd, nrow(d)) %*% t(Bc[, rep(seq_len(K), K)] * Bc[, rep(seq_len(K), each = K)]), 0))
-  w <- sqrt(stats::qchisq(level, r)) * se
+  Vm <- matrix(Vd, nrow(d))
+  se <- sqrt(pmax(Vm %*% t(.rowKron(Bc)), 0))
+  crit <- sqrt(stats::qchisq(level, r))
+  if (type == "maxt") {
+    open <- basis$type == "bspline"
+    nxt <- if (open) seq_len(nrow(Bc))[-1] else c(seq_len(nrow(Bc))[-1], 1L)
+    cur <- seq_along(nxt)
+    ## angles between neighbouring standardised directions: the length of
+    ## the curve on the unit sphere
+    cosA <- (Vm %*% t(.rowKron(Bc[cur, , drop = FALSE], Bc[nxt, , drop = FALSE]))) /
+      (se[, cur, drop = FALSE] * se[, nxt, drop = FALSE])
+    kappa <- rowSums(acos(pmin(pmax(cosA, -1), 1)), na.rm = TRUE)
+    alpha <- 1 - level
+    tail <- function(cc) kappa / pi * exp(-cc^2 / 2) + open * 2 * stats::pnorm(-cc)
+    lo <- rep(stats::qnorm(1 - alpha / 2), nrow(d))
+    hi <- rep(crit, nrow(d))
+    for (it in seq_len(60)) {
+      mid <- (lo + hi) / 2
+      big <- tail(mid) > alpha
+      lo[big] <- mid[big]
+      hi[!big] <- mid[!big]
+    }
+    crit <- hi
+  }
+  w <- crit * se
   list(fit = f, lower = f - w, upper = f + w)
 }
 

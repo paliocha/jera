@@ -6,15 +6,16 @@
 #' @param col Colours for the two groups.
 #' @param level Coverage of the pointwise confidence bands, from the
 #'     coefficient covariance of the fit; `NA` for none.
-#' @param lfsrLevel Shade the times at which the curves credibly differ:
-#'     for `compareCurves(method = "mash")` where the local false sign
-#'     rate of the change curve is below this level, otherwise where the
-#'     simultaneous (Scheffe) band of the change curve at level
-#'     `1 - lfsrLevel` excludes zero; `NA` for none.
+#' @param lfsrLevel Shade the times at which the curves credibly differ by
+#'     more than `ampCutoff` (as `hoursDiff` of [compareCurves()]): for
+#'     `method = "mash"` the times whose Bayesian FDR of a change of that
+#'     size is below this level, otherwise where the simultaneous band of
+#'     the change curve at level `1 - lfsrLevel` (Scheffe or max-t, as in
+#'     the fit) excludes `[-ampCutoff, ampCutoff]`; `NA` for none.
 #' @param deriv Order of the derivative to plot (Ramsay and Silverman
 #'     2005, ch. 5). For `deriv > 0` the data are not drawn and the shading
 #'     marks where the simultaneous band of the derivative of the change
-#'     curve excludes zero (the mash `lfsr` is of the curve itself).
+#'     curve excludes zero (the mash probabilities are of the curve itself).
 #' @param ... Passed to [graphics::plot()].
 #'
 #' @return `NULL`, invisibly; called for the plot. With a batch term the
@@ -69,20 +70,25 @@ plotCurves <- function(
       collapse = ": "
     )
   ), list(...)))
-  lf <- if (!deriv) md$mash$lfsr
+  ex <- if (!deriv) md$mash$exceed
+  ## the size the change must credibly exceed (as hoursDiff; 0 for
+  ## derivatives, which are on another scale)
+  delta <- if (deriv) 0 else md$ampCutoff %||% 0
   if (!is.na(lfsrLevel) && !anyNA(cf[c(3:(2 + 2 * K))])) {
     b <- md$basis
     periodic <- b$type != "bspline"
-    if (!is.null(lf)) {
+    if (!is.null(ex)) {
       tl <- md$mash$lfsrTime
-      on <- which(lf[i, ] < lfsrLevel)
+      on <- which(.lfdrQ(1 - ex[i, ]) < lfsrLevel)
     } else {
       tl <- .grid(b, ngrid)
       iA <- 2 + seq_len(K)
       iB <- iA + K
       Vd <- V[iB, iB] + V[iA, iA] - V[iA, iB] - V[iB, iA]
-      bd <- .changeBand(b, matrix(cf[iB] - cf[iA], 1), array(Vd, c(1, K, K)), tl, 1 - lfsrLevel, deriv)
-      on <- which(bd$lower > 0 | bd$upper < 0)
+      bd <- .changeBand(b, matrix(cf[iB] - cf[iA], 1), array(Vd, c(1, K, K)), tl,
+        1 - lfsrLevel, deriv, type = md$band %||% "scheffe"
+      )
+      on <- which(bd$lower > delta | bd$upper < -delta)
     }
     step <- if (periodic) b$period / length(tl) else diff(tl[1:2])
     off <- if (!length(on)) {

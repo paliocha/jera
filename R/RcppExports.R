@@ -17,8 +17,8 @@
     .Call(`_jera_equivP`, Z, V, delta2, nthreads)
 }
 
-.mixLfsr <- function(Z, V, U, W, A, nthreads = 1L) {
-    .Call(`_jera_mixLfsr`, Z, V, U, W, A, nthreads)
+.mixLfsr <- function(Z, V, U, W, A, delta = 0, nthreads = 1L) {
+    .Call(`_jera_mixLfsr`, Z, V, U, W, A, delta, nthreads)
 }
 
 .xdStep <- function(Z, V, Mu, Tc, pi, flat, nthreads = 1L) {

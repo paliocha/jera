@@ -6,6 +6,11 @@
 #' non-sinusoidal rhythms, and `"bspline"` drops periodicity for general
 #' time courses.
 #'
+#' The basis is not penalised: with few sampling times its dimension is
+#' the smoothing choice, and the calls can depend on it. Compare the calls
+#' of two choices (for instance `K = 1` and `K = "auto"`, as in the
+#' vignette) before relying on those that change.
+#'
 #' @param type One of `"fourier"`, `"pbspline"` (periodic cubic B-spline)
 #'     or `"bspline"` (cubic B-spline, not periodic).
 #' @param K Number of harmonics (`"fourier"` only), or `"auto"`:

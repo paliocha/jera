@@ -10,6 +10,19 @@
   probabilities in `metadata(res)$mash$patterns`. `method = "test"` adds the
   omnibus `pDiffAny`/`qDiffAny`. Two groups give the same results as before.
   `permuteIndividuals()` and `leaveOneOut()` resample only the contrast pair.
+* `hoursDiff` now counts the hours over which the curves credibly differ by
+  more than `ampCutoff`: for mash a Bayesian FDR over the hours of the
+  probability that the change exceeds `ampCutoff` (after Morris et al. 2008;
+  `metadata(res)$mash$exceed`), for `"test"` the hours where the
+  simultaneous band excludes `[-ampCutoff, ampCutoff]`. Before, it counted a
+  credible sign of any size. `plotCurves()` shades the same hours.
+* `compareCurves(band = "maxt")`: a correlation and multiplicity adjusted
+  (max-t) simultaneous band by the tube formula of Sun and Loader (1994),
+  narrower than the default Scheffe band (the same for one harmonic).
+* Documentation in the terms of functional data analysis: generalized
+  function-on-scalar regression, functional random intercepts, unadjusted
+  versus simultaneous bands; the position relative to generalized functional
+  additive mixed models (Scheipl et al. 2016).
 * `comparePeriods()`: `K` harmonics with a free period (mFourfit-like, for
   peaked waveforms), more than two groups (`contrast`; `groupPeriod` for all),
   and a warning below three cycles (Zielinski et al. 2014).

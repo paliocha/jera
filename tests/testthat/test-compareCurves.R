@@ -389,9 +389,14 @@ test_that("lfsr of curve functionals matches the mixture posterior", {
         (t(e$vectors) * sqrt(pmax(e$values, 0))), 2, m, "+")
       x %*% t(A)
     }))
-    pmin(colMeans(d <= 1e-6), colMeans(d >= -1e-6)) # rank-deficient draws: ~1e-9
-  }, numeric(3)))
-  expect_equal(.mixLfsr(Z, V, U, W, A), mc, tolerance = 0.01)
+    c(
+      pmin(colMeans(d <= 1e-6), colMeans(d >= -1e-6)), # rank-deficient draws: ~1e-9
+      colMeans(abs(d) > 0.2)
+    )
+  }, numeric(6)))
+  lf <- .mixLfsr(Z, V, U, W, A, delta = 0.2)
+  expect_equal(lf$lfsr, mc[, 1:3], tolerance = 0.01)
+  expect_equal(lf$exceed, mc[, 4:6], tolerance = 0.01)
 })
 
 test_that("a rhythm in one group only is loss even without reads in the other", {
@@ -656,4 +661,52 @@ test_that("trend = TRUE estimates a drift apart from the curves", {
   pdf(NULL)
   on.exit(dev.off())
   expect_silent(plotCurves(r1, 1))
+})
+
+test_that("max-t band: exact for one harmonic, valid and narrower otherwise", {
+  set.seed(41)
+  crit <- function(b, V, type) {
+    tg <- .grid(b, 96)
+    K <- ncol(V)
+    gr <- .centredGram(b)
+    Bc <- sweep(.evalBasis(b, tg), 2, gr$m)
+    bd <- .changeBand(b, matrix(0, 1, K), array(V, c(1, K, K)), tg, 0.95, type = type)
+    bd$upper[1, ] / sqrt(rowSums((Bc %*% V) * Bc))
+  }
+  ## one harmonic: the standardised curve is a great circle, both exact
+  b1 <- timeBasis(K = 1)
+  V1 <- crossprod(matrix(rnorm(4), 2)) + diag(2)
+  expect_equal(crit(b1, V1, "maxt"), crit(b1, V1, "scheffe"))
+  for (b in list(timeBasis(K = 2), timeBasis("pbspline", df = 5))) {
+    tg <- .grid(b, 96)
+    Bc <- sweep(.evalBasis(b, tg), 2, .centredGram(b)$m)
+    K <- ncol(Bc)
+    V <- crossprod(matrix(rnorm(K * K), K)) + 0.3 * diag(K)
+    cm <- crit(b, V, "maxt")[1]
+    expect_lt(cm, crit(b, V, "scheffe")[1])
+    ## simultaneous coverage of the maximum over the grid
+    X <- matrix(rnorm(2e4 * K), ncol = K) %*% chol(V)
+    se <- sqrt(rowSums((Bc %*% V) * Bc))
+    mx <- apply(abs(X %*% t(Bc)) / rep(se, each = nrow(X)), 1, max)
+    expect_gt(mean(mx <= cm), 0.94)
+  }
+})
+
+test_that("hoursDiff counts only changes larger than ampCutoff", {
+  set.seed(42)
+  se <- simulateCurves(600)
+  tr <- SummarizedExperiment::rowData(se)$truth
+  res <- compareCurves(se)
+  ex <- S4Vectors::metadata(res)$mash$exceed
+  lf <- S4Vectors::metadata(res)$mash$lfsr
+  ## P(|change| > ampCutoff) is below P(the sign is credible)
+  expect_true(all(ex <= 1 - lf + 1e-8, na.rm = TRUE))
+  nod <- tr %in% c("arrhythmic", "same")
+  expect_lt(mean(res$hoursDiff[nod] > 0, na.rm = TRUE), 0.02)
+  expect_gt(mean(res$hoursDiff[tr == "change"] > 0, na.rm = TRUE), 0.8)
+  rt <- compareCurves(se, method = "test", basis = timeBasis(K = 2), band = "maxt")
+  r2 <- compareCurves(se, method = "test", basis = timeBasis(K = 2))
+  expect_identical(S4Vectors::metadata(rt)$band, "maxt")
+  expect_true(all(rt$hoursDiff >= r2$hoursDiff, na.rm = TRUE))
+  expect_lt(mean(rt$hoursDiff[nod] > 0, na.rm = TRUE), 0.02)
 })

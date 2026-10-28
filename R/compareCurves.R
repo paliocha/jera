@@ -6,6 +6,21 @@
 #' features as `arrhythmic`, `same`, `change`, `gain` (time-varying only
 #' in the second group) or `loss` (time-varying only in the first group).
 #'
+#' In the terms of functional data analysis this is a generalized
+#' function-on-scalar regression (Ramsay and Silverman 2005, ch. 13;
+#' Crainiceanu et al. 2024, ch. 5) fitted to every feature: the curve is
+#' the response, each group has its own coefficient function, and with
+#' `individual` it becomes a functional mixed model with a functional
+#' random intercept (a curve per individual, not a scalar level). The
+#' basis is fixed and low-dimensional rather than penalised, as the
+#' sampling times are few (often 6 to 12), so the tests and bands do not
+#' condition on an estimated smoothing parameter, as those of penalised
+#' fits do. What jera adds to generalized functional mixed models fitted
+#' one response at a time (Scheipl et al. 2016) is the borrowing of
+#' strength across thousands of features: moderated variances, the mash
+#' prior over curve categories and a random-curve shape shared by all
+#' features.
+#'
 #' With `method = "test"` (after the hypothesis-testing approach of
 #' Pelikan et al. 2022) the group curves are compared with a joint test of
 #' the group-by-basis interaction at `compareFDR`, among all features:
@@ -71,16 +86,32 @@
 #' class more often than either the rhythm tests alone or the most
 #' probable mash class.
 #' `lfsrMin` is the smallest local false sign rate (Stephens 2017) of the
-#' centred change curve over the time grid, and `hoursDiff` the time over
-#' which it is below `compareFDR`, i.e. when the curves credibly differ in
-#' a known direction; the full lfsr curves are in
-#' `metadata(res)$mash$lfsr` and shaded by [plotCurves()].
-#' For `"test"`, `hoursDiff` is the time over which the simultaneous
-#' (Scheffe) band of the change curve at level `1 - compareFDR` excludes
-#' zero: the Wald ellipsoid of the coefficients projected on each time,
-#' so the band covers the whole curve at once and excludes zero somewhere
-#' only if the curves differ at that level (per feature, not adjusted
-#' across features: read it for DiffR features).
+#' centred change curve over the time grid (the full curves in
+#' `metadata(res)$mash$lfsr`). `hoursDiff` is the time over which the
+#' curves credibly differ by more than `ampCutoff`: of the posterior
+#' probabilities that the size of the centred change exceeds `ampCutoff`
+#' at each time (`metadata(res)$mash$exceed`), the largest set of times
+#' whose mean probability of a smaller change is at most `compareFDR` (a
+#' Bayesian FDR over that feature's times, after Morris et al. 2008 and
+#' Newton et al. 2004); [plotCurves()] shades these times. A change that is
+#' credible in sign but small does not count.
+#' For `"test"`, `hoursDiff` is the time over which the simultaneous band
+#' of the change curve at level `1 - compareFDR` excludes
+#' `[-ampCutoff, ampCutoff]`. With `band = "scheffe"` it is the Wald
+#' ellipsoid of the coefficients projected on each time: it covers every
+#' linear functional of the coefficients, so it is conservative for the
+#' curve, and it excludes zero somewhere only if the Wald test of the
+#' change rejects at that level. `band = "maxt"` takes the critical value
+#' of the maximum of the standardised change over the times instead (a
+#' correlation and multiplicity adjusted band, Crainiceanu et al. 2024,
+#' sec. 2.4; Cui et al. 2022), from the tube formula of Sun and Loader
+#' (1994): exact for the curve and narrower, the same for one harmonic, but
+#' it may then exclude zero where the Wald test does not reject. Unadjusted
+#' (pointwise) bands are not used. Both bands are per feature: for
+#' features selected by their q-values they do not have the nominal
+#' coverage (a false coverage rate adjustment, Benjamini and Yekutieli
+#' 2005, would widen them), so read `hoursDiff` as a description of the
+#' DiffR features.
 #' `l2Shrunk` is the L2 norm of the posterior mean change curve; posterior
 #' mean change curves are stored for [functionalPCA()] with
 #' `curves = "mash"`. Likelihoods and
@@ -178,6 +209,8 @@
 #'     time, a grouping of two or more levels, and
 #'     an optional batch factor. The batch may be nested in the groups,
 #'     e.g. individuals sampled at every time (as fixed effects).
+#'     Without `individual`, every column is taken to come from a
+#'     different individual (a cross-sectional design).
 #' @param techRep Optional `colData` column identifying the biological
 #'     sample each column comes from. Technical replicates (columns with
 #'     the same value) are summed before fitting, since the negative
@@ -283,6 +316,9 @@
 #'     own shape a trend would absorb in part; over few cycles the drift
 #'     and the rhythm are separated only by the model, so compare both
 #'     fits. [plotCurves()] then shows the data without the drift.
+#' @param band Simultaneous band of the change curve for `hoursDiff` with
+#'     `method = "test"` and for [plotCurves()]: `"scheffe"` (default,
+#'     coherent with the Wald test) or `"maxt"` (narrower; see Details).
 #' @param contrast Two levels of `group`, the reference (A) first, whose
 #'     curves are compared and classified; by default the first two
 #'     levels. The group factor is relevelled to put them first.
@@ -317,7 +353,39 @@
 #'     `"mash"`, `pattern` are added; `metadata()` also holds `contrast` and
 #'     `gcols`, the design columns of every group's level and curve.
 #'
-#' @references Weger BD, Gobet C, David FPA, Atger F, Martin E, Phillips
+#' @references Ramsay JO, Silverman BW (2005). Functional Data Analysis,
+#'     2nd ed. Springer.
+#'
+#'     Crainiceanu CM, Goldsmith J, Leroux A, Cui E (2024). Functional
+#'     Data Analysis with R. CRC Press. doi:10.1201/9781003278726
+#'
+#'     Scheipl F, Gertheiss J, Greven S (2016). Generalized functional
+#'     additive mixed models. Electron J Stat 10:1455-1492.
+#'     doi:10.1214/16-EJS1145
+#'
+#'     Cui E, Leroux A, Smirnova E, Crainiceanu CM (2022). Fast univariate
+#'     inference for longitudinal functional models. J Comput Graph Stat
+#'     31:219-230. doi:10.1080/10618600.2021.1950006
+#'
+#'     Sun J, Loader CR (1994). Simultaneous confidence bands for linear
+#'     regression and smoothing. Ann Stat 22:1328-1345.
+#'     doi:10.1214/aos/1176325631
+#'
+#'     Morris JS, Brown PJ, Herrick RC, Baggerly KA, Coombes KR (2008).
+#'     Bayesian analysis of mass spectrometry proteomic data using
+#'     wavelet-based functional mixed models. Biometrics 64:479-489.
+#'     doi:10.1111/j.1541-0420.2007.00895.x
+#'
+#'     Newton MA, Noueiry A, Sarkar D, Ahlquist P (2004). Detecting
+#'     differential gene expression with a semiparametric hierarchical
+#'     mixture method. Biostatistics 5:155-176.
+#'     doi:10.1093/biostatistics/5.2.155
+#'
+#'     Benjamini Y, Yekutieli D (2005). False discovery rate-adjusted
+#'     multiple confidence intervals for selected parameters. J Am Stat
+#'     Assoc 100:71-81. doi:10.1198/016214504000001907
+#'
+#'     Weger BD, Gobet C, David FPA, Atger F, Martin E, Phillips
 #'     NE, Charpagne A, Weger M, Naef F, Gachon F (2021). Systematic analysis
 #'     of differential rhythmic liver gene expression mediated by the
 #'     circadian clock and feeding rhythms. PNAS 118:e2015803118.
@@ -391,10 +459,11 @@ compareCurves <- function(
   engine = c("edgeR", "DESeq2", "limma"), assay = 1L, rhythmFDR = 0.05,
   compareFDR = 0.05, ampCutoff = 0.25, weightCutoff = 0.6, ngrid = 96L,
   filter = TRUE, ruv = FALSE, trend = FALSE, contrast = NULL,
-  BPPARAM = BiocParallel::SerialParam()
+  band = c("scheffe", "maxt"), BPPARAM = BiocParallel::SerialParam()
 ) {
   method <- match.arg(method)
   engine <- match.arg(engine)
+  band <- match.arg(band)
   nthreads <- BiocParallel::bpnworkers(BPPARAM)
   if (!methods::is(se, "SummarizedExperiment")) {
     stop("'se' must be a SummarizedExperiment")
@@ -624,7 +693,7 @@ compareCurves <- function(
   })
   res <- if (method == "mash") {
     p <- lapply(L[c("rhythm", "A", "B", "level")], fit$test)
-    ms <- .mashJoint(fit, basis, gcols$basis, ngrid, nthreads, levels(g))
+    ms <- .mashJoint(fit, basis, gcols$basis, ngrid, nthreads, levels(g), ampCutoff)
     r <- .byMash(
       ms$prob, p, eff, rhythmFDR, compareFDR, ampCutoff,
       qFlat, fit$absent
@@ -636,10 +705,11 @@ compareCurves <- function(
       r$pattern <- factor(colnames(pat)[max.col(pat, ties.method = "first")], colnames(pat))
     }
     r$l2Shrunk <- ms$l2Shrunk
-    ## when the curves differ: the time spent with a credible sign
+    ## when the curves differ: the time over which the change credibly
+    ## exceeds ampCutoff in size (Bayesian FDR over the times)
     r$lfsrMin <- apply(ms$lfsr, 1, min)
     step <- if (basis$type == "bspline") diff(ms$tg[1:2]) else basis$period / ngrid
-    r$hoursDiff <- rowSums(ms$lfsr < compareFDR) * step
+    r$hoursDiff <- .hoursExceed(ms$mash$exceed, compareFDR, step)
     attr(r, "mash") <- ms$mash
     r
   } else if (method == "test") {
@@ -653,11 +723,11 @@ compareCurves <- function(
       )
     )
     ## when the curves differ: the time over which the simultaneous band
-    ## of the change curve excludes zero
+    ## of the change curve excludes [-ampCutoff, ampCutoff]
     tg <- .grid(basis, ngrid)
-    band <- .changeBand(basis, dc$d, dc$Vd, tg, 1 - compareFDR)
+    bd <- .changeBand(basis, dc$d, dc$Vd, tg, 1 - compareFDR, type = band)
     step <- if (basis$type == "bspline") diff(tg[1:2]) else basis$period / ngrid
-    r$hoursDiff <- rowSums(band$lower > 0 | band$upper < 0) * step
+    r$hoursDiff <- rowSums(bd$lower > ampCutoff | bd$upper < -ampCutoff) * step
     if (G > 2L) {
       ## any difference among all groups: every curve against the reference
       r$pDiffAny <- fit$test(do.call(cbind, lapply(gcols$basis[-1], function(i) I[, i] - I[, iA])))
@@ -681,6 +751,7 @@ compareCurves <- function(
   if (!is.null(mash)) {
     mash$posteriorDiff <- mash$posteriorDiff[i, , drop = FALSE]
     mash$lfsr <- mash$lfsr[i, , drop = FALSE]
+    mash$exceed <- mash$exceed[i, , drop = FALSE]
     if (!is.null(mash$patterns)) mash$patterns <- mash$patterns[i, , drop = FALSE]
   }
   if (!is.null(random$tau2)) {
@@ -702,7 +773,7 @@ compareCurves <- function(
       clusters = attr(W, "clusters"), overlap = attr(W, "overlap")
     ),
     harmonics = harmonics, outliers = outliers, design = X,
-    contrast = contrast, gcols = gcols,
+    contrast = contrast, gcols = gcols, band = band, ampCutoff = ampCutoff,
     df = fit$df[i], individual = id, random = random,
     outlierIndividuals = outlierIndividuals
   )

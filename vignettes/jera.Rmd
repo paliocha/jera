@@ -142,8 +142,10 @@ Every feature has curve summaries: amplitude (`ampA`, `ampB`) and peak
 time (`peakA`, `peakB`) for LD and SD, the L2 distance between the curves
 (`l2`), and the `shift` that best aligns SD onto LD. If `l2Registered`, the
 distance after that alignment, is much smaller than `l2`, the change is
-mainly in timing. For mash, `hoursDiff` is the number of hours over which
-the curves credibly differ.
+mainly in timing. `hoursDiff` is the number of hours over which the curves
+credibly differ by more than `ampCutoff` (0.25 log2), with a Bayesian FDR
+of 0.05 over that gene's hours; a difference that is clear in sign but
+small does not count.
 
 ```{r effects}
 top <- rownames(res)[order(res$qDiff)[1:3]]
@@ -152,8 +154,7 @@ as.data.frame(res[top, c("category", "ampA", "ampB", "peakA", "peakB",
 ```
 
 `plotCurves()` draws the data and fitted curves with 95% bands (LD blue,
-SD red). Shading marks the times at which the curves credibly differ
-(local false sign rate below 0.05). We pick genes by symbol. Symbols come
+SD red). Shading marks the hours counted in `hoursDiff`. We pick genes by symbol. Symbols come
 from automated annotation, so check `rowData(melica)` (rice and
 Arabidopsis hits) before trusting one.
 
@@ -359,6 +360,13 @@ square-ish waveforms that need two harmonics. The choice is stored:
 ```{r autoK}
 ares <- compareCurves(se, basis = timeBasis("fourier", K = "auto"))
 S4Vectors::metadata(ares)$harmonics
+```
+
+The basis is not penalised, so its dimension is the smoothing choice.
+Calls that change between two choices deserve a closer look:
+
+```{r Ksensitivity}
+table(K1 = compareCurves(se)$category, auto = ares$category)
 ```
 
 # Different periods

@@ -357,27 +357,30 @@ Rcpp::NumericVector equivP(const Rcpp::NumericMatrix& Z,
 // T x R) under the mixture posterior sum_p W_jp N(theta; m_jp, S_jp),
 // m = U_p (U_p + V_j)^-1 z_j, S = U_p - U_p (U_p + V_j)^-1 U_p:
 // lfsr_jt = min(P(a_t' theta <= 0), P(a_t' theta >= 0)), with a point mass
-// at 0 counted on both sides. Returns J x T.
+// at 0 counted on both sides, and exceed_jt = P(|a_t' theta| > delta), the
+// point mass counted as 0. Returns both, J x T.
 // [[Rcpp::export(.mixLfsr)]]
-Rcpp::NumericMatrix mixLfsr(const Rcpp::NumericMatrix& Z,
-                            const Rcpp::NumericVector& V,
-                            const Rcpp::NumericVector& U,
-                            const Rcpp::NumericMatrix& W,
-                            const Rcpp::NumericMatrix& A, int nthreads = 1) {
+Rcpp::List mixLfsr(const Rcpp::NumericMatrix& Z,
+                   const Rcpp::NumericVector& V,
+                   const Rcpp::NumericVector& U,
+                   const Rcpp::NumericMatrix& W,
+                   const Rcpp::NumericMatrix& A, double delta = 0,
+                   int nthreads = 1) {
     const int J = Z.nrow(), R = Z.ncol(), RR = R * R, P = U.size() / RR,
               T = A.nrow();
     const double *zp = Z.begin(), *vp = V.begin(), *upp = U.begin(),
                  *wp = W.begin(), *ap = A.begin();
-    Rcpp::NumericMatrix out(J, T);
-    double* op = out.begin();
+    Rcpp::NumericMatrix out(J, T), exc(J, T);
+    double *op = out.begin(), *xp = exc.begin();
 #pragma omp parallel num_threads(nthreads)
     {
-        std::vector<double> a(RR), x(R), m(R), e(R), sp(RR), pos(T), neg(T);
+        std::vector<double> a(RR), x(R), m(R), e(R), sp(RR), pos(T), neg(T), big(T);
 #pragma omp for schedule(static)
         for (int j = 0; j < J; ++j) {
             const double* vj = vp + (size_t) j * RR;
             std::fill(pos.begin(), pos.end(), 0.0);
             std::fill(neg.begin(), neg.end(), 0.0);
+            std::fill(big.begin(), big.end(), 0.0);
             double wsum = 0;
             for (int p = 0; p < P; ++p) {
                 const double w = wp[j + (size_t) p * J];
@@ -419,22 +422,30 @@ Rcpp::NumericMatrix mixLfsr(const Rcpp::NumericMatrix& Z,
                     const double vref = a2 * umax;
                     if (std::fabs(mu) <= 1e-8 * std::sqrt(vref)) mu = 0;
                     if (v > 1e-12 * vref) {
-                        const double pp = R::pnorm(mu / std::sqrt(v), 0, 1, 1, 0);
+                        const double sd = std::sqrt(v);
+                        const double pp = R::pnorm(mu / sd, 0, 1, 1, 0);
                         pos[t] += w * pp;
                         neg[t] += w * (1 - pp);
-                    } else if (mu > 0) {
-                        pos[t] += w;
-                    } else if (mu < 0) {
-                        neg[t] += w;
-                    }  // exactly 0 (e.g. equal curves): on neither side
+                        big[t] += w * (R::pnorm((-delta - mu) / sd, 0, 1, 1, 0) +
+                                       R::pnorm((delta - mu) / sd, 0, 1, 0, 0));
+                    } else {
+                        if (mu > 0) {
+                            pos[t] += w;
+                        } else if (mu < 0) {
+                            neg[t] += w;
+                        }  // exactly 0 (e.g. equal curves): on neither side
+                        if (std::fabs(mu) > delta) big[t] += w;
+                    }
                 }
             }
             // P(<= 0) = wsum - pos, P(>= 0) = wsum - neg
-            for (int t = 0; t < T; ++t)
+            for (int t = 0; t < T; ++t) {
                 op[j + (size_t) t * J] = std::min(wsum - pos[t], wsum - neg[t]) / wsum;
+                xp[j + (size_t) t * J] = big[t] / wsum;
+            }
         }
     }
-    return out;
+    return Rcpp::List::create(Rcpp::Named("lfsr") = out, Rcpp::Named("exceed") = exc);
 }
 
 // Features per block of the sums in xdStep: blocks are summed in order,

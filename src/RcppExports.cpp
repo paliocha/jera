@@ -66,8 +66,8 @@ BEGIN_RCPP
 END_RCPP
 }
 // mixLfsr
-Rcpp::NumericMatrix mixLfsr(const Rcpp::NumericMatrix& Z, const Rcpp::NumericVector& V, const Rcpp::NumericVector& U, const Rcpp::NumericMatrix& W, const Rcpp::NumericMatrix& A, int nthreads);
-RcppExport SEXP _jera_mixLfsr(SEXP ZSEXP, SEXP VSEXP, SEXP USEXP, SEXP WSEXP, SEXP ASEXP, SEXP nthreadsSEXP) {
+Rcpp::List mixLfsr(const Rcpp::NumericMatrix& Z, const Rcpp::NumericVector& V, const Rcpp::NumericVector& U, const Rcpp::NumericMatrix& W, const Rcpp::NumericMatrix& A, double delta, int nthreads);
+RcppExport SEXP _jera_mixLfsr(SEXP ZSEXP, SEXP VSEXP, SEXP USEXP, SEXP WSEXP, SEXP ASEXP, SEXP deltaSEXP, SEXP nthreadsSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
@@ -76,8 +76,9 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< const Rcpp::NumericVector& >::type U(USEXP);
     Rcpp::traits::input_parameter< const Rcpp::NumericMatrix& >::type W(WSEXP);
     Rcpp::traits::input_parameter< const Rcpp::NumericMatrix& >::type A(ASEXP);
+    Rcpp::traits::input_parameter< double >::type delta(deltaSEXP);
     Rcpp::traits::input_parameter< int >::type nthreads(nthreadsSEXP);
-    rcpp_result_gen = Rcpp::wrap(mixLfsr(Z, V, U, W, A, nthreads));
+    rcpp_result_gen = Rcpp::wrap(mixLfsr(Z, V, U, W, A, delta, nthreads));
     return rcpp_result_gen;
 END_RCPP
 }
@@ -104,7 +105,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"_jera_mixPosteriorMean", (DL_FUNC) &_jera_mixPosteriorMean, 5},
     {"_jera_cholInverse", (DL_FUNC) &_jera_cholInverse, 2},
     {"_jera_equivP", (DL_FUNC) &_jera_equivP, 4},
-    {"_jera_mixLfsr", (DL_FUNC) &_jera_mixLfsr, 6},
+    {"_jera_mixLfsr", (DL_FUNC) &_jera_mixLfsr, 7},
     {"_jera_xdStep", (DL_FUNC) &_jera_xdStep, 7},
     {NULL, NULL, 0}
 };

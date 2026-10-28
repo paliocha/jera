@@ -71,6 +71,14 @@ which shrinks poorly estimated curves towards the mean; \code{scoreSE} are
 the conditional standard deviations. With \code{denoise = FALSE} scores are
 projections \eqn{\langle f_i - \mu, \psi_k \rangle} and \code{scoreSE} their
 standard errors given the eigenfunctions.
+
+The units of the PCA are the features, not individuals as in most
+functional PCA, and the curves are on the scale of the linear predictor
+(log2 expression), as in functional PCA of non-Gaussian data
+(Crainiceanu et al. 2024, sec. 3.2). Scores are estimates: used as
+covariates of a further regression they carry measurement error that
+attenuates its coefficients (Crainiceanu, Staicu and Di 2009); use
+\code{scoreSE} there.
 }
 \examples{
 set.seed(1)
@@ -84,4 +92,12 @@ matplot(fp$grid, fp$harmonics, type = "l", xlab = "time")
 \references{
 Yao F, Müller HG, Wang JL (2005). Functional data analysis
 for sparse longitudinal data. J Am Stat Assoc 100:577-590.
+
+\if{html}{\out{<div class="sourceCode">}}\preformatted{Crainiceanu CM, Goldsmith J, Leroux A, Cui E (2024). Functional
+Data Analysis with R. CRC Press. doi:10.1201/9781003278726
+
+Crainiceanu CM, Staicu AM, Di CZ (2009). Generalized multilevel
+functional regression. J Am Stat Assoc 104:1550-1561.
+doi:10.1198/jasa.2009.tm08564
+}\if{html}{\out{</div>}}
 }

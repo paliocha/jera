@@ -27,16 +27,17 @@ plotCurves(
 \item{level}{Coverage of the pointwise confidence bands, from the
 coefficient covariance of the fit; \code{NA} for none.}
 
-\item{lfsrLevel}{Shade the times at which the curves credibly differ:
-for \code{compareCurves(method = "mash")} where the local false sign
-rate of the change curve is below this level, otherwise where the
-simultaneous (Scheffe) band of the change curve at level
-\code{1 - lfsrLevel} excludes zero; \code{NA} for none.}
+\item{lfsrLevel}{Shade the times at which the curves credibly differ by
+more than \code{ampCutoff} (as \code{hoursDiff} of \code{\link[=compareCurves]{compareCurves()}}): for
+\code{method = "mash"} the times whose Bayesian FDR of a change of that
+size is below this level, otherwise where the simultaneous band of
+the change curve at level \code{1 - lfsrLevel} (Scheffe or max-t, as in
+the fit) excludes \verb{[-ampCutoff, ampCutoff]}; \code{NA} for none.}
 
 \item{deriv}{Order of the derivative to plot (Ramsay and Silverman
 2005, ch. 5). For \code{deriv > 0} the data are not drawn and the shading
 marks where the simultaneous band of the derivative of the change
-curve excludes zero (the mash \code{lfsr} is of the curve itself).}
+curve excludes zero (the mash probabilities are of the curve itself).}
 
 \item{...}{Passed to \code{\link[graphics:plot]{graphics::plot()}}.}
 }
