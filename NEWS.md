@@ -25,7 +25,11 @@
   additive mixed models (Scheipl et al. 2016).
 * `comparePeriods()`: `K` harmonics with a free period (mFourfit-like, for
   peaked waveforms), more than two groups (`contrast`; `groupPeriod` for all),
-  and a warning below three cycles (Zielinski et al. 2014).
+  and a warning below three cycles (Zielinski et al. 2014). The difference
+  of periods is tested by an F-test of a shared period against one per group
+  (the Wald test on linearised standard errors was liberal for `K > 1`).
+* `compareCurves(method = "test")`: `hoursDiff` is 0 for features not called
+  DiffR (the band is per feature, the call controls the FDR over features).
 * `curveTimes()`: on, off, steepest-rise and steepest-fall times of the fitted
   curves with Monte Carlo intervals and p-values and q-values of their
   difference between the groups; `plotCurves(deriv =)` plots derivatives with

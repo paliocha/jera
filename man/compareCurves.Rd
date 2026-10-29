@@ -298,7 +298,7 @@ Newton et al. 2004); \code{\link[=plotCurves]{plotCurves()}} shades these times.
 credible in sign but small does not count.
 For \code{"test"}, \code{hoursDiff} is the time over which the simultaneous band
 of the change curve at level \code{1 - compareFDR} excludes
-\verb{[-ampCutoff, ampCutoff]}. With \code{band = "scheffe"} it is the Wald
+\verb{[-ampCutoff, ampCutoff]} (0 for features not called DiffR). With \code{band = "scheffe"} it is the Wald
 ellipsoid of the coefficients projected on each time: it covers every
 linear functional of the coefficients, so it is conservative for the
 curve, and it excludes zero somewhere only if the Wald test of the

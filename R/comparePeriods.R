@@ -13,8 +13,16 @@
 #' period in arrhythmic data, so only features rhythmic in both groups of
 #' the `contrast` pair (F-test of the series at the nominal `period`,
 #' which involves no search over periods, with Storey q-value below
-#' `rhythmFDR`, and amplitude at least `ampCutoff`) get a Wald test of the
-#' difference of periods with Storey q-values. The period of each group
+#' `rhythmFDR`, and amplitude at least `ampCutoff`) get an F-test of one
+#' period shared by the pair against one period per group (residual sums
+#' of squares minimised over the grid, a likelihood ratio test on 1 df),
+#' with Storey q-values. The standard errors are descriptive: linearised
+#' in the period they are too small with more than one harmonic, so the
+#' test does not use them. The test holds its size for Gaussian noise
+#' up to `K = 2` (slightly liberal for `K = 3`); on real data over two
+#' cycles, replicate splits gave about 0.1 at the 0.05 level for `K = 2`
+#' and the nominal size for `K = 1`, so test with `K = 1` unless the
+#' waveforms are peaked and the sampling covers three cycles or more. The period of each group
 #' as a whole is the minimiser of the residual sum of squares summed over
 #' its rhythmic features (`NA` with fewer than 10: an arrhythmic group).
 #'
@@ -109,9 +117,15 @@ comparePeriods <- function(
   fB <- fits[[contrast[2]]]
   both <- ok(fA) & ok(fB)
   d <- fB$period - fA$period
-  s <- sqrt(fA$se^2 + fB$se^2)
-  df <- min(table(g)[contrast]) - (1 + trend + 2 * K + 1)
-  p <- ifelse(both, 2 * stats::pt(-abs(d / s), df), NA_real_)
+  ## F-test of one period shared by the pair against one per group, from
+  ## the residual sums of squares over the grid (the Wald test on the
+  ## linearised standard errors is too liberal for K > 1)
+  rssSep <- apply(fA$rss, 1, min) + apply(fB$rss, 1, min)
+  rssCommon <- apply(fA$rss + fB$rss, 1, min)
+  df <- sum(table(g)[contrast]) - 2 * (1 + trend + 2 * K + 1)
+  p <- ifelse(both, stats::pf(pmax(rssCommon - rssSep, 0) / (rssSep / df), 1, df,
+    lower.tail = FALSE
+  ), NA_real_)
   na <- function(f, x) ifelse(ok(f), x, NA_real_)
   out <- S4Vectors::DataFrame(
     periodA = na(fA, fA$period), periodB = na(fB, fB$period),

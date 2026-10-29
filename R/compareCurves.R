@@ -97,7 +97,7 @@
 #' credible in sign but small does not count.
 #' For `"test"`, `hoursDiff` is the time over which the simultaneous band
 #' of the change curve at level `1 - compareFDR` excludes
-#' `[-ampCutoff, ampCutoff]`. With `band = "scheffe"` it is the Wald
+#' `[-ampCutoff, ampCutoff]` (0 for features not called DiffR). With `band = "scheffe"` it is the Wald
 #' ellipsoid of the coefficients projected on each time: it covers every
 #' linear functional of the coefficients, so it is conservative for the
 #' curve, and it excludes zero somewhere only if the Wald test of the
@@ -728,6 +728,8 @@ compareCurves <- function(
     bd <- .changeBand(basis, dc$d, dc$Vd, tg, 1 - compareFDR, type = band)
     step <- if (basis$type == "bspline") diff(tg[1:2]) else basis$period / ngrid
     r$hoursDiff <- rowSums(bd$lower > ampCutoff | bd$upper < -ampCutoff) * step
+    ## the band is per feature: only DiffR features (FDR over features) count
+    r$hoursDiff[!r$category %in% c("change", "gain", "loss")] <- 0
     if (G > 2L) {
       ## any difference among all groups: every curve against the reference
       r$pDiffAny <- fit$test(do.call(cbind, lapply(gcols$basis[-1], function(i) I[, i] - I[, iA])))

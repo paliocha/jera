@@ -491,7 +491,7 @@ test_that("comparePeriods recovers group periods and holds its size", {
   n <- 600
   tt <- rep(rep(seq(0, 46, by = 2), each = 2), 2)
   g <- factor(rep(c("A", "B"), each = 48))
-  sim <- function(PB) {
+  sim <- function(PB, K = 1L) {
     ## random phases: rhythms in phase in all features would move the
     ## library size, which normalisation removes
     P <- matrix(ifelse(g == "B", PB, 24), n, length(g), byrow = TRUE)
@@ -501,7 +501,7 @@ test_that("comparePeriods recovers group periods and holds its size", {
     ## two cycles: warned (periods need about three)
     expect_warning(r <- comparePeriods(SummarizedExperiment::SummarizedExperiment(list(counts = y),
       colData = S4Vectors::DataFrame(time = tt, group = g)
-    )), "cycles")
+    ), K = K), "cycles")
     r
   }
   r <- sim(27)
@@ -509,6 +509,9 @@ test_that("comparePeriods recovers group periods and holds its size", {
   expect_gt(mean(r$qPeriod < 0.05, na.rm = TRUE), 0.5)
   r0 <- sim(24)
   expect_lt(mean(r0$pPeriod < 0.05, na.rm = TRUE), 0.1)
+  ## the F-test holds its size with two harmonics too
+  r2 <- sim(24, K = 2L)
+  expect_lt(mean(r2$pPeriod < 0.05, na.rm = TRUE), 0.1)
 })
 
 test_that("native RUV finds an injected sample factor and none in clean data", {
