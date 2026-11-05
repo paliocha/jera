@@ -170,8 +170,26 @@
 #' removed by the normalisation. It is a diagnostic, not a test; refit
 #' without the individual to see its influence.
 #'
+#' Groups often differ in noise (field seasons, tissues, library quality),
+#' and one variance per feature pooled over groups then gives too many
+#' calls between noisy groups and too few between quiet ones (You et al.
+#' 2023). With `groupVariance = TRUE` (default; engines edgeR and limma)
+#' each group gets one variance factor, shared by all features and
+#' estimated from the residuals of the full design (Liu et al. 2015): the
+#' group's negative binomial dispersion (edgeR: its pooled dispersion times
+#' group ratios at which the mean squared Pearson residual is 1 per
+#' residual degree of freedom, iterated with the fit; equal groups give the
+#' pooled fit), or a
+#' variance factor that weights the samples (limma:
+#' `limma::arrayWeights(var.group = )`). The covariances of the curves, the
+#' tests, the mash prior and the bands carry it; the per-feature empirical
+#' Bayes quasi-likelihood variance stays on top. The dispersions (edgeR)
+#' or factors (limma) are in `metadata(res)$groupFactors`. Batches, random
+#' individual curves and RUV factors stay in the fit.
+#'
 #' More than two groups: all groups are fitted together, so the
-#' dispersions, variances and the mash prior are pooled over all of them,
+#' dispersions, variances and the mash prior are pooled over all of them
+#' (up to the group factors above),
 #' and the categories and curve summaries are those of the `contrast`
 #' pair (by default the first two levels; A is the first). The prior of
 #' `"mash"` is then over all curves at once: its classes are the patterns
@@ -319,6 +337,10 @@
 #' @param band Simultaneous band of the change curve for `hoursDiff` with
 #'     `method = "test"` and for [plotCurves()]: `"scheffe"` (default,
 #'     coherent with the Wald test) or `"maxt"` (narrower; see Details).
+#' @param groupVariance If `TRUE` (default), one negative binomial
+#'     dispersion (edgeR) or variance factor (limma) per group, shared by
+#'     all features, instead of one pooled over the groups (see Details);
+#'     ignored by `engine = "DESeq2"`.
 #' @param contrast Two levels of `group`, the reference (A) first, whose
 #'     curves are compared and classified; by default the first two
 #'     levels. The group factor is relevelled to put them first.
@@ -444,6 +466,16 @@
 #'     Venn diagram analysis overestimates the extent of circadian rhythm
 #'     reprogramming. FEBS J 289:6605-6621. doi:10.1111/febs.16095
 #'
+#'     Liu R, Holik AZ, Su S, Jansz N, Chen K, Leong HS, Blewitt ME,
+#'     Asselin-Labat ML, Smyth GK, Ritchie ME (2015). Why weight? Modelling
+#'     sample and observational level variability improves power in RNA-seq
+#'     analyses. Nucleic Acids Res 43:e97. doi:10.1093/nar/gkv412
+#'
+#'     You Y, Dong X, Wee YK, Maxwell MJ, Alhamdoosh M, Smyth GK, Hickey PF,
+#'     Ritchie ME, Law CW (2023). Modeling group heteroscedasticity in
+#'     single-cell RNA-seq pseudo-bulk data. Genome Biol 24:107.
+#'     doi:10.1186/s13059-023-02949-2
+#'
 #' @examples
 #' set.seed(1)
 #' se <- simulateCurves(200)
@@ -459,7 +491,8 @@ compareCurves <- function(
   engine = c("edgeR", "DESeq2", "limma"), assay = 1L, rhythmFDR = 0.05,
   compareFDR = 0.05, ampCutoff = 0.25, weightCutoff = 0.6, ngrid = 96L,
   filter = TRUE, ruv = FALSE, trend = FALSE, contrast = NULL,
-  band = c("scheffe", "maxt"), BPPARAM = BiocParallel::SerialParam()
+  band = c("scheffe", "maxt"), groupVariance = TRUE,
+  BPPARAM = BiocParallel::SerialParam()
 ) {
   method <- match.arg(method)
   engine <- match.arg(engine)
@@ -665,7 +698,7 @@ compareCurves <- function(
     level = I[, 2, drop = FALSE]
   )
 
-  fit <- .engine(engine, y, X, nthreads, g)
+  fit <- .engine(engine, y, X, nthreads, g, groupVariance && engine != "DESeq2")
   random <- NULL
   if (!is.null(id)) {
     if (!repeated) {
@@ -777,6 +810,7 @@ compareCurves <- function(
     harmonics = harmonics, outliers = outliers, design = X,
     contrast = contrast, gcols = gcols, band = band, ampCutoff = ampCutoff,
     df = fit$df[i], individual = id, random = random,
+    groupFactors = fit$groupFactors,
     outlierIndividuals = outlierIndividuals
   )
   out
@@ -985,10 +1019,11 @@ compareCurves <- function(
 ## the log2 normalized-count scale), log2 normalized data, a test for
 ## contrasts and a deviance for reduced designs at fixed dispersions.
 ## Covariance of the log2 coefficients per feature from the NB Fisher
-## information, s2 * (X' W X)^-1 with W = mu / (1 + phi * mu); s2 is the
-## quasi-likelihood scale (1 for DESeq2). Returns features x p x p.
-.nbVcov <- function(X, mu, disp, s2 = 1, nthreads = 1L) {
-  .infoInverse(X, mu / (1 + disp * mu), nthreads) * s2 / log(2)^2
+## information, s2 * (X' W X)^-1 with W = w mu / (1 + phi * mu); s2 is the
+## quasi-likelihood scale (1 for DESeq2), w prior weights. Returns
+## features x p x p.
+.nbVcov <- function(X, mu, disp, s2 = 1, nthreads = 1L, w = 1) {
+  .infoInverse(X, w * mu / (1 + disp * mu), nthreads) * s2 / log(2)^2
 }
 
 ## Inverses of all information matrices X' W_j X (features x p x p) for
@@ -1007,30 +1042,71 @@ compareCurves <- function(
 ## iteration of the iteratively reweighted least squares) on the log2
 ## scale: the residual variance is s2 / w and (X' W X)^-1 s2 the
 ## covariance of the coefficients, as in .nbVcov.
-.nbWork <- function(y, mu, disp) {
-  list(r = (y - mu) / mu / log(2), w = mu / (1 + disp * mu) * log(2)^2)
+.nbWork <- function(y, mu, disp, pw = 1) {
+  list(r = (y - mu) / mu / log(2), w = pw * mu / (1 + disp * mu) * log(2)^2)
 }
 
-.engine <- function(engine, y, X, nthreads = 1L, g = NULL) {
+## One NB dispersion for a group, shared by all features (in the spirit of
+## Liu et al. 2015 and You et al. 2023, voomQWB, on the NB scale): the phi
+## at which the mean squared Pearson residual (y - mu)^2 / (1 - h) / (mu +
+## phi mu^2) is 1. Residuals beyond their 99.5% quantile at phi = 0.1 are
+## winsorised against outliers.
+.groupDispersion <- function(r2, mu) {
+  ok <- is.finite(r2) & mu > 0
+  r2 <- r2[ok]
+  mu <- mu[ok]
+  cap <- stats::quantile(r2 / (mu + 0.1 * mu^2), 0.995)
+  f <- function(p) mean(pmin(r2 / (mu + p * mu^2), cap * (mu + 0.1 * mu^2) / (mu + p * mu^2))) - 1
+  if (f(1e-6) <= 0) return(1e-6)
+  stats::uniroot(f, c(1e-6, 100), extendInt = "downX")$root
+}
+
+.engine <- function(engine, y, X, nthreads = 1L, g = NULL, groupVariance = FALSE) {
   if (engine == "limma") {
-    return(.limmaEngine(y, X, nthreads, g))
+    return(.limmaEngine(y, X, nthreads, g, groupVariance))
   }
   if (engine == "edgeR") {
     d <- edgeR::normLibSizes(edgeR::DGEList(y))
     ## edgeR >= 4 estimates the quasi-likelihood dispersion itself; tagwise
     ## NB dispersions are needed only for model selection (deviance)
-    qf <- edgeR::glmQLFit(d, X)
+    qf <- edgeR::glmQLFit(d, X, keep.unit.mat = groupVariance)
+    gf <- NULL
+    if (groupVariance) {
+      ## one NB dispersion per group, shared by all features: edgeR's pooled
+      ## dispersion times group ratios from the
+      ## squared Pearson residuals against their expectation 1 - leverage,
+      ## refitted until they change by less than 1%. Equal groups give the
+      ## pooled fit. edgeR caps dispersions at 4: the excess of a larger one
+      ## goes into prior weights, which give the same variance at the
+      ## fitted means.
+      base <- qf$dispersion
+      rho <- NULL
+      for (it in seq_len(10)) {
+        mu <- qf$fitted.values
+        r2 <- (y - mu)^2 / pmax(1 - qf$leverage, 1e-3)
+        f <- vapply(levels(g), function(l) .groupDispersion(r2[, g == l], mu[, g == l]), 1)
+        f <- f / exp(mean(log(f[g])))
+        if (!is.null(rho) && max(abs(log(f / rho))) < 0.01) break
+        rho <- f
+        D <- matrix(base, nrow(y), ncol(y)) * rep(rho[g], each = nrow(y))
+        Dc <- pmin(D, 4)
+        d$weights <- ifelse(D > 4 & mu > 0, (mu + Dc * mu^2) / (mu + D * mu^2), 1)
+        qf <- edgeR::glmQLFit(d, X, dispersion = Dc, keep.unit.mat = TRUE)
+      }
+      gf <- stats::setNames(stats::median(base) * rho, levels(g))
+    }
+    pw <- d$weights %||% 1
     coef <- qf$coefficients / log(2)
     coef[, 1] <- coef[, 1] + log2(1e6)
     ## edgeR >= 4 fits with dispersion / average.ql.dispersion, which
     ## s2.post is relative to, but reports the unscaled dispersion
     disp <- qf$dispersion / (qf$average.ql.dispersion %||% 1)
     return(list(
-      coef = coef, logNorm = edgeR::cpm(d, log = TRUE),
+      coef = coef, logNorm = edgeR::cpm(d, log = TRUE), groupFactors = gf,
       ## residual + prior df of the quasi-likelihood variances
       df = edgeR::glmQLFTest(qf, coef = 2)$df.total,
-      vcov = .nbVcov(X, qf$fitted.values, disp, qf$s2.post, nthreads),
-      work = .nbWork(y, qf$fitted.values, disp),
+      vcov = .nbVcov(X, qf$fitted.values, disp, qf$s2.post, nthreads, pw),
+      work = .nbWork(y, qf$fitted.values, disp, pw),
       test = function(L) {
         edgeR::glmQLFTest(qf, contrast = L)$table$PValue
       },
@@ -1083,15 +1159,18 @@ compareCurves <- function(
 ## Tests are F-tests of the contrasts on these covariances with the
 ## moderated degrees of freedom. A group without observations counts as
 ## not expressed (`absent`), the analogue of a group without reads.
-.limmaEngine <- function(y, X, nthreads = 1L, g = NULL) {
+.limmaEngine <- function(y, X, nthreads = 1L, g = NULL, groupVariance = FALSE) {
   p <- ncol(X)
   obs <- !is.na(y)
+  ## one variance factor per group (limma::arrayWeights, var.group)
+  aw <- if (groupVariance) limma::arrayWeights(y, X, var.group = g) else rep(1, ncol(y))
   ## a group without observations gives NA coefficients (warned)
-  lf <- suppressWarnings(limma::lmFit(y, X))
+  lf <- suppressWarnings(limma::lmFit(y, X, weights = aw))
+  ow <- obs * rep(aw, each = nrow(y))
   eb <- suppressWarnings(limma::eBayes(lf))
   Q <- X[, rep(seq_len(p), p), drop = FALSE] *
     X[, rep(seq_len(p), each = p), drop = FALSE]
-  info <- array(t(obs %*% Q), c(p, p, nrow(y)))
+  info <- array(t(ow %*% Q), c(p, p, nrow(y)))
   none <- t(apply(info, 3, diag) == 0)
   dim(none) <- c(nrow(y), p)
   for (j in which(rowSums(none) > 0)) {
@@ -1109,11 +1188,14 @@ compareCurves <- function(
   inA <- if (is.null(g)) !inB else g == levels(g)[1]
   list(
     coef = coef, logNorm = y, df = eb$df.total, vcov = V,
+    groupFactors = if (groupVariance) {
+      stats::setNames(1 / aw[match(levels(g), g)], levels(g))
+    },
     absent = xor(
       rowSums(obs[, inA, drop = FALSE]) == 0,
       rowSums(obs[, inB, drop = FALSE]) == 0
     ),
-    work = list(r = replace(y - coef0 %*% t(X), !obs, 0), w = obs + 0),
+    work = list(r = replace(y - coef0 %*% t(X), !obs, 0), w = ow),
     test = function(L) {
       p <- .waldTest(coef0, V0, eb$df.total, L, nthreads)
       p[drop(none %*% (rowSums(L != 0) > 0)) > 0] <- NA
@@ -1121,7 +1203,7 @@ compareCurves <- function(
     },
     ## Gaussian deviance at the full model's variance
     deviance = function(Xm) {
-      f <- suppressWarnings(limma::lmFit(y, Xm))
+      f <- suppressWarnings(limma::lmFit(y, Xm, weights = aw))
       f$sigma^2 * f$df.residual / eb$s2.post
     }
   )

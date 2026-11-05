@@ -435,7 +435,7 @@ test_that("limma engine reproduces limma's moderated F-tests", {
   se <- simulateCurves(200)
   y <- log2(SummarizedExperiment::assay(se) + 1)
   SummarizedExperiment::assay(se) <- y
-  res <- compareCurves(se, engine = "limma", method = "test")
+  res <- compareCurves(se, engine = "limma", method = "test", groupVariance = FALSE)
   B <- .evalBasis(timeBasis(), se$time)
   inB <- as.numeric(se$group == "B")
   X <- cbind(1, inB, B * (1 - inB), B * inB)
@@ -614,7 +614,7 @@ test_that("mash results are those of the inline coordinate code", {
   ## reference values from before .curveCoords, .tInflate and
   ## .shiftMatrix were extracted from .mashJoint
   set.seed(1)
-  res <- suppressMessages(compareCurves(simulateCurves(150)))
+  res <- suppressMessages(compareCurves(simulateCurves(150), groupVariance = FALSE))
   m <- S4Vectors::metadata(res)$mash
   expect_equal(as.vector(m$pi), c(
     0, 0.72, 0.0685190133, 0.0769349880, 0.1345459986
@@ -712,4 +712,22 @@ test_that("hoursDiff counts only changes larger than ampCutoff", {
   expect_identical(S4Vectors::metadata(rt)$band, "maxt")
   expect_true(all(rt$hoursDiff >= r2$hoursDiff, na.rm = TRUE))
   expect_lt(mean(rt$hoursDiff[nod] > 0, na.rm = TRUE), 0.02)
+})
+
+test_that("groupVariance recovers group dispersions and calibrates rhythm tests", {
+  set.seed(2)
+  se <- simulateCurves(1500, dispersion = c(0.05, 0.9), prop = c(
+    arrhythmic = 1, same = 0, change = 0, gain = 0, loss = 0
+  ))
+  res <- compareCurves(se, method = "test")
+  gf <- S4Vectors::metadata(res)$groupFactors
+  ## the ratio; the level is edgeR's pooled dispersion
+  expect_equal(unname(gf[2] / gf[1]), 18, tolerance = 0.3)
+  ## pooled: the noisy group's rhythm test is liberal, the quiet one's not
+  expect_gt(mean(res$pB < 0.05), 0.02)
+  expect_lt(mean(res$pB < 0.05), 0.09)
+  expect_gt(mean(res$pA < 0.05), 0.02)
+  r0 <- compareCurves(se, method = "test", groupVariance = FALSE)
+  expect_gt(mean(r0$pB < 0.05), 0.12)
+  expect_null(S4Vectors::metadata(r0)$groupFactors)
 })

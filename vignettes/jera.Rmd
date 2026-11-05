@@ -173,8 +173,8 @@ Which anchor do the timing changes follow? Take the changes that are
 mainly in timing and look at their shifts:
 
 ```{r shift, fig.width = 5, fig.height = 3}
-timing <- res$category == "change" & res$ampA > 0.5 & res$ampB > 0.5 &
-    res$l2Registered < res$l2 / 2
+timing <- (res$category == "change" & res$ampA > 0.5 & res$ampB > 0.5 &
+    res$l2Registered < res$l2 / 2) %in% TRUE
 hist(res$shift[timing], breaks = seq(-12, 12), main = "",
     xlab = "shift SD - LD (h)")
 abline(v = c(0, -4, -8), lty = 2, col = c("grey40", "#1b6ca8", "#d1495b"))
@@ -293,7 +293,9 @@ table(stable = loo$stable, driver = loo$driver, useNA = "ifany")
 
 Designs often have more than two conditions: photoperiods, temperatures,
 genotypes, LD/LL/DD. `compareCurves()` fits them all at once, so the
-dispersions and the mash prior are pooled over all groups, and compares the
+per-gene variances and the mash prior are pooled over all groups (each
+group keeps its own dispersion level, `metadata(res)$groupFactors`, unless
+`groupVariance = FALSE`), and compares the
 pair named by `contrast` (by default the first two levels). With mash the
 prior covers all curves jointly: its classes are the patterns of shared,
 separate and flat curves, as in dryR (Weger et al. 2021). Every gene gets

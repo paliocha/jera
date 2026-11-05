@@ -21,7 +21,7 @@ test_that("balanced split-plot case equals the hand-computed analysis of varianc
   se <- balancedSE()
   res <- compareCurves(se,
     individual = "individual", engine = "limma", method = "test",
-    ruv = FALSE
+    ruv = FALSE, groupVariance = FALSE
   )
   md <- S4Vectors::metadata(res)
   rd <- md$random

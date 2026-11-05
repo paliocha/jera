@@ -16,6 +16,15 @@
   `metadata(res)$mash$exceed`), for `"test"` the hours where the
   simultaneous band excludes `[-ampCutoff, ampCutoff]`. Before, it counted a
   credible sign of any size. `plotCurves()` shades the same hours.
+* `compareCurves(groupVariance = TRUE)` (new default): one negative binomial
+  dispersion per group, shared by all features, estimated from the Pearson
+  residuals of the full design and iterated with the fit (edgeR), or one
+  variance factor per group by `limma::arrayWeights(var.group = )` (limma),
+  after Liu et al. (2015) and You et al. (2023). A single pooled dispersion
+  made rhythm tests liberal in noisy groups and conservative in quiet ones,
+  and mash calls liberal. In `metadata(res)$groupFactors`;
+  `groupVariance = FALSE` gives the previous fit. `simulateCurves()` takes
+  one dispersion per group.
 * `compareCurves(band = "maxt")`: a correlation and multiplicity adjusted
   (max-t) simultaneous band by the tube formula of Sun and Loader (1994),
   narrower than the default Scheffe band (the same for one harmonic).

@@ -9,7 +9,8 @@
 #' @param nRep Replicates per time point and group.
 #' @param period Rhythm period.
 #' @param prop Proportions of the five categories.
-#' @param dispersion Negative binomial dispersion.
+#' @param dispersion Negative binomial dispersion; two values for groups A
+#'     and B.
 #' @param individualSD If positive, the `nRep` replicates of a group are
 #'     individuals sampled at every time, each with a random level and
 #'     cosine and sine coefficient (independent normal, this standard
@@ -64,7 +65,7 @@ simulateCurves <- function(
   y <- matrix(
     stats::rnbinom(length(eta),
       mu = 2^eta,
-      size = 1 / dispersion
+      size = 1 / rep(rep_len(dispersion, 2L)[as.integer(g)], each = n)
     ), n,
     dimnames = list(paste0("f", seq_len(n)), paste0("s", seq_along(tt)))
   )

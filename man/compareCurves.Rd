@@ -25,6 +25,7 @@ compareCurves(
   trend = FALSE,
   contrast = NULL,
   band = c("scheffe", "maxt"),
+  groupVariance = TRUE,
   BPPARAM = BiocParallel::SerialParam()
 )
 }
@@ -172,6 +173,11 @@ levels. The group factor is relevelled to put them first.}
 \item{band}{Simultaneous band of the change curve for \code{hoursDiff} with
 \code{method = "test"} and for \code{\link[=plotCurves]{plotCurves()}}: \code{"scheffe"} (default,
 coherent with the Wald test) or \code{"maxt"} (narrower; see Details).}
+
+\item{groupVariance}{If \code{TRUE} (default), one negative binomial
+dispersion (edgeR) or variance factor (limma) per group, shared by
+all features, instead of one pooled over the groups (see Details);
+ignored by \code{engine = "DESeq2"}.}
 
 \item{BPPARAM}{A \link[BiocParallel:BiocParallelParam]{BiocParallel::BiocParallelParam}; its number of
 workers is the number of threads for the compiled computations
@@ -371,8 +377,26 @@ features of one individual gave 2.7 to 3.4. A shift in all features is
 removed by the normalisation. It is a diagnostic, not a test; refit
 without the individual to see its influence.
 
+Groups often differ in noise (field seasons, tissues, library quality),
+and one variance per feature pooled over groups then gives too many
+calls between noisy groups and too few between quiet ones (You et al.
+2023). With \code{groupVariance = TRUE} (default; engines edgeR and limma)
+each group gets one variance factor, shared by all features and
+estimated from the residuals of the full design (Liu et al. 2015): the
+group's negative binomial dispersion (edgeR: its pooled dispersion times
+group ratios at which the mean squared Pearson residual is 1 per
+residual degree of freedom, iterated with the fit; equal groups give the
+pooled fit), or a
+variance factor that weights the samples (limma:
+\code{limma::arrayWeights(var.group = )}). The covariances of the curves, the
+tests, the mash prior and the bands carry it; the per-feature empirical
+Bayes quasi-likelihood variance stays on top. The dispersions (edgeR)
+or factors (limma) are in \code{metadata(res)$groupFactors}. Batches, random
+individual curves and RUV factors stay in the fit.
+
 More than two groups: all groups are fitted together, so the
-dispersions, variances and the mash prior are pooled over all of them,
+dispersions, variances and the mash prior are pooled over all of them
+(up to the group factors above),
 and the categories and curve summaries are those of the \code{contrast}
 pair (by default the first two levels; A is the first). The prior of
 \code{"mash"} is then over all curves at once: its classes are the patterns
@@ -500,5 +524,15 @@ for genomewide studies. PNAS 100:9440-9445.
 Pelikan A, Herzel H, Kramer A, Ananthasubramaniam B (2022).
 Venn diagram analysis overestimates the extent of circadian rhythm
 reprogramming. FEBS J 289:6605-6621. doi:10.1111/febs.16095
+
+Liu R, Holik AZ, Su S, Jansz N, Chen K, Leong HS, Blewitt ME,
+Asselin-Labat ML, Smyth GK, Ritchie ME (2015). Why weight? Modelling
+sample and observational level variability improves power in RNA-seq
+analyses. Nucleic Acids Res 43:e97. doi:10.1093/nar/gkv412
+
+You Y, Dong X, Wee YK, Maxwell MJ, Alhamdoosh M, Smyth GK, Hickey PF,
+Ritchie ME, Law CW (2023). Modeling group heteroscedasticity in
+single-cell RNA-seq pseudo-bulk data. Genome Biol 24:107.
+doi:10.1186/s13059-023-02949-2
 }\if{html}{\out{</div>}}
 }

@@ -25,7 +25,8 @@ simulateCurves(
 
 \item{prop}{Proportions of the five categories.}
 
-\item{dispersion}{Negative binomial dispersion.}
+\item{dispersion}{Negative binomial dispersion; two values for groups A
+and B.}
 
 \item{individualSD}{If positive, the \code{nRep} replicates of a group are
 individuals sampled at every time, each with a random level and
