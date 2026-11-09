@@ -11,7 +11,8 @@ simulateCurves(
   period = 24,
   prop = c(arrhythmic = 0.5, same = 0.2, change = 0.1, gain = 0.1, loss = 0.1),
   dispersion = 0.05,
-  individualSD = 0
+  individualSD = 0,
+  gaps = NULL
 )
 }
 \arguments{
@@ -34,6 +35,11 @@ cosine and sine coefficient (independent normal, this standard
 deviation on the log2 scale; a number or one per feature) in every
 feature, for
 \code{compareCurves(individual = "individual")}.}
+
+\item{gaps}{Samples left out, as a named list of time intervals
+\code{c(from, to)} per individual (labels \code{A1}, \code{A2}, ..., \code{B1}, ...):
+that individual is not sampled at times in the interval, as a tree
+missed for part of a season. Needs \code{individualSD > 0}.}
 }
 \value{
 A \code{SummarizedExperiment} with assay \code{counts}, \code{colData} columns

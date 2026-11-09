@@ -17,6 +17,10 @@
 #'     deviation on the log2 scale; a number or one per feature) in every
 #'     feature, for
 #'     `compareCurves(individual = "individual")`.
+#' @param gaps Samples left out, as a named list of time intervals
+#'     `c(from, to)` per individual (labels `A1`, `A2`, ..., `B1`, ...):
+#'     that individual is not sampled at times in the interval, as a tree
+#'     missed for part of a season. Needs `individualSD > 0`.
 #'
 #' @return A `SummarizedExperiment` with assay `counts`, `colData` columns
 #'     `time`, `group` (and `individual` if `individualSD > 0`), and `rowData` with `truth`, `ampA`, `ampB`,
@@ -35,7 +39,7 @@ simulateCurves <- function(
     arrhythmic = 0.5, same = 0.2, change = 0.1, gain = 0.1,
     loss = 0.1
   ),
-  dispersion = 0.05, individualSD = 0
+  dispersion = 0.05, individualSD = 0, gaps = NULL
 ) {
   n <- nFeatures
   tt <- rep(rep(times, each = nRep), 2)
@@ -69,7 +73,7 @@ simulateCurves <- function(
     ), n,
     dimnames = list(paste0("f", seq_len(n)), paste0("s", seq_along(tt)))
   )
-  SummarizedExperiment::SummarizedExperiment(list(counts = y),
+  se <- SummarizedExperiment::SummarizedExperiment(list(counts = y),
     colData = if (any(individualSD > 0)) {
       S4Vectors::DataFrame(time = tt, group = g, individual = ind)
     } else {
@@ -80,4 +84,12 @@ simulateCurves <- function(
       phaseB = phB
     )
   )
+  if (length(gaps)) {
+    stopifnot(any(individualSD > 0), all(names(gaps) %in% levels(ind)))
+    drop <- Reduce(`|`, lapply(names(gaps), function(i) {
+      ind == i & tt >= gaps[[i]][1] & tt <= gaps[[i]][2]
+    }))
+    se <- se[, !drop]
+  }
+  se
 }

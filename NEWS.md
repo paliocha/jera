@@ -16,6 +16,27 @@
   `metadata(res)$mash$exceed`), for `"test"` the hours where the
   simultaneous band excludes `[-ampCutoff, ampCutoff]`. Before, it counted a
   credible sign of any size. `plotCurves()` shades the same hours.
+* `method = "test"`: the simultaneous bands behind `hoursDiff` (and the
+  shading of `plotCurves()`) are at the false coverage rate adjusted level
+  `1 - compareFDR * R / m` for R DiffR features among m (Benjamini and
+  Yekutieli 2005), so they keep their coverage among the selected features.
+* `compareCurves(individual = )`: `tau2` by Henderson's method 3 over all
+  individuals, each in the directions of the basis its own samples
+  determine, with Satterthwaite degrees of freedom; the shape `Sigma0`
+  still from the individuals sampled over the whole course. Individuals
+  missed for part of the course were left out before; on null splits of
+  the Douglas-fir annual series (2 vs 3 trees, unevenly sampled) false
+  DiffR calls fell from a median of 527 to 5.5 per split (`"test"`) and
+  from 604 to 5 (`"mash"`). Complete designs give nearly the same fit as before.
+* `simulateCurves(gaps = )`: leave out an individual's samples over a time
+  interval.
+* `method = "mash"` with more than about two groups: components of the
+  prior that carry no weight in a few EM steps on a subset of features
+  are dropped before the exact fit (four groups have 9001 components; the
+  joint fit of Nagano et al. 2019's four seasons took 572 min on 8 cores,
+  now 7 min on one). The kept components hold 99.9% of the EM weight; on
+  three groups the calls equal those of the exact fit. Fits with at most
+  2000 components are unchanged.
 * `compareCurves(groupVariance = TRUE)` (new default): one negative binomial
   dispersion per group, shared by all features, estimated from the Pearson
   residuals of the full design and iterated with the fit (edgeR), or one

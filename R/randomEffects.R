@@ -71,13 +71,35 @@
   cov <- array(0, c(J, I, m, m))
   ssw <- n <- matrix(0, J, I)
   ok <- matrix(FALSE, J, I)
+  ## every individual, also one sampled over part of the course: its
+  ## information A_i = D_i' W_i D_i, score g_i = D_i' W_i z_i and, at the
+  ## rank r_i of D_i, the fit g_i' A_i^+ g_i and residual sum of squares of
+  ## its own curve (0 where the individual has no usable counts)
+  A <- array(0, c(J, I, m, m))
+  sc <- array(0, c(J, I, m))
+  own <- rss <- r <- matrix(0, J, I)
   covered <- rep_len(covered, I)
   for (i in seq_len(I)) {
     s <- which(id == levels(id)[i])
     Di <- D[s, , drop = FALSE]
     Wi <- w[, s, drop = FALSE]
-    V <- aperm(.cholInverse(array(t(Wi %*% .rowKron(Di)), c(m, m, J)), nthreads), c(3, 1, 2))
+    Ai <- Wi %*% .rowKron(Di)
+    V <- aperm(.cholInverse(array(t(Ai), c(m, m, J)), nthreads), c(3, 1, 2))
     g <- (Wi * z[, s, drop = FALSE]) %*% Di
+    q <- qr(Di)
+    ri <- q$rank
+    Fi <- qr.Q(q)[, seq_len(ri), drop = FALSE]
+    h <- (Wi * z[, s, drop = FALSE]) %*% Fi
+    Hi <- .cholInverse(array(t(Wi %*% .rowKron(Fi)), c(ri, ri, J)), nthreads)
+    fi <- rowSums(.rowKron(h) * t(matrix(Hi, ri * ri)))
+    use <- rowSums(Wi > 0) >= ri & is.finite(fi) &
+      matrix(Hi, ri * ri)[1, ] < 1e6 * stats::median(matrix(Hi, ri * ri)[1, ], na.rm = TRUE)
+    use[is.na(use)] <- FALSE
+    A[use, i, , ] <- Ai[use, ]
+    sc[use, i, ] <- g[use, ]
+    own[use, i] <- fi[use]
+    rss[use, i] <- rowSums(Wi * z[, s, drop = FALSE]^2)[use] - fi[use]
+    r[use, i] <- ri
     ci <- vapply(seq_len(m), function(a) rowSums(matrix(V[, a, ], J) * g), numeric(J))
     n[, i] <- rowSums(Wi > 0)
     ## an individual (almost) without counts of a feature has weights near
@@ -94,7 +116,10 @@
     coef[, i, ] <- ci
     cov[, i, , ] <- V
   }
-  list(coef = coef, cov = cov, ssw = ssw, n = n, ok = ok)
+  list(
+    coef = coef, cov = cov, ssw = ssw, n = n, ok = ok,
+    A = A, score = sc, own = own, rss = rss, rank = r
+  )
 }
 
 ## Replaces the covariance, degrees of freedom and tests of a fit by those
@@ -145,17 +170,18 @@
     return(fit)
   }
   avg <- rowMeans(fit$logNorm, na.rm = TRUE)
-  ## within stratum: noise
-  dfW <- rowSums(ic$n * ok) - m * rowSums(ok) - length(nuis)
+  ## within stratum: noise, from every individual's own curve at its rank
+  dfW <- rowSums(ic$n * (ic$rank > 0)) - rowSums(ic$rank) - length(nuis)
   dfW[dfW < 1] <- NA
-  sq <- limma::squeezeVar(rowSums(ic$ssw) / dfW, dfW,
+  sq <- limma::squeezeVar(rowSums(ic$rss) / dfW, dfW,
     covariate = avg, robust = TRUE
   )
   s2 <- sq$var.post
   ## a fit that has diverged (a fitted mean near 0 for a positive count)
   ## has no usable noise variance: not estimable
   s2[!(s2 < 1e6 * stats::median(s2, na.rm = TRUE))] <- NA
-  ## between strata: moments of the individuals' curves per group
+  ## the shape Sigma0: moments of the curves of the individuals sampled over
+  ## the whole course, per group
   nG <- vapply(seq_len(nlevels(g)), function(k) rowSums(ok[, gi == k, drop = FALSE]), numeric(J))
   Q <- Cn <- 0
   for (k in seq_len(nlevels(g))) {
@@ -185,15 +211,45 @@
   }
   ev <- ev * m / sum(ev)
   S0 <- e$vectors %*% (ev * t(e$vectors))
-  S0i <- e$vectors %*% (t(e$vectors) / ev)
   L <- e$vectors * rep(sqrt(ev), each = m)
-  ## effective dimension of the whitened noise
-  Wh <- e$vectors %*% (t(e$vectors) / sqrt(ev))
-  lw <- eigen(Wh %*% tm(Cn / dfB) %*% Wh, symmetric = TRUE, only.values = TRUE)$values
-  deff <- min(max(sum(lw)^2 / (m * sum(lw^2)), 1 / m), 1)
-  M <- drop(Q %*% c(S0i)) / dfB / m
-  v <- s2 * drop(Cn %*% c(S0i)) / dfB / m
-  dfM <- dfB * m * deff
+  ## the scale tau2_j by the analysis of variance of Henderson's method 3
+  ## (Searle, Casella and McCulloch 1992, 5.5) over all individuals, also
+  ## those sampled over part of the course (as PACE pools the time pairs
+  ## each curve was observed at; Yao, Mueller and Wang 2005): in group g,
+  ## SS_g = sum_i g_i' A_i^+ g_i - (sum_i g_i)' (sum_i A_i)^-1 (sum_i g_i),
+  ## own curves against the group curve, has mean s2 d_g + tau2 tr(Sigma0 C_g),
+  ## d_g = sum_i r_i - m, C_g = sum_i A_i - sum_i A_i Abar^-1 A_i. An
+  ## individual enters in its information metric A_i: only in the
+  ## directions its samples estimate.
+  Sx <- function(X) array(matrix(X, J * m, m) %*% S0, c(J, m, m))
+  tr2 <- function(X, Y) rowSums(matrix(X, J) * matrix(aperm(Y, c(1, 3, 2)), J))
+  SS <- cS <- qS <- d <- 0
+  for (k in seq_len(nlevels(g))) {
+    ik <- which(gi == k)
+    Ab <- Reduce(`+`, lapply(ik, function(i) matrix(ic$A[, i, , ], J)))
+    Abi <- array(t(matrix(.cholInverse(array(t(Ab), c(m, m, J)), nthreads), m * m)), c(J, m, m))
+    sg <- Reduce(`+`, lapply(ik, function(i) ic$score[, i, ]))
+    Ak <- lapply(ik, function(i) array(ic$A[, i, , ], c(J, m, m)))
+    H <- lapply(Ak, function(a) .bmm(a, Abi))
+    ## Q_il = delta_il A_i - A_i Abar^-1 A_l, times Sigma0
+    QS <- lapply(seq_along(ik), function(a) lapply(seq_along(ik), function(b) {
+      Sx((a == b) * Ak[[a]] - .bmm(H[[a]], Ak[[b]]))
+    }))
+    SS <- SS + rowSums(ic$own[, ik, drop = FALSE]) -
+      rowSums(.rowKron(matrix(sg, J)) * matrix(Abi, J))
+    cS <- cS + Reduce(`+`, lapply(seq_along(ik), function(a) rowSums(matrix(QS[[a]][[a]], J)[, (seq_len(m) - 1) * (m + 1) + 1, drop = FALSE])))
+    qS <- qS + Reduce(`+`, lapply(seq_along(ik), function(a) {
+      Reduce(`+`, lapply(seq_along(ik), function(b) tr2(QS[[a]][[b]], QS[[b]][[a]])))
+    }))
+    d <- d + pmax(rowSums(ic$rank[, ik, drop = FALSE]) - m, 0)
+  }
+  d[!((d >= 1 & cS > 0) %in% TRUE) | is.na(s2)] <- NA
+  M <- SS / cS
+  v <- s2 * d / cS
+  ## Satterthwaite degrees of freedom of SS, from Var(SS) / 2 =
+  ## tau2^2 q + 2 tau2 s2 c + s2^2 d (d under noise alone)
+  t0 <- pmax(M - v, 0)
+  dfM <- (t0 * cS + s2 * d)^2 / (t0^2 * qS + 2 * t0 * s2 * cS + s2^2 * d)
   sq2 <- limma::squeezeVar(M, dfM, covariate = avg, robust = TRUE)
   ## ponytail: the prior df of tau2 capped at the residual df. With few
   ## individuals (dfM about 5) squeezeVar overestimated it (median 28, up

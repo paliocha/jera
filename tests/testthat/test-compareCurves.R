@@ -731,3 +731,12 @@ test_that("groupVariance recovers group dispersions and calibrates rhythm tests"
   expect_gt(mean(r0$pB < 0.05), 0.12)
   expect_null(S4Vectors::metadata(r0)$groupFactors)
 })
+
+test_that("test-method bands are adjusted for the selection of DiffR features", {
+  set.seed(4)
+  res <- compareCurves(simulateCurves(400), method = "test")
+  md <- S4Vectors::metadata(res)
+  dr <- res$category %in% c("change", "gain", "loss")
+  expect_equal(md$bandSelect, sum(dr) / sum(!is.na(res$category)))
+  expect_true(all(res$hoursDiff[!dr] == 0, na.rm = TRUE))
+})

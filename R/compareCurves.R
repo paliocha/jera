@@ -107,11 +107,18 @@
 #' sec. 2.4; Cui et al. 2022), from the tube formula of Sun and Loader
 #' (1994): exact for the curve and narrower, the same for one harmonic, but
 #' it may then exclude zero where the Wald test does not reject. Unadjusted
-#' (pointwise) bands are not used. Both bands are per feature: for
-#' features selected by their q-values they do not have the nominal
-#' coverage (a false coverage rate adjustment, Benjamini and Yekutieli
-#' 2005, would widen them), so read `hoursDiff` as a description of the
-#' DiffR features.
+#' (pointwise) bands are not used. A band at level `1 - compareFDR` would
+#' cover less often than that among the features selected by their
+#' q-values, so the level is adjusted for the selection: with R DiffR
+#' features among m, the bands are at level `1 - compareFDR * R / m`, which
+#' keeps the false coverage rate of the selected features at `compareFDR`
+#' (Benjamini and Yekutieli 2005). In simulations the adjusted bands
+#' covered the whole true change curve of 94-98% of the DiffR features at
+#' `compareFDR = 0.05`, the unadjusted ones 90-95%. The mash statements
+#' need no such adjustment: posterior probabilities do not depend on
+#' which features were selected when the prior fits (Dawid 1994;
+#' Yekutieli 2012), and in the same simulations 4-6% of the times counted
+#' in `hoursDiff` had a true change smaller than `ampCutoff`.
 #' `l2Shrunk` is the L2 norm of the posterior mean change curve; posterior
 #' mean change curves are stored for [functionalPCA()] with
 #' `curves = "mash"`. Likelihoods and
@@ -129,8 +136,13 @@
 #' fitted negative binomial regression is linear in it (Breslow and
 #' Clayton 1993). It is estimated from moments of the individuals' own
 #' fitted curves, within and between individuals as in a split-plot
-#' analysis of variance (Jackson et al. 2010 for the between-individual
-#' covariance), and moderated across features (`limma::squeezeVar()`,
+#' analysis of variance: the shape `Sigma0` from the individuals sampled
+#' over the whole course (Jackson et al. 2010 for the between-individual
+#' covariance), and `tau2` by Henderson's method 3 (Searle et al. 1992,
+#' sec. 5.5) over all individuals, each in the directions of the basis its
+#' own samples determine, so that a tree missed for part of a season adds
+#' what it was sampled for (as PACE pools sparse curves, Yao et al. 2005),
+#' with Satterthwaite degrees of freedom, and moderated across features (`limma::squeezeVar()`,
 #' Smyth 2004; Phipson et al. 2016): a fit by maximum likelihood per feature
 #' would have as few as four degrees of freedom for `tau2`. The covariance
 #' of the coefficients (`metadata(res)$vcov`) becomes the covariance with
@@ -246,10 +258,12 @@
 #'     the fit is unchanged.
 #'     An individual not sampled over part of the time course (a gap
 #'     between its sampling times more than twice that of the median
-#'     individual, or more than half the course) is warned about and left
-#'     out of the between-individual variance: its curve is extrapolated
-#'     there, and in a null split of unevenly sampled trees this kept false
-#'     calls in the hundreds. The between-individual variance is pooled
+#'     individual, or more than half the course) is warned about. It adds
+#'     to `tau2` only in the directions its samples determine and not to
+#'     the shape `Sigma0`: extrapolating its curve over the gap kept false
+#'     calls in the hundreds in null splits of unevenly sampled trees
+#'     (Douglas-fir annual, median 527 per split with `"test"`; 5.5 with
+#'     the projection). The between-individual variance is pooled
 #'     over the groups and needs two individuals with their own curve
 #'     (sampled over the whole course at enough distinct times for the
 #'     basis) in a group. With fewer than two in a group, or fewer than
@@ -407,6 +421,15 @@
 #'     multiple confidence intervals for selected parameters. J Am Stat
 #'     Assoc 100:71-81. doi:10.1198/016214504000001907
 #'
+#'     Dawid AP (1994). Selection paradoxes of Bayesian inference. In
+#'     Multivariate Analysis and Its Applications, IMS Lecture Notes
+#'     Monograph Series 24:211-220.
+#'     doi:10.1214/lnms/1215463797
+#'
+#'     Yekutieli D (2012). Adjusted Bayesian inference for selected
+#'     parameters. J R Stat Soc B 74:515-541.
+#'     doi:10.1111/j.1467-9868.2011.01016.x
+#'
 #'     Weger BD, Gobet C, David FPA, Atger F, Martin E, Phillips
 #'     NE, Charpagne A, Weger M, Naef F, Gachon F (2021). Systematic analysis
 #'     of differential rhythmic liver gene expression mediated by the
@@ -421,6 +444,12 @@
 #'     Jackson D, White IR, Thompson SG (2010). Extending DerSimonian and
 #'     Laird's methodology to perform multivariate random effects
 #'     meta-analyses. Stat Med 29:1282-1297.
+#'
+#'     Searle SR, Casella G, McCulloch CE (1992). Variance Components.
+#'     Wiley, New York.
+#'
+#'     Yao F, Müller HG, Wang JL (2005). Functional data analysis for
+#'     sparse longitudinal data. J Am Stat Assoc 100:577-590.
 #'
 #'     Smyth GK (2004). Linear models and empirical Bayes methods for
 #'     assessing differential expression in microarray experiments. Stat
@@ -599,7 +628,7 @@ compareCurves <- function(
     covered <- .coverage(tt, id, basis)
     if (!all(covered)) {
       warning(sprintf(
-        "individuals %s were not sampled over part of the time course (a gap more than twice that of the median individual, or more than half the course): their curves are left out of the between-individual variance, and calls that rest on that part of the course need care",
+        "individuals %s were not sampled over part of the time course (a gap more than twice that of the median individual, or more than half the course): they add to the between-individual variance only where they were sampled, and calls that rest on that part of the course need care",
         paste(levels(id)[!covered], collapse = ", ")
       ), call. = FALSE)
     }
@@ -757,12 +786,17 @@ compareCurves <- function(
     )
     ## when the curves differ: the time over which the simultaneous band
     ## of the change curve excludes [-ampCutoff, ampCutoff]
+    ## at the false coverage rate adjusted level of the R DiffR features
+    ## selected among m (Benjamini and Yekutieli 2005)
+    dr <- r$category %in% c("change", "gain", "loss")
+    sel <- max(sum(dr), 1) / nrow(r)
     tg <- .grid(basis, ngrid)
-    bd <- .changeBand(basis, dc$d, dc$Vd, tg, 1 - compareFDR, type = band)
+    bd <- .changeBand(basis, dc$d, dc$Vd, tg, 1 - compareFDR * sel, type = band)
     step <- if (basis$type == "bspline") diff(tg[1:2]) else basis$period / ngrid
     r$hoursDiff <- rowSums(bd$lower > ampCutoff | bd$upper < -ampCutoff) * step
     ## the band is per feature: only DiffR features (FDR over features) count
-    r$hoursDiff[!r$category %in% c("change", "gain", "loss")] <- 0
+    r$hoursDiff[!dr] <- 0
+    attr(r, "bandSelect") <- sel
     if (G > 2L) {
       ## any difference among all groups: every curve against the reference
       r$pDiffAny <- fit$test(do.call(cbind, lapply(gcols$basis[-1], function(i) I[, i] - I[, iA])))
@@ -809,6 +843,7 @@ compareCurves <- function(
     ),
     harmonics = harmonics, outliers = outliers, design = X,
     contrast = contrast, gcols = gcols, band = band, ampCutoff = ampCutoff,
+    bandSelect = attr(res, "bandSelect"),
     df = fit$df[i], individual = id, random = random,
     groupFactors = fit$groupFactors,
     outlierIndividuals = outlierIndividuals
@@ -1057,7 +1092,9 @@ compareCurves <- function(
   mu <- mu[ok]
   cap <- stats::quantile(r2 / (mu + 0.1 * mu^2), 0.995)
   f <- function(p) mean(pmin(r2 / (mu + p * mu^2), cap * (mu + 0.1 * mu^2) / (mu + p * mu^2))) - 1
-  if (f(1e-6) <= 0) return(1e-6)
+  if (f(1e-6) <= 0) {
+    return(1e-6)
+  }
   stats::uniroot(f, c(1e-6, 100), extendInt = "downX")$root
 }
 

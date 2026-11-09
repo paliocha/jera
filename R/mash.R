@@ -346,6 +346,31 @@
   ## index into Ulist of every component (0: the point mass)
   comp <- c(0L, rep(seq_along(Ulist), length(grid)))
   Vo <- V[, , ok, drop = FALSE]
+  if (length(comp) > 2000L) {
+    ## more than two groups give thousands of components (375 covariances
+    ## on a grid of 24 scales for four), and mixsqp's cost grows with
+    ## their square (572 min for 31,000 features). EM steps (300) on an
+    ## evenly spaced subset of 4000 features find the components that carry
+    ## weight: the largest that hold 99.9% of it; mixsqp then fits those
+    ## and the null set on all features. (A cut on each weight kept 4400 of
+    ## 9001 on the 31,000 Nagano features, EM's slowly decaying tail.)
+    ## ponytail: a coarser grid or accelerated EM (SQUAREM) if this step
+    ## binds.
+    sub <- unique(round(seq(1, nrow(Zo), length.out = min(nrow(Zo), 4000L))))
+    l <- .mixLoglik(Zo[sub, , drop = FALSE], Vo[, , sub, drop = FALSE], U, nthreads)
+    l <- exp(l - apply(l, 1, max))
+    l <- l[is.finite(rowSums(l)), , drop = FALSE]
+    p <- rep(1 / ncol(l), ncol(l))
+    for (it in seq_len(300L)) {
+      w <- l * rep(p, each = nrow(l))
+      p <- colMeans(w / rowSums(w))
+    }
+    o <- order(p, decreasing = TRUE)
+    keep <- comp == 0L | comp %in% null
+    keep[o[seq_len(which(cumsum(p[o]) >= 0.999)[1])]] <- TRUE
+    U <- U[, , keep, drop = FALSE]
+    comp <- comp[keep]
+  }
   ll <- .mixLoglik(Zo, Vo, U, nthreads)
   mx <- apply(ll, 1, max)
   ## the null component needs only V_j positive definite

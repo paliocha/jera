@@ -31,8 +31,9 @@ coefficient covariance of the fit; \code{NA} for none.}
 more than \code{ampCutoff} (as \code{hoursDiff} of \code{\link[=compareCurves]{compareCurves()}}): for
 \code{method = "mash"} the times whose Bayesian FDR of a change of that
 size is below this level, otherwise where the simultaneous band of
-the change curve at level \code{1 - lfsrLevel} (Scheffe or max-t, as in
-the fit) excludes \verb{[-ampCutoff, ampCutoff]}; \code{NA} for none.}
+the change curve (Scheffe or max-t, as in the fit) at level
+\code{1 - lfsrLevel}, adjusted for the selection of the DiffR features as
+\code{hoursDiff} is, excludes \verb{[-ampCutoff, ampCutoff]}; \code{NA} for none.}
 
 \item{deriv}{Order of the derivative to plot (Ramsay and Silverman
 2005, ch. 5). For \code{deriv > 0} the data are not drawn and the shading

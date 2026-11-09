@@ -154,14 +154,17 @@ test_that("individual is validated", {
   expect_error(compareCurves(se, individual = "two"), "three")
 })
 
-test_that("an individual sampled over part of the course is warned about and left out of the moments", {
+test_that("an individual sampled over part of the course is warned about and adds to tau2 where sampled", {
   set.seed(11)
-  se <- simulateCurves(300, nRep = 4, individualSD = 0.3)
-  ## drop the second half of the day for one individual
-  u <- levels(factor(se$individual))[1]
-  se <- se[, !(se$individual == u & se$time >= 12)]
+  ## the second half of the day missing for one individual
+  se <- simulateCurves(300, times = seq(0, 22, 2), nRep = 4, individualSD = 0.3,
+    gaps = list(A1 = c(12, 22)))
+  expect_false(any(se$individual == "A1" & se$time >= 12))
   expect_warning(r <- compareCurves(se, individual = "individual", method = "test", ruv = FALSE),
     "not sampled over part of the time course")
+  rd <- S4Vectors::metadata(r)$random
+  expect_true(all(rd$tau2 >= 0, na.rm = TRUE))
+  expect_gt(mean(is.finite(rd$tau2)), 0.9)
 })
 
 test_that("trend with a B-spline basis stops with a clear message", {
