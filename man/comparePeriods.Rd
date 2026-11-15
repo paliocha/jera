@@ -16,7 +16,8 @@ comparePeriods(
   rhythmFDR = 0.05,
   trend = TRUE,
   K = 1L,
-  contrast = NULL
+  contrast = NULL,
+  individual = NULL
 )
 }
 \arguments{
@@ -52,6 +53,16 @@ cycles a drift otherwise looks like a long period.}
 
 \item{contrast}{Two levels of \code{group}, the reference first, whose
 periods are compared; by default the first two levels.}
+
+\item{individual}{Name of a \code{colData} column of individuals (nested in
+the groups) followed over the whole course, or \code{NULL}. With
+individuals, each one's series gets its own period, and the periods
+of the \code{contrast} pair are compared with the individuals as
+replicates (limma's moderated t over features; Smyth 2004): the
+test for one long series per individual. \code{periodA} and \code{periodB}
+are then the means of the individuals' periods and \code{sePeriodA},
+\code{sePeriodB} their standard errors between individuals; features
+need two individuals per group with a period inside the grid.}
 }
 \value{
 A \code{DataFrame} with one row per feature: for the \code{contrast}
@@ -59,7 +70,9 @@ pair \code{periodA}, \code{periodB}, their standard errors \code{sePeriodA},
 \code{sePeriodB}, amplitudes (log2, half the peak-to-trough range of the
 fitted waveform) \code{ampA}, \code{ampB}, \code{shift} (B minus A), \code{pPeriod} and
 \code{qPeriod}. \code{metadata()} holds the period of every group
-(\code{groupPeriod}), the grid and \code{contrast}.
+(\code{groupPeriod}), the grid, \code{contrast} and, with \code{individual}, the
+period of every individual (\code{individualPeriod}, features x
+individuals).
 }
 \description{
 For free-running time courses (constant conditions, clock mutants) the
@@ -99,6 +112,16 @@ three cycles). Sampling every one or two hours is enough. Confirm
 important differences with a second method built on a different
 principle (Zielinski et al. recommend, for example, mFourfit with
 maximum entropy spectral analysis).
+
+The tests treat the residuals as independent, which holds for
+replicated time courses of a few cycles (separate samples at each time)
+but not for one long, densely sampled series of the same individuals,
+such as a year of hourly behaviour or activity records: there the
+residuals are strongly autocorrelated, and the standard errors and
+p-values are far too small (a year of hourly oyster valve data gave
+period standard errors of 0.002-0.01 h). For such data report the
+periods, but test between individuals with \code{individual}, or aggregate
+to a few cycles per individual first.
 }
 \examples{
 set.seed(1)
@@ -118,4 +141,9 @@ S4Vectors::metadata(comparePeriods(se))$groupPeriod
 Zielinski T, Moore AM, Troup E, Halliday KJ, Millar AJ
 (2014). Strengths and limitations of period estimation methods for
 circadian data. PLoS ONE 9:e96462.
+
+\if{html}{\out{<div class="sourceCode">}}\preformatted{Smyth GK (2004). Linear models and empirical Bayes methods for
+assessing differential expression in microarray experiments. Stat
+Appl Genet Mol Biol 3:3. doi:10.2202/1544-6115.1027
+}\if{html}{\out{</div>}}
 }

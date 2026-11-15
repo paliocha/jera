@@ -37,6 +37,16 @@
 #' principle (Zielinski et al. recommend, for example, mFourfit with
 #' maximum entropy spectral analysis).
 #'
+#' The tests treat the residuals as independent, which holds for
+#' replicated time courses of a few cycles (separate samples at each time)
+#' but not for one long, densely sampled series of the same individuals,
+#' such as a year of hourly behaviour or activity records: there the
+#' residuals are strongly autocorrelated, and the standard errors and
+#' p-values are far too small (a year of hourly oyster valve data gave
+#' period standard errors of 0.002-0.01 h). For such data report the
+#' periods, but test between individuals with `individual`, or aggregate
+#' to a few cycles per individual first.
+#'
 #' @inheritParams compareCurves
 #' @param time,group Names of `colData` columns: numeric sampling times
 #'     and the groups (two or more; each is fitted on its own).
@@ -51,17 +61,32 @@
 #' @param rhythmFDR FDR level for rhythmicity in each group.
 #' @param trend Fit a linear trend with the series (default): over few
 #'     cycles a drift otherwise looks like a long period.
+#' @param individual Name of a `colData` column of individuals (nested in
+#'     the groups) followed over the whole course, or `NULL`. With
+#'     individuals, each one's series gets its own period, and the periods
+#'     of the `contrast` pair are compared with the individuals as
+#'     replicates (limma's moderated t over features; Smyth 2004): the
+#'     test for one long series per individual. `periodA` and `periodB`
+#'     are then the means of the individuals' periods and `sePeriodA`,
+#'     `sePeriodB` their standard errors between individuals; features
+#'     need two individuals per group with a period inside the grid.
 #'
 #' @return A `DataFrame` with one row per feature: for the `contrast`
 #'     pair `periodA`, `periodB`, their standard errors `sePeriodA`,
 #'     `sePeriodB`, amplitudes (log2, half the peak-to-trough range of the
 #'     fitted waveform) `ampA`, `ampB`, `shift` (B minus A), `pPeriod` and
 #'     `qPeriod`. `metadata()` holds the period of every group
-#'     (`groupPeriod`), the grid and `contrast`.
+#'     (`groupPeriod`), the grid, `contrast` and, with `individual`, the
+#'     period of every individual (`individualPeriod`, features x
+#'     individuals).
 #'
 #' @references Zielinski T, Moore AM, Troup E, Halliday KJ, Millar AJ
 #'     (2014). Strengths and limitations of period estimation methods for
 #'     circadian data. PLoS ONE 9:e96462.
+#'
+#'     Smyth GK (2004). Linear models and empirical Bayes methods for
+#'     assessing differential expression in microarray experiments. Stat
+#'     Appl Genet Mol Biol 3:3. doi:10.2202/1544-6115.1027
 #'
 #' @examples
 #' set.seed(1)
@@ -81,7 +106,7 @@ comparePeriods <- function(
   se, time = "time", group = "group", assay = 1L, period = 24,
   periods = period * seq(0.75, 1.25, by = 0.005),
   engine = c("edgeR", "limma"), ampCutoff = 0.25, rhythmFDR = 0.05, trend = TRUE,
-  K = 1L, contrast = NULL
+  K = 1L, contrast = NULL, individual = NULL
 ) {
   engine <- match.arg(engine)
   cd <- SummarizedExperiment::colData(se)
@@ -101,7 +126,15 @@ comparePeriods <- function(
   } else {
     edgeR::cpm(edgeR::normLibSizes(edgeR::DGEList(y)), log = TRUE, prior.count = 2)
   }
-  cycles <- diff(range(tt)) / period
+  id <- if (!is.null(individual)) factor(cd[[individual]])
+  if (!is.null(id) && any(tapply(g, id, function(x) length(unique(x))) > 1L)) {
+    stop("individuals must be nested in groups (one group per individual)")
+  }
+  cycles <- if (is.null(id)) {
+    diff(range(tt)) / period
+  } else {
+    min(tapply(tt, id, function(x) diff(range(x)))) / period
+  }
   if (cycles < 3) {
     warning(sprintf(
       "the sampling covers %.1f cycles: periods need about 3 (5 for +-0.5 h at 24 h; Zielinski et al. 2014), and fewer resolve small differences poorly",
@@ -134,15 +167,57 @@ comparePeriods <- function(
     shift = ifelse(both, d, NA_real_), pPeriod = p, qPeriod = .qvalue(p),
     row.names = rownames(se)
   )
+  ind <- NULL
+  if (!is.null(id)) {
+    ## one period per individual and feature, compared between the groups
+    ## with the individuals as replicates (moderated t): the residuals
+    ## within an individual's long series are autocorrelated, the
+    ## individuals are independent
+    ind <- vapply(levels(id), function(i) {
+      s <- id == i
+      P <- .periodFit(L[, s, drop = FALSE], tt[s], periods, trend, period, K)$period
+      ## a period at the end of the grid is no estimate
+      replace(P, P %in% range(periods), NA_real_)
+    }, numeric(nrow(L)))
+    ind <- matrix(ind, nrow(L), dimnames = list(rownames(se), levels(id)))
+    gi <- g[match(levels(id), as.character(id))]
+    a <- ind[, gi == contrast[1], drop = FALSE]
+    b <- ind[, gi == contrast[2], drop = FALSE]
+    n <- function(x) rowSums(!is.na(x))
+    est <- both & n(a) >= 2 & n(b) >= 2
+    pI <- .periodT(cbind(a, b), rep(0:1, c(ncol(a), ncol(b))))
+    pI[!est] <- NA_real_
+    se2 <- function(x) apply(x, 1, stats::sd, na.rm = TRUE) / sqrt(n(x))
+    out$periodA <- ifelse(est, rowMeans(a, na.rm = TRUE), NA_real_)
+    out$periodB <- ifelse(est, rowMeans(b, na.rm = TRUE), NA_real_)
+    out$sePeriodA <- ifelse(est, se2(a), NA_real_)
+    out$sePeriodB <- ifelse(est, se2(b), NA_real_)
+    out$shift <- out$periodB - out$periodA
+    out$pPeriod <- pI
+    out$qPeriod <- .qvalue(pI)
+  }
   S4Vectors::metadata(out) <- list(
     groupPeriod = vapply(fits, function(f) {
       k <- ok(f)
       ## a group period needs rhythmic features (none: arrhythmic group)
       if (sum(k) < 10) NA_real_ else .refine(colSums(f$rss[k, , drop = FALSE]), periods)
     }, numeric(1)),
-    periods = periods, contrast = contrast
+    periods = periods, contrast = contrast, individualPeriod = ind
   )
   out
+}
+
+## p-values of the difference of the period between two sets of
+## individuals (columns of P, x = 0 or 1), per feature: limma's moderated t
+## (robust), or the ordinary t when fewer than three features have a
+## residual variance.
+.periodT <- function(P, x) {
+  fit <- limma::lmFit(P, stats::model.matrix(~x))
+  if (sum(is.finite(fit$sigma) & fit$df.residual > 0) >= 3L) {
+    return(limma::eBayes(fit, robust = TRUE)$p.value[, 2])
+  }
+  t <- fit$coefficients[, 2] / (fit$stdev.unscaled[, 2] * fit$sigma)
+  2 * stats::pt(abs(t), fit$df.residual, lower.tail = FALSE)
 }
 
 ## Fourier series of K harmonics with free period (and a linear trend)

@@ -28,6 +28,21 @@
   the Douglas-fir annual series (2 vs 3 trees, unevenly sampled) false
   DiffR calls fell from a median of 527 to 5.5 per split (`"test"`) and
   from 604 to 5 (`"mash"`). Complete designs give nearly the same fit as before.
+* Random individual curves: an individual's rank and projection are computed
+  from the samples a feature observes, so missing (NA) samples of an
+  individual sampled over part of the course no longer change `s2`, `tau2`
+  or the tests (with a B-spline basis they could make its design singular
+  and stop the fit); results for partly sampled individuals can shift
+  slightly. A single feature now fits with `individual` (no moderation of
+  the variances below three features; no outlier diagnostic below 50).
+* `comparePeriods(individual = )`: one period per individual and feature,
+  compared between the groups with the individuals as replicates (limma's
+  moderated t), the test for one long series per individual, whose
+  residuals are autocorrelated; periods per individual in
+  `metadata()$individualPeriod`. On simulated hourly series with AR(1)
+  noise (0.8) the pooled test gave p < 0.05 for 35% of null features, this
+  one for 5%. The documentation says the pooled tests assume independent
+  residuals.
 * `metadata(res)$timeDiff`: when the groups differ. At each grid time, the
   number of DiffR features whose change credibly exceeds `ampCutoff`, with
   the second curve above (`higher`) or below (`lower`) the first; the

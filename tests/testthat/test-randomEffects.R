@@ -266,3 +266,40 @@ test_that("permuteIndividuals leaves out splits that cannot be fitted", {
   expect_length(md$failed, 6L)
   expect_identical(nrow(r), 4L)
 })
+
+test_that("missing samples of a partly sampled individual change nothing", {
+  ## an individual that stops early: with a B-spline basis its observed
+  ## samples have a rank-deficient design; NA columns carry no information
+  set.seed(2)
+  tt <- rep(0:51, 8)
+  id <- rep(sprintf("i%d", 1:8), each = 52)
+  g <- factor(rep(c("A", "B"), each = 208))
+  y <- matrix(rnorm(3 * 416, 10 + sin(2 * pi * tt / 52), 0.3), 3)
+  y[, id == "i1" & tt > 15] <- NA
+  se <- SummarizedExperiment::SummarizedExperiment(list(y = y),
+    colData = S4Vectors::DataFrame(time = tt, group = g, id = id)
+  )
+  f <- function(x) {
+    suppressWarnings(compareCurves(x,
+      individual = "id", engine = "limma", method = "test",
+      basis = timeBasis("bspline", df = 8)
+    ))
+  }
+  a <- S4Vectors::metadata(f(se))$random$s2
+  b <- S4Vectors::metadata(f(se[, !is.na(y[1, ])]))$random$s2
+  expect_lt(max(abs(a / b - 1)), 0.005)
+})
+
+test_that("a single feature fits with random individual curves", {
+  set.seed(3)
+  tt <- rep(seq(0, 20, 4), 6)
+  id <- rep(sprintf("i%d", 1:6), each = 6)
+  g <- factor(rep(c("A", "B"), each = 18))
+  y <- matrix(10 + rnorm(36, sin(2 * pi * tt / 24), 0.3), 1)
+  se <- SummarizedExperiment::SummarizedExperiment(list(y = y),
+    colData = S4Vectors::DataFrame(time = tt, group = g, id = id)
+  )
+  r <- compareCurves(se, individual = "id", engine = "limma", method = "test")
+  expect_equal(nrow(r), 1L)
+  expect_false(is.na(r$category))
+})

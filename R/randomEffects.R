@@ -86,26 +86,42 @@
     Ai <- Wi %*% .rowKron(Di)
     V <- aperm(.cholInverse(array(t(Ai), c(m, m, J)), nthreads), c(3, 1, 2))
     g <- (Wi * z[, s, drop = FALSE]) %*% Di
-    q <- qr(Di)
-    ri <- q$rank
-    Fi <- qr.Q(q)[, seq_len(ri), drop = FALSE]
-    h <- (Wi * z[, s, drop = FALSE]) %*% Fi
-    Hi <- .cholInverse(array(t(Wi %*% .rowKron(Fi)), c(ri, ri, J)), nthreads)
-    fi <- rowSums(.rowKron(h) * t(matrix(Hi, ri * ri)))
-    use <- rowSums(Wi > 0) >= ri & is.finite(fi) &
-      matrix(Hi, ri * ri)[1, ] < 1e6 * stats::median(matrix(Hi, ri * ri)[1, ], na.rm = TRUE)
+    ## rank and projection from the samples a feature observes (weight > 0):
+    ## missing samples carry no information, and with a local basis
+    ## (B-spline) an individual that stops early has a rank-deficient design
+    ## there. One QR per pattern of observed samples (usually one).
+    obs <- Wi > 0
+    key <- do.call(paste0, as.data.frame(obs * 1L))
+    fi <- hmax <- rep(NA_real_, J)
+    ri <- integer(J)
+    for (k in unique(key)) {
+      rows <- which(key == k)
+      o <- obs[rows[1], ]
+      if (!any(o)) next
+      q <- qr(Di[o, , drop = FALSE])
+      rk <- q$rank
+      Fi <- qr.Q(q)[, seq_len(rk), drop = FALSE]
+      Wk <- Wi[rows, o, drop = FALSE]
+      h <- (Wk * z[rows, s[o], drop = FALSE]) %*% Fi
+      Hi <- .cholInverse(array(t(Wk %*% .rowKron(Fi)), c(rk, rk, length(rows))), nthreads)
+      fi[rows] <- rowSums(.rowKron(h) * t(matrix(Hi, rk * rk)))
+      hmax[rows] <- matrix(Hi, rk * rk)[1, ]
+      ri[rows] <- rk
+    }
+    use <- ri > 0 & rowSums(obs) >= ri & is.finite(fi) &
+      hmax < 1e6 * stats::median(hmax, na.rm = TRUE)
     use[is.na(use)] <- FALSE
     A[use, i, , ] <- Ai[use, ]
     sc[use, i, ] <- g[use, ]
     own[use, i] <- fi[use]
     rss[use, i] <- rowSums(Wi * z[, s, drop = FALSE]^2)[use] - fi[use]
-    r[use, i] <- ri
-    ci <- vapply(seq_len(m), function(a) rowSums(matrix(V[, a, ], J) * g), numeric(J))
-    n[, i] <- rowSums(Wi > 0)
+    r[use, i] <- ri[use]
+    ci <- matrix(vapply(seq_len(m), function(a) rowSums(matrix(V[, a, ], J) * g), numeric(J)), J, m)
+    n[, i] <- rowSums(obs)
     ## an individual (almost) without counts of a feature has weights near
     ## 0 and a curve of no information: not estimable, as with too few times
     ## an individual not sampled over the whole course has no curve there
-    ok[, i] <- covered[i] & n[, i] >= m & qr(Di)$rank == m &
+    ok[, i] <- covered[i] & n[, i] >= m & ri == m &
       rowSums(is.finite(ci)) == m &
       V[, 1, 1] < 1e6 * stats::median(V[, 1, 1], na.rm = TRUE)
     ssw[, i] <- rowSums(Wi * (z[, s, drop = FALSE] - tcrossprod(ci, Di))^2)
@@ -120,6 +136,15 @@
     coef = coef, cov = cov, ssw = ssw, n = n, ok = ok,
     A = A, score = sc, own = own, rss = rss, rank = r
   )
+}
+
+## limma::squeezeVar (robust, trended on the mean), or no moderation (prior
+## df 0) when fewer than three features have a variance to borrow from.
+.squeeze <- function(x, df, covariate) {
+  if (sum(is.finite(x) & is.finite(df)) < 3L) {
+    return(list(var.post = x, var.prior = x, df.prior = rep(0, length(x))))
+  }
+  limma::squeezeVar(x, df, covariate = covariate, robust = TRUE)
 }
 
 ## Replaces the covariance, degrees of freedom and tests of a fit by those
@@ -173,21 +198,19 @@
   ## within stratum: noise, from every individual's own curve at its rank
   dfW <- rowSums(ic$n * (ic$rank > 0)) - rowSums(ic$rank) - length(nuis)
   dfW[dfW < 1] <- NA
-  sq <- limma::squeezeVar(rowSums(ic$rss) / dfW, dfW,
-    covariate = avg, robust = TRUE
-  )
+  sq <- .squeeze(rowSums(ic$rss) / dfW, dfW, avg)
   s2 <- sq$var.post
   ## a fit that has diverged (a fitted mean near 0 for a positive count)
   ## has no usable noise variance: not estimable
   s2[!(s2 < 1e6 * stats::median(s2, na.rm = TRUE))] <- NA
   ## the shape Sigma0: moments of the curves of the individuals sampled over
   ## the whole course, per group
-  nG <- vapply(seq_len(nlevels(g)), function(k) rowSums(ok[, gi == k, drop = FALSE]), numeric(J))
+  nG <- matrix(vapply(seq_len(nlevels(g)), function(k) rowSums(ok[, gi == k, drop = FALSE]), numeric(J)), J)
   Q <- Cn <- 0
   for (k in seq_len(nlevels(g))) {
     ik <- which(gi == k)
-    cs <- Reduce(`+`, lapply(ik, function(i) ic$coef[, i, ]))
-    css <- Reduce(`+`, lapply(ik, function(i) .rowKron(ic$coef[, i, ])))
+    cs <- Reduce(`+`, lapply(ik, function(i) matrix(ic$coef[, i, ], J)))
+    css <- Reduce(`+`, lapply(ik, function(i) .rowKron(matrix(ic$coef[, i, ], J))))
     ## sum of the individuals' A^-1 (0 where not estimable)
     cn <- Reduce(`+`, lapply(ik, function(i) matrix(ic$cov[, i, , ], J)))
     n1 <- pmax(nG[, k], 1)
@@ -228,13 +251,15 @@
     ik <- which(gi == k)
     Ab <- Reduce(`+`, lapply(ik, function(i) matrix(ic$A[, i, , ], J)))
     Abi <- array(t(matrix(.cholInverse(array(t(Ab), c(m, m, J)), nthreads), m * m)), c(J, m, m))
-    sg <- Reduce(`+`, lapply(ik, function(i) ic$score[, i, ]))
+    sg <- Reduce(`+`, lapply(ik, function(i) matrix(ic$score[, i, ], J)))
     Ak <- lapply(ik, function(i) array(ic$A[, i, , ], c(J, m, m)))
     H <- lapply(Ak, function(a) .bmm(a, Abi))
     ## Q_il = delta_il A_i - A_i Abar^-1 A_l, times Sigma0
-    QS <- lapply(seq_along(ik), function(a) lapply(seq_along(ik), function(b) {
-      Sx((a == b) * Ak[[a]] - .bmm(H[[a]], Ak[[b]]))
-    }))
+    QS <- lapply(seq_along(ik), function(a) {
+      lapply(seq_along(ik), function(b) {
+        Sx((a == b) * Ak[[a]] - .bmm(H[[a]], Ak[[b]]))
+      })
+    })
     SS <- SS + rowSums(ic$own[, ik, drop = FALSE]) -
       rowSums(.rowKron(matrix(sg, J)) * matrix(Abi, J))
     cS <- cS + Reduce(`+`, lapply(seq_along(ik), function(a) rowSums(matrix(QS[[a]][[a]], J)[, (seq_len(m) - 1) * (m + 1) + 1, drop = FALSE])))
@@ -250,7 +275,7 @@
   ## tau2^2 q + 2 tau2 s2 c + s2^2 d (d under noise alone)
   t0 <- pmax(M - v, 0)
   dfM <- (t0 * cS + s2 * d)^2 / (t0^2 * qS + 2 * t0 * s2 * cS + s2^2 * d)
-  sq2 <- limma::squeezeVar(M, dfM, covariate = avg, robust = TRUE)
+  sq2 <- .squeeze(M, dfM, avg)
   ## ponytail: the prior df of tau2 capped at the residual df. With few
   ## individuals (dfM about 5) squeezeVar overestimated it (median 28, up
   ## to Inf against a true 8), which inflated nuTau and made 2 + 2 designs
@@ -322,6 +347,10 @@
 .outlierIndividuals <- function(fit, Gh, id, glev, gcols, ratio = 2.5, minFeatures = 50L) {
   rd <- fit$random
   J <- dim(rd$coef)[1]
+  ## a genome-wide diagnostic: nothing to say from fewer features
+  if (J < minFeatures) {
+    return(NULL)
+  }
   I <- dim(rd$coef)[2]
   m <- dim(rd$coef)[3]
   K <- m - 1L

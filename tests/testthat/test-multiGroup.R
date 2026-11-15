@@ -78,3 +78,34 @@ test_that("comparePeriods: harmonics for peaked waveforms, more than two groups"
   rc <- comparePeriods(se, K = 2, contrast = c("A", "C"))
   expect_equal(stats::median(rc$shift, na.rm = TRUE), -1, tolerance = 0.1)
 })
+
+test_that("comparePeriods with individuals tests between individuals", {
+  ## long autocorrelated series per individual: pooled residuals make the
+  ## test liberal, individuals as replicates hold its size and find a shift
+  sim <- function(dP, J = 60, n = 5, days = 8) {
+    tt <- seq(0, days * 24 - 1)
+    cols <- expand.grid(t = tt, i = seq_len(2 * n))
+    g <- factor(ifelse(cols$i <= n, "A", "B"))
+    P <- ifelse(g == "A", 24, 24 + dP)
+    y <- t(vapply(seq_len(J), function(j) {
+      e <- unlist(lapply(seq_len(2 * n), function(i) {
+        stats::arima.sim(list(ar = 0.8), length(tt), sd = 0.5)
+      }))
+      5 + cos(2 * pi * cols$t / P + stats::rnorm(2 * n, 0, 0.3)[cols$i]) + e
+    }, numeric(nrow(cols))))
+    SummarizedExperiment::SummarizedExperiment(list(y = y),
+      colData = S4Vectors::DataFrame(time = cols$t, group = g, id = factor(cols$i))
+    )
+  }
+  set.seed(5)
+  se <- sim(0)
+  b <- suppressWarnings(comparePeriods(se, engine = "limma", individual = "id"))
+  expect_lt(mean(b$pPeriod < 0.05, na.rm = TRUE), 0.15)
+  expect_equal(dim(S4Vectors::metadata(b)$individualPeriod), c(60L, 10L))
+  set.seed(6)
+  b <- suppressWarnings(comparePeriods(sim(1), engine = "limma", individual = "id"))
+  expect_gt(mean(b$pPeriod < 0.05, na.rm = TRUE), 0.9)
+  expect_equal(stats::median(b$shift, na.rm = TRUE), 1, tolerance = 0.15)
+  se$id2 <- factor(rep(1:2, length.out = ncol(se)))
+  expect_error(comparePeriods(se, engine = "limma", individual = "id2"), "nested")
+})
