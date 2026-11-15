@@ -304,6 +304,13 @@ whose mean probability of a smaller change is at most \code{compareFDR} (a
 Bayesian FDR over that feature's times, after Morris et al. 2008 and
 Newton et al. 2004); \code{\link[=plotCurves]{plotCurves()}} shades these times. A change that is
 credible in sign but small does not count.
+\code{metadata(res)$timeDiff} sums these flags over the DiffR features: at
+each grid time, the number whose change credibly exceeds \code{ampCutoff}
+with the second curve of the contrast pair above (\code{higher}) or below
+(\code{lower}) the first. It shows when in the cycle the groups differ, the
+curve analogue of the time profiles of variable importance of
+multiway PLS (Giordano et al. 2026). It counts calls, so it is a
+lower bound on the number of features that differ at each time.
 For \code{"test"}, \code{hoursDiff} is the time over which the simultaneous band
 of the change curve at level \code{1 - compareFDR} excludes
 \verb{[-ampCutoff, ampCutoff]} (0 for features not called DiffR). With \code{band = "scheffe"} it is the Wald
@@ -578,6 +585,11 @@ clusters in a data set via the gap statistic. J R Stat Soc B
 
 Buja A, Eyuboglu N (1992). Remarks on parallel analysis.
 Multivariate Behav Res 27:509-540.
+
+Giordano A, Conesa A, Balzano-Nogueira L (2026). TensorPLS: an R
+package for exploring molecular and temporal patterns in
+longitudinal omics data using PLS-DA. bioRxiv.
+doi:10.64898/2026.11.03.763745
 
 Storey JD (2002). A direct approach to false discovery rates. J R
 Stat Soc B 64:479-498. doi:10.1111/1467-9868.00346

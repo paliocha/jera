@@ -199,8 +199,11 @@
   )
   lfsr[m$idx, ] <- lf$lfsr
   exceed[m$idx, ] <- lf$exceed
+  dGrid <- matrix(NA_real_, nrow(Z), length(tg))
+  dGrid[m$idx, ] <- dpost[m$idx, , drop = FALSE] %*% t(H)
   out <- list(
     prob = prob, l2Shrunk = sqrt(rowSums(dpost^2)), lfsr = lfsr, tg = tg,
+    dGrid = dGrid,
     mash = list(
       pi = tapply(m$pi, factor(comp, lev), sum), lfsr = lfsr, exceed = exceed,
       lfsrTime = tg,

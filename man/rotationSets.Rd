@@ -26,21 +26,29 @@ rotationSets(
 \item{minSize, maxSize}{Sets with fewer or more analysed features are
 left out.
 
-On Melica null splits (replicates split at random within each time, 1000
-sets of co-expressed genes) 5-9\% of the sets had p < 0.05, at most
-2.4\% p < 0.01 and none FDR < 0.1; testing sets against random sets of
-features instead (feature permutation) called 46-61 of 200
-co-expression sets at FDR < 0.1. With
-30 of 300 sets enriched for DiffR features in fauxseq data (30 or 50\%
-of their features), in the three settings where any method found them,
-this test found 90-100\% where the mean rank of moderated F statistics
-found 30-97\%, a Fisher test of the mash DiffR calls 73-100\% and a rank
-test of \code{l2Shrunk} 23-97\% (features there are independent, which
-favours the last two).
-Empirical Bayes posterior probabilities as feature statistics (a
-two-group model with a prior from the rhythm of the mean curve) ranked
-features almost as well as mash but made the test liberal on the
-Melica null splits, through a few extreme samples.}
+On null splits (replicates split at random within one condition, 3
+seeds, 200 co-expression clusters as sets) of Melica, Leung, Greenham,
+wheat cold, \emph{A. halleri} (spring) and Douglas-fir (whole trees split,
+fitted with \code{individual}) 2.5-6.5\% of the sets had p < 0.05 and none
+FDR < 0.1 (Melica, Leung, \emph{A. halleri}; the others were checked
+without the skewness correction, 3-7\% and at most one set). Testing sets against random sets of features instead
+(feature permutation) called 46-61 of 200 Melica co-expression sets
+at FDR < 0.1. With 30 of 300 sets enriched for DiffR features in
+fauxseq data (30 or 50\% of their features), in the three settings
+where any method found them, this test found 87-100\% where the mean
+rank of moderated F statistics found 30-97\%, a Fisher test of the
+mash DiffR calls 73-100\% and a rank test of \code{l2Shrunk} 23-97\%
+(features there are independent, which favours the last two).
+
+Alternatives that did no better: an F moderated on the
+rotation-invariant sum of squares (Ignatiadis and Roquain 2026) had
+the same power and calibration; empirical Bayes posterior odds as
+feature statistics (a two-group model with a prior from the rhythm of
+the mean curve) and CAMERA's variance inflation instead of rotations
+(Wu and Smyth 2012) lost power and called more random sets. Self-
+contained tests such as dearseq (Gauthier et al. 2020) ask whether a
+set holds any changing features, so they call most sets in a
+transcriptome with many changes (24\% of random fauxseq sets).}
 }
 \value{
 A \code{data.frame} with one row per set, ordered by \code{p}: \code{set},
@@ -127,6 +135,15 @@ cells. Blood 116:731-739. doi:10.1182/blood-2009-12-260760
 Ignatiadis N, Roquain E (2026). Empirical Bayes prepivoting under
 group invariance: false discovery rate control and moderated
 t-tests. arXiv:2609.26764
+
+Wu D, Smyth GK (2012). Camera: a competitive gene set test
+accounting for inter-gene correlation. Nucleic Acids Res 40:e133.
+doi:10.1093/nar/gks461
+
+Gauthier M, Agniel D, Thiébaut R, Hejblum BP (2020). dearseq: a
+variance component score test for RNA-seq differential analysis
+that effectively controls the false discovery rate. NAR Genom
+Bioinform 2:lqaa093. doi:10.1093/nargab/lqaa093
 
 Efron B, Tibshirani R (2007). On testing the significance of sets of
 genes. Ann Appl Stat 1:107-129. doi:10.1214/07-AOAS101

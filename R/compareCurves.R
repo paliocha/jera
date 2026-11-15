@@ -95,6 +95,13 @@
 #' Bayesian FDR over that feature's times, after Morris et al. 2008 and
 #' Newton et al. 2004); [plotCurves()] shades these times. A change that is
 #' credible in sign but small does not count.
+#' `metadata(res)$timeDiff` sums these flags over the DiffR features: at
+#' each grid time, the number whose change credibly exceeds `ampCutoff`
+#' with the second curve of the contrast pair above (`higher`) or below
+#' (`lower`) the first. It shows when in the cycle the groups differ, the
+#' curve analogue of the time profiles of variable importance of
+#' multiway PLS (Giordano et al. 2026). It counts calls, so it is a
+#' lower bound on the number of features that differ at each time.
 #' For `"test"`, `hoursDiff` is the time over which the simultaneous band
 #' of the change curve at level `1 - compareFDR` excludes
 #' `[-ampCutoff, ampCutoff]` (0 for features not called DiffR). With `band = "scheffe"` it is the Wald
@@ -520,6 +527,11 @@
 #'     Buja A, Eyuboglu N (1992). Remarks on parallel analysis.
 #'     Multivariate Behav Res 27:509-540.
 #'
+#'     Giordano A, Conesa A, Balzano-Nogueira L (2026). TensorPLS: an R
+#'     package for exploring molecular and temporal patterns in
+#'     longitudinal omics data using PLS-DA. bioRxiv.
+#'     doi:10.64898/2026.11.03.763745
+#'
 #'     Storey JD (2002). A direct approach to false discovery rates. J R
 #'     Stat Soc B 64:479-498. doi:10.1111/1467-9868.00346
 #'
@@ -807,6 +819,9 @@ compareCurves <- function(
     r$lfsrMin <- apply(ms$lfsr, 1, min)
     step <- if (basis$type == "bspline") diff(ms$tg[1:2]) else basis$period / ngrid
     r$hoursDiff <- .hoursExceed(ms$mash$exceed, compareFDR, step)
+    cred <- t(apply(1 - ms$mash$exceed, 1, .lfdrQ)) < compareFDR
+    cred[!r$category %in% c("change", "gain", "loss"), ] <- FALSE
+    attr(r, "timeDiff") <- .timeDiff(ms$tg, cred & ms$dGrid > 0, cred & ms$dGrid < 0)
     attr(r, "mash") <- ms$mash
     r
   } else if (method == "test") {
@@ -831,6 +846,7 @@ compareCurves <- function(
     r$hoursDiff <- rowSums(bd$lower > ampCutoff | bd$upper < -ampCutoff) * step
     ## the band is per feature: only DiffR features (FDR over features) count
     r$hoursDiff[!dr] <- 0
+    attr(r, "timeDiff") <- .timeDiff(tg, dr & bd$lower > ampCutoff, dr & bd$upper < -ampCutoff)
     attr(r, "bandSelect") <- sel
     if (G > 2L) {
       ## any difference among all groups: every curve against the reference
@@ -882,7 +898,7 @@ compareCurves <- function(
     ),
     harmonics = harmonics, outliers = outliers, design = X,
     contrast = contrast, gcols = gcols, band = band, ampCutoff = ampCutoff,
-    bandSelect = attr(res, "bandSelect"),
+    bandSelect = attr(res, "bandSelect"), timeDiff = attr(res, "timeDiff"),
     df = fit$df[i], individual = id, random = random,
     groupFactors = fit$groupFactors,
     outlierIndividuals = outlierIndividuals
@@ -891,6 +907,17 @@ compareCurves <- function(
 }
 
 .categories <- c("arrhythmic", "same", "change", "gain", "loss")
+
+## When the groups differ, over all features: at each grid time the
+## number of DiffR features whose change credibly exceeds ampCutoff, by
+## sign (higher: the second curve of the pair above the first).
+.timeDiff <- function(tg, higher, lower) {
+  data.frame(
+    time = tg,
+    higher = colSums(higher, na.rm = TRUE),
+    lower = colSums(lower, na.rm = TRUE)
+  )
+}
 
 ## Individuals sampled over the whole time course: their largest gap
 ## between sampling times (around the cycle for periodic bases) is at most

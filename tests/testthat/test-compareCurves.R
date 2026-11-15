@@ -230,7 +230,16 @@ test_that("mash finds true DiffR and gives shrunk change curves", {
   expect_named(pr, c("rhythm", "A", "B", "diff"))
   expect_lt(abs(pr[["diff"]] - mean(trueDiff)), 0.08)
   expect_lt(abs(pr[["A"]] - mean(truth %in% c("same", "change", "loss"))), 0.08)
-  expect_equal(S4Vectors::metadata(compareCurves(se, method = "test"))$prevalence, pr)
+  te <- compareCurves(se, method = "test")
+  expect_equal(S4Vectors::metadata(te)$prevalence, pr)
+  ## when the groups differ: counts of credible changes over the grid
+  for (r in list(res, te)) {
+    td <- S4Vectors::metadata(r)$timeDiff
+    expect_named(td, c("time", "higher", "lower"))
+    n <- td$higher + td$lower
+    expect_gt(max(n), 0)
+    expect_lte(max(n), sum(r$category %in% c("change", "gain", "loss")))
+  }
   fp <- functionalPCA(res, curves = "mash")
   expect_equal(nrow(fp$scores), sum(hit))
   expect_error(functionalPCA(compareCurves(se, method = "test"), curves = "mash"), "mash")

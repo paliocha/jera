@@ -28,6 +28,11 @@
   the Douglas-fir annual series (2 vs 3 trees, unevenly sampled) false
   DiffR calls fell from a median of 527 to 5.5 per split (`"test"`) and
   from 604 to 5 (`"mash"`). Complete designs give nearly the same fit as before.
+* `metadata(res)$timeDiff`: when the groups differ. At each grid time, the
+  number of DiffR features whose change credibly exceeds `ampCutoff`, with
+  the second curve above (`higher`) or below (`lower`) the first; the
+  curve analogue of the temporal variable importance of TensorPLS
+  (Giordano et al. 2026).
 * `rotationSets()`: competitive gene-set test of curve differences (or
   rhythm) by rotation of the residual space (Dørum et al. 2009, 2014;
   Langsrud 2005), which keeps the correlation between features. All K
