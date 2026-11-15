@@ -334,6 +334,34 @@ mean change curves are stored for \code{\link[=functionalPCA]{functionalPCA()}} 
 posteriors with feature-specific error covariances run in compiled
 code.
 
+Calls are not prevalences (Ananthasubramaniam 2026, rules 4 and 6).
+The numbers of features called \code{same}, \code{change}, \code{gain} or \code{loss}
+reflect the power of each call as much as the biology: DiffR calls
+at \code{compareFDR = 0.05} miss changes that are small or rest on few
+replicates, and those features end up \code{same} or, in one group only,
+\code{gain} or \code{loss}. To compare the extent of rhythmicity or of
+differences between conditions, datasets or groups, use
+\code{metadata(res)$prevalence} (\code{"mash"} and \code{"test"}): the shares of the
+analysed features with any rhythm (\code{rhythm}), a rhythm in group A or B
+(\code{A}, \code{B}), and any difference between the curves (\code{diff}), each
+\code{1 - pi0} of the p-values of that test by Storey's (2002) estimator at
+lambda = 0.5. On eight
+fauxseq datasets (Ananthasubramaniam's simulator, true DiffR share
+0.05-0.17) the share from the calls was off by 0.04 on average and
+always too low, at worst by half; \code{prevalence["diff"]} was off by
+0.01 (at most 0.02, mostly slightly too low). The share of the same rhythm as a difference of
+two such estimates is noisier than the count of \code{same} calls. The
+mash posterior probabilities summed over features also do worse (the
+null weight is bounded from below, and flat and shared curves are hard
+to tell apart with small amplitudes). The estimates assume calibrated
+p-values, as the q-values do. For enrichment of gene sets,
+rank all features instead of testing the DiffR calls: by \code{l2Shrunk}
+or \code{1 - pArrhythmic - pSame} (mash) or \code{pDiff} (test), or use
+\code{\link[=rotationSets]{rotationSets()}}, which also keeps the correlation between features. On the same
+data the mash rankings separated true DiffR features from the rest
+better than the test p-values (area under the ROC curve 0.86-1.00
+against 0.80-0.99).
+
 Repeated individuals (\code{individual}): columns from the same tree or
 plant share its own deviations from the group curve, so treating them
 as independent replicates counts them as more evidence than they are
@@ -476,6 +504,10 @@ differential gene expression with a semiparametric hierarchical
 mixture method. Biostatistics 5:155-176.
 doi:10.1093/biostatistics/5.2.155
 
+Ananthasubramaniam B (2026). Different, same, or arrhythmic: an
+empirically informed benchmark of differential rhythmicity
+methods. bioRxiv. doi:10.64898/2026.10.21.760649
+
 Benjamini Y, Yekutieli D (2005). False discovery rate-adjusted
 multiple confidence intervals for selected parameters. J Am Stat
 Assoc 100:71-81. doi:10.1198/016214504000001907
@@ -546,6 +578,9 @@ clusters in a data set via the gap statistic. J R Stat Soc B
 
 Buja A, Eyuboglu N (1992). Remarks on parallel analysis.
 Multivariate Behav Res 27:509-540.
+
+Storey JD (2002). A direct approach to false discovery rates. J R
+Stat Soc B 64:479-498. doi:10.1111/1467-9868.00346
 
 Storey JD, Tibshirani R (2003). Statistical significance
 for genomewide studies. PNAS 100:9440-9445.

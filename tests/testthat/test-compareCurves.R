@@ -225,6 +225,12 @@ test_that("mash finds true DiffR and gives shrunk change curves", {
   expect_lt(mean(pNo[trueDiff]), mean(pNo[!trueDiff]))
   ## shrinkage: posterior change curves are no longer than the raw ones
   expect_lt(median(res$l2Shrunk / res$l2), 1)
+  ## Storey shares estimate prevalence: any rhythm, per group, any difference
+  pr <- S4Vectors::metadata(res)$prevalence
+  expect_named(pr, c("rhythm", "A", "B", "diff"))
+  expect_lt(abs(pr[["diff"]] - mean(trueDiff)), 0.08)
+  expect_lt(abs(pr[["A"]] - mean(truth %in% c("same", "change", "loss"))), 0.08)
+  expect_equal(S4Vectors::metadata(compareCurves(se, method = "test"))$prevalence, pr)
   fp <- functionalPCA(res, curves = "mash")
   expect_equal(nrow(fp$scores), sum(hit))
   expect_error(functionalPCA(compareCurves(se, method = "test"), curves = "mash"), "mash")
@@ -739,4 +745,23 @@ test_that("test-method bands are adjusted for the selection of DiffR features", 
   dr <- res$category %in% c("change", "gain", "loss")
   expect_equal(md$bandSelect, sum(dr) / sum(!is.na(res$category)))
   expect_true(all(res$hoursDiff[!dr] == 0, na.rm = TRUE))
+})
+
+test_that("rotation set test finds DiffR sets and keeps its level", {
+  set.seed(1)
+  se <- simulateCurves(300)
+  truth <- SummarizedExperiment::rowData(se)$truth
+  res <- compareCurves(se, method = "test")
+  rs <- rotationSets(res, split(rownames(se), truth), nrot = 199)
+  expect_true(all(rs$p[rs$set %in% c("change", "gain", "loss")] < 0.05))
+  expect_true(all(rs$p[rs$set %in% c("arrhythmic", "same")] > 0.5))
+  ## random sets under the null: p-values roughly uniform
+  null <- split(sample(rownames(se)), rep(1:30, 10))
+  expect_lt(mean(rotationSets(res, null, nrot = 99)$p < 0.05), 0.2)
+  ## repeated individuals: decorrelated by the random curves
+  se2 <- simulateCurves(300, times = seq(0, 22, 2), nRep = 4, individualSD = 0.3)
+  r2 <- suppressWarnings(compareCurves(se2, individual = "individual", method = "test"))
+  t2 <- SummarizedExperiment::rowData(se2)$truth
+  rs2 <- rotationSets(r2, split(rownames(se2), t2), nrot = 99)
+  expect_lt(rs2$p[rs2$set == "change"], 0.05)
 })

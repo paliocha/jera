@@ -28,6 +28,26 @@
   the Douglas-fir annual series (2 vs 3 trees, unevenly sampled) false
   DiffR calls fell from a median of 527 to 5.5 per split (`"test"`) and
   from 604 to 5 (`"mash"`). Complete designs give nearly the same fit as before.
+* `rotationSets()`: competitive gene-set test of curve differences (or
+  rhythm) by rotation of the residual space (Dørum et al. 2009, 2014;
+  Langsrud 2005), which keeps the correlation between features. All K
+  difference coefficients are tested at once (F), samples are
+  decorrelated by group variance factors and, with `individual`, the random
+  curves, and a set's statistic is the mean of the top half of its
+  features' normal scores (mean50), standardised against its rotation
+  distribution for p-values below 1 / nrot. Melica null splits (1000
+  co-expression sets): 5-9% p < 0.05, none FDR < 0.1; feature permutation
+  called 46-61 of 200 co-expression sets. On fauxseq sets enriched for
+  DiffR genes it found 90-100% where a Fisher test of the mash calls found
+  73-100%.
+* Prevalence and enrichment (Ananthasubramaniam 2026, rules 4 and 6):
+  `metadata(res)$prevalence` (methods `"mash"` and `"test"`) estimates the
+  shares of features with a rhythm, a rhythm in each group, and a difference
+  (Storey's 1 - pi0 at lambda = 0.5). Counts of calls are not prevalences: on
+  fauxseq data the DiffR share from the calls was too low by 0.04 on average
+  (at worst by half), `prevalence["diff"]` off by 0.01. The documentation
+  says to rank all features (`l2Shrunk`, `pDiff`) for gene-set enrichment
+  instead of testing the DiffR calls.
 * `simulateCurves(gaps = )`: leave out an individual's samples over a time
   interval.
 * `method = "mash"` with more than about two groups: components of the

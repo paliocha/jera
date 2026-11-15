@@ -125,6 +125,34 @@
 #' posteriors with feature-specific error covariances run in compiled
 #' code.
 #'
+#' Calls are not prevalences (Ananthasubramaniam 2026, rules 4 and 6).
+#' The numbers of features called `same`, `change`, `gain` or `loss`
+#' reflect the power of each call as much as the biology: DiffR calls
+#' at `compareFDR = 0.05` miss changes that are small or rest on few
+#' replicates, and those features end up `same` or, in one group only,
+#' `gain` or `loss`. To compare the extent of rhythmicity or of
+#' differences between conditions, datasets or groups, use
+#' `metadata(res)$prevalence` (`"mash"` and `"test"`): the shares of the
+#' analysed features with any rhythm (`rhythm`), a rhythm in group A or B
+#' (`A`, `B`), and any difference between the curves (`diff`), each
+#' `1 - pi0` of the p-values of that test by Storey's (2002) estimator at
+#' lambda = 0.5. On eight
+#' fauxseq datasets (Ananthasubramaniam's simulator, true DiffR share
+#' 0.05-0.17) the share from the calls was off by 0.04 on average and
+#' always too low, at worst by half; `prevalence["diff"]` was off by
+#' 0.01 (at most 0.02, mostly slightly too low). The share of the same rhythm as a difference of
+#' two such estimates is noisier than the count of `same` calls. The
+#' mash posterior probabilities summed over features also do worse (the
+#' null weight is bounded from below, and flat and shared curves are hard
+#' to tell apart with small amplitudes). The estimates assume calibrated
+#' p-values, as the q-values do. For enrichment of gene sets,
+#' rank all features instead of testing the DiffR calls: by `l2Shrunk`
+#' or `1 - pArrhythmic - pSame` (mash) or `pDiff` (test), or use
+#' [rotationSets()], which also keeps the correlation between features. On the same
+#' data the mash rankings separated true DiffR features from the rest
+#' better than the test p-values (area under the ROC curve 0.86-1.00
+#' against 0.80-0.99).
+#'
 #' Repeated individuals (`individual`): columns from the same tree or
 #' plant share its own deviations from the group curve, so treating them
 #' as independent replicates counts them as more evidence than they are
@@ -417,6 +445,10 @@
 #'     mixture method. Biostatistics 5:155-176.
 #'     doi:10.1093/biostatistics/5.2.155
 #'
+#'     Ananthasubramaniam B (2026). Different, same, or arrhythmic: an
+#'     empirically informed benchmark of differential rhythmicity
+#'     methods. bioRxiv. doi:10.64898/2026.10.21.760649
+#'
 #'     Benjamini Y, Yekutieli D (2005). False discovery rate-adjusted
 #'     multiple confidence intervals for selected parameters. J Am Stat
 #'     Assoc 100:71-81. doi:10.1198/016214504000001907
@@ -487,6 +519,9 @@
 #'
 #'     Buja A, Eyuboglu N (1992). Remarks on parallel analysis.
 #'     Multivariate Behav Res 27:509-540.
+#'
+#'     Storey JD (2002). A direct approach to false discovery rates. J R
+#'     Stat Soc B 64:479-498. doi:10.1111/1467-9868.00346
 #'
 #'     Storey JD, Tibshirani R (2003). Statistical significance
 #'     for genomewide studies. PNAS 100:9440-9445.
@@ -754,7 +789,7 @@ compareCurves <- function(
     .qvalue(.flatP(fitT, basis, i, ampCutoff, nthreads))
   })
   res <- if (method == "mash") {
-    p <- lapply(L[c("rhythm", "A", "B", "level")], fit$test)
+    p <- lapply(L[c("rhythm", "A", "B", "level", "diff")], fit$test)
     ms <- .mashJoint(fit, basis, gcols$basis, ngrid, nthreads, levels(g), ampCutoff)
     r <- .byMash(
       ms$prob, p, eff, rhythmFDR, compareFDR, ampCutoff,
@@ -814,6 +849,9 @@ compareCurves <- function(
     outlierIndividuals <- .outlierIndividuals(fit, gr$Gh, id, levels(g), gcols)
   }
   pi0 <- attr(res, "pi0")
+  prevalence <- attr(res, "prevalence") %||% if (method == "test") {
+    .prevalence(list(rhythm = res$pRhythm, A = res$pA, B = res$pB, diff = res$pDiff))
+  }
   mash <- attr(res, "mash")
   ## filtered features keep their rows, with NA results
   i <- match(seq_along(keep), which(keep))
@@ -834,7 +872,8 @@ compareCurves <- function(
   )
   S4Vectors::metadata(out) <- list(
     basis = basis, coef = fit$coef[i, , drop = FALSE],
-    vcov = fit$vcov[i, , , drop = FALSE], pi0 = pi0, mash = mash,
+    vcov = fit$vcov[i, , , drop = FALSE], pi0 = pi0,
+    prevalence = prevalence, mash = mash,
     logNorm = fit$logNorm[i, , drop = FALSE], time = tt, group = g,
     method = method, engine = engine, filtered = !keep,
     ruv = list(
@@ -965,7 +1004,19 @@ compareCurves <- function(
     qFlatA = qFlat$A, qFlatB = qFlat$B
   )
   attr(out, "pi0") <- c(rhythm = attr(q$rhythm, "pi0"))
+  attr(out, "prevalence") <- .prevalence(p[c("rhythm", "A", "B", "diff")])
   out
+}
+
+## Shares of the features with a rhythm, a rhythm in A or B, and a
+## difference: 1 - pi0 by Storey's estimator at lambda = 0.5 (Storey 2002).
+## qvalue's smoothed pi0 suits q-values but strayed further from the truth
+## with a few hundred features.
+.prevalence <- function(p) {
+  vapply(p, function(x) {
+    x <- x[!is.na(x)]
+    if (length(x) < 2L) NA_real_ else 1 - min(1, mean(x > 0.5) / 0.5)
+  }, numeric(1))
 }
 
 ## DiffR features are gain (loss) when only the second (first) group is
