@@ -28,6 +28,22 @@
   the Douglas-fir annual series (2 vs 3 trees, unevenly sampled) false
   DiffR calls fell from a median of 527 to 5.5 per split (`"test"`) and
   from 604 to 5 (`"mash"`). Complete designs give nearly the same fit as before.
+* `switchIndividuals()`: whether the individuals of a fit with random
+  individual curves fall into two states ("on" and "off" curves) rather
+  than varying continuously around their group's curve, the analogue for
+  curves of the switch-like genes of Aqil et al. (2025). A likelihood
+  ratio test of one against two normal states shared by the groups, with
+  each individual's exact noise covariance, fitted by EM and calibrated by
+  a parametric bootstrap from the fitted null (McLachlan 1987), pooled over
+  features of similar reliability. Switch features inflate the shape of
+  the fit, so a first pass flags them and the shape is re-estimated with
+  their moments taken within their two states (Jackson et al. 2010); with
+  30% switch features 4.5% of null p-values fall below 0.05 (6.6% with the
+  fit's shape). Gives `pSwitch`, `qSwitch`, the share of "on" individuals,
+  level, amplitude and peak time of the two state curves, and each
+  individual's posterior probability of "on" (`metadata()$posteriorOn`).
+  `compareCurves(individual =)` keeps `cov`, `ok` and `group` in
+  `metadata(res)$random`.
 * `timeBasis("fourier")` takes several periods, e.g. `period = c(24, 12.42)`
   for daily and tidal rhythms, with `K` per period. The components are
   fitted jointly, so close frequencies (12 h, 12.42 h) are not confounded.

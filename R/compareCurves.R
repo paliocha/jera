@@ -433,7 +433,10 @@
 #'     the two strata `nuS` and `nuTau`, the prior degrees of freedom `d0`,
 #'     or `why` if nothing was estimated, and `coef`, features x
 #'     individuals x (1 + K) coefficients of each individual's curve in
-#'     L2-orthonormal coordinates) and `outlierIndividuals`; the column
+#'     L2-orthonormal coordinates, `cov`, their covariance up to the factor
+#'     `s2` (features x individuals x (1 + K) x (1 + K)), `ok`, whether
+#'     the curve is estimable (features x individuals), and `group`, the
+#'     group of each individual) and `outlierIndividuals`; the column
 #'     `sdIndividual` is added to the table. With more than two groups the
 #'     columns `qDiffAny` (and `pDiffAny` for `"test"`) and, for
 #'     `"mash"`, `pattern` are added; `metadata()` also holds `contrast` and
@@ -910,7 +913,10 @@ compareCurves <- function(
     v <- c("tau2", "s2", "nuTau", "nuS")
     random[v] <- lapply(random[v], `[`, i)
     random$coef <- random$coef[i, , , drop = FALSE]
-    random[c("cov", "ok", "group", "sdIndividual")] <- NULL
+    random$cov <- random$cov[i, , , , drop = FALSE]
+    random$ok <- random$ok[i, , drop = FALSE] %in% TRUE
+    dim(random$ok) <- dim(random$coef)[1:2]
+    random$sdIndividual <- NULL
   }
   out <- S4Vectors::DataFrame(cbind(res, eff)[i, , drop = FALSE],
     row.names = rownames(se), check.names = FALSE

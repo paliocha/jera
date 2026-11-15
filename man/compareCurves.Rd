@@ -203,7 +203,10 @@ feature \code{tau2}, the noise variance \code{s2}, the degrees of freedom of
 the two strata \code{nuS} and \code{nuTau}, the prior degrees of freedom \code{d0},
 or \code{why} if nothing was estimated, and \code{coef}, features x
 individuals x (1 + K) coefficients of each individual's curve in
-L2-orthonormal coordinates) and \code{outlierIndividuals}; the column
+L2-orthonormal coordinates, \code{cov}, their covariance up to the factor
+\code{s2} (features x individuals x (1 + K) x (1 + K)), \code{ok}, whether
+the curve is estimable (features x individuals), and \code{group}, the
+group of each individual) and \code{outlierIndividuals}; the column
 \code{sdIndividual} is added to the table. With more than two groups the
 columns \code{qDiffAny} (and \code{pDiffAny} for \code{"test"}) and, for
 \code{"mash"}, \code{pattern} are added; \code{metadata()} also holds \code{contrast} and
