@@ -11,9 +11,24 @@
 #' of two choices (for instance `K = 1` and `K = "auto"`, as in the
 #' vignette) before relying on those that change.
 #'
+#' Several periods (`"fourier"` only, e.g. `period = c(24, 12.42)` for a
+#' daily and a tidal rhythm) give a sum of Fourier series, one per period,
+#' fitted jointly. Each period's component has its own coefficients, test
+#' and summaries (see [compareCurves()]). Fitting them separately would
+#' confound close frequencies: the second harmonic of 24 h (12 h) and
+#' 12.42 h beat over 14.8 days. The fit tells them apart only over a
+#' course of at least one beat period, \eqn{1 / |h_1/P_1 - h_2/P_2|}{1 /
+#' |h1/P1 - h2/P2|} for the closest harmonics. The sum repeats with no
+#' single period, so curve summaries, bands and `hoursDiff` are over the
+#' observed time range. Norms and inner products are means over a long
+#' course, in which the cross terms of different frequencies average out:
+#' every cosine and sine has mean square 1/2, and the squared L2 norm of a
+#' curve is the sum of those of its components.
+#'
 #' @param type One of `"fourier"`, `"pbspline"` (periodic cubic B-spline)
 #'     or `"bspline"` (cubic B-spline, not periodic).
-#' @param K Number of harmonics (`"fourier"` only), or `"auto"`:
+#' @param K Number of harmonics (`"fourier"` only; one per period, recycled),
+#'     or `"auto"` (one period only):
 #'     [compareCurves()] then adds harmonics 2, 3, ... (up to `Kmax`)
 #'     while the share of features in which the added harmonic varies,
 #'     1 - Storey's \eqn{\pi_0} of its per-feature F-test (least
@@ -23,7 +38,8 @@
 #'     `metadata(res)$harmonics`.
 #' @param Kmax,minShare Largest number of harmonics and smallest share of
 #'     features for `K = "auto"`.
-#' @param period Period in time units (periodic bases).
+#' @param period Period in time units (periodic bases); several for
+#'     `"fourier"`.
 #' @param df Number of non-constant basis functions (spline bases), at
 #'     least 3.
 #' @param range Time range covered by a `"bspline"` basis. `NULL` uses the
@@ -34,6 +50,8 @@
 #' @examples
 #' timeBasis("fourier", K = 2)
 #' timeBasis("bspline", df = 4)
+#' ## a daily and a tidal (lunar semidiurnal) rhythm in one basis
+#' timeBasis("fourier", K = c(2, 1), period = c(24, 12.42))
 #'
 #' @export
 timeBasis <- function(
@@ -45,11 +63,43 @@ timeBasis <- function(
   if (type != "fourier" && df < 3) {
     stop("'df' must be at least 3")
   }
+  if (!is.numeric(period) || !length(period) || any(!(period > 0))) {
+    stop("'period' must be positive")
+  }
+  if (length(period) > 1L) {
+    if (type != "fourier") stop("several periods need type = \"fourier\"")
+    if (auto) stop("K = \"auto\" needs one period")
+    K <- rep_len(as.integer(K), length(period))
+    fr <- unlist(lapply(seq_along(period), function(k) seq_len(K[k]) / period[k]))
+    if (anyDuplicated(signif(fr, 8))) {
+      stop("two harmonics of 'period' have the same frequency")
+    }
+  }
   structure(list(
     type = type, K = if (auto) 1L else as.integer(K), period = period,
     df = as.integer(df), range = range, auto = auto,
     Kmax = as.integer(Kmax), minShare = minShare
   ), class = "timeBasis")
+}
+
+## Several periods: a sum of Fourier series, one per period
+.multiPeriod <- function(basis) length(basis$period) > 1L
+
+## Curves that repeat with one period (wrapped grids, circular shifts)
+.periodic <- function(basis) basis$type != "bspline" && !.multiPeriod(basis)
+
+## Columns of each period's component in the basis, named by the period
+.components <- function(basis) {
+  end <- cumsum(2L * basis$K)
+  stats::setNames(
+    lapply(seq_along(end), function(k) seq_len(2L * basis$K[k]) + end[k] - 2L * basis$K[k]),
+    as.character(basis$period)
+  )
+}
+
+## The single-period basis of component k
+.component <- function(basis, k) {
+  timeBasis("fourier", K = basis$K[k], period = basis$period[k], range = basis$range)
 }
 
 ## Number of harmonics for a Fourier basis with K = "auto": harmonic h is
@@ -90,11 +140,11 @@ timeBasis <- function(
 .evalBasis <- function(basis, t, deriv = 0L) {
   P <- basis$period
   B <- switch(basis$type,
-    fourier = {
-      w <- 2 * pi * outer(t, seq_len(basis$K)) / P + deriv * pi / 2
-      cbind(cos(w), sin(w)) *
-        rep((2 * pi * seq_len(basis$K) / P)^deriv, each = length(t))
-    },
+    fourier = do.call(cbind, lapply(seq_along(P), function(k) {
+      h <- seq_len(basis$K[k])
+      w <- 2 * pi * outer(t, h) / P[k] + deriv * pi / 2
+      cbind(cos(w), sin(w)) * rep((2 * pi * h / P[k])^deriv, each = length(t))
+    })),
     pbspline = {
       nb <- basis$df + 1L
       B <- splines::splineDesign(seq(-3, nb + 3) * P / nb, t %% P, derivs = deriv)
@@ -110,10 +160,14 @@ timeBasis <- function(
       splines::splineDesign(k, t, derivs = deriv)[, -1, drop = FALSE]
     }
   )
-  colnames(B) <- if (basis$type == "fourier") {
-    paste0(rep(c("cos", "sin"), each = basis$K), seq_len(basis$K))
-  } else {
+  colnames(B) <- if (basis$type != "fourier") {
     paste0("s", seq_len(ncol(B)))
+  } else if (.multiPeriod(basis)) {
+    unlist(lapply(seq_along(P), function(k) {
+      paste0(rep(c("cos", "sin"), each = basis$K[k]), seq_len(basis$K[k]), "_", P[k])
+    }))
+  } else {
+    paste0(rep(c("cos", "sin"), each = basis$K), seq_len(basis$K))
   }
   B
 }

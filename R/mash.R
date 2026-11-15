@@ -1,14 +1,21 @@
 ## Gram matrix of the time-centred basis phi_j - mean(phi_j) on L2(T)
 ## (normalised by |T|), with its symmetric square root and inverse root.
 ## Coefficients c map to L2-orthonormal coordinates z = Gh c, so that
-## ||z|| is the L2 norm of the centred curve.
+## ||z|| is the L2 norm of the centred curve. Several periods: the mean
+## over a long course, in which harmonics of different frequencies are
+## orthogonal with mean 0 and mean square 1/2.
 .centredGram <- function(basis) {
-  q <- .quadrature(basis)
-  w <- q$w / sum(q$w)
-  Bq <- .evalBasis(basis, q$t)
-  m <- colSums(w * Bq)
-  Bq <- sweep(Bq, 2, m)
-  G <- crossprod(Bq, w * Bq)
+  if (.multiPeriod(basis)) {
+    m <- rep(0, sum(2L * basis$K))
+    G <- diag(0.5, length(m))
+  } else {
+    q <- .quadrature(basis)
+    w <- q$w / sum(q$w)
+    Bq <- .evalBasis(basis, q$t)
+    m <- colSums(w * Bq)
+    Bq <- sweep(Bq, 2, m)
+    G <- crossprod(Bq, w * Bq)
+  }
   e <- eigen(G, symmetric = TRUE)
   list(
     G = G, m = m,
@@ -74,13 +81,17 @@
 }
 
 ## Rotation of the Fourier coefficients (cos, sin per harmonic) that shifts
-## the curve in time by tau.
+## the curve in time by tau (each period's component by its own phase).
 .shiftMatrix <- function(basis, tau) {
-  Rm <- diag(2L * basis$K)
-  for (h in seq_len(basis$K)) {
-    th <- 2 * pi * h * tau / basis$period
-    Rm[c(h, basis$K + h), c(h, basis$K + h)] <-
-      matrix(c(cos(th), sin(th), -sin(th), cos(th)), 2)
+  cp <- .components(basis)
+  Rm <- diag(sum(2L * basis$K))
+  for (k in seq_along(cp)) {
+    Kk <- basis$K[k]
+    for (h in seq_len(Kk)) {
+      th <- 2 * pi * h * tau / basis$period[k]
+      i <- cp[[k]][c(h, Kk + h)]
+      Rm[i, i] <- matrix(c(cos(th), sin(th), -sin(th), cos(th)), 2)
+    }
   }
   Rm
 }
@@ -156,7 +167,7 @@
   Tm <- c(
     lapply(c(0.5, 2), `*`, S),
     if (basis$type == "fourier") {
-      lapply(c(-6, -3, 3, 6), function(tau) .shiftMatrix(basis, tau * basis$period / 24))
+      lapply(c(-6, -3, 3, 6), function(tau) .shiftMatrix(basis, tau * basis$period[1] / 24))
     }
   )
   for (Ti in Tm) {
@@ -284,7 +295,7 @@
   se <- sqrt(pmax(Vm %*% t(.rowKron(Bc)), 0))
   crit <- sqrt(stats::qchisq(level, r))
   if (type == "maxt") {
-    open <- basis$type == "bspline"
+    open <- !.periodic(basis)
     nxt <- if (open) seq_len(nrow(Bc))[-1] else c(seq_len(nrow(Bc))[-1], 1L)
     cur <- seq_along(nxt)
     ## angles between neighbouring standardised directions: the length of

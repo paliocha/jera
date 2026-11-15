@@ -54,21 +54,24 @@ curveUncertainty <- function(
   BPPARAM = BiocParallel::SerialParam()
 ) {
   b <- S4Vectors::metadata(res)$basis
-  P <- b$period
-  circ <- if (b$type == "bspline") {
-    character(0)
-  } else {
-    c("peakA", "peakB", "shift")
+  ## circular columns and their periods (several periods: each component's)
+  circ <- if (.periodic(b)) {
+    c(peakA = b$period, peakB = b$period, shift = b$period)
+  } else if (.multiPeriod(b)) {
+    P <- rep(b$period, each = 3)
+    stats::setNames(P, paste0(c("peakA", "peakB", "shift"), "_", P))
   }
   a <- (1 - level) / 2
   signed <- function(v, est, sim, q) {
-    if (!length(circ) || !v %in% c("ampA", "ampB")) {
+    pkv <- sub("amp", "peak", v)
+    if (!grepl("^amp[AB]", v) || !pkv %in% names(circ)) {
       return(q)
     }
+    P <- circ[[pkv]]
     ## signed amplitude (LimoRhyde2): a draw whose peak lies more than
     ## a quarter period from the circular mean peak counts as negative,
     ## so the interval reaches 0 when the phase is not determined
-    pk <- sim[[sub("amp", "peak", v)]]
+    pk <- sim[[pkv]]
     th <- 2 * pi * pk / P
     mp <- atan2(
       mean(sim[[v]] * sin(th), na.rm = TRUE),
@@ -92,7 +95,7 @@ curveUncertainty <- function(
 ## one row per curve pair) at the estimate and at the draws. Returns, for
 ## every column x, x, xSE, xLower and xUpper: percentile intervals of the
 ## deviations from the estimate, wrapped to half a period for the columns
-## in circ. ci(x, est, sim, q) may replace the interval q of a column;
+## named in circ (their periods). ci(x, est, sim, q) may replace the interval q of a column;
 ## extra(est, sim) returns further named values per feature.
 .mcSummary <- function(res, features, fun, circ, nsim, level, ngrid, BPPARAM,
                        ci = function(v, est, sim, q) q,
@@ -102,7 +105,6 @@ curveUncertainty <- function(
   if (is.logical(features)) features <- which(rep_len(features, nrow(res)) %in% TRUE)
   K <- ncol(.evalBasis(b, .grid(b, 2L)))
   j <- 2 + seq_len(2 * K)
-  P <- b$period
   a <- (1 - level) / 2
   ## ship each worker only its feature's coefficients and covariance
   ## NA coefficients mark a group whose curve is not estimable
@@ -135,7 +137,10 @@ curveUncertainty <- function(
     )
     out <- lapply(names(est), function(v) {
       d <- sim[[v]] - est[[v]]
-      if (v %in% circ) d <- (d + P / 2) %% P - P / 2
+      if (v %in% names(circ)) {
+        P <- circ[[v]]
+        d <- (d + P / 2) %% P - P / 2
+      }
       q <- est[[v]] + stats::quantile(d, c(a, 1 - a), names = FALSE, na.rm = TRUE)
       stats::setNames(
         c(est[[v]], stats::sd(d, na.rm = TRUE), ci(v, est, sim, q)),

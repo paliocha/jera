@@ -89,13 +89,11 @@ curveTimes <- function(
     )
   }
   b <- S4Vectors::metadata(res)$basis
-  if (b$type == "fourier" && b$K == 1L) {
+  if (b$type == "fourier" && identical(b$K, 1L)) {
     message("with one harmonic every event is the peak time plus a constant")
   }
-  circ <- if (b$type == "bspline") {
-    character(0)
-  } else {
-    paste0(rep(events, each = 3), c("A", "B", "Shift"))
+  circ <- if (.periodic(b)) {
+    stats::setNames(rep(b$period, 3 * length(events)), paste0(rep(events, each = 3), c("A", "B", "Shift")))
   }
   ## shares of draws with an event in each group; sign p-value of the shift
   extra <- function(est, sim) {
@@ -133,7 +131,7 @@ curveTimes <- function(
 ## range is below minRange.
 .curveTimes <- function(basis, cA, cB, ngrid, frac = 0.5, minRange = 0.5,
                         events = c("on", "off")) {
-  periodic <- basis$type != "bspline"
+  periodic <- .periodic(basis)
   P <- basis$period
   tg <- .grid(basis, ngrid)
   h <- if (periodic) P / ngrid else diff(tg[1:2])
@@ -172,7 +170,7 @@ curveTimes <- function(
     tf <- t(f)
     mx <- f[cbind(max.col(tf, ties.method = "first"), j)]
     mn <- f[cbind(max.col(-tf, ties.method = "first"), j)]
-    s <- f - rep(mn + frac * (mx - mn), each = ngrid)
+    s <- f - rep(mn + frac * (mx - mn), each = length(tg))
     d1 <- if (any(events %in% c("rise", "fall"))) tcrossprod(.evalBasis(basis, tg, 1L), cf)
     lapply(stats::setNames(nm = events), function(e) {
       x <- switch(e,

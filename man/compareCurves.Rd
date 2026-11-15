@@ -104,7 +104,9 @@ peak-to-trough range.}
 
 \item{weightCutoff}{Minimum Schwarz weight for model selection.}
 
-\item{ngrid}{Number of grid points for curve summaries.}
+\item{ngrid}{Number of grid points for curve summaries: per cycle for
+periodic bases, over the time range for \code{"bspline"}, and per cycle
+of the shortest period over the time range for several periods.}
 
 \item{filter}{If \code{TRUE}, fit only features with enough counts to be
 analysed, by \code{edgeR::filterByExpr()} with the model design; the
@@ -474,6 +476,18 @@ shift that best aligns curve B onto curve A; positive means B peaks
 later) with \code{l2Registered}, the distance left after that shift.
 \code{l2Registered} close to \code{l2} means a change in shape or amplitude
 rather than phase.
+
+With several periods in the basis (e.g. \code{timeBasis("fourier", K = c(2, 1), period = c(24, 12.42))}) the tests, categories, \code{l2}, the bands and
+\code{hoursDiff} are of the whole curve. The curve repeats with no single
+period, so \code{ampA}/\code{ampB}, \code{peakA}/\code{peakB}, \code{hoursDiff},
+\code{metadata(res)$timeDiff} and \code{\link[=plotCurves]{plotCurves()}} are over the observed time
+range, and there is no \code{shift}. Each period's component gets its own
+columns, suffixed with the period (e.g. \code{ampA_12.42}): the summaries
+above on its own cycle (\code{ampA}, \code{ampB}, \code{peakA}, \code{peakB}, \code{l2}, \code{shift},
+\code{l2Registered}), and tests of its coefficients alone: time variation in
+each group (\code{pA}, \code{pB}) and a difference (\code{pDiff}, with Storey q-values
+\code{qDiff}). The squared \code{l2} is the sum of those of the components.
+\code{\link[=curveUncertainty]{curveUncertainty()}} gives intervals for the component columns too.
 }
 \examples{
 set.seed(1)

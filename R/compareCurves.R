@@ -266,6 +266,19 @@
 #' `l2Registered` close to `l2` means a change in shape or amplitude
 #' rather than phase.
 #'
+#' With several periods in the basis (e.g. `timeBasis("fourier", K = c(2,
+#' 1), period = c(24, 12.42))`) the tests, categories, `l2`, the bands and
+#' `hoursDiff` are of the whole curve. The curve repeats with no single
+#' period, so `ampA`/`ampB`, `peakA`/`peakB`, `hoursDiff`,
+#' `metadata(res)$timeDiff` and [plotCurves()] are over the observed time
+#' range, and there is no `shift`. Each period's component gets its own
+#' columns, suffixed with the period (e.g. `ampA_12.42`): the summaries
+#' above on its own cycle (`ampA`, `ampB`, `peakA`, `peakB`, `l2`, `shift`,
+#' `l2Registered`), and tests of its coefficients alone: time variation in
+#' each group (`pA`, `pB`) and a difference (`pDiff`, with Storey q-values
+#' `qDiff`). The squared `l2` is the sum of those of the components.
+#' [curveUncertainty()] gives intervals for the component columns too.
+#'
 #' @param se A `SummarizedExperiment` with counts, or for
 #'     `engine = "limma"` log-scale expression (e.g. log2 relative qPCR
 #'     expression, microarray intensities, log CPM), `NA` where missing or
@@ -329,7 +342,9 @@
 #'     default 0.25 equals compareRhythms' `amp_cutoff = 0.5`, which is a
 #'     peak-to-trough range.
 #' @param weightCutoff Minimum Schwarz weight for model selection.
-#' @param ngrid Number of grid points for curve summaries.
+#' @param ngrid Number of grid points for curve summaries: per cycle for
+#'     periodic bases, over the time range for `"bspline"`, and per cycle
+#'     of the shortest period over the time range for several periods.
 #' @param ruv Removal of unwanted variation from replicate sets (RUVs,
 #'     Risso et al. 2014): `FALSE` (default), `"auto"` or a number of
 #'     factors. Off by default: on real data the factors can line up with
@@ -817,7 +832,7 @@ compareCurves <- function(
     ## when the curves differ: the time over which the change credibly
     ## exceeds ampCutoff in size (Bayesian FDR over the times)
     r$lfsrMin <- apply(ms$lfsr, 1, min)
-    step <- if (basis$type == "bspline") diff(ms$tg[1:2]) else basis$period / ngrid
+    step <- if (.periodic(basis)) basis$period / ngrid else diff(ms$tg[1:2])
     r$hoursDiff <- .hoursExceed(ms$mash$exceed, compareFDR, step)
     cred <- t(apply(1 - ms$mash$exceed, 1, .lfdrQ)) < compareFDR
     cred[!r$category %in% c("change", "gain", "loss"), ] <- FALSE
@@ -842,7 +857,7 @@ compareCurves <- function(
     sel <- max(sum(dr), 1) / nrow(r)
     tg <- .grid(basis, ngrid)
     bd <- .changeBand(basis, dc$d, dc$Vd, tg, 1 - compareFDR * sel, type = band)
-    step <- if (basis$type == "bspline") diff(tg[1:2]) else basis$period / ngrid
+    step <- if (.periodic(basis)) basis$period / ngrid else diff(tg[1:2])
     r$hoursDiff <- rowSums(bd$lower > ampCutoff | bd$upper < -ampCutoff) * step
     ## the band is per feature: only DiffR features (FDR over features) count
     r$hoursDiff[!dr] <- 0
@@ -858,6 +873,20 @@ compareCurves <- function(
     .bySelection(fit, X, L, eff, ampCutoff, weightCutoff)
   }
 
+  if (.multiPeriod(basis)) {
+    ## each period's component: rhythm per group and difference (Wald or
+    ## F-test of its coefficients), q-values of the difference
+    cp <- .components(basis)
+    for (k in seq_along(cp)) {
+      jA <- iA[cp[[k]]]
+      jB <- iB[cp[[k]]]
+      s <- paste0("_", names(cp)[k])
+      res[[paste0("pA", s)]] <- fit$test(I[, jA, drop = FALSE])
+      res[[paste0("pB", s)]] <- fit$test(I[, jB, drop = FALSE])
+      res[[paste0("pDiff", s)]] <- fit$test(I[, jB, drop = FALSE] - I[, jA, drop = FALSE])
+      res[[paste0("qDiff", s)]] <- as.vector(.qvalue(res[[paste0("pDiff", s)]]))
+    }
+  }
   outliers <- .outlierLibraries(fit, X)
   outlierIndividuals <- NULL
   if (!is.null(random$tau2)) {
@@ -925,7 +954,7 @@ compareCurves <- function(
 ## individuals' own gaps, not the design's: pooled over individuals with
 ## staggered times the design is denser than any of them.
 .coverage <- function(tt, id, basis) {
-  periodic <- basis$type != "bspline"
+  periodic <- .periodic(basis)
   r <- basis$range %||% range(tt)
   span <- if (periodic) basis$period else diff(r)
   gap <- function(t) {
@@ -1369,7 +1398,7 @@ compareCurves <- function(
 }
 
 .curveEffects <- function(basis, cA, cB, ngrid) {
-  periodic <- basis$type != "bspline"
+  periodic <- .periodic(basis)
   ## time means and L2 norms are linear / quadratic in the coefficients:
   ## mean(f) = c.m and ||f - mean(f)||^2 = c' G c with the centred Gram G
   gr <- .centredGram(basis)
@@ -1378,8 +1407,8 @@ compareCurves <- function(
   dc <- cA - cB
   tg <- .grid(basis, ngrid)
   Bg <- .evalBasis(basis, tg)
-  fA <- tcrossprod(Bg, cA) - rep(mA, each = ngrid)
-  fB <- tcrossprod(Bg, cB) - rep(mB, each = ngrid)
+  fA <- tcrossprod(Bg, cA) - rep(mA, each = length(tg))
+  fB <- tcrossprod(Bg, cB) - rep(mB, each = length(tg))
   cols <- seq_len(nrow(cA))
   tA <- t(fA)
   tB <- t(fB)
@@ -1422,12 +1451,25 @@ compareCurves <- function(
     out$shift[flat] <- NA_real_
     out$l2Registered[flat] <- out$l2[flat]
   }
+  if (.multiPeriod(basis)) {
+    ## each period's component on its own cycle: columns suffixed _period
+    cp <- .components(basis)
+    for (k in seq_along(cp)) {
+      e <- .curveEffects(.component(basis, k), cA[, cp[[k]], drop = FALSE],
+        cB[, cp[[k]], drop = FALSE], ngrid)
+      out[paste0(names(e), "_", names(cp)[k])] <- e
+    }
+  }
   out
 }
 
 .grid <- function(basis, ngrid) {
+  r <- basis$range
   if (basis$type == "bspline") {
-    seq(basis$range[1], basis$range[2], length.out = ngrid)
+    seq(r[1], r[2], length.out = ngrid)
+  } else if (.multiPeriod(basis)) {
+    ## the observed range, ngrid points per cycle of the shortest period
+    seq(r[1], r[2], length.out = ceiling(ngrid * diff(r) / min(basis$period)) + 1)
   } else {
     seq(0, basis$period, length.out = ngrid + 1)[-(ngrid + 1)]
   }

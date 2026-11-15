@@ -205,7 +205,7 @@ clusterCurves <- function(
   Finv <- lapply(o, function(i) tryCatch(solve(fit$F[, , i]), error = function(e) NULL))
   se <- vapply(seq_len(k), function(i) {
     if (is.null(Finv[[i]])) {
-      return(rep(NA_real_, ngrid))
+      return(rep(NA_real_, length(tg)))
     }
     sqrt(pmax(rowSums((H %*% Finv[[i]]) * H), 0))
   }, numeric(length(tg)))
@@ -226,9 +226,9 @@ clusterCurves <- function(
     } else {
       fit$pi[c(if (flat) k + 1L, o)]
     }, lab),
-    grid = tg, meanCurve = nm(H %*% mu * rep(sc, each = ngrid)),
-    lower = nm((H %*% mu - z * se) * rep(sc, each = ngrid)),
-    upper = nm((H %*% mu + z * se) * rep(sc, each = ngrid)),
+    grid = tg, meanCurve = nm(H %*% mu * rep(sc, each = length(tg))),
+    lower = nm((H %*% mu - z * se) * rep(sc, each = length(tg))),
+    upper = nm((H %*% mu + z * se) * rep(sc, each = length(tg))),
     spread = nm(vapply(seq_len(k), function(i) {
       sc[i] * sqrt(pmax(rowSums((H %*% Tk[, , i]) * H), 0))
     }, numeric(length(tg)))),

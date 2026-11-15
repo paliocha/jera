@@ -18,7 +18,8 @@ timeBasis(
 \item{type}{One of \code{"fourier"}, \code{"pbspline"} (periodic cubic B-spline)
 or \code{"bspline"} (cubic B-spline, not periodic).}
 
-\item{K}{Number of harmonics (\code{"fourier"} only), or \code{"auto"}:
+\item{K}{Number of harmonics (\code{"fourier"} only; one per period, recycled),
+or \code{"auto"} (one period only):
 \code{\link[=compareCurves]{compareCurves()}} then adds harmonics 2, 3, ... (up to \code{Kmax})
 while the share of features in which the added harmonic varies,
 1 - Storey's \eqn{\pi_0} of its per-feature F-test (least
@@ -27,7 +28,8 @@ Lomb-Scargle periodogram), is at least \code{minShare}, and every group
 has enough distinct times of day; the choice is in
 \code{metadata(res)$harmonics}.}
 
-\item{period}{Period in time units (periodic bases).}
+\item{period}{Period in time units (periodic bases); several for
+\code{"fourier"}.}
 
 \item{df}{Number of non-constant basis functions (spline bases), at
 least 3.}
@@ -53,9 +55,25 @@ The basis is not penalised: with few sampling times its dimension is
 the smoothing choice, and the calls can depend on it. Compare the calls
 of two choices (for instance \code{K = 1} and \code{K = "auto"}, as in the
 vignette) before relying on those that change.
+
+Several periods (\code{"fourier"} only, e.g. \code{period = c(24, 12.42)} for a
+daily and a tidal rhythm) give a sum of Fourier series, one per period,
+fitted jointly. Each period's component has its own coefficients, test
+and summaries (see \code{\link[=compareCurves]{compareCurves()}}). Fitting them separately would
+confound close frequencies: the second harmonic of 24 h (12 h) and
+12.42 h beat over 14.8 days. The fit tells them apart only over a
+course of at least one beat period, \eqn{1 / |h_1/P_1 - h_2/P_2|}{1 /
+|h1/P1 - h2/P2|} for the closest harmonics. The sum repeats with no
+single period, so curve summaries, bands and \code{hoursDiff} are over the
+observed time range. Norms and inner products are means over a long
+course, in which the cross terms of different frequencies average out:
+every cosine and sine has mean square 1/2, and the squared L2 norm of a
+curve is the sum of those of its components.
 }
 \examples{
 timeBasis("fourier", K = 2)
 timeBasis("bspline", df = 4)
+## a daily and a tidal (lunar semidiurnal) rhythm in one basis
+timeBasis("fourier", K = c(2, 1), period = c(24, 12.42))
 
 }

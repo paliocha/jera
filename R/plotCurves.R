@@ -37,6 +37,8 @@ plotCurves <- function(
   if (length(i) != 1L || is.na(i)) {
     stop("'feature' must identify one row of 'res'")
   }
+  ## several periods: enough points to draw the shortest cycle
+  if (.multiPeriod(md$basis)) ngrid <- max(ngrid, ceiling(16 * diff(range(md$time)) / min(md$basis$period)))
   tg <- seq(min(md$time), max(md$time), length.out = ngrid)
   Bg <- .evalBasis(md$basis, tg, deriv)
   K <- ncol(Bg)
@@ -77,7 +79,7 @@ plotCurves <- function(
   delta <- if (deriv) 0 else md$ampCutoff %||% 0
   if (!is.na(lfsrLevel) && !anyNA(cf[c(3:(2 + 2 * K))])) {
     b <- md$basis
-    periodic <- b$type != "bspline"
+    periodic <- .periodic(b)
     if (!is.null(ex)) {
       tl <- md$mash$lfsrTime
       on <- which(.lfdrQ(1 - ex[i, ]) < lfsrLevel)

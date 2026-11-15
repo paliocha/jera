@@ -28,6 +28,17 @@
   the Douglas-fir annual series (2 vs 3 trees, unevenly sampled) false
   DiffR calls fell from a median of 527 to 5.5 per split (`"test"`) and
   from 604 to 5 (`"mash"`). Complete designs give nearly the same fit as before.
+* `timeBasis("fourier")` takes several periods, e.g. `period = c(24, 12.42)`
+  for daily and tidal rhythms, with `K` per period. The components are
+  fitted jointly, so close frequencies (12 h, 12.42 h) are not confounded.
+  Each period gets its own columns in `compareCurves()`, suffixed with the
+  period: summaries on its own cycle (`ampA_P`, `peakA_P`, `shift_P`,
+  `l2_P`, ...) and tests of its coefficients alone (`pA_P`, `pB_P`,
+  `pDiff_P`, `qDiff_P`). Norms are means over a long course, so the squared
+  `l2` is the sum over components; the combined curve's summaries, bands,
+  `hoursDiff` and `timeDiff` are over the observed time range, with `ngrid`
+  points per cycle of the shortest period. `curveUncertainty()` and
+  `plotCurves()` handle the new basis; `K = "auto"` needs one period.
 * Random individual curves: an individual's rank and projection are computed
   from the samples a feature observes, so missing (NA) samples of an
   individual sampled over part of the course no longer change `s2`, `tau2`
