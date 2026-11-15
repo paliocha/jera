@@ -35,11 +35,13 @@
   decorrelated by group variance factors and, with `individual`, the random
   curves, and a set's statistic is the mean of the top half of its
   features' normal scores (mean50), standardised against its rotation
-  distribution for p-values below 1 / nrot. Melica null splits (1000
-  co-expression sets): 5-9% p < 0.05, none FDR < 0.1; feature permutation
-  called 46-61 of 200 co-expression sets. On fauxseq sets enriched for
-  DiffR genes it found 90-100% where a Fisher test of the mash calls found
-  73-100%.
+  distribution for p-values below 1 / nrot, with a Cornish-Fisher
+  correction for its skewness; `prevalence` estimates each set's share of
+  changing features. Null splits of Melica, Leung and A. halleri: 2.5-6.5%
+  p < 0.05, none FDR < 0.1 (three more data sets, checked before the skewness
+  correction: 3-7%, at most one set); feature permutation called 46-61 of
+  200 Melica co-expression sets. On fauxseq sets enriched for DiffR genes
+  it found 87-100% where a Fisher test of the mash calls found 73-100%.
 * Prevalence and enrichment (Ananthasubramaniam 2026, rules 4 and 6):
   `metadata(res)$prevalence` (methods `"mash"` and `"test"`) estimates the
   shares of features with a rhythm, a rhythm in each group, and a difference

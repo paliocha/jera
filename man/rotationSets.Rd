@@ -44,10 +44,15 @@ Melica null splits, through a few extreme samples.}
 }
 \value{
 A \code{data.frame} with one row per set, ordered by \code{p}: \code{set},
-\code{size} (analysed features), \code{score} (the mean of the top half of
+\code{size} (analysed features), \code{prevalence} (the estimated share of
+the set's features that change, Storey's \eqn{1 - \pi_0} at
+\eqn{\lambda = 0.5} on their F p-values; compare with
+\code{metadata(res)$prevalence}), \code{score} (the mean of the top half of
 the set's normal scores; about 0.8 for a large set like the rest), \code{z}
 (the score standardised by the mean and standard deviation of
-its rotation distribution), \code{p} (one-sided, normal, from \code{z}), \code{fdr}
+its rotation distribution), \code{p} (one-sided, from \code{z} with a
+Cornish-Fisher correction for the skewness of the rotation
+distribution), \code{fdr}
 (Benjamini-Hochberg) and \code{pRotation} (the share of rotations at
 least as extreme, at least \code{1 / (nrot + 1)}).
 }

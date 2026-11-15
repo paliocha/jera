@@ -43,27 +43,40 @@
 #' @param minSize,maxSize Sets with fewer or more analysed features are
 #'     left out.
 #'
-#' On Melica null splits (replicates split at random within each time, 1000
-#' sets of co-expressed genes) 5-9% of the sets had p < 0.05, at most
-#' 2.4% p < 0.01 and none FDR < 0.1; testing sets against random sets of
-#' features instead (feature permutation) called 46-61 of 200
-#' co-expression sets at FDR < 0.1. With
-#' 30 of 300 sets enriched for DiffR features in fauxseq data (30 or 50%
-#' of their features), in the three settings where any method found them,
-#' this test found 90-100% where the mean rank of moderated F statistics
-#' found 30-97%, a Fisher test of the mash DiffR calls 73-100% and a rank
-#' test of `l2Shrunk` 23-97% (features there are independent, which
-#' favours the last two).
-#' Empirical Bayes posterior probabilities as feature statistics (a
-#' two-group model with a prior from the rhythm of the mean curve) ranked
-#' features almost as well as mash but made the test liberal on the
-#' Melica null splits, through a few extreme samples.
+#' On null splits (replicates split at random within one condition, 3
+#' seeds, 200 co-expression clusters as sets) of Melica, Leung, Greenham,
+#' wheat cold, *A. halleri* (spring) and Douglas-fir (whole trees split,
+#' fitted with `individual`) 2.5-6.5% of the sets had p < 0.05 and none
+#' FDR < 0.1 (Melica, Leung, *A. halleri*; the others were checked
+#' without the skewness correction, 3-7% and at most one set). Testing sets against random sets of features instead
+#' (feature permutation) called 46-61 of 200 Melica co-expression sets
+#' at FDR < 0.1. With 30 of 300 sets enriched for DiffR features in
+#' fauxseq data (30 or 50% of their features), in the three settings
+#' where any method found them, this test found 87-100% where the mean
+#' rank of moderated F statistics found 30-97%, a Fisher test of the
+#' mash DiffR calls 73-100% and a rank test of `l2Shrunk` 23-97%
+#' (features there are independent, which favours the last two).
+#'
+#' Alternatives that did no better: an F moderated on the
+#' rotation-invariant sum of squares (Ignatiadis and Roquain 2026) had
+#' the same power and calibration; empirical Bayes posterior odds as
+#' feature statistics (a two-group model with a prior from the rhythm of
+#' the mean curve) and CAMERA's variance inflation instead of rotations
+#' (Wu and Smyth 2012) lost power and called more random sets. Self-
+#' contained tests such as dearseq (Gauthier et al. 2020) ask whether a
+#' set holds any changing features, so they call most sets in a
+#' transcriptome with many changes (24% of random fauxseq sets).
 #'
 #' @return A `data.frame` with one row per set, ordered by `p`: `set`,
-#'     `size` (analysed features), `score` (the mean of the top half of
+#'     `size` (analysed features), `prevalence` (the estimated share of
+#'     the set's features that change, Storey's \eqn{1 - \pi_0} at
+#'     \eqn{\lambda = 0.5} on their F p-values; compare with
+#'     `metadata(res)$prevalence`), `score` (the mean of the top half of
 #'     the set's normal scores; about 0.8 for a large set like the rest), `z`
 #'     (the score standardised by the mean and standard deviation of
-#'     its rotation distribution), `p` (one-sided, normal, from `z`), `fdr`
+#'     its rotation distribution), `p` (one-sided, from `z` with a
+#'     Cornish-Fisher correction for the skewness of the rotation
+#'     distribution), `fdr`
 #'     (Benjamini-Hochberg) and `pRotation` (the share of rotations at
 #'     least as extreme, at least `1 / (nrot + 1)`).
 #'
@@ -91,6 +104,15 @@
 #'     Ignatiadis N, Roquain E (2026). Empirical Bayes prepivoting under
 #'     group invariance: false discovery rate control and moderated
 #'     t-tests. arXiv:2609.26764
+#'
+#'     Wu D, Smyth GK (2012). Camera: a competitive gene set test
+#'     accounting for inter-gene correlation. Nucleic Acids Res 40:e133.
+#'     doi:10.1093/nar/gks461
+#'
+#'     Gauthier M, Agniel D, Thiébaut R, Hejblum BP (2020). dearseq: a
+#'     variance component score test for RNA-seq differential analysis
+#'     that effectively controls the false discovery rate. NAR Genom
+#'     Bioinform 2:lqaa093. doi:10.1093/nargab/lqaa093
 #'
 #'     Efron B, Tibshirani R (2007). On testing the significance of sets of
 #'     genes. Ann Appl Stat 1:107-129. doi:10.1214/07-AOAS101
@@ -183,11 +205,21 @@ rotationSets <- function(res, sets, test = c("diff", "rhythm"), nrot = 999L,
   }, numeric(length(obs)))
   null <- matrix(null, length(obs))
   ## each set standardised by its own rotation distribution, so that
-  ## p-values are not bounded below by 1 / (nrot + 1)
-  z <- (obs - rowMeans(null)) / apply(null, 1, stats::sd)
-  p <- stats::pnorm(z, lower.tail = FALSE)
+  ## p-values are not bounded below by 1 / (nrot + 1); the top-half mean
+  ## is right-skewed, so the normal tail gets a first-order
+  ## Cornish-Fisher correction for the skewness of the rotations
+  mu <- rowMeans(null)
+  sdv <- apply(null, 1, stats::sd)
+  z <- (obs - mu) / sdv
+  g1 <- rowMeans(((null - mu) / sdv)^3)
+  p <- stats::pnorm(z - g1 / 6 * (z^2 - 1), lower.tail = FALSE)
+  ## share of changing features per set (Storey pi0 at lambda = 0.5 on
+  ## the features' F p-values), an effect size next to p
+  pg <- stats::pf(rowMeans(G[, seq_len(k), drop = FALSE]^2) /
+    rowMeans(G[, -seq_len(k), drop = FALSE]^2), k, dfE, lower.tail = FALSE)
   out <- data.frame(
     set = names(idx), size = size[keep],
+    prevalence = 1 - pmin(1, vapply(idx, function(i) mean(pg[i] > 0.5), 1) / 0.5),
     score = obs, z = z, p = p,
     fdr = stats::p.adjust(p, "BH"),
     pRotation = (rowSums(null >= obs) + 1) / (nrot + 1), row.names = NULL
