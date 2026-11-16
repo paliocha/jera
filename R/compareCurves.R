@@ -1008,6 +1008,8 @@ compareCurves <- function(
   pen <- ncol(L$A) * log(ncol(fit$logNorm))
   flat <- function(p) (stats::qchisq(p, ncol(L$A), lower.tail = FALSE) < pen) %in% TRUE
   call <- .classify(diff, rhy, rhyA, rhyB, flat(p$A), flat(p$B))
+  ## an untestable difference (NA) is not evidence of the same rhythm
+  call[call == "same" & is.na(q$diff)] <- NA
   call <- .oneGroup(
     call, eff, rhyA, rhyB,
     q$level < compareFDR | (fit$absent %||% FALSE)
@@ -1055,6 +1057,7 @@ compareCurves <- function(
     (prob[, "gain"] > prob[, "change"]) %in% TRUE,
     (prob[, "loss"] > prob[, "change"]) %in% TRUE
   )
+  call[call == "same" & is.na(q$diff)] <- NA
   call <- .oneGroup(
     call, eff, rhyA, rhyB,
     .qvalue(p$level) < compareFDR | (absent %||% FALSE)
@@ -1399,7 +1402,10 @@ compareCurves <- function(
     drop = FALSE
   ]
   cf <- coef[, idx, drop = FALSE]
-  cf[!(rowSums(!(sqrt(se) <= maxSE)) == 0), ] <- NA
+  ## a non-finite variance (failed fit) is not estimable either
+  ok <- sqrt(se) <= maxSE
+  ok[is.na(ok)] <- FALSE
+  cf[rowSums(!ok) > 0, ] <- NA
   cf
 }
 
@@ -1461,8 +1467,10 @@ compareCurves <- function(
     ## each period's component on its own cycle: columns suffixed _period
     cp <- .components(basis)
     for (k in seq_along(cp)) {
-      e <- .curveEffects(.component(basis, k), cA[, cp[[k]], drop = FALSE],
-        cB[, cp[[k]], drop = FALSE], ngrid)
+      e <- .curveEffects(
+        .component(basis, k), cA[, cp[[k]], drop = FALSE],
+        cB[, cp[[k]], drop = FALSE], ngrid
+      )
       out[paste0(names(e), "_", names(cp)[k])] <- e
     }
   }

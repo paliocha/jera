@@ -109,3 +109,20 @@ test_that("features = TRUE selects every row", {
   res <- compareCurves(simulateCurves(30), method = "test")
   expect_identical(nrow(curveUncertainty(res, features = TRUE, nsim = 20)), nrow(res))
 })
+
+test_that("a feature with a singular information matrix has no curve", {
+  ## the count engines give NA covariances for singular information (fitted
+  ## means near zero over much of a group); such a feature is not estimable
+  ## and must not stop the Monte Carlo summaries
+  set.seed(1)
+  res <- compareCurves(simulateCurves(30), method = "test")
+  f <- which(!is.na(curveTimes(res, "on", features = TRUE, nsim = 20)$onShift))[1:3]
+  md <- S4Vectors::metadata(res)
+  md$vcov[f[1], , ] <- NA
+  S4Vectors::metadata(res) <- md
+  tm <- curveTimes(res, "on", features = f, nsim = 50)
+  expect_true(is.na(tm$onShift[1]))
+  expect_false(anyNA(tm$onShift[2:3]))
+  cu <- curveUncertainty(res, features = f, nsim = 20)
+  expect_identical(nrow(cu), 3L)
+})

@@ -129,8 +129,15 @@ curveUncertainty <- function(
     if (isTRUE(is.finite(it$df))) {
       Z <- Z * sqrt(it$df / stats::rchisq(nsim, it$df))
     }
-    D <- sweep(Z %*% chol(it$V), 2, it$cf, "+")
-    D[, it$na] <- NA
+    ## draw only the estimable groups (their block of V is finite)
+    ix <- !it$na
+    D <- matrix(NA_real_, nsim, 2 * K)
+    if (any(ix)) {
+      D[, ix] <- sweep(
+        Z[, ix, drop = FALSE] %*% chol(it$V[ix, ix, drop = FALSE]), 2,
+        it$cf[ix], "+"
+      )
+    }
     sim <- fun(
       b, D[, seq_len(K), drop = FALSE],
       D[, K + seq_len(K), drop = FALSE], ngrid

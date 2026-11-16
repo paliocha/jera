@@ -2,6 +2,16 @@
 
 * Initial Bioconductor submission.
 
+* A feature whose information matrix is singular (count engines: fitted
+  means near zero over much of a group, e.g. a few spikes among zeros) has
+  NA covariances. Before, it could still be called `"same"` when its
+  rhythm test passed, because its difference test was NA, and
+  `curveTimes()`/`curveUncertainty()` stopped with a Cholesky error on it.
+  Now an untestable difference is never called `"same"`, a group with a
+  non-finite variance has no curve (NA summaries), and the Monte Carlo
+  summaries draw only the estimable groups. On Melica one gene changed
+  category (`"same"` to `"arrhythmic"`).
+
 * More than two conditions: `compareCurves()` fits all groups together and
   compares the `contrast` pair (default: the first two levels). With
   `method = "mash"` the prior is over all curves jointly, its classes the
