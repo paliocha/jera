@@ -1,0 +1,348 @@
+#' Is the second curve the first one shifted in time?
+#'
+#' For each feature, tests whether the curve of group B is the curve of
+#' group A moved by a time shift \eqn{\delta} (and, with `scale = TRUE`,
+#' multiplied by a factor \eqn{s \ge 0}), and estimates \eqn{\delta} with a
+#' profile interval. A shift is a rotation \eqn{R(\delta)} of each
+#' harmonic's cosine and sine coefficients, so the models are, on the fitted
+#' Fourier coefficients \eqn{c = (c_A, c_B)} with covariance \eqn{V}:
+#' shift, \eqn{c_A = a, c_B = R(\delta) a}; shift and scale,
+#' \eqn{c_B = s R(\delta) a}. For each \eqn{\delta} on a grid the
+#' generalised least squares fit gives
+#' \eqn{Q(\delta) = \min (c - \mu)' V^{-1} (c - \mu)}, and
+#' \eqn{\hat\delta} minimises it. \eqn{Q(\hat\delta)} is a Wald statistic
+#' for the shape difference left after the shift, on \eqn{2K - (K + 1)}
+#' degrees of freedom (one fewer with the scale) for \eqn{K} coefficients
+#' per curve, referred to an F distribution on the residual degrees of
+#' freedom when the fit stored them and to a chi-squared otherwise. A
+#' large p-value says the data are compatible with a pure shift, not that
+#' the curves are shifted: a flat or noisy curve is compatible with any
+#' shift, which its interval shows.
+#'
+#' The shifts of all features together are summarised by the
+#' nonparametric maximum likelihood estimate of their distribution over
+#' the grid (an EM over the grid weights with the profile likelihoods
+#' \eqn{\exp(-Q(\delta)/2)}; Kiefer and Wolfowitz 1956; Koenker and Mizera
+#' 2014). Unlike a histogram of \eqn{\hat\delta} of the features called
+#' different, it uses every feature with its own precision, so the
+#' selection of features with a clear change does not push the
+#' distribution away from zero. Each feature's posterior under that prior
+#' gives `postDelta`, its circular mean, and `postR`, its mean resultant
+#' length (1: certain, near 0: uninformative).
+#'
+#' `sets` (e.g. co-expression modules, GO terms) are summarised by the
+#' circular mean of their features' posterior vectors. A rotation does not
+#' see a feature's own phase or sign, so lagged and anti-phased members of
+#' a process count towards the same shift (the point of Laegreid et al.
+#' 2003 about processes). A set is compared with the shift of all
+#' features (a competitive test): the null variance of its mean posterior
+#' vector is that of a random set of the same size (the covariance of the
+#' posterior vectors over all features divided by the size) plus the
+#' covariance that correlated noise adds. Correlation between features
+#' makes tests against random sets liberal, often by an order of magnitude
+#' (Gatti et al. 2010; Wu and Smyth 2012), and for shifts its sign depends
+#' on the features' phases: a sample-level deviation moves the estimated
+#' shifts of in-phase features together and of anti-phased features in
+#' opposite directions, so one inflation factor (CAMERA) does not apply.
+#' Instead the covariance of the coefficient errors of features i and j
+#' is taken as \eqn{\rho_{ij} V_i^{1/2} V_j^{1/2}}, with \eqn{\rho_{ij}} the
+#' correlation of their residuals (`logNorm` after the design and the
+#' group x time cell means, so the basis's lack of fit, which features of
+#' similar phase share, is not counted as noise; CAMERA likewise removes
+#' the full treatment model), and carried to the posterior vectors by their derivatives
+#' (exact for the profile, by the envelope theorem: \eqn{\partial
+#' Q(\delta)/\partial c = 2 V^{-1} e(\delta)}). The set statistic
+#' \eqn{d' V_0^{-1} d}, with d the deviation of the set's mean vector from
+#' that of all features, is referred to a chi-squared on 2 degrees of
+#' freedom, and the interval of the set's shift uses the within-set
+#' covariance plus the same correlation term. Only the noise correlation
+#' is removed: features that share a true shift because they are
+#' co-regulated are the signal. The residual correlations ignore the
+#' precision weights of counts, as in CAMERA.
+
+#' The approximation is that of [curveUncertainty()]: the fitted
+#' coefficients are taken as normal with covariance `vcov`, which weak
+#' curves of low counts satisfy poorly.
+#'
+#' @param res Output of [compareCurves()] with a Fourier basis of one
+#'     period.
+#' @param features Logical or integer index of rows of `res`; the default
+#'     is the features with a time-varying curve in both groups.
+#' @param scale Also fit the shift with a scale factor.
+#' @param step Spacing of the shift grid (time units).
+#' @param center Shifts are reported within half a period of `center`
+#'     (default 0: from `-period/2` to `period/2`). Set it near the
+#'     expected shift when shifts reach half a period, so that a shift of
+#'     -13 h is not reported as +11 h (e.g. `center = -6` for advances).
+#' @param level Coverage of the profile intervals.
+#' @param sets Optional named list of character vectors (row names of
+#'     `res`) or integer indices of rows.
+#' @param minSize Smallest number of analysed features in a set.
+#' @param BPPARAM A `BiocParallelParam` for the per-feature fits.
+#'
+#' @return A `DataFrame` with one row per selected feature: `delta` (the
+#'     shift of B relative to A; positive: later in B), `deltaLower`,
+#'     `deltaUpper` (the profile interval, an arc that may be wide or the
+#'     whole period), `pShift`, `qShift` (the pure shift), `scale`,
+#'     `deltaScale`, `pShiftScale`, `qShiftScale` (with the scale),
+#'     `postDelta` and `postR`. `metadata()` holds `prior`, the estimated
+#'     distribution of the shifts (`delta`, `weight`), `global`, the
+#'     circular mean shift of all features and its resultant length, and,
+#'     with `sets`, `sets`: a `DataFrame` with `size`, `delta`, `lower`,
+#'     `upper` (interval of the set's shift), `R` (resultant length of the
+#'     mean posterior vector), `inflation` (the null variance with the
+#'     noise correlation over that without), `stat`, `p` and `q`.
+#'
+#' @references
+#' Kiefer J, Wolfowitz J (1956). Consistency of the maximum likelihood
+#' estimator in the presence of infinitely many incidental parameters.
+#' Ann Math Stat 27:887-906. \doi{10.1214/aoms/1177728066}
+#'
+#' Koenker R, Mizera I (2014). Convex optimization, shape constraints,
+#' compound decisions, and empirical Bayes rules. J Am Stat Assoc
+#' 109:674-685. \doi{10.1080/01621459.2013.869224}
+#'
+#' Laegreid A, Hvidsten TR, Midelfart H, Komorowski J, Sandvik AK (2003).
+#' Predicting gene ontology biological process from temporal gene
+#' expression patterns. Genome Res 13:965-979. \doi{10.1101/gr.1144503}
+#'
+#' Gatti DM, Barry WT, Nobel AB, Rusyn I, Wright FA (2010). Heading down
+#' the wrong pathway: on the influence of correlation within gene sets.
+#' BMC Genomics 11:574. \doi{10.1186/1471-2164-11-574}
+#'
+#' Wu D, Smyth GK (2012). Camera: a competitive gene set test accounting
+#' for inter-gene correlation. Nucleic Acids Res 40:e133.
+#' \doi{10.1093/nar/gks461}
+#'
+#' @examples
+#' set.seed(1)
+#' res <- compareCurves(simulateCurves(200), basis = timeBasis("fourier", K = 2))
+#' sh <- curveShift(res, features = res$category == "change")
+#' head(sh[, c("delta", "deltaLower", "deltaUpper", "pShift", "pShiftScale")])
+#' S4Vectors::metadata(sh)$global
+#'
+#' @export
+curveShift <- function(
+  res, features = res$category %in% c("same", "change"), scale = TRUE,
+  step = 0.25, center = 0, level = 0.95, sets = NULL, minSize = 10L,
+  BPPARAM = BiocParallel::SerialParam()
+) {
+  md <- S4Vectors::metadata(res)
+  b <- md$basis
+  if (b$type != "fourier" || !.periodic(b)) {
+    stop("curveShift() needs a Fourier basis of one period")
+  }
+  if (is.logical(features)) features <- which(rep_len(features, nrow(res)) %in% TRUE)
+  P <- b$period
+  iA <- md$gcols$basis[[1]]
+  iB <- md$gcols$basis[[2]]
+  K <- length(iA)
+  j <- c(iA, iB)
+  ok <- !is.na(.estimable(md$coef, md$vcov, iA)[, 1]) &
+    !is.na(.estimable(md$coef, md$vcov, iB)[, 1])
+  ok <- ok & apply(md$vcov[, j, j, drop = FALSE], 1, function(v) all(is.finite(v)))
+  use <- features[ok[features]]
+  grid <- center + seq(-P / 2, P / 2 - step, by = step)
+  ## circular values reported within half a period of center
+  rw <- function(x) (x - center + P / 2) %% P - P / 2 + center
+  Rm <- lapply(grid, function(t) .shiftMatrix(b, t))
+  df <- md$df
+  fits <- BiocParallel::bplapply(use, function(i) {
+    .shiftProfile(md$coef[i, j], md$vcov[i, j, j], Rm, scale)
+  }, BPPARAM = BPPARAM)
+  Q <- do.call(rbind, lapply(fits, `[[`, "Q"))
+  ## p-value of the shape difference left after a fit with k parameters
+  pval <- function(q, df1, i) {
+    if (df1 < 1) {
+      return(rep(NA_real_, length(q)))
+    }
+    d2 <- if (is.null(df)) Inf else df[i]
+    ifelse(is.finite(d2), stats::pf(q / df1, df1, d2, lower.tail = FALSE),
+      stats::pchisq(q, df1, lower.tail = FALSE)
+    )
+  }
+  n <- length(features)
+  out <- S4Vectors::DataFrame(
+    delta = rep(NA_real_, n), deltaLower = NA_real_, deltaUpper = NA_real_,
+    pShift = NA_real_, qShift = NA_real_, scale = NA_real_,
+    deltaScale = NA_real_, pShiftScale = NA_real_, qShiftScale = NA_real_,
+    postDelta = NA_real_, postR = NA_real_,
+    row.names = rownames(res)[features]
+  )
+  r <- match(use, features)
+  if (length(use)) {
+    gi <- max.col(-Q, ties.method = "first")
+    Qmin <- Q[cbind(seq_along(gi), gi)]
+    out$delta[r] <- grid[gi]
+    crit <- ifelse(is.finite(df[use] %||% Inf), stats::qf(level, 1, df[use] %||% Inf),
+      stats::qchisq(level, 1)
+    )
+    ## the profile region as the arc of its deviations from the estimate
+    wr <- function(x) (x + P / 2) %% P - P / 2
+    arc <- t(vapply(seq_along(gi), function(k) {
+      d <- wr(grid[Q[k, ] <= Qmin[k] + crit[k]] - grid[gi[k]])
+      if (max(d) - min(d) >= P - 2 * step) center + c(-P / 2, P / 2) else grid[gi[k]] + range(d)
+    }, numeric(2)))
+    out$deltaLower[r] <- arc[, 1]
+    out$deltaUpper[r] <- arc[, 2]
+    out$pShift[r] <- pval(Qmin, K - 1L, use)
+    out$qShift[r] <- as.vector(.qvalue(out$pShift[r]))
+    if (scale) {
+      Qs <- do.call(rbind, lapply(fits, `[[`, "Qs"))
+      S <- do.call(rbind, lapply(fits, `[[`, "s"))
+      gs <- max.col(-Qs, ties.method = "first")
+      out$deltaScale[r] <- grid[gs]
+      out$scale[r] <- S[cbind(seq_along(gs), gs)]
+      out$pShiftScale[r] <- pval(Qs[cbind(seq_along(gs), gs)], K - 2L, use)
+      if (K > 2L) out$qShiftScale[r] <- as.vector(.qvalue(out$pShiftScale[r]))
+    }
+    ## distribution of the shifts (NPMLE on the grid) and posteriors
+    L <- exp(-(Q - Qmin) / 2)
+    w <- rep(1 / length(grid), length(grid))
+    for (it in seq_len(1000L)) {
+      Pm <- L * rep(w, each = nrow(L))
+      Pm <- Pm / rowSums(Pm)
+      w1 <- colMeans(Pm)
+      if (max(abs(w1 - w)) < 1e-8) break
+      w <- w1
+    }
+    ang <- 2 * pi * grid / P
+    cx <- drop(Pm %*% cos(ang))
+    sx <- drop(Pm %*% sin(ang))
+    out$postDelta[r] <- rw(atan2(sx, cx) * P / (2 * pi))
+    out$postR[r] <- sqrt(cx^2 + sx^2)
+    cm <- function(i) c(rw(atan2(mean(sx[i]), mean(cx[i])) * P / (2 * pi)), sqrt(mean(sx[i])^2 + mean(cx[i])^2))
+    g0 <- cm(seq_along(use))
+    S4Vectors::metadata(out) <- list(
+      prior = data.frame(delta = grid, weight = w),
+      global = c(delta = g0[1], R = g0[2])
+    )
+    if (!is.null(sets)) {
+      ## derivatives of the posterior vectors times V^(1/2) (features x 2 x 2K)
+      A <- BiocParallel::bplapply(use, function(i) {
+        .shiftJacobian(md$coef[i, j], md$vcov[i, j, j], Rm, w, ang)
+      }, BPPARAM = BPPARAM)
+      A <- aperm(simplify2array(A), c(3, 1, 2))
+      ## unit residual vectors of the analysed features
+      y <- md$logNorm[match(rownames(res)[use], rownames(md$logNorm)), , drop = FALSE]
+      ## pure-error residuals (after the group x time cell means too, as
+      ## CAMERA removes the full treatment model): lack of fit of the
+      ## basis is shared by features of similar phase and is not noise
+      X0 <- md$design
+      cellf <- interaction(md$group, md$time, drop = TRUE)
+      X1 <- cbind(X0, stats::model.matrix(~ 0 + cellf))
+      q1 <- qr(X1)
+      E <- t(qr.resid(if (nrow(X1) - q1$rank >= 3) q1 else qr(X0), t(y)))
+      E <- E / sqrt(rowSums(E^2))
+      S4Vectors::metadata(out)$sets <- .shiftSets(
+        sets, rownames(res)[use], use, cbind(cx, sx), A, E, P, center, minSize, level
+      )
+    }
+  }
+  out
+}
+
+## Profile of the shift models for one feature: Q(delta) of the pure shift
+## and, with scale, of the shift with a scale factor (alternating least
+## squares in a and s, which decreases Q at every step) and its s.
+.shiftProfile <- function(cc, V, Rm, scale) {
+  K <- length(cc) / 2
+  W <- solve(V)
+  I <- diag(K)
+  gls <- function(M) {
+    a <- solve(crossprod(M, W %*% M), crossprod(M, W %*% cc))
+    e <- cc - M %*% a
+    list(a = a, Q = drop(crossprod(e, W %*% e)))
+  }
+  Q <- Qs <- s <- numeric(length(Rm))
+  for (g in seq_along(Rm)) {
+    f <- gls(rbind(I, Rm[[g]]))
+    Q[g] <- f$Q
+    if (scale) {
+      sg <- 1
+      for (it in seq_len(10L)) {
+        u <- c(rep(0, K), Rm[[g]] %*% f$a)
+        e0 <- cc - c(f$a, rep(0, K))
+        sg <- max(drop(crossprod(u, W %*% e0) / crossprod(u, W %*% u)), 0)
+        f <- gls(rbind(I, sg * Rm[[g]]))
+      }
+      Qs[g] <- f$Q
+      s[g] <- sg
+    }
+  }
+  list(Q = Q, Qs = Qs, s = s)
+}
+
+## Derivative of a feature's posterior vector (cos, sin) with respect to
+## its coefficients, times V^(1/2): J = -1/2 sum_g P_g u_g (q_g - qbar)'
+## with q_g = dQ(delta_g)/dc = 2 W e(delta_g) (envelope theorem).
+.shiftJacobian <- function(cc, V, Rm, w, ang) {
+  K <- length(cc) / 2
+  W <- solve(V)
+  I <- diag(K)
+  q <- matrix(0, length(cc), length(Rm))
+  Q <- numeric(length(Rm))
+  for (g in seq_along(Rm)) {
+    M <- rbind(I, Rm[[g]])
+    a <- solve(crossprod(M, W %*% M), crossprod(M, W %*% cc))
+    e <- cc - M %*% a
+    Q[g] <- drop(crossprod(e, W %*% e))
+    q[, g] <- 2 * W %*% e
+  }
+  P <- w * exp(-(Q - min(Q)) / 2)
+  P <- P / sum(P)
+  qc <- q - drop(q %*% P)
+  U <- rbind(cos(ang), sin(ang))
+  J <- -0.5 * (U * rep(P, each = 2)) %*% t(qc)
+  ev <- eigen(V, symmetric = TRUE)
+  J %*% ev$vectors %*% (sqrt(pmax(ev$values, 0)) * t(ev$vectors))
+}
+
+## Set summaries of the posterior vectors v (features x 2): mean vector,
+## its angle with a delta-method interval, and a competitive test against
+## the mean of all features whose null variance adds the covariance of
+## correlated noise, sum_{i != j} rho_ij A_i A_j' / m^2, computed as
+## sum_k B_k B_k' - sum_i A_i A_i' with B_k = sum_i r_ik A_i.
+.shiftSets <- function(sets, ids, use, v, A, E, P, center, minSize, level) {
+  idx <- lapply(sets, function(s) {
+    if (is.character(s)) unique(stats::na.omit(match(s, ids))) else unique(stats::na.omit(match(s, use)))
+  })
+  idx <- idx[lengths(idx) >= minSize]
+  if (!length(idx)) {
+    return(NULL)
+  }
+  rw <- function(x) (x - center + P / 2) %% P - P / 2 + center
+  mu <- colMeans(v)
+  Vall <- stats::cov(v)
+  K2 <- dim(A)[3]
+  z <- stats::qnorm(1 - (1 - level) / 2)
+  st <- t(vapply(idx, function(i) {
+    m <- length(i)
+    Ai <- A[i, , , drop = FALSE]
+    B <- crossprod(E[i, , drop = FALSE], matrix(Ai, m)) # samples x (2 * 2K)
+    B <- array(B, c(nrow(B), 2, K2))
+    tot <- matrix(0, 2, 2)
+    dia <- matrix(0, 2, 2)
+    for (k in seq_len(K2)) {
+      tot <- tot + crossprod(B[, , k])
+      dia <- dia + crossprod(Ai[, , k])
+    }
+    off <- (tot - dia) / m^2
+    V0 <- Vall / m + off
+    vb <- colMeans(v[i, , drop = FALSE])
+    d <- vb - mu
+    stat <- drop(crossprod(d, solve(V0, d)))
+    Vs <- (if (m > 2) stats::cov(v[i, , drop = FALSE]) else Vall) / m + off
+    g <- c(-vb[2], vb[1]) / sum(vb^2)
+    se <- sqrt(max(drop(crossprod(g, Vs %*% g)), 0)) * P / (2 * pi)
+    th <- rw(atan2(vb[2], vb[1]) * P / (2 * pi))
+    c(
+      m, th, th - z * se, th + z * se, sqrt(sum(vb^2)),
+      sum(diag(V0)) / sum(diag(Vall / m)), stat, stats::pchisq(stat, 2, lower.tail = FALSE)
+    )
+  }, numeric(8)))
+  colnames(st) <- c("size", "delta", "lower", "upper", "R", "inflation", "stat", "p")
+  st <- S4Vectors::DataFrame(st, row.names = names(idx))
+  st$q <- stats::p.adjust(st$p, "BH")
+  st
+}

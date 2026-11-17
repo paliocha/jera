@@ -3,6 +3,7 @@
 export(clusterCurves)
 export(compareCurves)
 export(comparePeriods)
+export(curveShift)
 export(curveTimes)
 export(curveUncertainty)
 export(functionalPCA)

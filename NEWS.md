@@ -2,6 +2,28 @@
 
 * Initial Bioconductor submission.
 
+* `curveShift()`: is the second curve the first one shifted in time
+  (optionally rescaled)? Per feature a profile over a grid of shifts of the
+  generalised least squares fit of `c_B = s R(delta) c_A` on the fitted
+  Fourier coefficients (a shift is a rotation of each harmonic): the shift
+  with a profile interval and Wald tests of the shape left after a pure
+  shift and after shift and scale. The distribution of the shifts of all
+  features is estimated by NPMLE over the grid, which uses every feature
+  with its own precision rather than the features called different; the
+  posterior gives each feature's `postDelta`. `sets` (modules, GO terms)
+  get the circular mean of their members' posterior shifts, which ignores
+  each member's own phase and sign, tested against the mean of all
+  features with a null variance that adds the covariance of correlated
+  noise (residual correlations after the group x time cell means, carried
+  to the posterior vectors by their exact derivatives; a sample-level
+  deviation moves the shifts of anti-phased features in opposite
+  directions, so one CAMERA inflation factor does not apply). On null
+  splits of Melica (fake groups within a photoperiod) 38% of co-expression
+  modules had p < 0.05 against random sets and 5% with the correction
+  (GO terms: 14% and 1%). `center` reports shifts within half a
+  period of an expected value. On Melica (LD 16 h vs SD 8 h light), 97% of
+  the change features fit shift and scale, and the shifts are near -6 h.
+
 * A feature whose information matrix is singular (count engines: fitted
   means near zero over much of a group, e.g. a few spikes among zeros) has
   NA covariances. Before, it could still be called `"same"` when its
