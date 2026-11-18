@@ -61,7 +61,9 @@
 #' a point mass (`arrhythmic`), equal curves (`same`), a curve in one
 #' group only (`gain`, `loss`), and changes (`change`): independent curves
 #' and changes of a shared curve (partly shared, rescaled, phase-shifted
-#' by 3 or 6 h), each on a grid of scales. The mixture weights, learned
+#' by 3 or 6 h), each on a grid of scales. No class singles out a basis
+#' coefficient, so moving the origin of time does not change the calls.
+#' The mixture weights, learned
 #' across features, say how often curves are shared, and every feature
 #' gets posterior probabilities of the categories (`pArrhythmic`,
 #' `pSame`, `pGain`, `pLoss`, `pChange`). Each feature's covariance is

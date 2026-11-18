@@ -24,6 +24,24 @@
   period of an expected value. On Melica (LD 16 h vs SD 8 h light), 97% of
   the change features fit shift and scale, and the shifts are near -6 h.
 
+* `method = "mash"`: the calls no longer depend on the origin of time. The
+  prior had rank-one classes along single basis coefficients, e.g. the
+  cosine of the first harmonic alone, which a shift of the time axis turns
+  into other directions; the grid of scales also came from single
+  coordinates. Relabelling the Melica times by 4 h changed 10% of the
+  calls. The classes are now full rank in the curve space and the grid comes
+  from sums over the coordinates; a 4 h relabelling gives the same calls
+  (regression test). On Melica null splits the false DiffR calls fell (K = 2:
+  median 6 to 3.5, at most 14 to 7; K = 1: at most 7 to 0); on simulated
+  data power and the false discovery proportion were unchanged or slightly
+  better; Melica LD vs SD has 7,358 instead of 6,219 DiffR calls.
+
+* `melica`: the sample sheet labels the sampling times in hours since
+  long-day lights on, not in clock time (as the Stipeae data of the same
+  experiment show); `clock` and `ZT` were 4 h early in both photoperiods
+  and are now correct. Differences between the photoperiods are unchanged;
+  peak times are 4 h later than before.
+
 * A feature whose information matrix is singular (count engines: fitted
   means near zero over much of a group, e.g. a few spikes among zeros) has
   NA covariances. Before, it could still be called `"same"` when its

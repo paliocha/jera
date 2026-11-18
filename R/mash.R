@@ -62,7 +62,9 @@
 ## by the ratio of F to chi-square tails far out, up to several-fold at
 ## 20 df, and drown the contrast.
 .tInflate <- function(Z, V, df, nthreads = 1L, D = NULL) {
-  if (is.null(df)) return(V)
+  if (is.null(df)) {
+    return(V)
+  }
   Zw <- Z
   Vw <- V
   if (!is.null(D)) {
@@ -75,7 +77,8 @@
     t(matrix(.cholInverse(Vw, nthreads), R * R)))
   k <- W / stats::qchisq(
     stats::pf(W / R, R, df, lower.tail = FALSE, log.p = TRUE),
-    R, lower.tail = FALSE, log.p = TRUE
+    R,
+    lower.tail = FALSE, log.p = TRUE
   )
   V * rep(ifelse(is.finite(k) & k > 1, k, 1), each = ncol(Z)^2)
 }
@@ -152,9 +155,12 @@
   pats <- .setPartitions(G)
   nb <- vapply(pats, max, 0L)
   Pm <- lapply(pats, function(p) outer(p, p, "==") * outer(p > 0, p > 0))
-  base <- c(list(S), lapply(seq_len(K), function(i) `[<-`(O, i, i, 1)))
-  Ul <- unlist(lapply(base, function(B) lapply(Pm, kronecker, B)), recursive = FALSE)
-  pat <- rep(seq_along(pats), length(base))
+  ## no rank-one components along single coefficients: for a Fourier basis
+  ## they made the calls depend on the origin of time (relabelling Melica by
+  ## 4 h changed 10% of them), and leaving them out also gave fewer false
+  ## calls on null splits and as many true calls in simulations
+  Ul <- lapply(Pm, kronecker, S)
+  pat <- seq_along(pats)
   ## changes of a shared curve: partly shared (patterns of two or more
   ## curves), rescaled and phase-shifted (the second of two curves)
   for (r in c(0.5, 0.9)) {
@@ -179,11 +185,17 @@
   }
   ## the five categories of the pair (groups 1 and 2) for each pattern
   pairCat <- vapply(pats, function(p) {
-    if (p[1] == 0 && p[2] == 0) "arrhythmic"
-    else if (p[1] == p[2]) "same"
-    else if (p[1] == 0) "gain"
-    else if (p[2] == 0) "loss"
-    else "change"
+    if (p[1] == 0 && p[2] == 0) {
+      "arrhythmic"
+    } else if (p[1] == p[2]) {
+      "same"
+    } else if (p[1] == 0) {
+      "gain"
+    } else if (p[2] == 0) {
+      "loss"
+    } else {
+      "change"
+    }
   }, "")
   cls <- pairCat[pat]
   ## the null set: all groups share one curve (pattern 1)
@@ -349,8 +361,12 @@
   ok <- rowSums(is.finite(Z)) == R & rowSums(is.finite(S)) == R
   Zo <- Z[ok, , drop = FALSE]
   So <- S[ok, , drop = FALSE]
-  gmin <- min(So) / 10
-  gmax <- if (all(Zo^2 <= So^2)) 8 * gmin else 2 * sqrt(max(Zo^2 - So^2))
+  ## the grid of scales from rotation-invariant sizes (sums over the
+  ## coordinates), so that a shift of the time origin leaves it unchanged
+  s2 <- rowSums(So^2)
+  z2 <- rowSums(Zo^2)
+  gmin <- sqrt(min(s2) / R) / 10
+  gmax <- if (all(z2 <= s2)) 8 * gmin else 2 * sqrt(max(z2 - s2))
   grid <- sqrt(2)^(-ceiling(log2(gmax / gmin) / log2(sqrt(2))):0) * gmax
   Ulist <- lapply(Ulist, function(u) u / max(diag(u)))
   U <- c(list(matrix(0, R, R)), unlist(lapply(grid^2, function(g) {

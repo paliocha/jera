@@ -268,7 +268,12 @@ test_that("compiled mixture fit reproduces mashr::mash", {
     V = array(apply(V, 3, stats::cov2cor), c(R, R, J))
   )
   U <- mashr::cov_canonical(d, c("identity", "singletons"))
-  m <- mashr::mash(d, U, algorithm.version = "R", verbose = FALSE)
+  ## the grid of scales of .mixFit (from sums over the coordinates)
+  s2 <- rowSums(S^2)
+  gmax <- 2 * sqrt(max(rowSums(B^2) - s2))
+  gmin <- sqrt(min(s2) / R) / 10
+  grid <- sqrt(2)^(-ceiling(log2(gmax / gmin) / log2(sqrt(2))):0) * gmax
+  m <- mashr::mash(d, U, grid = grid, algorithm.version = "R", verbose = FALSE)
   f <- .mixFit(B, V, U, calibrate = FALSE)
   expect_equal(f$lfdr, unname(m$posterior_weights[, "null"]), tolerance = 1e-6)
   expect_equal(f$posteriorMean, m$result$PosteriorMean,
@@ -627,17 +632,18 @@ test_that("a degraded library is flagged by its residual profile", {
 
 test_that("mash results are those of the inline coordinate code", {
   ## reference values from before .curveCoords, .tInflate and
-  ## .shiftMatrix were extracted from .mashJoint
+  ## .shiftMatrix were extracted from .mashJoint, updated when the
+  ## single-coefficient classes were dropped and the grid made invariant
   set.seed(1)
   res <- suppressMessages(compareCurves(simulateCurves(150), groupVariance = FALSE))
   m <- S4Vectors::metadata(res)$mash
   expect_equal(as.vector(m$pi), c(
-    0, 0.72, 0.0685190133, 0.0769349880, 0.1345459986
+    0.5006656733, 0.2193343267, 0.0684406766, 0.0766566135, 0.1349027100
   ), tolerance = 1e-8)
-  expect_equal(sum(res$l2Shrunk, na.rm = TRUE), 34.4279886425, tolerance = 1e-8)
-  expect_equal(sum(m$lfsr, na.rm = TRUE), 10000.4373104048, tolerance = 1e-8)
+  expect_equal(sum(res$l2Shrunk, na.rm = TRUE), 34.3677044464, tolerance = 1e-8)
+  expect_equal(sum(m$lfsr, na.rm = TRUE), 9994.6286507576, tolerance = 1e-8)
   expect_equal(
-    sum(abs(m$posteriorDiff), na.rm = TRUE), 61.8476219343,
+    sum(abs(m$posteriorDiff), na.rm = TRUE), 62.1505570749,
     tolerance = 1e-8
   )
 })
@@ -773,4 +779,15 @@ test_that("rotation set test finds DiffR sets and keeps its level", {
   t2 <- SummarizedExperiment::rowData(se2)$truth
   rs2 <- rotationSets(r2, split(rownames(se2), t2), nrot = 99)
   expect_lt(rs2$p[rs2$set == "change"], 0.05)
+})
+
+test_that("mash calls do not depend on the origin of time", {
+  set.seed(3)
+  se <- simulateCurves(600, times = seq(0, 20, 4), nRep = 3)
+  a <- suppressWarnings(compareCurves(se, basis = timeBasis("fourier", K = 2, period = 24)))
+  se$time <- (se$time + 4) %% 24
+  b <- suppressWarnings(compareCurves(se, basis = timeBasis("fourier", K = 2, period = 24)))
+  expect_identical(a$category, b$category)
+  expect_equal(a$qDiff, b$qDiff, tolerance = 1e-8)
+  expect_equal((b$peakA - a$peakA) %% 24, rep(4, nrow(a)), tolerance = 1e-6, ignore_attr = TRUE)
 })
