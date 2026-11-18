@@ -13,13 +13,16 @@ m <- read.delim(file.path(d, "counts/sample_metadata_full.tsv"))
 m <- m[!is.na(m$ZT) & !m$sample_id %in% c("M06", "M24"), ] # QC outliers
 ## both photoperiods are centred on noon (Paliocha et al., Stipeae
 ## photoperiod experiment): lights on 04:00-20:00 (LD), 08:00-16:00 (SD);
-## the sampling labels (3, 7, ..., 23) are clock times
+## the sampling labels in the metadata (3, 7, ..., 23) are hours since LD
+## lights on (04:00), not clock times: clock = label + 4, as in the Stipeae
+## data of the same experiment (LHY then peaks at dawn in LD, as in Nassella
+## and Oloptum from the same chambers)
 lightsOn <- c(LD = 4, SD = 8)
 lightsOff <- c(LD = 20, SD = 16)
 cd <- DataFrame(
   photoperiod = factor(m$condition, c("LD", "SD")),
-  clock = m$ZT,
-  ZT = (m$ZT - lightsOn[m$condition]) %% 24,
+  clock = (m$ZT + 4) %% 24,
+  ZT = (m$ZT + 4 - lightsOn[m$condition]) %% 24,
   chamber = factor(m$chamber), block = factor(m$block),
   samplingDate = as.Date(m$sampling_date), RIN = m$RIN,
   row.names = m$sample_id

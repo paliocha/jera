@@ -9,7 +9,8 @@
 #' 04:00-20:00 in LD and 08:00-16:00 in SD, in `metadata()$lightsOn` and
 #' `$lightsOff` as clock times), as in the Stipeae experiment of the same
 #' study, and plants were sampled at the same clock times (03:00 to 23:00
-#' every 4 h). `ZT` aligns lights on (ZT0) in both photoperiods; lights
+#' every 4 h; the sample sheet labels these times in hours since LD lights
+#' on, 4 h less). `ZT` aligns lights on (ZT0) in both photoperiods; lights
 #' go off at ZT16 in LD and ZT8 in SD. The time axis decides what counts
 #' as the same rhythm: on `ZT` a gene that tracks dawn has the same curve
 #' in both photoperiods, one that tracks noon peaks 4 h and one that
