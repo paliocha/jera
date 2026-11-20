@@ -37,8 +37,11 @@ not detected.}
 
 \item{time, group, batch}{Names of \code{colData} columns: numeric sampling
 time, a grouping of two or more levels, and
-an optional batch factor. The batch may be nested in the groups,
-e.g. individuals sampled at every time (as fixed effects).
+optional nuisance covariates. \code{batch} may name several columns:
+a factor enters as a batch effect and may be nested in the groups,
+e.g. individuals sampled at every time (as fixed effects); a
+numeric column (e.g. genetic principal components) enters centred,
+so the curves are those of a sample at its mean.
 Without \code{individual}, every column is taken to come from a
 different individual (a cross-sectional design).}
 
@@ -275,10 +278,24 @@ prior is a mixture whose covariance classes are the five categories:
 a point mass (\code{arrhythmic}), equal curves (\code{same}), a curve in one
 group only (\code{gain}, \code{loss}), and changes (\code{change}): independent curves
 and changes of a shared curve (partly shared, rescaled, phase-shifted
-by 3 or 6 h), each on a grid of scales. The mixture weights, learned
+by 3 or 6 h), each on a grid of scales. No class singles out a basis
+coefficient, so moving the origin of time does not change the calls.
+The mixture weights, learned
 across features, say how often curves are shared, and every feature
 gets posterior probabilities of the categories (\code{pArrhythmic},
-\code{pSame}, \code{pGain}, \code{pLoss}, \code{pChange}). Each feature's covariance is
+\code{pSame}, \code{pGain}, \code{pLoss}, \code{pChange}). Whether the curves differ is
+decided by a second mixture on the change of the curves alone (as
+mashr's analysis of deviations from a common baseline; the likelihood
+of error contrasts, Patterson and Thompson 1971): the change with its
+own covariance, against the joint prior classes projected on it. The
+joint fit only splits each side into arrhythmic or same, and gain, loss
+or change. The joint fit weighs one group's covariance against the
+other's, and where one group's curves are noisier than their
+covariance says and the other's quieter (shared deviations of a few
+samples, nuisance covariates with high leverage), it read the excess as
+a rescaled curve and called thousands of features in null splits whose
+change was unremarkable; the covariance of the change stays right then.
+Each feature's covariance is
 estimated, so its statistics are heavier-tailed than normal, most with
 few replicates: it is inflated so that the Wald statistic for no time
 variation matches the exact test (as mashr does with
@@ -458,8 +475,9 @@ of shared, separate and flat curves, the set partitions enumerated by
 dryR (Weger et al. 2021; 5 patterns for two groups, 15 for three, 52
 for four), with the same changes of a shared curve between two curves.
 The five categories of the pair are read off the joint posterior.
-\code{qDiffAny} is the Bayesian FDR of any difference among the groups (not
-all flat and not all one curve), and \code{pattern} the most probable
+\code{qDiffAny} is the Bayesian FDR of any difference among the groups (a
+change of any curve against the first, from the mixture on those
+changes), and \code{pattern} the most probable
 pattern, with the probabilities of all patterns in
 \code{metadata(res)$mash$patterns} and their prior weights in
 \code{metadata(res)$mash$patternPi}. With \code{"test"}, \code{pDiffAny} and
@@ -591,6 +609,9 @@ experiments. PNAS 107:9546-9551.
 Urbut SM, Wang G, Carbonetto P, Stephens M (2019). Flexible
 statistical methods for estimating and testing effects in genomic
 studies with multiple conditions. Nat Genet 51:187-195.
+
+Patterson HD, Thompson R (1971). Recovery of inter-block information
+when block sizes are unequal. Biometrika 58:545-554.
 
 Risso D, Ngai J, Speed TP, Dudoit S (2014). Normalization of
 RNA-seq data using factor analysis of control genes or samples.

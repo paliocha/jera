@@ -66,7 +66,19 @@
 #' The mixture weights, learned
 #' across features, say how often curves are shared, and every feature
 #' gets posterior probabilities of the categories (`pArrhythmic`,
-#' `pSame`, `pGain`, `pLoss`, `pChange`). Each feature's covariance is
+#' `pSame`, `pGain`, `pLoss`, `pChange`). Whether the curves differ is
+#' decided by a second mixture on the change of the curves alone (as
+#' mashr's analysis of deviations from a common baseline; the likelihood
+#' of error contrasts, Patterson and Thompson 1971): the change with its
+#' own covariance, against the joint prior classes projected on it. The
+#' joint fit only splits each side into arrhythmic or same, and gain, loss
+#' or change. The joint fit weighs one group's covariance against the
+#' other's, and where one group's curves are noisier than their
+#' covariance says and the other's quieter (shared deviations of a few
+#' samples, nuisance covariates with high leverage), it read the excess as
+#' a rescaled curve and called thousands of features in null splits whose
+#' change was unremarkable; the covariance of the change stays right then.
+#' Each feature's covariance is
 #' estimated, so its statistics are heavier-tailed than normal, most with
 #' few replicates: it is inflated so that the Wald statistic for no time
 #' variation matches the exact test (as mashr does with
@@ -246,8 +258,9 @@
 #' dryR (Weger et al. 2021; 5 patterns for two groups, 15 for three, 52
 #' for four), with the same changes of a shared curve between two curves.
 #' The five categories of the pair are read off the joint posterior.
-#' `qDiffAny` is the Bayesian FDR of any difference among the groups (not
-#' all flat and not all one curve), and `pattern` the most probable
+#' `qDiffAny` is the Bayesian FDR of any difference among the groups (a
+#' change of any curve against the first, from the mixture on those
+#' changes), and `pattern` the most probable
 #' pattern, with the probabilities of all patterns in
 #' `metadata(res)$mash$patterns` and their prior weights in
 #' `metadata(res)$mash$patternPi`. With `"test"`, `pDiffAny` and
@@ -287,8 +300,11 @@
 #'     not detected.
 #' @param time,group,batch Names of `colData` columns: numeric sampling
 #'     time, a grouping of two or more levels, and
-#'     an optional batch factor. The batch may be nested in the groups,
-#'     e.g. individuals sampled at every time (as fixed effects).
+#'     optional nuisance covariates. `batch` may name several columns:
+#'     a factor enters as a batch effect and may be nested in the groups,
+#'     e.g. individuals sampled at every time (as fixed effects); a
+#'     numeric column (e.g. genetic principal components) enters centred,
+#'     so the curves are those of a sample at its mean.
 #'     Without `individual`, every column is taken to come from a
 #'     different individual (a cross-sectional design).
 #' @param techRep Optional `colData` column identifying the biological
@@ -536,6 +552,9 @@
 #'     statistical methods for estimating and testing effects in genomic
 #'     studies with multiple conditions. Nat Genet 51:187-195.
 #'
+#'     Patterson HD, Thompson R (1971). Recovery of inter-block information
+#'     when block sizes are unequal. Biometrika 58:545-554.
+#'
 #'     Risso D, Ngai J, Speed TP, Dudoit S (2014). Normalization of
 #'     RNA-seq data using factor analysis of control genes or samples.
 #'     Nat Biotechnol 32:896-902.
@@ -626,6 +645,11 @@ compareCurves <- function(
   if (nlevels(g) < 2L || anyNA(g)) {
     stop("colData column '", group, "' must have two or more levels")
   }
+  for (v in batch) {
+    if (is.null(cd[[v]]) || anyNA(cd[[v]])) {
+      stop("colData column '", v, "' must exist without NAs")
+    }
+  }
   contrast <- contrast %||% levels(g)[1:2]
   if (length(contrast) != 2L || !all(contrast %in% levels(g)) ||
     contrast[1] == contrast[2]) {
@@ -656,9 +680,11 @@ compareCurves <- function(
     if (any(rowSums(table(id, g) > 0) > 1)) {
       stop("individuals must be nested in the groups")
     }
-    if (!is.null(batch) && nlevels(id) == nlevels(factor(cd[[batch]])) &&
-      nlevels(interaction(id, cd[[batch]], drop = TRUE)) == nlevels(id)) {
-      stop("'batch' must not be the same factor as 'individual'")
+    for (v in batch) {
+      if (!is.numeric(cd[[v]]) && nlevels(id) == nlevels(factor(cd[[v]])) &&
+        nlevels(interaction(id, cd[[v]], drop = TRUE)) == nlevels(id)) {
+        stop("'batch' must not be the same factor as 'individual'")
+      }
     }
     if (nlevels(id) < 3L) {
       stop("random individual curves need at least three individuals")
@@ -676,9 +702,7 @@ compareCurves <- function(
       d <- edgeR::DGEList(y[edgeR::filterByExpr(y, group = g), , drop = FALSE])
       edgeR::cpm(edgeR::normLibSizes(d), log = TRUE, prior.count = 2)
     }
-    Xb <- if (!is.null(batch)) {
-      stats::model.matrix(~ factor(cd[[batch]]))[, -1, drop = FALSE]
-    }
+    Xb <- .batchCols(cd, batch)
     if (trend) Xb <- cbind(Xb, .trendCols(tt, g))
     basis$K <- .autoHarmonics(basis, La, tt, g, Xb)
     harmonics <- list(K = as.integer(basis$K), share = attr(basis$K, "share"))
@@ -731,9 +755,7 @@ compareCurves <- function(
     X <- cbind(X, Xk)
   }
   if (!is.null(batch)) {
-    b <- factor(cd[[batch]])
-    Xb <- stats::model.matrix(~b)[, -1, drop = FALSE]
-    colnames(Xb) <- paste0("batch", levels(b)[-1])
+    Xb <- .batchCols(cd, batch)
     X <- cbind(X, Xb)
     ## a batch nested in the groups (e.g. individuals sampled at every
     ## time) shares one contrast per group with the group effect: drop the
@@ -770,7 +792,7 @@ compareCurves <- function(
     } else {
       edgeR::cpm(edgeR::normLibSizes(edgeR::DGEList(y)), log = TRUE, prior.count = 2)
     },
-    paste(tt, g, if (!is.null(batch)) cd[[batch]]), X,
+    do.call(paste, c(list(tt, g), lapply(batch, function(v) if (!is.numeric(cd[[v]])) cd[[v]]))), X,
     k = if (isFALSE(ruv) || (identical(ruv, "auto") && method != "mash")) 0L else ruv
   )
   if (identical(ruv, "auto") && method != "mash") {
@@ -1489,4 +1511,24 @@ compareCurves <- function(
   } else {
     seq(0, basis$period, length.out = ngrid + 1)[-(ngrid + 1)]
   }
+}
+
+## Nuisance columns of the design from the batch columns of colData: a factor
+## (or character) gives treatment-coded indicators, a numeric column (e.g.
+## genetic principal components) enters centred, so curves are drawn at the
+## reference level of each factor and the mean of each covariate
+.batchCols <- function(cd, batch) {
+  if (is.null(batch)) {
+    return(NULL)
+  }
+  do.call(cbind, lapply(batch, function(v) {
+    x <- cd[[v]]
+    if (is.numeric(x)) {
+      return(matrix(x - mean(x), ncol = 1L, dimnames = list(NULL, paste0("batch", v))))
+    }
+    b <- factor(x)
+    m <- stats::model.matrix(~b)[, -1, drop = FALSE]
+    colnames(m) <- paste0("batch", if (length(batch) > 1L) paste0(v, "_"), levels(b)[-1])
+    m
+  }))
 }

@@ -490,6 +490,30 @@ test_that("a batch nested in the groups is fitted, not rejected", {
   expect_gt(mean(res$category == SummarizedExperiment::rowData(se)$truth), 0.7)
 })
 
+test_that("numeric batch covariates are fitted centred, next to factors", {
+  set.seed(19)
+  se <- simulateCurves(300, nRep = 3)
+  ## a genetic score confounded with time: shifts expression of every
+  ## feature by its own loading
+  gs <- ifelse(se$time %% 24 < 12, 1, -1) + stats::rnorm(ncol(se), sd = 0.3)
+  y <- SummarizedExperiment::assay(se)
+  lo <- stats::rnorm(nrow(se), sd = 0.8)
+  SummarizedExperiment::assay(se) <- matrix(stats::rpois(length(y), y * exp(outer(lo, gs))), nrow(y), dimnames = dimnames(y))
+  se$gs <- gs
+  se$f <- factor(rep_len(c("a", "b"), ncol(se)))
+  truth <- SummarizedExperiment::rowData(se)$truth
+  r0 <- compareCurves(se)
+  r1 <- compareCurves(se, batch = "gs")
+  r2 <- compareCurves(se, batch = c("gs", "f"))
+  cn <- colnames(S4Vectors::metadata(r2)$coef)
+  expect_true(all(c("batchgs", "batchf_b") %in% cn))
+  expect_gt(mean(r1$category == truth), mean(r0$category == truth) + 0.1)
+  ## one factor given alone keeps its old column names
+  r3 <- compareCurves(se, batch = "f")
+  expect_true("batchb" %in% colnames(S4Vectors::metadata(r3)$coef))
+  expect_error(compareCurves(se, batch = "nope"), "must exist")
+})
+
 test_that("K = 'auto' keeps one harmonic for cosines and adds one for square waves", {
   set.seed(18)
   se <- simulateCurves(400)
@@ -633,19 +657,69 @@ test_that("a degraded library is flagged by its residual profile", {
 test_that("mash results are those of the inline coordinate code", {
   ## reference values from before .curveCoords, .tInflate and
   ## .shiftMatrix were extracted from .mashJoint, updated when the
-  ## single-coefficient classes were dropped and the grid made invariant
+  ## single-coefficient classes were dropped and the grid made invariant,
+  ## and when same/differ moved to the mixture on the change alone
   set.seed(1)
   res <- suppressMessages(compareCurves(simulateCurves(150), groupVariance = FALSE))
   m <- S4Vectors::metadata(res)$mash
   expect_equal(as.vector(m$pi), c(
     0.5006656733, 0.2193343267, 0.0684406766, 0.0766566135, 0.1349027100
   ), tolerance = 1e-8)
-  expect_equal(sum(res$l2Shrunk, na.rm = TRUE), 34.3677044464, tolerance = 1e-8)
-  expect_equal(sum(m$lfsr, na.rm = TRUE), 9994.6286507576, tolerance = 1e-8)
+  expect_equal(sum(res$l2Shrunk, na.rm = TRUE), 34.3239512844, tolerance = 1e-8)
+  expect_equal(sum(m$lfsr, na.rm = TRUE), 10179.0947824954, tolerance = 1e-8)
   expect_equal(
-    sum(abs(m$posteriorDiff), na.rm = TRUE), 62.1505570749,
+    sum(abs(m$posteriorDiff), na.rm = TRUE), 62.0997301935,
     tolerance = 1e-8
   )
+})
+
+test_that("mash decides same or different on the change, not on the group blocks", {
+  ## one curve per feature in both groups; A noisier than the pooled
+  ## variance says and B quieter. The joint mixture read the excess as a
+  ## rescaled curve (hundreds of false calls); the contrast mixture does not
+  set.seed(1)
+  J <- 2000
+  tt <- rep(seq(0, 22, by = 2), each = 2)
+  t2 <- c(tt, tt)
+  g <- factor(rep(c("A", "B"), each = length(tt)))
+  amp <- rbinom(J, 1, 0.4) * runif(J, 0.2, 1)
+  m <- 6 + amp * cos(2 * pi * (outer(rep(1, J), t2) - runif(J, 0, 24)) / 24)
+  s <- 0.3 * ifelse(g == "A", sqrt(1.7), sqrt(0.55))
+  y <- m + matrix(rnorm(length(m)), J) * rep(s, each = J)
+  se <- SummarizedExperiment::SummarizedExperiment(list(logcpm = y),
+    colData = S4Vectors::DataFrame(time = t2, group = g)
+  )
+  r <- suppressWarnings(compareCurves(se,
+    engine = "limma", groupVariance = FALSE,
+    basis = timeBasis("fourier", K = 2, period = 24)
+  ))
+  expect_lte(sum(r$category %in% c("change", "gain", "loss")), 3)
+  expect_gt(sum(r$category == "same"), 500)
+})
+
+test_that("mash calls a change confined to one harmonic", {
+  set.seed(7)
+  tt <- rep(seq(0, 20, by = 4), each = 3)
+  g <- factor(rep(c("A", "B"), each = length(tt)), c("A", "B"))
+  t2 <- c(tt, tt)
+  J <- 2000
+  m <- 6 + cos(2 * pi * (outer(rep(1, J), t2) - runif(J, 0, 24)) / 24)
+  ## 30%: B adds a second harmonic, the first unchanged
+  ch <- seq_len(J) <= 0.3 * J
+  a2 <- ifelse(ch, runif(J, 0.3, 0.6), 0)
+  m <- m + outer(a2, as.numeric(g == "B")) *
+    cos(4 * pi * (outer(rep(1, J), t2) - runif(J, 0, 12)) / 24)
+  y <- m + matrix(rnorm(length(m), sd = 0.3), J)
+  se <- SummarizedExperiment::SummarizedExperiment(list(logcpm = y),
+    colData = S4Vectors::DataFrame(time = t2, group = g)
+  )
+  r <- suppressWarnings(compareCurves(se,
+    engine = "limma", basis = timeBasis("fourier", K = 2, period = 24)
+  ))
+  d <- r$category %in% c("change", "gain", "loss")
+  ## without the one-harmonic classes: 251 of 600 (1 false)
+  expect_gte(sum(d & ch), 265)
+  expect_lte(sum(d & !ch), 3)
 })
 
 test_that("plotCurves takes main and axis labels from the user", {

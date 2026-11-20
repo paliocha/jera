@@ -123,6 +123,34 @@
   paste(c(b, if (any(p == 0)) paste(glev[p == 0], "flat")), collapse = ", ")
 }
 
+## The mixture on changes of the curves alone: the contrasts z D with their
+## covariance t(D) V D, inflated on their own Wald statistic, and the joint
+## prior covariances projected on them (t(D) U D; those of a shared curve
+## vanish into the point mass). As mashr's analysis of deviations from a
+## common baseline: the likelihood of the error contrasts, which assumes
+## nothing about the shared curve (Patterson and Thompson 1971; Harville
+## 1974).
+.mashContrast <- function(Z, V, D, Ul, df, nthreads = 1L, harm = 0L) {
+  Zd <- Z %*% D
+  Vd <- aperm(.sandwich(aperm(V, c(3, 1, 2)), t(D)), c(2, 3, 1))
+  Ud <- lapply(Ul, function(u) crossprod(D, u %*% D))
+  Ud <- lapply(Ud[vapply(Ud, function(u) max(diag(u)) > 1e-8, TRUE)], function(u) u / max(diag(u)))
+  ## changes in one harmonic only (harm: harmonics per curve, coordinates
+  ## cos1..cosH, sin1..sinH): the projector on (cos h, sin h), invariant to
+  ## the origin of time. A change confined to one harmonic was otherwise
+  ## spread over full-rank classes and often called same (7-11% more calls
+  ## on the Stipeae and Melica LD vs SD fits, 35 -> 38 false calls on their
+  ## 36 null splits)
+  if (harm > 1L) {
+    Ud <- c(Ud, lapply(seq_len(harm), function(h) {
+      kronecker(diag(ncol(D) %/% (2L * harm)), diag(as.numeric(seq_len(2L * harm) %in% c(h, harm + h))))
+    }))
+  }
+  .mixFit(Zd, .tInflate(Zd, Vd, df, nthreads), Ud[!duplicated(lapply(Ud, round, 8))],
+    nthreads = nthreads
+  )
+}
+
 ## Joint multivariate adaptive shrinkage of all group curves. Each
 ## feature's curves are expressed in L2-orthonormal coordinates with
 ## their own error covariance, and the prior is a mixture whose
@@ -206,24 +234,37 @@
   prob[m$idx, ] <- vapply(lev, function(l) {
     rowSums(m$W[, comp == l, drop = FALSE])
   }, numeric(length(m$idx)))
-  post <- m$posteriorMean
-  dpost <- post[, K + seq_len(K), drop = FALSE] - post[, seq_len(K), drop = FALSE]
+  ## whether the pair's curves differ is decided on their change z_B - z_A
+  ## alone. The joint fit weighs each group's covariance against the
+  ## other's: where a group's curve is noisier than its covariance says and
+  ## the other's quieter (few replicates per time, unequal individuals,
+  ## nuisance covariates), it read the excess as a rescaled curve and called
+  ## thousands of features in null splits whose own change was unremarkable.
+  ## The covariance of the change stays right then (as a pooled variance
+  ## does for a balanced comparison). The joint fit splits each side:
+  ## arrhythmic or same, and gain, loss or change.
+  md <- .mashContrast(
+    Z, cc$V, rbind(-S, S, matrix(0, (G - 2L) * K, K)), Ul, fit$df, nthreads, if (basis$type == "fourier") K %/% 2L else 0L
+  )
+  share <- function(p, total) {
+    w <- p / rowSums(p)
+    w[is.nan(w)] <- 1 / ncol(p)
+    w * total
+  }
+  prob[] <- cbind(share(prob[, 1:2], md$lfdr), share(prob[, 3:5], 1 - md$lfdr))
+  dpost <- md$posteriorMean
   ## local false sign rate of the centred change curve of the pair over
-  ## the grid: d(t) = h(t)' (z_B - z_A), h(t) = (phi(t) - mean phi) G^(-1/2)
+  ## the grid: d(t) = h(t)' d, h(t) = (phi(t) - mean phi) G^(-1/2)
   tg <- .grid(basis, ngrid)
   H <- sweep(.evalBasis(basis, tg), 2, gr$m) %*% gr$Ghi
   ## and the probability that it exceeds delta in size (Morris et al. 2008)
   lfsr <- exceed <- matrix(NA_real_, nrow(Z), length(tg),
     dimnames = list(rownames(Z), NULL)
   )
-  lf <- .mixLfsr(
-    m$Zu, m$Vu, m$U, m$W,
-    cbind(-H, H, matrix(0, nrow(H), (G - 2L) * K)), delta, nthreads
-  )
-  lfsr[m$idx, ] <- lf$lfsr
-  exceed[m$idx, ] <- lf$exceed
-  dGrid <- matrix(NA_real_, nrow(Z), length(tg))
-  dGrid[m$idx, ] <- dpost[m$idx, , drop = FALSE] %*% t(H)
+  lf <- .mixLfsr(md$Zu, md$Vu, md$U, md$W, H, delta, nthreads)
+  lfsr[md$idx, ] <- lf$lfsr
+  exceed[md$idx, ] <- lf$exceed
+  dGrid <- dpost %*% t(H)
   out <- list(
     prob = prob, l2Shrunk = sqrt(rowSums(dpost^2)), lfsr = lfsr, tg = tg,
     dGrid = dGrid,
@@ -245,8 +286,11 @@
     }, numeric(length(m$idx)))
     out$mash$patterns <- pp
     out$mash$patternPi <- tapply(m$pi, factor(po, seq_along(plab) - 1L, plab), sum)
-    ## no difference among the groups: all flat or all one curve
-    out$nullAny <- pp[, 1] + pp[, 2]
+    ## no difference among the groups: no change of any curve against the
+    ## first
+    out$nullAny <- .mashContrast(
+      Z, cc$V, kronecker(rbind(-1, diag(G - 1L)), S), Ul, fit$df, nthreads, if (basis$type == "fourier") K %/% 2L else 0L
+    )$lfdr
   }
   if (G > 5L) {
     warning(sprintf("%d groups give %d patterns of shared curves: the mixture is large and slow", G, length(pats) + 1L), call. = FALSE)

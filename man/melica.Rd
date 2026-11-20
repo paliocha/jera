@@ -32,7 +32,8 @@ one plant per library. Both photoperiods are centred on noon (lights on
 04:00-20:00 in LD and 08:00-16:00 in SD, in \code{metadata()$lightsOn} and
 \verb{$lightsOff} as clock times), as in the Stipeae experiment of the same
 study, and plants were sampled at the same clock times (03:00 to 23:00
-every 4 h). \code{ZT} aligns lights on (ZT0) in both photoperiods; lights
+every 4 h; the sample sheet labels these times in hours since LD lights
+on, 4 h less). \code{ZT} aligns lights on (ZT0) in both photoperiods; lights
 go off at ZT16 in LD and ZT8 in SD. The time axis decides what counts
 as the same rhythm: on \code{ZT} a gene that tracks dawn has the same curve
 in both photoperiods, one that tracks noon peaks 4 h and one that

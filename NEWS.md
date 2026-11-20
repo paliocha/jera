@@ -2,6 +2,36 @@
 
 * Initial Bioconductor submission.
 
+* `method = "mash"` decides whether the curves differ by a second mixture
+  on the change of the curves alone, with the change's own covariance (as
+  mashr's analysis of deviations from a common baseline); the joint fit
+  only splits each side into arrhythmic or same, and gain, loss or change.
+  The joint fit weighed each group's covariance against the other's: where
+  one group's curves were noisier than their covariance said and the
+  other's quieter (shared deviations of a few plants, genetic principal
+  components with high leverage), it read the excess as a rescaled curve.
+  On 36 null splits of Melica, Nassella and Oloptum (with and without
+  genetic PCs) false calls fell from 4,613 (up to 2,001 in one split) to
+  38 (at most 20; `method = "test"` 58, at most 21), and 12-31% fewer
+  calls on the real LD vs SD fits with genetic PCs. Without shared
+  deviations it is more conservative than before: on the 864 fauxseq
+  datasets of Ananthasubramaniam (2026) recall of differential rhythms
+  fell from 0.67 to 0.57 at unchanged precision (0.98), below `"test"`
+  (0.61).
+  `l2Shrunk`, the local false sign rates, `hoursDiff` and `qDiffAny` come
+  from the change mixture. Its prior also has classes of changes in a
+  single harmonic (the pair cos, sin of one frequency, invariant to the
+  origin of time): with two or more harmonics a change of, say, the second
+  harmonic alone was diluted over full-rank classes. These classes add
+  7-11% calls on the real fits and 3 false calls on the null splits;
+  with one harmonic (as in fauxseq) nothing changes. Regression tests.
+
+* `compareCurves(batch =)` may name several `colData` columns and numeric
+  ones: factors enter as batch effects as before, numeric covariates (e.g.
+  genetic principal components) enter centred, so the curves are those of
+  a sample at the covariate means. The same genetic adjustment then works
+  for inbred lines and outbred plants alike.
+
 * `curveShift()`: is the second curve the first one shifted in time
   (optionally rescaled)? Per feature a profile over a grid of shifts of the
   generalised least squares fit of `c_B = s R(delta) c_A` on the fitted
