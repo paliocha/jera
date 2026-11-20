@@ -295,6 +295,14 @@ covariance says and the other's quieter (shared deviations of a few
 samples, nuisance covariates with high leverage), it read the excess as
 a rescaled curve and called thousands of features in null splits whose
 change was unremarkable; the covariance of the change stays right then.
+For two groups the change is judged in the frame of the feature's
+shared curve, estimated under "same curve" and so uncorrelated with the
+change under the null: amplitude and phase changes are fixed directions
+with prior classes of their own, and the mixture weights are learned
+separately for features with and without a shared rhythm (Wald p <
+0.05), as in covariate-weighted testing (Ignatiadis et al. 2016), so
+that an arrhythmic majority does not dilute the prior odds of a change.
+A feature with a singular joint covariance is left undecided.
 Each feature's covariance is
 estimated, so its statistics are heavier-tailed than normal, most with
 few replicates: it is inflated so that the Wald statistic for no time
@@ -609,6 +617,10 @@ experiments. PNAS 107:9546-9551.
 Urbut SM, Wang G, Carbonetto P, Stephens M (2019). Flexible
 statistical methods for estimating and testing effects in genomic
 studies with multiple conditions. Nat Genet 51:187-195.
+
+Ignatiadis N, Klaus B, Zaugg JB, Huber W (2016). Data-driven
+hypothesis weighting increases detection power in genome-scale
+multiple testing. Nat Methods 13:577-580.
 
 Patterson HD, Thompson R (1971). Recovery of inter-block information
 when block sizes are unequal. Biometrika 58:545-554.

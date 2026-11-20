@@ -10,21 +10,25 @@
   one group's curves were noisier than their covariance said and the
   other's quieter (shared deviations of a few plants, genetic principal
   components with high leverage), it read the excess as a rescaled curve.
+  For two groups the change is judged in the frame of each feature's
+  shared curve, estimated under "same curve" and hence uncorrelated with
+  the change under the null (Patterson and Thompson 1971): harmonic by
+  harmonic it is rotated so that amplitude and phase changes are fixed
+  directions with prior classes of their own, and the mixture weights are
+  fitted separately for features with and without a shared rhythm (as
+  covariate-weighted testing, Ignatiadis et al. 2016), so that an
+  arrhythmic majority does not dilute the prior odds of a change. The
+  prior also has classes of changes in a single harmonic. A feature
+  whose joint covariance is singular is left undecided.
   On 36 null splits of Melica, Nassella and Oloptum (with and without
   genetic PCs) false calls fell from 4,613 (up to 2,001 in one split) to
-  38 (at most 20; `method = "test"` 58, at most 21), and 12-31% fewer
-  calls on the real LD vs SD fits with genetic PCs. Without shared
-  deviations it is more conservative than before: on the 864 fauxseq
-  datasets of Ananthasubramaniam (2026) recall of differential rhythms
-  fell from 0.67 to 0.57 at unchanged precision (0.98), below `"test"`
-  (0.61).
+  27 (at most 22; `method = "test"` 58, at most 21), with 7-26% fewer
+  calls on the real LD vs SD fits with genetic PCs. On the 864 fauxseq
+  datasets of Ananthasubramaniam (2026) recall of differential rhythms is
+  unchanged (0.67; macro F1 0.795 vs 0.797) and the realised FDR 0.04
+  at a nominal 0.05 (0.02 before).
   `l2Shrunk`, the local false sign rates, `hoursDiff` and `qDiffAny` come
-  from the change mixture. Its prior also has classes of changes in a
-  single harmonic (the pair cos, sin of one frequency, invariant to the
-  origin of time): with two or more harmonics a change of, say, the second
-  harmonic alone was diluted over full-rank classes. These classes add
-  7-11% calls on the real fits and 3 false calls on the null splits;
-  with one harmonic (as in fauxseq) nothing changes. Regression tests.
+  from the change mixture (in its unrotated frame). Regression tests.
 
 * `compareCurves(batch =)` may name several `colData` columns and numeric
   ones: factors enter as batch effects as before, numeric covariates (e.g.

@@ -722,6 +722,32 @@ test_that("mash calls a change confined to one harmonic", {
   expect_lte(sum(d & !ch), 3)
 })
 
+test_that("mash finds amplitude changes when most features are arrhythmic", {
+  set.seed(11)
+  tt <- rep(seq(0, 20, by = 4), each = 2)
+  g <- factor(rep(c("A", "B"), each = length(tt)), c("A", "B"))
+  t2 <- c(tt, tt)
+  J <- 3000
+  ## 10% rhythmic, half of these 80% larger in B
+  rh <- seq_len(J) <= 300
+  ch <- seq_len(J) <= 150
+  a <- outer(ifelse(rh, 0.8, 0), rep(1, length(t2))) *
+    (1 + outer(0.8 * ch, as.numeric(g == "B")))
+  m <- 6 + a * cos(2 * pi * (outer(rep(1, J), t2) - runif(J, 0, 24)) / 24)
+  y <- m + matrix(rnorm(length(m), sd = 0.4), J)
+  se <- SummarizedExperiment::SummarizedExperiment(list(logcpm = y),
+    colData = S4Vectors::DataFrame(time = t2, group = g)
+  )
+  r <- suppressWarnings(compareCurves(se,
+    engine = "limma", basis = timeBasis("fourier", K = 1, period = 24)
+  ))
+  d <- r$category %in% c("change", "gain", "loss")
+  ## deciding among all features, without the shared-curve frame and the
+  ## rhythm strata: 10 of 150
+  expect_gte(sum(d & ch), 50)
+  expect_lte(sum(d & !ch), 3)
+})
+
 test_that("plotCurves takes main and axis labels from the user", {
   set.seed(1)
   res <- compareCurves(simulateCurves(50), method = "test")

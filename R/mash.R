@@ -146,9 +146,64 @@
       kronecker(diag(ncol(D) %/% (2L * harm)), diag(as.numeric(seq_len(2L * harm) %in% c(h, harm + h))))
     }))
   }
-  .mixFit(Zd, .tInflate(Zd, Vd, df, nthreads), Ud[!duplicated(lapply(Ud, round, 8))],
-    nthreads = nthreads
-  )
+  Ud <- Ud[!duplicated(lapply(Ud, round, 8))]
+  m <- .mixFit(Zd, .tInflate(Zd, Vd, df, nthreads), Ud, nthreads = nthreads)
+  K <- ncol(D)
+  if (harm < 1L || K != 2L * harm || nrow(D) != 2L * K) {
+    return(m)
+  }
+  ## same or different for the pair, decided in the frame of each feature's
+  ## shared curve. Its estimate under "same curve" (generalised least
+  ## squares) is uncorrelated with every error contrast (Patterson and
+  ## Thompson 1971), so under the null it carries no information about the
+  ## change and may orient it and set its prior:
+  ## - harmonic by harmonic the change is rotated so that the shared curve
+  ##   lies along cos: amplitude and phase changes become fixed directions,
+  ##   which the mixture gets as classes;
+  ## - the mixture weights are fitted separately for features with and
+  ##   without a shared rhythm (Wald p < 0.05), as the joint fit judged a
+  ##   difference among rhythmic features, not among all (an arrhythmic
+  ##   majority otherwise dilutes the prior odds of a change: fauxseq
+  ##   recall 0.56, now 0.72; old joint decision 0.70). The posterior
+  ##   change curve and its sign rates stay those of the unrotated mixture.
+  X <- rbind(diag(K), diag(K))
+  Zr <- Zd
+  Vr <- Vd
+  Wm <- rep(NA_real_, nrow(Z))
+  for (j in which(rowSums(is.finite(Z)) == ncol(Z))) {
+    Vi <- tryCatch(solve(V[, , j]), error = function(e) NULL)
+    if (is.null(Vi) || !all(is.finite(Vi))) next
+    Im <- crossprod(X, Vi %*% X)
+    s <- solve(Im, crossprod(X, Vi %*% Z[j, ]))
+    Wm[j] <- drop(crossprod(s, Im %*% s))
+    Rm <- diag(K)
+    for (h in seq_len(harm)) {
+      th <- atan2(s[harm + h], s[h])
+      Rm[c(h, harm + h), c(h, harm + h)] <- matrix(c(cos(th), -sin(th), sin(th), cos(th)), 2L)
+    }
+    Zr[j, ] <- Rm %*% Zd[j, ]
+    Vr[, , j] <- Rm %*% Vd[, , j] %*% t(Rm)
+  }
+  e <- function(i) diag(as.numeric(seq_len(K) %in% i), K)
+  Ur <- c(Ud, list(e(seq_len(harm)), e(harm + seq_len(harm))), if (harm > 1L) lapply(seq_len(K), e))
+  Ur <- Ur[!duplicated(lapply(Ur, round, 8))]
+  Vt <- .tInflate(Zr, Vr, df, nthreads)
+  rh <- stats::pchisq(Wm, K, lower.tail = FALSE) < 0.05
+  lf <- rep(NA_real_, nrow(Z))
+  for (i in list(which(rh), which(!rh))) {
+    if (length(i) >= 50L) {
+      lf[i] <- .mixFit(Zr[i, , drop = FALSE], Vt[, , i, drop = FALSE], Ur, nthreads = nthreads)$lfdr
+    }
+  }
+  ## too few features for a stratum of their own: the pooled rotated fit
+  if (anyNA(lf[!is.na(Wm)])) {
+    i <- which(is.na(lf) & !is.na(Wm))
+    lf[i] <- .mixFit(Zr, Vt, Ur, nthreads = nthreads)$lfdr[i]
+  }
+  ## a singular joint covariance (no shared-curve estimate) leaves the
+  ## difference undecided, as for any untestable difference
+  m$lfdr <- lf
+  m
 }
 
 ## Joint multivariate adaptive shrinkage of all group curves. Each
