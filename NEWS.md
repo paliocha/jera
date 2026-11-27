@@ -2,6 +2,17 @@
 
 * Initial Bioconductor submission.
 
+* New `compareResponses()`: does the curve change from A to B equal the
+  change from C to D? The interaction contrast of a factorial design
+  (photoperiod x genotype, or two species fitted separately with features
+  matched by row names), as a Wald F-test (`"test"`) or as the mash
+  mixture on the contrast in the frame of the shared curve (`"mash"`). In
+  simulations of two experiments x two conditions (3,000 features, 310
+  with a different response) both methods call about 200 of the 310 with
+  4-7 false calls, and null p-values fall below 0.05 in 4.9%. The
+  contrast is additive on the log scale; responses defined as shifts of
+  each line's own curve are compared with `curveShift()`.
+
 * `method = "mash"` decides whether the curves differ by a second mixture
   on the change of the curves alone, with the change's own covariance (as
   mashr's analysis of deviations from a common baseline); the joint fit

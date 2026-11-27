@@ -224,21 +224,9 @@
 ## each feature gets posterior probabilities of the five categories of
 ## the contrast pair (the first two groups) and, with more groups, of the
 ## patterns. cols: the coefficient columns of each group's curve.
-.mashJoint <- function(fit, basis, cols, ngrid, nthreads = 1L, glev = NULL,
-                       delta = 0) {
-  gr <- .centredGram(basis)
-  G <- length(cols)
-  K <- length(cols[[1]])
-  cc <- .curveCoords(fit, kronecker(diag(G), gr$Gh), unlist(cols))
-  Z <- cc$Z
-  ## with random individual curves the uncertainty of the curves is
-  ## modelled and the degrees of freedom are few: inflate from the changes
-  ## z_g - z_A, which the mixture decides on. Without them, matching the
-  ## joint statistic is kept: its extra penalty on strong rhythms absorbs
-  ## sample quirks the model lacks (difference-based inflation raised the
-  ## false calls in real-data null splits from at most 31 to 86 of 20,000)
-  D <- if (!is.null(fit$random$tau2)) kronecker(rbind(-1, diag(G - 1L)), diag(K))
-  V <- .tInflate(Z, cc$V, fit$df, nthreads, D = D)
+## The classes for G curves of K coordinates each (Ul), the pattern of each
+## class (pat, indices into pats = .setPartitions(G)).
+.jointClasses <- function(basis, G, K) {
   O <- matrix(0, K, K)
   S <- diag(K)
   pats <- .setPartitions(G)
@@ -272,6 +260,29 @@
       pat <- c(pat, j)
     }
   }
+  list(Ul = Ul, pat = pat, pats = pats)
+}
+
+.mashJoint <- function(fit, basis, cols, ngrid, nthreads = 1L, glev = NULL,
+                       delta = 0) {
+  gr <- .centredGram(basis)
+  G <- length(cols)
+  K <- length(cols[[1]])
+  cc <- .curveCoords(fit, kronecker(diag(G), gr$Gh), unlist(cols))
+  Z <- cc$Z
+  ## with random individual curves the uncertainty of the curves is
+  ## modelled and the degrees of freedom are few: inflate from the changes
+  ## z_g - z_A, which the mixture decides on. Without them, matching the
+  ## joint statistic is kept: its extra penalty on strong rhythms absorbs
+  ## sample quirks the model lacks (difference-based inflation raised the
+  ## false calls in real-data null splits from at most 31 to 86 of 20,000)
+  D <- if (!is.null(fit$random$tau2)) kronecker(rbind(-1, diag(G - 1L)), diag(K))
+  V <- .tInflate(Z, cc$V, fit$df, nthreads, D = D)
+  S <- diag(K)
+  jc <- .jointClasses(basis, G, K)
+  Ul <- jc$Ul
+  pat <- jc$pat
+  pats <- jc$pats
   ## the five categories of the pair (groups 1 and 2) for each pattern
   pairCat <- vapply(pats, function(p) {
     if (p[1] == 0 && p[2] == 0) {
