@@ -5,3 +5,5 @@
 ^Melica$
 ^inst/bench/ref\.rds$
 ^\.claude$
+^\.github$
+^CONTRIBUTING\.md$
