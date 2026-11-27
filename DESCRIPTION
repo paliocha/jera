@@ -18,6 +18,8 @@ Description: jera (Joint Empirical-Bayes Rhythm Analysis; named after the
     repeatedly sampled plants get their own curves, and unwanted variation
     can be removed (opt-in).
 License: GPL-3
+URL: https://github.com/paliocha/jera
+BugReports: https://github.com/paliocha/jera/issues
 Encoding: UTF-8
 Depends: R (>= 4.6.0)
 Imports:
