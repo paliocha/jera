@@ -78,9 +78,9 @@
 #' samples, nuisance covariates with high leverage), it read the excess as
 #' a rescaled curve and called thousands of features in null splits whose
 #' change was unremarkable; the covariance of the change stays right then.
-#' For two groups the change is judged in the frame of the feature's
-#' shared curve, estimated under "same curve" and so uncorrelated with the
-#' change under the null: amplitude and phase changes are fixed directions
+#' The change is judged in the frame of the shared curve of the groups
+#' it involves (the pair, or all groups for `qDiffAny`), estimated under
+#' "same curve" and so uncorrelated with the change under the null: amplitude and phase changes are fixed directions
 #' with prior classes of their own, and the mixture weights are learned
 #' separately for features with and without a shared rhythm (Wald p <
 #' 0.05), as in covariate-weighted testing (Ignatiadis et al. 2016), so

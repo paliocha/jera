@@ -10,7 +10,7 @@
   one group's curves were noisier than their covariance said and the
   other's quieter (shared deviations of a few plants, genetic principal
   components with high leverage), it read the excess as a rescaled curve.
-  For two groups the change is judged in the frame of each feature's
+  The change is judged in the frame of each feature's
   shared curve, estimated under "same curve" and hence uncorrelated with
   the change under the null (Patterson and Thompson 1971): harmonic by
   harmonic it is rotated so that amplitude and phase changes are fixed
@@ -23,7 +23,14 @@
   On 36 null splits of Melica, Nassella and Oloptum (with and without
   genetic PCs) false calls fell from 4,613 (up to 2,001 in one split) to
   27 (at most 22; `method = "test"` 58, at most 21), with 7-26% fewer
-  calls on the real LD vs SD fits with genetic PCs. On the 864 fauxseq
+  calls on the real LD vs SD fits with genetic PCs. The same holds for
+  more groups, for each pair and for `qDiffAny`: with three groups and 10%
+  of features rhythmic, 214 of 300 simulated phase shifts are called
+  (57 without the frame and strata) and 440 of 600 differences by
+  `qDiffAny` (189), at a realised FDR of 0.02. On 36 null splits into
+  three pseudo-groups (one or two samples per group and time) false calls
+  rose in the thinnest splits (pair calls 327 vs 155 in total, at most
+  239; `method = "test"` up to 10,654 in the same splits). On the 864 fauxseq
   datasets of Ananthasubramaniam (2026) recall of differential rhythms is
   unchanged (0.67; macro F1 0.795 vs 0.797) and the realised FDR 0.04
   at a nominal 0.05 (0.02 before).

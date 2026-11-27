@@ -891,3 +891,32 @@ test_that("mash calls do not depend on the origin of time", {
   expect_equal(a$qDiff, b$qDiff, tolerance = 1e-8)
   expect_equal((b$peakA - a$peakA) %% 24, rep(4, nrow(a)), tolerance = 1e-6, ignore_attr = TRUE)
 })
+
+test_that("mash judges each pair in the shared-curve frame with three groups", {
+  set.seed(2)
+  tt <- rep(seq(0, 20, by = 4), each = 2)
+  g <- factor(rep(c("A", "B", "C"), each = length(tt)))
+  t3 <- rep(tt, 3)
+  J <- 1500
+  ## 10% rhythmic, half of these 4 h later in B
+  rh <- seq_len(J) <= 150
+  ch <- seq_len(J) <= 75
+  sh <- outer(4 * ch, as.numeric(g == "B"))
+  m <- 6 + outer(ifelse(rh, 0.8, 0), rep(1, length(t3))) *
+    cos(2 * pi * (outer(rep(1, J), t3) - runif(J, 0, 24) - sh) / 24)
+  y <- m + matrix(rnorm(length(m), sd = 0.4), J)
+  se <- SummarizedExperiment::SummarizedExperiment(list(logcpm = y),
+    colData = S4Vectors::DataFrame(time = t3, group = g)
+  )
+  r <- suppressWarnings(compareCurves(se,
+    engine = "limma", basis = timeBasis("fourier", K = 1, period = 24)
+  ))
+  d <- r$category %in% c("change", "gain", "loss")
+  q <- r$qDiffAny < 0.05 & !is.na(r$qDiffAny)
+  ## 56 of 75 pair calls and 69 any-difference calls (5 false); without
+  ## the frame and strata about a quarter as many (three-group simulation)
+  expect_gte(sum(d & ch), 40)
+  expect_lte(sum(d & !ch), 3)
+  expect_gte(sum(q & ch), 50)
+  expect_lte(sum(q & !ch), 8)
+})

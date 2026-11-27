@@ -148,11 +148,11 @@
   }
   Ud <- Ud[!duplicated(lapply(Ud, round, 8))]
   m <- .mixFit(Zd, .tInflate(Zd, Vd, df, nthreads), Ud, nthreads = nthreads)
-  K <- ncol(D)
-  if (harm < 1L || K != 2L * harm || nrow(D) != 2L * K) {
+  K <- 2L * harm
+  if (harm < 1L || nrow(D) %% K != 0L || ncol(D) %% K != 0L) {
     return(m)
   }
-  ## same or different for the pair, decided in the frame of each feature's
+  ## same or different, decided in the frame of each feature's
   ## shared curve. Its estimate under "same curve" (generalised least
   ## squares) is uncorrelated with every error contrast (Patterson and
   ## Thompson 1971), so under the null it carries no information about the
@@ -166,25 +166,31 @@
   ##   majority otherwise dilutes the prior odds of a change: fauxseq
   ##   recall 0.56, now 0.72; old joint decision 0.70). The posterior
   ##   change curve and its sign rates stay those of the unrotated mixture.
-  X <- rbind(diag(K), diag(K))
+  ## the shared curve of the groups the contrasts involve (the pair, or all
+  ## groups for "any difference"); each change block is rotated alike
+  B <- ncol(D) %/% K
+  gi <- which(tapply(rowSums(abs(D)) > 0, rep(seq_len(nrow(D) %/% K), each = K), any))
+  idx <- as.vector(outer(seq_len(K), (gi - 1L) * K, `+`))
+  X <- kronecker(rep(1, length(gi)), diag(K))
   Zr <- Zd
   Vr <- Vd
   Wm <- rep(NA_real_, nrow(Z))
-  for (j in which(rowSums(is.finite(Z)) == ncol(Z))) {
-    Vi <- tryCatch(solve(V[, , j]), error = function(e) NULL)
+  for (j in which(rowSums(is.finite(Z[, idx, drop = FALSE])) == length(idx))) {
+    Vi <- tryCatch(solve(V[idx, idx, j]), error = function(e) NULL)
     if (is.null(Vi) || !all(is.finite(Vi))) next
     Im <- crossprod(X, Vi %*% X)
-    s <- solve(Im, crossprod(X, Vi %*% Z[j, ]))
+    s <- solve(Im, crossprod(X, Vi %*% Z[j, idx]))
     Wm[j] <- drop(crossprod(s, Im %*% s))
     Rm <- diag(K)
     for (h in seq_len(harm)) {
       th <- atan2(s[harm + h], s[h])
       Rm[c(h, harm + h), c(h, harm + h)] <- matrix(c(cos(th), -sin(th), sin(th), cos(th)), 2L)
     }
+    Rm <- kronecker(diag(B), Rm)
     Zr[j, ] <- Rm %*% Zd[j, ]
     Vr[, , j] <- Rm %*% Vd[, , j] %*% t(Rm)
   }
-  e <- function(i) diag(as.numeric(seq_len(K) %in% i), K)
+  e <- function(i) kronecker(diag(B), diag(as.numeric(seq_len(K) %in% i), K))
   Ur <- c(Ud, list(e(seq_len(harm)), e(harm + seq_len(harm))), if (harm > 1L) lapply(seq_len(K), e))
   Ur <- Ur[!duplicated(lapply(Ur, round, 8))]
   Vt <- .tInflate(Zr, Vr, df, nthreads)
