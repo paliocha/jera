@@ -303,3 +303,44 @@ test_that("a single feature fits with random individual curves", {
   expect_equal(nrow(r), 1L)
   expect_false(is.na(r$category))
 })
+
+test_that("a random level per individual: plants sampled at a few times each", {
+  ## 12 plants per group, each sampled at 3 of 6 times, plant level SD 0.5;
+  ## half the features the same rhythm in both groups, a tenth shifted
+  set.seed(7)
+  n <- 800
+  times <- seq(0, 20, 4)
+  g <- rep(c("A", "B"), each = 12)
+  plant <- paste0(g, seq_len(12))
+  smp <- do.call(rbind, lapply(seq_along(plant), function(i) {
+    data.frame(plant = plant[i], group = g[i], time = sort(sample(times, 3)))
+  }))
+  truth <- sample(c("arr", "same", "change"), n, TRUE, c(0.4, 0.5, 0.1))
+  amp <- ifelse(truth == "arr", 0, stats::runif(n, 0.5, 1.2))
+  ph <- stats::runif(n, 0, 24)
+  dph <- ifelse(truth == "change", 6, 0)
+  u <- matrix(stats::rnorm(n * length(plant), 0, 0.5), n, dimnames = list(NULL, plant))
+  eta <- vapply(seq_len(nrow(smp)), function(s) {
+    7 + u[, smp$plant[s]] +
+      amp * cos(2 * pi * (smp$time[s] - ph - (smp$group[s] == "B") * dph) / 24)
+  }, numeric(n))
+  y <- matrix(stats::rnbinom(length(eta), mu = 2^eta, size = 20), n,
+    dimnames = list(paste0("f", seq_len(n)), paste0("s", seq_len(nrow(smp))))
+  )
+  se <- SummarizedExperiment::SummarizedExperiment(list(counts = y),
+    colData = S4Vectors::DataFrame(smp)
+  )
+  b <- timeBasis("fourier", K = 1, period = 24)
+  ## a curve per plant is not estimable from three times
+  expect_error(suppressWarnings(compareCurves(se, method = "test", basis = b, individual = "plant")))
+  r <- suppressWarnings(compareCurves(se,
+    method = "test", basis = b, individual = "plant",
+    individualEffect = "level"
+  ))
+  expect_equal(S4Vectors::metadata(r)$random$effect, "level")
+  expect_equal(stats::median(r$sdIndividual, na.rm = TRUE), 0.5, tolerance = 0.2)
+  ## calibrated for the curves' difference, and powerful
+  expect_lt(mean(r$pDiff[truth == "same"] < 0.05, na.rm = TRUE), 0.08)
+  expect_gt(mean(r$category[truth == "change"] %in% c("change", "gain", "loss")), 0.6)
+  expect_error(switchIndividuals(r), "random level")
+})

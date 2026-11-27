@@ -26,6 +26,7 @@ compareCurves(
   contrast = NULL,
   band = c("scheffe", "maxt"),
   groupVariance = TRUE,
+  individualEffect = c("curve", "level"),
   BPPARAM = BiocParallel::SerialParam()
 )
 }
@@ -185,6 +186,18 @@ coherent with the Wald test) or \code{"maxt"} (narrower; see Details).}
 dispersion (edgeR) or variance factor (limma) per group, shared by
 all features, instead of one pooled over the groups (see Details);
 ignored by \code{engine = "DESeq2"}.}
+
+\item{individualEffect}{With \code{individual}: \code{"curve"} (default), a
+random curve per individual as above, or \code{"level"}, a random level
+only: each individual's offset from the fitted group curves, with
+its variance estimated and moderated across features as for the
+curves. A level needs no coverage of the time course, so it suits
+individuals sampled at a few times each (plants harvested at some
+dates of a season, chamber lines), where a curve per individual is
+not estimable; it assumes the individuals share the group's curve
+shape. \code{sdIndividual} is then the standard deviation of the level,
+and \code{outlierIndividuals} and \code{\link[=switchIndividuals]{switchIndividuals()}} are not
+available.}
 
 \item{BPPARAM}{A \link[BiocParallel:BiocParallelParam]{BiocParallel::BiocParallelParam}; its number of
 workers is the number of threads for the compiled computations

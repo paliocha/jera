@@ -365,6 +365,17 @@
 #'     equals Benjamini-Hochberg); for `"mash"` to Bayesian FDRs.
 #' @param ampCutoff Minimum amplitude (log2, half the peak-to-trough
 #'     range as `ampA`/`ampB`) for a feature to count as time-varying. The
+#' @param individualEffect With `individual`: `"curve"` (default), a
+#'     random curve per individual as above, or `"level"`, a random level
+#'     only: each individual's offset from the fitted group curves, with
+#'     its variance estimated and moderated across features as for the
+#'     curves. A level needs no coverage of the time course, so it suits
+#'     individuals sampled at a few times each (plants harvested at some
+#'     dates of a season, chamber lines), where a curve per individual is
+#'     not estimable; it assumes the individuals share the group's curve
+#'     shape. `sdIndividual` is then the standard deviation of the level,
+#'     and `outlierIndividuals` and [switchIndividuals()] are not
+#'     available.
 #'     default 0.25 equals compareRhythms' `amp_cutoff = 0.5`, which is a
 #'     peak-to-trough range.
 #' @param weightCutoff Minimum Schwarz weight for model selection.
@@ -625,9 +636,11 @@ compareCurves <- function(
   engine <- match.arg(engine)
   band <- match.arg(band)
   nthreads <- BiocParallel::bpnworkers(BPPARAM)
+  individualEffect = c("curve", "level"),
   if (!methods::is(se, "SummarizedExperiment")) {
     stop("'se' must be a SummarizedExperiment")
   }
+  individualEffect <- match.arg(individualEffect)
   cd <- SummarizedExperiment::colData(se)
   y <- as.matrix(SummarizedExperiment::assay(se, assay))
   if (!is.null(techRep)) {
@@ -724,7 +737,16 @@ compareCurves <- function(
   B <- .evalBasis(basis, tt)
   K <- ncol(B)
   repeated <- !is.null(id) && any(tabulate(id) >= 2L)
-  if (repeated) {
+  if (repeated && individualEffect == "level") {
+    ## a random level only: every individual with a sample has one, after
+    ## the fitted group curves are removed from its samples
+    D <- matrix(1, length(tt), 1L)
+    covered <- TRUE
+    nOwn <- tapply(rep(TRUE, nlevels(id)), g[match(levels(id), id)], sum)
+    if (sum(pmax(nOwn - 1L, 0L)) < 1L) {
+      stop("a random level per individual needs two individuals in a group")
+    }
+  } else if (repeated) {
     ## once K is known: the individuals with their own curve
     gr <- .centredGram(basis)
     D <- cbind(1, B %*% gr$Ghi)
@@ -835,7 +857,10 @@ compareCurves <- function(
       random <- list(why = "no repeated individuals")
     } else {
       nuis <- grep("^(batch|trend)", colnames(X))
-      fit <- .randomCurves(fit, X, D, id, g, nuis, nthreads, covered)
+      ## a random level: the individuals' levels around the fitted curves
+      if (individualEffect == "level") nuis <- c(nuis, unlist(gcols$basis))
+      fit <- .randomCurves(fit, X, D, id, g, nuis, nthreads, covered, c(iA, iB))
+      fit$random$effect <- individualEffect
       random <- fit$random
     }
   }
@@ -930,7 +955,9 @@ compareCurves <- function(
   outlierIndividuals <- NULL
   if (!is.null(random$tau2)) {
     res$sdIndividual <- random$sdIndividual
-    outlierIndividuals <- .outlierIndividuals(fit, gr$Gh, id, levels(g), gcols)
+    if (individualEffect == "curve") {
+      outlierIndividuals <- .outlierIndividuals(fit, gr$Gh, id, levels(g), gcols)
+    }
   }
   pi0 <- attr(res, "pi0")
   prevalence <- attr(res, "prevalence") %||% if (method == "test") {

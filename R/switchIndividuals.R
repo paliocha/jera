@@ -116,6 +116,9 @@ switchIndividuals <- function(res, B = 20L, minIndividuals = 8L, ngrid = 48L,
   if (is.null(rd$tau2) || is.null(rd$cov)) {
     stop("needs a fit of compareCurves(individual = ) with random individual curves")
   }
+  if (identical(rd$effect, "level")) {
+    stop("needs random individual curves, not a random level (individualEffect = \"curve\")")
+  }
   J <- dim(rd$coef)[1]
   I <- dim(rd$coef)[2]
   m <- dim(rd$coef)[3]

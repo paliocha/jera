@@ -150,7 +150,11 @@ rotationSets <- function(res, sets, test = c("diff", "rhythm"), nrot = 999L,
   rd <- md$random
   if (!is.null(rd$Sigma0)) {
     gr <- .centredGram(md$basis)
-    D <- cbind(1, .evalBasis(md$basis, md$time) %*% gr$Ghi)
+    D <- if (identical(rd$effect, "level")) {
+      matrix(1, length(md$time), 1L)
+    } else {
+      cbind(1, .evalBasis(md$basis, md$time) %*% gr$Ghi)
+    }
     Z <- stats::model.matrix(~ 0 + md$individual)
     ## sum over individuals of D_i Sigma0 D_i' (zero between individuals)
     V <- V + stats::median(rd$tau2 / rd$s2, na.rm = TRUE) *

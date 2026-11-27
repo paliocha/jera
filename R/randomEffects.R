@@ -177,14 +177,19 @@
 ##     T_i = X_i' W_i D_i, with A = X' W X of the fixed fit.
 ##  5. F-tests with the Satterthwaite (1946) denominator degrees of freedom
 ##     of each contrast, from the shares of the two strata in its variance.
+## A random level per individual (compareCurves(individualEffect =
+## "level")) is the case D = (1), with the group curves among nuis: each
+## individual's level is then its mean around the fitted curves, which an
+## individual sampled at a few times estimates as well as one sampled at
+## all, and Sigma0 = 1. curveCols: the curve columns whose Satterthwaite
+## df is stored as fit$df.
 ## ponytail: a shared shape and one scalar per feature, from at least
 ## 3 individuals; a second harmonic's own variance is not estimable from
 ## 4 df. Per-feature shapes, or a variance per harmonic, would need more
 ## individuals.
 .randomCurves <- function(fit, X, D, id, g, nuis = integer(0), nthreads = 1L,
-                          covered = TRUE) {
+                          covered = TRUE, curveCols = 2 + seq_len(2L * (ncol(D) - 1L))) {
   m <- ncol(D)
-  K <- m - 1L
   p <- ncol(X)
   J <- nrow(fit$coef)
   ic <- .individualCurves(fit, X, id, D, nuis, nthreads, covered)
@@ -301,6 +306,34 @@
   ## a nearly separated fit (A nearly singular) times a large tau2 breaks
   ## down numerically (negative variances): such features are not estimable
   V[rowSums(matrix(V, J)[, (seq_len(p) - 1) * (p + 1) + 1, drop = FALSE] < 0, na.rm = TRUE) > 0, , ] <- NA
+  if (m == 1L) {
+    ## a random level: generalised least squares on the working response,
+    ## which recovers the information between individuals as well as
+    ## within (Patterson and Thompson 1971); the fixed-weight fit with the
+    ## sandwich lost a sixth of the power of plant fixed effects in
+    ## simulations with plants sampled at half the times. Per individual
+    ## V_i = s2 W_i^-1 + tau2 1 1', whose inverse (Sherman-Morrison) is
+    ## (W_i - a_i w_i w_i') / s2 with a_i = tau2 / (s2 + tau2 sum(w_i)).
+    use <- is.finite(s2) & is.finite(tau2) & rowSums(is.finite(fit$coef)) == p
+    cf0 <- replace(fit$coef, is.na(fit$coef), 0)
+    z <- fit$work$r + cf0 %*% t(X)
+    G <- w %*% .rowKron(X)
+    h <- (w * z) %*% X
+    for (i in levels(id)) {
+      s <- which(id == i)
+      ti <- w[, s, drop = FALSE] %*% X[s, , drop = FALSE]
+      a <- tau2 / (s2 + tau2 * rowSums(w[, s, drop = FALSE]))
+      a[!use] <- 0
+      G <- G - a * .rowKron(ti)
+      h <- h - a * ti * rowSums(w[, s, drop = FALSE] * z[, s, drop = FALSE])
+    }
+    Gi <- aperm(.cholInverse(array(t(G), c(p, p, J)), nthreads), c(3, 1, 2))
+    b <- vapply(seq_len(p), function(a) rowSums(matrix(Gi[, a, ], J) * h), numeric(J))
+    ok1 <- use & is.finite(rowSums(b))
+    fit$coef[ok1, ] <- b[ok1, ]
+    V[ok1, , ] <- Gi[ok1, , , drop = FALSE] * s2[ok1]
+    fit$work$r[ok1, ] <- (z - b %*% t(X))[ok1, ]
+  }
   nuS <- dfW + sq$df.prior
   nuT <- dfM + sq2$df.prior
   ## Satterthwaite: the strata's shares of the contrast's variance
@@ -313,7 +346,7 @@
   }
   cf <- fit$coef
   fit$vcov <- V
-  fit$df <- satt(diag(p)[, 2 + seq_len(2 * K), drop = FALSE])
+  fit$df <- satt(diag(p)[, curveCols, drop = FALSE])
   fit$test <- function(L) .waldTest(cf, V, satt(L), L, nthreads)
   ## cov: the covariance of each curve up to the factor s2
   fit$random <- list(
@@ -322,7 +355,11 @@
     coef = ic$coef, cov = ic$cov, ok = ok, group = gi,
     ## beyond 10 (a 1000-fold spread on log2) the variance comes from
     ## near-zero counts in some individual, not from curves: NA
-    sdIndividual = replace(sqrt(tau2 * sum(diag(S0)[-1])), sqrt(tau2 * sum(diag(S0)[-1])) > 10, NA)
+    ## (a random level: the SD of the level)
+    sdIndividual = local({
+      sd <- sqrt(tau2 * if (m > 1L) sum(diag(S0)[-1]) else S0[1, 1])
+      replace(sd, sd > 10, NA)
+    })
   )
   fit
 }

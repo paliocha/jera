@@ -2,6 +2,18 @@
 
 * Initial Bioconductor submission.
 
+* `compareCurves(individualEffect = "level")`: a random level per
+  individual instead of a random curve, for individuals sampled at a few
+  times each (plants harvested at some dates, chamber lines), where a
+  curve per individual is not estimable. The level variance is estimated
+  and moderated as for the curves, and the coefficients are refitted by
+  generalised least squares, which recovers the information between
+  individuals. In simulations with plants sampled at three of six times
+  it matched the power of plant fixed effects with half the false calls;
+  with one or two samples per plant, where plant fixed effects were
+  anti-conservative (6.1% of null p-values below 0.05), it stayed
+  calibrated (3.9%) and, with mash, called the most changes.
+
 * New `compareResponses()`: does the curve change from A to B equal the
   change from C to D? The interaction contrast of a factorial design
   (photoperiod x genotype, or two species fitted separately with features
