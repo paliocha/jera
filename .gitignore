@@ -10,3 +10,4 @@ Melica/
 *.dll
 inst/bench/ref.rds
 .claude/
+tests/testthat/Rplots.pdf
