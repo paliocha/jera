@@ -5,7 +5,7 @@ Authors@R:
     person("Martin", "Paliocha", email = "martin.paliocha@nmbu.no",
         role = c("aut", "cre"),
         comment = c(ORCID = "0000-0001-6717-1021"))
-Description: jera (Joint Empirical-Bayes Rhythm Analysis; named after the
+Description: jēra (Joint Empirical-Bayes Rhythm Analysis; named after the
     year rune) compares time courses of expression between conditions,
     such as long and short days. Each gene becomes a curve in a basis of
     time, Fourier harmonics for daily rhythms or B-splines for seasons,

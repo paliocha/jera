@@ -1,4 +1,4 @@
-# jera <img src="man/figures/logo.png" align="right" height="139" alt="jera logo: the year rune" />
+# jēra <img src="man/figures/logo.png" align="right" height="139" alt="jēra logo: the year rune" />
 
 [![R-CMD-check](https://github.com/paliocha/jera/actions/workflows/R-CMD-check.yaml/badge.svg)](https://github.com/paliocha/jera/actions/workflows/R-CMD-check.yaml)
 

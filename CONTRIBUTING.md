@@ -1,4 +1,4 @@
-# Contributing to jera
+# Contributing to jēra
 
 ## Questions and bugs
 
@@ -26,7 +26,7 @@ few calls in null splits of real data.
 
 ## Support and governance
 
-jera is written and maintained by Martin Paliocha (Norwegian University of
+jēra is written and maintained by Martin Paliocha (Norwegian University of
 Life Sciences, NMBU). The maintainer reviews and merges pull requests and
 decides on the scope of the package, after discussion in the issue
 tracker. Issues are answered on a best-effort basis, usually within two

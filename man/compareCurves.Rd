@@ -232,7 +232,7 @@ random intercept (a curve per individual, not a scalar level). The
 basis is fixed and low-dimensional rather than penalised, as the
 sampling times are few (often 6 to 12), so the tests and bands do not
 condition on an estimated smoothing parameter, as those of penalised
-fits do. What jera adds to generalized functional mixed models fitted
+fits do. What jēra adds to generalized functional mixed models fitted
 one response at a time (Scheipl et al. 2016) is the borrowing of
 strength across thousands of features: moderated variances, the mash
 prior over curve categories and a random-curve shape shared by all
