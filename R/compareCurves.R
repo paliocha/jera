@@ -363,8 +363,6 @@
 #'     the qvalue package; \eqn{\pi_0} is stored in `metadata(res)$pi0`,
 #'     and where it cannot be estimated \eqn{\pi_0 = 1} is used, which
 #'     equals Benjamini-Hochberg); for `"mash"` to Bayesian FDRs.
-#' @param ampCutoff Minimum amplitude (log2, half the peak-to-trough
-#'     range as `ampA`/`ampB`) for a feature to count as time-varying. The
 #' @param individualEffect With `individual`: `"curve"` (default), a
 #'     random curve per individual as above, or `"level"`, a random level
 #'     only: each individual's offset from the fitted group curves, with
@@ -376,6 +374,8 @@
 #'     shape. `sdIndividual` is then the standard deviation of the level,
 #'     and `outlierIndividuals` and [switchIndividuals()] are not
 #'     available.
+#' @param ampCutoff Minimum amplitude (log2, half the peak-to-trough
+#'     range as `ampA`/`ampB`) for a feature to count as time-varying. The
 #'     default 0.25 equals compareRhythms' `amp_cutoff = 0.5`, which is a
 #'     peak-to-trough range.
 #' @param weightCutoff Minimum Schwarz weight for model selection.
@@ -630,17 +630,17 @@ compareCurves <- function(
   compareFDR = 0.05, ampCutoff = 0.25, weightCutoff = 0.6, ngrid = 96L,
   filter = TRUE, ruv = FALSE, trend = FALSE, contrast = NULL,
   band = c("scheffe", "maxt"), groupVariance = TRUE,
+  individualEffect = c("curve", "level"),
   BPPARAM = BiocParallel::SerialParam()
 ) {
   method <- match.arg(method)
+  individualEffect <- match.arg(individualEffect)
   engine <- match.arg(engine)
   band <- match.arg(band)
   nthreads <- BiocParallel::bpnworkers(BPPARAM)
-  individualEffect = c("curve", "level"),
   if (!methods::is(se, "SummarizedExperiment")) {
     stop("'se' must be a SummarizedExperiment")
   }
-  individualEffect <- match.arg(individualEffect)
   cd <- SummarizedExperiment::colData(se)
   y <- as.matrix(SummarizedExperiment::assay(se, assay))
   if (!is.null(techRep)) {
