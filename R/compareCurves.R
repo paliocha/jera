@@ -27,6 +27,17 @@
 #' differing curves imply time variation in at least one group, so no
 #' rhythm prefilter is needed, and one would bias the q-values (its
 #' statistic contains the difference; Bourgon et al. 2010).
+#' With edgeR and limma the tests are Wald F-tests (DESeq2: likelihood
+#' ratio tests) of the coefficients with their covariance
+#' (`metadata(res)$vcov`) and degrees of freedom (`metadata(res)$df`;
+#' edgeR: the empirical Bayes quasi-likelihood variance and its residual
+#' plus prior degrees of freedom), the same as for random individuals and
+#' the inputs of `"mash"`. edgeR's quasi-likelihood F-test, a ratio of
+#' deviances, was used before and is anti-conservative on sparse features,
+#' whose spline coefficients nearly separate: in null splits of a chamber
+#' experiment 35% of its p-values fell below 0.01 among features with more
+#' than 75% zeros. A group without counts of a feature does not express
+#' it, so a rhythm in the other group is `gain` or `loss` (as for limma).
 #' Features with a difference and a minimum amplitude are `gain`
 #' (`loss`) when the second (first) group is time-varying at `rhythmFDR`,
 #' the other is not, and the data favour a flat curve in the other group
@@ -346,7 +357,7 @@
 #'     (warned).
 #' @param basis A [timeBasis()].
 #' @param method `"mash"` (default), `"test"` or `"select"`.
-#' @param engine `"edgeR"` (quasi-likelihood F-tests) or `"DESeq2"`
+#' @param engine `"edgeR"` (quasi-likelihood fit, Wald F-tests) or `"DESeq2"`
 #'     (likelihood ratio tests) for counts; `"limma"` for log-scale data:
 #'     least squares on each feature's observed samples with empirical
 #'     Bayes variances (`limma::eBayes()`) and F-tests. A group in which a
@@ -451,11 +462,19 @@
 #'     features where OpenMP is available. Results do not depend on it
 #'     beyond rounding.
 #' @param filter If `TRUE`, fit only features with enough counts to be
-#'     analysed, by `edgeR::filterByExpr()` with the model design; the
-#'     others keep their rows with `NA` results (as in DESeq2's
-#'     independent filtering), and q-values are computed among the kept
+#'     analysed, by `edgeR::filterByExpr()` with the model design and
+#'     with counts in at least half the samples of every group (or in none
+#'     of a group's samples: not expressed there). Sparser groups give
+#'     near-separated coefficients, whose tests were anti-conservative
+#'     in null splits of real data. The others keep their rows with `NA`
+#'     results (as in DESeq2's independent filtering), and q-values are computed among the kept
 #'     features. If `FALSE`, features with zero counts in all samples are
-#'     an error.
+#'     an error; sparse features are then fitted and their tests can be
+#'     anti-conservative. A logical vector with one value per feature
+#'     fits the features chosen by the caller (those with no counts are
+#'     still dropped), e.g.
+#'     `filter = edgeR::filterByExpr(assay(se), group = se$group)` for
+#'     the looser edgeR rule alone.
 #'
 #' @return A `DataFrame` with one row per feature: `category`, test
 #'     p-values (`pRhythm`, `pA`, `pB`, `pDiff`; Storey q-values
@@ -808,16 +827,29 @@ compareCurves <- function(
   if (qr(X)$rank < ncol(X)) {
     stop("design is not of full rank: lower K/df or check 'batch'")
   }
-  keep <- if (engine == "limma") {
+  own <- !is.logical(filter) || length(filter) != 1L
+  if (own && (!is.logical(filter) || length(filter) != nrow(y) || anyNA(filter))) {
+    stop("'filter' must be TRUE, FALSE or a logical vector with one value per feature")
+  }
+  keep <- if (own) {
+    filter & (if (engine == "limma") rowSums(!is.na(y)) > 0 else rowSums(y) > 0)
+  } else if (engine == "limma") {
     rowSums(!is.na(y)) > 0
   } else if (filter) {
-    edgeR::filterByExpr(y, design = X)
+    ## and counts in at least half the samples of every group that has
+    ## any: sparser groups give near-separated coefficients and
+    ## anti-conservative tests (a group without counts is not expressed)
+    nz <- matrix(vapply(levels(g), function(l) {
+      rowMeans(y[, g == l, drop = FALSE] > 0)
+    }, numeric(nrow(y))), nrow(y))
+    edgeR::filterByExpr(y, design = X) & rowSums(nz > 0 & nz < 0.5) == 0
   } else {
     rowSums(y) > 0
   }
-  if (!filter && !all(keep)) {
+  if (!own && !filter && !all(keep)) {
     stop("remove features with zero counts (limma: no values) in all samples")
   }
+  if (!any(keep)) stop("no feature passes the filter: too few counts")
   y <- y[keep, , drop = FALSE]
   ## hidden factors shared by a few samples, from the replicate sets
   W <- .ruvFactors(
@@ -1317,15 +1349,25 @@ compareCurves <- function(
     ## edgeR >= 4 fits with dispersion / average.ql.dispersion, which
     ## s2.post is relative to, but reports the unscaled dispersion
     disp <- qf$dispersion / (qf$average.ql.dispersion %||% 1)
+    ## residual + prior df of the quasi-likelihood variances
+    df <- edgeR::glmQLFTest(qf, coef = 2)$df.total
+    V <- .nbVcov(X, qf$fitted.values, disp, qf$s2.post, nthreads, pw)
+    ## the contrast pair: a group without counts is not expressed there
+    inB <- X[, 2] == 1
+    inA <- if (is.null(g)) !inB else g == levels(g)[1]
     return(list(
       coef = coef, logNorm = edgeR::cpm(d, log = TRUE), groupFactors = gf,
-      ## residual + prior df of the quasi-likelihood variances
-      df = edgeR::glmQLFTest(qf, coef = 2)$df.total,
-      vcov = .nbVcov(X, qf$fitted.values, disp, qf$s2.post, nthreads, pw),
-      work = .nbWork(y, qf$fitted.values, disp, pw),
-      test = function(L) {
-        edgeR::glmQLFTest(qf, contrast = L)$table$PValue
-      },
+      df = df, vcov = V, work = .nbWork(y, qf$fitted.values, disp, pw),
+      absent = xor(
+        rowSums(y[, inA, drop = FALSE]) == 0,
+        rowSums(y[, inB, drop = FALSE]) == 0
+      ),
+      ## Wald F-tests on the coefficients and V with the quasi-likelihood
+      ## df, as for random individuals and the mash inputs. edgeR's QL F
+      ## test (a deviance ratio) was anti-conservative on sparse features:
+      ## near-separated coefficients (SE up to 1e9) gave 34% of null
+      ## p-values below 0.01 among features with more than 75% zeros
+      test = function(L) .waldTest(coef, V, df, L, nthreads),
       deviance = local({
         tw <- NULL
         function(Xm) {

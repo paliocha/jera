@@ -2,6 +2,28 @@
 
 * Initial Bioconductor submission.
 
+* `compareCurves(method = "test")` with edgeR: Wald F-tests of the
+  coefficients and their covariance, with the quasi-likelihood degrees of
+  freedom, instead of edgeR's quasi-likelihood F-test (#7). The QL F-test
+  was anti-conservative on sparse features, whose spline coefficients
+  nearly separate: in null splits of the Nagano chamber experiment
+  (labels shuffled within time and line, B-splines), 35% of its p-values
+  fell below 0.01 among features with more than 75% zeros. The rhythm
+  p-values of `"mash"` change in the same way. A group without counts of
+  a feature now counts as not expressed (`gain`/`loss`), as for limma.
+  `filter = TRUE` also requires counts in at least half the samples of
+  every group that has any; sparser groups gave anti-conservative tests
+  with either test. Together, on the same null splits: 0.7% of p-values
+  below 0.01 instead of 13.8%, and 0-2 pair calls per split instead of
+  105-160; 42% of those features were kept (Melica null splits: 98%).
+  On `simulateCurves()` power and FDR did not change.
+  `filter` also takes a logical vector, one value per feature, to fit the
+  caller's own selection (e.g. the looser `edgeR::filterByExpr()` alone).
+  On `melica` (LD vs SD, no batch) 4% of mash categories and 6% of
+  `"test"` categories change, mostly between `same` and `gain` for genes
+  without counts in one photoperiod, and 724 sparse features are now
+  filtered.
+
 * `compareCurves(individualEffect = "level")`: a random level per
   individual instead of a random curve, for individuals sampled at a few
   times each (plants harvested at some dates, chamber lines), where a

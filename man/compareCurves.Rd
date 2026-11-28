@@ -81,7 +81,7 @@ equal in the two groups and are anti-conservative where it is not
 
 \item{method}{\code{"mash"} (default), \code{"test"} or \code{"select"}.}
 
-\item{engine}{\code{"edgeR"} (quasi-likelihood F-tests) or \code{"DESeq2"}
+\item{engine}{\code{"edgeR"} (quasi-likelihood fit, Wald F-tests) or \code{"DESeq2"}
 (likelihood ratio tests) for counts; \code{"limma"} for log-scale data:
 least squares on each feature's observed samples with empirical
 Bayes variances (\code{limma::eBayes()}) and F-tests. A group in which a
@@ -113,11 +113,19 @@ periodic bases, over the time range for \code{"bspline"}, and per cycle
 of the shortest period over the time range for several periods.}
 
 \item{filter}{If \code{TRUE}, fit only features with enough counts to be
-analysed, by \code{edgeR::filterByExpr()} with the model design; the
-others keep their rows with \code{NA} results (as in DESeq2's
+analysed, by \code{edgeR::filterByExpr()} with the model design and
+with counts in at least half the samples of every group (or in none
+of a group's samples: not expressed there). Sparser groups give
+near-separated coefficients, whose tests were anti-conservative
+in null splits of real data. The others keep their rows with \code{NA} results (as in DESeq2's
 independent filtering), and q-values are computed among the kept
 features. If \code{FALSE}, features with zero counts in all samples are
-an error.}
+an error; sparse features are then fitted and their tests can be
+anti-conservative. A logical vector with one value per feature
+fits the features chosen by the caller (those with no counts are
+still dropped), e.g.
+\code{filter = edgeR::filterByExpr(assay(se), group = se$group)} for
+the looser edgeR rule alone.}
 
 \item{ruv}{Removal of unwanted variation from replicate sets (RUVs,
 Risso et al. 2014): \code{FALSE} (default), \code{"auto"} or a number of
@@ -257,6 +265,17 @@ the group-by-basis interaction at \code{compareFDR}, among all features:
 differing curves imply time variation in at least one group, so no
 rhythm prefilter is needed, and one would bias the q-values (its
 statistic contains the difference; Bourgon et al. 2010).
+With edgeR and limma the tests are Wald F-tests (DESeq2: likelihood
+ratio tests) of the coefficients with their covariance
+(\code{metadata(res)$vcov}) and degrees of freedom (\code{metadata(res)$df};
+edgeR: the empirical Bayes quasi-likelihood variance and its residual
+plus prior degrees of freedom), the same as for random individuals and
+the inputs of \code{"mash"}. edgeR's quasi-likelihood F-test, a ratio of
+deviances, was used before and is anti-conservative on sparse features,
+whose spline coefficients nearly separate: in null splits of a chamber
+experiment 35\% of its p-values fell below 0.01 among features with more
+than 75\% zeros. A group without counts of a feature does not express
+it, so a rhythm in the other group is \code{gain} or \code{loss} (as for limma).
 Features with a difference and a minimum amplitude are \code{gain}
 (\code{loss}) when the second (first) group is time-varying at \code{rhythmFDR},
 the other is not, and the data favour a flat curve in the other group

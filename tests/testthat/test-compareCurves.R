@@ -920,3 +920,59 @@ test_that("mash judges each pair in the shared-curve frame with three groups", {
   expect_gte(sum(q & ch), 50)
   expect_lte(sum(q & !ch), 8)
 })
+
+test_that("sparse overdispersed features keep the null rate of method test", {
+  ## no group effect; sparse, heavy-tailed counts (dispersion 10). edgeR's
+  ## quasi-likelihood F-test (used before #7) gave 8% of p-values below
+  ## 0.01 and 28 pair calls here; the Wald test none
+  set.seed(3)
+  n <- 400
+  tt <- rep(rep(seq(0, 22, 2), each = 3), 2)
+  g <- factor(rep(c("A", "B"), each = length(tt) / 2))
+  y <- matrix(
+    stats::rnbinom(n * length(tt), mu = 2^stats::runif(n, -2, 3), size = 0.1),
+    n,
+    dimnames = list(paste0("f", seq_len(n)), paste0("s", seq_along(tt)))
+  )
+  ## and 100 dense features, which the filter keeps
+  y <- rbind(y, matrix(stats::rnbinom(100 * length(tt), mu = 200, size = 10),
+    100,
+    dimnames = list(paste0("d", 1:100), NULL)
+  ))
+  se <- SummarizedExperiment::SummarizedExperiment(
+    list(counts = y[rowSums(y) > 0, ]),
+    colData = S4Vectors::DataFrame(time = tt, group = g)
+  )
+  b <- timeBasis("bspline", df = 5)
+  r <- suppressWarnings(compareCurves(se, method = "test", basis = b, filter = FALSE))
+  yy <- SummarizedExperiment::assay(se)
+  sparse <- rowMeans(yy == 0) > 0.75
+  ## (near-separated fits with a singular covariance are untestable: NA)
+  expect_gt(sum(sparse & !is.na(r$pDiff)), 150)
+  expect_lte(mean(r$pDiff[sparse] < 0.01, na.rm = TRUE), 0.02)
+  expect_lte(mean(r$pDiff < 0.05, na.rm = TRUE), 0.07)
+  expect_lte(sum(r$category %in% c("change", "gain", "loss")), 2)
+  ## the filter drops groups with counts in fewer than half their samples
+  rf <- suppressWarnings(compareCurves(se, method = "test", basis = b))
+  half <- pmin(rowMeans(yy[, g == "A"] > 0), rowMeans(yy[, g == "B"] > 0)) >= 0.5
+  expect_true(all(is.na(rf$pDiff[!half])))
+  expect_false(anyNA(rf$pDiff[grepl("^d", rownames(se))]))
+})
+
+test_that("filter takes the caller's own selection of features", {
+  set.seed(4)
+  tt <- rep(rep(seq(0, 20, 4), each = 3), 2)
+  g <- factor(rep(c("A", "B"), each = length(tt) / 2))
+  y <- matrix(stats::rnbinom(60 * length(tt), mu = 100, size = 10), 60,
+    dimnames = list(paste0("f", 1:60), NULL)
+  )
+  se <- SummarizedExperiment::SummarizedExperiment(
+    list(counts = y),
+    colData = S4Vectors::DataFrame(time = tt, group = g)
+  )
+  own <- rep(c(TRUE, FALSE), 30)
+  r <- compareCurves(se, method = "test", filter = own)
+  expect_identical(!is.na(r$pDiff), own)
+  expect_error(compareCurves(se, method = "test", filter = own[-1]), "one value per feature")
+  expect_error(compareCurves(se, method = "test", filter = c(own[-1], NA)), "one value per feature")
+})
