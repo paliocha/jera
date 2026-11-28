@@ -5,7 +5,10 @@
 #' @param ngrid Number of points for the fitted curves.
 #' @param col Colours for the two groups.
 #' @param level Coverage of the pointwise confidence bands, from the
-#'     coefficient covariance of the fit; `NA` for none.
+#'     coefficient covariance of the fit with t quantiles on its degrees
+#'     of freedom (`metadata(res)$df`; normal quantiles for fits without,
+#'     as DESeq2's); `NA` for none. The curves and bands are those of the
+#'     fit for `"mash"` too, not posterior ones.
 #' @param lfsrLevel Shade the times at which the curves credibly differ by
 #'     more than `ampCutoff` (as `hoursDiff` of [compareCurves()]): for
 #'     `method = "mash"` the times whose Bayesian FDR of a change of that
@@ -49,7 +52,7 @@ plotCurves <- function(
   XB <- cbind(deriv == 0, deriv == 0, 0 * Bg, Bg, matrix(0, ngrid, p - 2 - 2 * K))
   cf <- md$coef[i, ]
   V <- md$vcov[i, , ]
-  z <- stats::qnorm(1 - (1 - level) / 2)
+  z <- stats::qt(1 - (1 - level) / 2, md$df[i] %||% Inf)
   band <- function(X) {
     f <- drop(X %*% cf)
     se <- if (is.na(level)) 0 else sqrt(rowSums((X %*% V) * X))

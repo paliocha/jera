@@ -23,6 +23,16 @@ test_that("curveShift recovers a known shift, its sign and a rescaling", {
   expect_lt(sh$pShiftScale[3], 1e-4)
   expect_true(sh$deltaLower[1] <= 3 && sh$deltaUpper[1] >= 3)
   expect_true(sh$deltaUpper[1] - sh$deltaLower[1] < 2)
+  ## profile intervals: F critical values on the df of the fit, the
+  ## chi-square ones without or at infinite df
+  ci <- function(df, level = 0.95) {
+    S4Vectors::metadata(res)["df"] <- list(df)
+    as.matrix(curveShift(res, features = 1:3, level = level)[, c("deltaLower", "deltaUpper")])
+  }
+  expect_equal(ci(NULL), ci(rep(Inf, 40)))
+  expect_equal(ci(rep(4, 40)), ci(NULL, pchisq(qf(0.95, 1, 4), 1)))
+  expect_gt(diff(ci(rep(4, 40))[1, ]), diff(ci(NULL)[1, ]))
+  S4Vectors::metadata(res) <- md
   ## the same sign as curveTimes: positive is later in B
   ct <- curveTimes(res, "on", features = 1, nsim = 20)
   expect_equal(ct$onShift, 3, tolerance = 0.1)

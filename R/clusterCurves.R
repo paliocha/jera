@@ -63,7 +63,9 @@
 #' @param nfit Number of features used to choose `K`.
 #' @param minProb Smallest posterior probability for a feature to be
 #'     given a cluster; below it `cluster` is `NA`.
-#' @param level Level of the pointwise bands of the mean curves.
+#' @param level Level of the pointwise bands of the mean curves (normal
+#'     quantiles: the standard errors come from the information of the
+#'     mixture fit over the features, which has no degrees of freedom).
 #' @param ngrid Number of time points of the returned curves.
 #' @param nthreads Number of OpenMP threads.
 #' @param maxit,tol Maximum number of EM iterations and the smallest

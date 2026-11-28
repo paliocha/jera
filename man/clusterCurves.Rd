@@ -58,7 +58,9 @@ normalised (\code{shape = TRUE}).}
 \item{minProb}{Smallest posterior probability for a feature to be
 given a cluster; below it \code{cluster} is \code{NA}.}
 
-\item{level}{Level of the pointwise bands of the mean curves.}
+\item{level}{Level of the pointwise bands of the mean curves (normal
+quantiles: the standard errors come from the information of the
+mixture fit over the features, which has no degrees of freedom).}
 
 \item{ngrid}{Number of time points of the returned curves.}
 

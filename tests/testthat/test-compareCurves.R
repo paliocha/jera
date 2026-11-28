@@ -808,6 +808,25 @@ test_that("plotCurves takes main and axis labels from the user", {
   expect_silent(plotCurves(res, 1, main = "my title", xlab = "ZT"))
 })
 
+test_that("plotCurves draws pointwise bands with t quantiles on the df of the fit", {
+  set.seed(1)
+  res <- compareCurves(simulateCurves(50), method = "test")
+  pdf(NULL)
+  on.exit(dev.off())
+  ## without data the y-axis spans the bands
+  S4Vectors::metadata(res)$logNorm[] <- NA
+  usr <- function(df, level = 0.95) {
+    S4Vectors::metadata(res)["df"] <- list(df)
+    plotCurves(res, 1, level = level, lfsrLevel = NA)
+    graphics::par("usr")[3:4]
+  }
+  ## no df or infinite df: normal quantiles
+  expect_equal(usr(NULL), usr(rep(Inf, 50)))
+  ## 4 df: the normal band of the level with the same critical value
+  expect_equal(usr(rep(4, 50)), usr(NULL, 2 * pnorm(qt(0.975, 4)) - 1))
+  expect_gt(diff(usr(rep(4, 50))), diff(usr(NULL)))
+})
+
 test_that("trend = TRUE estimates a drift apart from the curves", {
   set.seed(9)
   tt <- rep(seq(36, 72, by = 4), each = 3)

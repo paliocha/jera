@@ -74,7 +74,11 @@
 #'     (default 0: from `-period/2` to `period/2`). Set it near the
 #'     expected shift when shifts reach half a period, so that a shift of
 #'     -13 h is not reported as +11 h (e.g. `center = -6` for advances).
-#' @param level Coverage of the profile intervals.
+#' @param level Coverage of the profile intervals (F critical values on
+#'     the degrees of freedom of the fit, `metadata(res)$df`; chi-square
+#'     for fits without) and of the intervals of the `sets` (normal
+#'     quantiles: their variance is taken across the features of the set
+#'     and has no degrees of freedom in the result).
 #' @param sets Optional named list of character vectors (row names of
 #'     `res`) or integer indices of rows.
 #' @param minSize Smallest number of analysed features in a set.
@@ -174,9 +178,10 @@ curveShift <- function(
     gi <- max.col(-Q, ties.method = "first")
     Qmin <- Q[cbind(seq_along(gi), gi)]
     out$delta[r] <- grid[gi]
-    crit <- ifelse(is.finite(df[use] %||% Inf), stats::qf(level, 1, df[use] %||% Inf),
-      stats::qchisq(level, 1)
-    )
+    ## F(1, df) of the fit; the chi-square value at infinite df and for
+    ## fits without df (one value per feature: a single one left the
+    ## intervals of all features but the first undefined, an error)
+    crit <- stats::qf(level, 1, rep_len(df[use] %||% Inf, length(use)))
     ## the profile region as the arc of its deviations from the estimate
     wr <- function(x) (x + P / 2) %% P - P / 2
     arc <- t(vapply(seq_along(gi), function(k) {

@@ -98,6 +98,13 @@ test_that("clusterCurves runs on compareCurves output", {
   cl <- clusterCurves(res, K = 2, nstart = 1)
   expect_equal(nrow(cl), sum(res$category %in% c("change", "gain", "loss")))
   expect_s4_class(cl, "DataFrame")
+  ## pointwise bands of the mean curves: normal quantiles (no df stored)
+  hw <- function(level) {
+    set.seed(2)
+    m <- S4Vectors::metadata(clusterCurves(res, K = 2, nstart = 1, level = level))
+    m$upper - m$meanCurve
+  }
+  expect_equal(hw(0.95) / hw(0.5), 0 * hw(0.5) + qnorm(0.975) / qnorm(0.75))
 })
 
 test_that("shape = TRUE recovers shapes across amplitudes, shape = FALSE does not", {

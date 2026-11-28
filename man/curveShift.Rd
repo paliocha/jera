@@ -32,7 +32,11 @@ is the features with a time-varying curve in both groups.}
 expected shift when shifts reach half a period, so that a shift of
 -13 h is not reported as +11 h (e.g. \code{center = -6} for advances).}
 
-\item{level}{Coverage of the profile intervals.}
+\item{level}{Coverage of the profile intervals (F critical values on
+the degrees of freedom of the fit, \code{metadata(res)$df}; chi-square
+for fits without) and of the intervals of the \code{sets} (normal
+quantiles: their variance is taken across the features of the set
+and has no degrees of freedom in the result).}
 
 \item{sets}{Optional named list of character vectors (row names of
 \code{res}) or integer indices of rows.}

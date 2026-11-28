@@ -2,6 +2,22 @@
 
 * Initial Bioconductor submission.
 
+* `plotCurves(level = )`: the pointwise bands of the two curves take t
+  quantiles on the degrees of freedom of the fit (`metadata(res)$df`)
+  instead of normal ones, as the simultaneous bands do; without degrees
+  of freedom (DESeq2 fits) or at infinitely many the band is the normal
+  one as before. At 13 degrees of freedom a 95% band is 10% wider (2.16
+  against 1.96 standard errors); at 400, about what edgeR learns on
+  `simulateCurves()`, 0.3% wider. For `"mash"` the curves
+  and bands drawn are those of the fit too, not posterior ones.
+  `curveShift()` already took the profile intervals of the shifts at
+  F(1, df); it failed on fits without degrees of freedom (DESeq2) when
+  given more than one feature, and now uses the chi-square value there.
+  The intervals of its `sets` and the bands of the mean curves of
+  `clusterCurves()` keep normal quantiles: their standard errors come
+  from the spread and the information over features, and the results
+  store no degrees of freedom for them.
+
 * `compareCurves(method = "mash")`, `compareResponses(method = "mash")`:
   `qDiff`, `qDiffAny` and `qInteraction` are no longer below the plug-in
   FDR of null draws: the null weight of the mixture times the share of

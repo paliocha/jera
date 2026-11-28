@@ -25,7 +25,10 @@ plotCurves(
 \item{col}{Colours for the two groups.}
 
 \item{level}{Coverage of the pointwise confidence bands, from the
-coefficient covariance of the fit; \code{NA} for none.}
+coefficient covariance of the fit with t quantiles on its degrees
+of freedom (\code{metadata(res)$df}; normal quantiles for fits without,
+as DESeq2's); \code{NA} for none. The curves and bands are those of the
+fit for \code{"mash"} too, not posterior ones.}
 
 \item{lfsrLevel}{Shade the times at which the curves credibly differ by
 more than \code{ampCutoff} (as \code{hoursDiff} of \code{\link[=compareCurves]{compareCurves()}}): for
