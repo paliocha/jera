@@ -24,31 +24,7 @@ rotationSets(
 \item{nrot}{Number of rotations.}
 
 \item{minSize, maxSize}{Sets with fewer or more analysed features are
-left out.
-
-On null splits (replicates split at random within one condition, 3
-seeds, 200 co-expression clusters as sets) of Melica, Leung, Greenham,
-wheat cold, \emph{A. halleri} (spring) and Douglas-fir (whole trees split,
-fitted with \code{individual}) 2.5-6.5\% of the sets had p < 0.05 and none
-FDR < 0.1 (Melica, Leung, \emph{A. halleri}; the others were checked
-without the skewness correction, 3-7\% and at most one set). Testing sets against random sets of features instead
-(feature permutation) called 46-61 of 200 Melica co-expression sets
-at FDR < 0.1. With 30 of 300 sets enriched for DiffR features in
-fauxseq data (30 or 50\% of their features), in the three settings
-where any method found them, this test found 87-100\% where the mean
-rank of moderated F statistics found 30-97\%, a Fisher test of the
-mash DiffR calls 73-100\% and a rank test of \code{l2Shrunk} 23-97\%
-(features there are independent, which favours the last two).
-
-Alternatives that did no better: an F moderated on the
-rotation-invariant sum of squares (Ignatiadis and Roquain 2026) had
-the same power and calibration; empirical Bayes posterior odds as
-feature statistics (a two-group model with a prior from the rhythm of
-the mean curve) and CAMERA's variance inflation instead of rotations
-(Wu and Smyth 2012) lost power and called more random sets. Self-
-contained tests such as dearseq (Gauthier et al. 2020) ask whether a
-set holds any changing features, so they call most sets in a
-transcriptome with many changes (24\% of random fauxseq sets).}
+left out.}
 }
 \value{
 A \code{data.frame} with one row per set, ordered by \code{p}: \code{set},
@@ -100,6 +76,30 @@ which suits enrichment better (Ananthasubramaniam 2026, rule 4).
 Rotation invariance holds exactly only for the true \eqn{V}; an
 estimated \eqn{V} makes the test approximate (Dørum et al. 2014).
 Precision weights of the counts (voom) are not used.
+
+On null splits (replicates split at random within one condition, 3
+seeds, 200 co-expression clusters as sets) of Melica, Leung, Greenham,
+wheat cold, \emph{A. halleri} (spring) and Douglas-fir (whole trees split,
+fitted with \code{individual}) 2.5-6.5\% of the sets had p < 0.05 and none
+FDR < 0.1 (Melica, Leung, \emph{A. halleri}; the others were checked
+without the skewness correction, 3-7\% and at most one set). Testing sets against random sets of features instead
+(feature permutation) called 46-61 of 200 Melica co-expression sets
+at FDR < 0.1. With 30 of 300 sets enriched for DiffR features in
+fauxseq data (30 or 50\% of their features), in the three settings
+where any method found them, this test found 87-100\% where the mean
+rank of moderated F statistics found 30-97\%, a Fisher test of the
+mash DiffR calls 73-100\% and a rank test of \code{l2Shrunk} 23-97\%
+(features there are independent, which favours the last two).
+
+Alternatives that did no better: an F moderated on the
+rotation-invariant sum of squares (Ignatiadis and Roquain 2026) had
+the same power and calibration; empirical Bayes posterior odds as
+feature statistics (a two-group model with a prior from the rhythm of
+the mean curve) and CAMERA's variance inflation instead of rotations
+(Wu and Smyth 2012) lost power and called more random sets. Self-
+contained tests such as dearseq (Gauthier et al. 2020) ask whether a
+set holds any changing features, so they call most sets in a
+transcriptome with many changes (24\% of random fauxseq sets).
 }
 \examples{
 set.seed(1)

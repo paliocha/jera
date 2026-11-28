@@ -6,6 +6,9 @@
   runs `method = "test"` again; it had run mash since mash became the
   default method.
 
+* `?rotationSets`: the benchmark results moved from the argument
+  `minSize, maxSize` to the details.
+
 * `compareCurves(method = "test")` with edgeR: Wald F-tests of the
   coefficients and their covariance, with the quasi-likelihood degrees of
   freedom, instead of edgeR's quasi-likelihood F-test (#7). The QL F-test

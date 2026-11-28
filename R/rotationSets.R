@@ -35,14 +35,6 @@
 #' estimated \eqn{V} makes the test approximate (Dørum et al. 2014).
 #' Precision weights of the counts (voom) are not used.
 #'
-#' @param res Result of [compareCurves()].
-#' @param sets Named list of feature sets (row names or indices of `res`).
-#' @param test `"diff"` (the curves of the contrast pair differ) or
-#'     `"rhythm"` (time variation in either).
-#' @param nrot Number of rotations.
-#' @param minSize,maxSize Sets with fewer or more analysed features are
-#'     left out.
-#'
 #' On null splits (replicates split at random within one condition, 3
 #' seeds, 200 co-expression clusters as sets) of Melica, Leung, Greenham,
 #' wheat cold, *A. halleri* (spring) and Douglas-fir (whole trees split,
@@ -66,6 +58,14 @@
 #' contained tests such as dearseq (Gauthier et al. 2020) ask whether a
 #' set holds any changing features, so they call most sets in a
 #' transcriptome with many changes (24% of random fauxseq sets).
+#'
+#' @param res Result of [compareCurves()].
+#' @param sets Named list of feature sets (row names or indices of `res`).
+#' @param test `"diff"` (the curves of the contrast pair differ) or
+#'     `"rhythm"` (time variation in either).
+#' @param nrot Number of rotations.
+#' @param minSize,maxSize Sets with fewer or more analysed features are
+#'     left out.
 #'
 #' @return A `data.frame` with one row per set, ordered by `p`: `set`,
 #'     `size` (analysed features), `prevalence` (the estimated share of
