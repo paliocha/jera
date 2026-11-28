@@ -31,7 +31,7 @@ basis <- timeBasis("fourier", K = 1, period = 24)
 diffR <- c("change", "gain", "loss")
 
 methods <- list(
-  test = function(se) compareCurves(se, basis = basis)$category,
+  test = function(se) compareCurves(se, basis = basis, method = "test")$category,
   mash = function(se) compareCurves(se, basis = basis, method = "mash")$category,
   cr_edger = function(se) .cr(se, "edger"),
   cr_deseq2 = function(se) .cr(se, "deseq2")

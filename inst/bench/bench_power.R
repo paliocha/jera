@@ -18,7 +18,7 @@ diffR <- c("change", "gain", "loss")
 ## each returns a score (smaller = stronger evidence) and the method's calls
 methods <- list(
   test = function(se) {
-    r <- compareCurves(se, basis = basis)
+    r <- compareCurves(se, basis = basis, method = "test")
     big <- pmax(r$ampA, r$ampB) >= 0.25
     list(score = ifelse(big %in% TRUE, r$qDiff, Inf), call = r$category %in% diffR)
   },

@@ -2,6 +2,10 @@
 
 * Initial Bioconductor submission.
 
+* `inst/bench/bench_calibration.R` and `bench_power.R`: the arm `test`
+  runs `method = "test"` again; it had run mash since mash became the
+  default method.
+
 * `compareCurves(method = "test")` with edgeR: Wald F-tests of the
   coefficients and their covariance, with the quasi-likelihood degrees of
   freedom, instead of edgeR's quasi-likelihood F-test (#7). The QL F-test
