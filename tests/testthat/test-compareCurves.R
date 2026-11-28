@@ -816,6 +816,124 @@ test_that("max-t band: exact for one harmonic, valid and narrower otherwise", {
   }
 })
 
+test_that("band critical values: Gaussian at df = Inf, t otherwise", {
+  b <- timeBasis(K = 2)
+  tg <- .grid(b, 96)
+  V1 <- diag(c(1, 2, 0.5, 1.5)) + 0.3
+  d <- matrix(c(1, 0.5, -0.3, 0.2), 3, 4, byrow = TRUE)
+  V <- aperm(array(V1, c(4, 4, 3)), c(3, 1, 2))
+  Bc <- .evalBasis(b, tg)
+  se <- sqrt(rowSums((Bc %*% V1) * Bc))
+  ## the critical values before the argument df (8fd70ca)
+  ref <- c(scheffe = 3.080215745168049, maxt = 2.9117652931171603)
+  for (type in names(ref)) {
+    z <- .changeBand(b, d, V, tg, 0.95, type = type)
+    expect_equal(((z$upper - z$fit)[1, ] / se)[1], ref[[type]], tolerance = 1e-13)
+    expect_identical(.changeBand(b, d, V, tg, 0.95, type = type, df = rep(Inf, 3)), z)
+    ## one df per feature: fewer df, wider band; Inf stays as it was
+    w <- .changeBand(b, d, V, tg, 0.95, type = type, df = c(5, 10, Inf))
+    expect_identical(w$fit, z$fit)
+    expect_identical(w$upper[3, ], z$upper[3, ])
+    cr <- (w$upper - w$fit)[, 1] / se[1]
+    expect_gt(cr[1], cr[2])
+    expect_gt(cr[2], 1.15 * cr[3])
+    if (type == "scheffe") expect_equal(cr[1:2], sqrt(4 * qf(0.95, 4, c(5, 10))))
+  }
+  ## one harmonic: the Scheffe value is exact, max-t the same, and the band
+  ## excludes zero somewhere only if the Wald F-test rejects
+  set.seed(43)
+  b1 <- timeBasis(K = 1)
+  d1 <- matrix(rnorm(80, 0, 1.5), 40)
+  W1 <- aperm(array(crossprod(matrix(rnorm(4), 2)) + diag(2), c(2, 2, 40)), c(3, 1, 2))
+  s1 <- .changeBand(b1, d1, W1, tg, 0.95, df = 6)
+  expect_equal(.changeBand(b1, d1, W1, tg, 0.95, type = "maxt", df = 6), s1)
+  p <- .waldTest(d1, W1, 6, diag(2))
+  expect_identical(rowSums(s1$lower > 0 | s1$upper < 0) > 0, p < 0.05)
+  ## both outcomes occur, some of which a chi-square band got wrong
+  W <- 2 * qf(p, 2, 6, lower.tail = FALSE)
+  expect_true(any(p < 0.05) && any(p > 0.05 & W > qchisq(0.95, 2)))
+})
+
+test_that("the max-t band covers a t-process, Gaussian critical values do not", {
+  set.seed(8)
+  n <- 2000
+  nu <- 8
+  for (b in list(timeBasis(K = 2), timeBasis(K = 3), timeBasis("bspline", df = 5, range = c(0, 48)))) {
+    tg <- .grid(b, 96)
+    K <- ncol(.evalBasis(b, tg))
+    S <- crossprod(matrix(rnorm(K * K), K)) / K
+    ## estimates N(0, S), and S known up to a factor chi-square / nu
+    d <- matrix(rnorm(n * K), n) %*% chol(S)
+    Vd <- outer(rchisq(n, nu) / nu, S)
+    cover <- function(df, type = "maxt") {
+      bd <- .changeBand(b, d, Vd, tg, 0.95, type = type, df = df)
+      mean(rowSums(bd$lower > 0 | bd$upper < 0) == 0)
+    }
+    ## one-sided: the bound is conservative at few df (Liebl and Reimherr
+    ## 2023, about 0.97 at 8 df); 3 Monte Carlo standard errors
+    mc <- 3 * sqrt(0.05 * 0.95 / n)
+    expect_gt(cover(nu), 0.95 - mc)
+    expect_lte(cover(nu), cover(nu, "scheffe"))
+    expect_lt(cover(Inf), 0.95 - mc)
+  }
+})
+
+## The band behind hoursDiff over all features at `level`, rebuilt from
+## the result as plotCurves() does, and whether it holds the true change
+## curve of simulateCurves() (centred: the levels are equal).
+resultBand <- function(res, level, df = S4Vectors::metadata(res)$df, inflate = 1) {
+  md <- S4Vectors::metadata(res)
+  dc <- .diffCoords(md, md$basis, md$gcols$basis[[1]], md$gcols$basis[[2]])
+  .changeBand(md$basis, dc$d, dc$Vd * inflate, .grid(md$basis, 96L), level, type = md$band, df = df)
+}
+covers <- function(bd, se) {
+  rd <- SummarizedExperiment::rowData(se)
+  w <- 2 * pi * outer(rep(1, nrow(se)), seq(0, 24, length.out = 97)[-97]) / 24
+  tr <- rd$ampB * cos(w - 2 * pi * rd$phaseB / 24) - rd$ampA * cos(w - 2 * pi * rd$phaseA / 24)
+  mean(rowSums(tr < bd$lower | tr > bd$upper) == 0, na.rm = TRUE)
+}
+
+test_that("bands of the change curve cover it with few replicates and few df", {
+  ## 4 times x 2 replicates, and a dispersion per feature (scaled inverse
+  ## chi-square, 3 df): as it comes, simulateCurves() has one dispersion
+  ## for all features, which edgeR learns (several hundred prior df)
+  set.seed(46)
+  n <- 1500
+  se <- simulateCurves(n, times = seq(0, 18, 6))
+  rd <- SummarizedExperiment::rowData(se)
+  amp <- cbind(rd$ampA, rd$ampB)[, as.integer(se$group)]
+  ph <- cbind(rd$phaseA, rd$phaseB)[, as.integer(se$group)]
+  eta <- runif(n, 5, 10) + amp * cos(2 * pi * (rep(se$time, each = n) - ph) / 24)
+  SummarizedExperiment::assay(se)[] <- rnbinom(length(eta), mu = 2^eta, size = rchisq(n, 3) / 3 / 0.05)
+  res <- compareCurves(se, method = "test")
+  md <- S4Vectors::metadata(res)
+  expect_lt(median(md$df, na.rm = TRUE), 20)
+  ## hoursDiff is of the band with the df of the Wald tests
+  flag <- function(bd) rowSums(bd$lower > md$ampCutoff | bd$upper < -md$ampCutoff) * 0.25
+  dr <- res$category %in% c("change", "gain", "loss")
+  lv <- 1 - 0.05 * md$bandSelect
+  expect_equal(res$hoursDiff[dr], flag(resultBand(res, lv))[dr], ignore_attr = TRUE)
+  expect_lt(sum(res$hoursDiff[dr]), 0.9 * sum(flag(resultBand(res, lv, Inf))[dr]))
+  ## coverage at 95% over all features (Monte Carlo standard error 0.006):
+  ## 0.94 with t critical values, as the Wald test here has 6% of null
+  ## p-values below 0.05, and 0.91 with Gaussian ones (6 seeds)
+  expect_gt(covers(resultBand(res, 0.95), se), 0.93)
+  expect_lt(covers(resultBand(res, 0.95, Inf), se), 0.92)
+})
+
+test_that("with random curves the band takes t critical values on the fitted covariance", {
+  set.seed(45)
+  se <- simulateCurves(300, nRep = 3, individualSD = 0.2)
+  res <- compareCurves(se, individual = "individual", method = "test", ruv = FALSE)
+  md <- S4Vectors::metadata(res)
+  dr <- which(res$category %in% c("change", "gain", "loss"))
+  flag <- function(bd) (rowSums(bd$lower > md$ampCutoff | bd$upper < -md$ampCutoff) * 0.25)[dr]
+  lv <- 1 - 0.05 * md$bandSelect
+  expect_equal(res$hoursDiff[dr], flag(resultBand(res, lv)), ignore_attr = TRUE)
+  ## not also the covariance times df / (df - 2) of the equivalence tests
+  expect_gt(sum(res$hoursDiff[dr]), sum(flag(resultBand(res, lv, inflate = md$df / (md$df - 2)))))
+})
+
 test_that("hoursDiff counts only changes larger than ampCutoff", {
   set.seed(42)
   se <- simulateCurves(600)

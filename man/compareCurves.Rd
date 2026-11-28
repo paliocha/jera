@@ -188,7 +188,8 @@ levels. The group factor is relevelled to put them first.}
 
 \item{band}{Simultaneous band of the change curve for \code{hoursDiff} with
 \code{method = "test"} and for \code{\link[=plotCurves]{plotCurves()}}: \code{"scheffe"} (default,
-coherent with the Wald test) or \code{"maxt"} (narrower; see Details).}
+coherent with the Wald test) or \code{"maxt"} (narrower; see Details).
+Both use the degrees of freedom of the Wald tests.}
 
 \item{groupVariance}{If \code{TRUE} (default), one negative binomial
 dispersion (edgeR) or variance factor (limma) per group, shared by
@@ -385,9 +386,17 @@ change rejects at that level. \code{band = "maxt"} takes the critical value
 of the maximum of the standardised change over the times instead (a
 correlation and multiplicity adjusted band, Crainiceanu et al. 2024,
 sec. 2.4; Cui et al. 2022), from the tube formula of Sun and Loader
-(1994): exact for the curve and narrower, the same for one harmonic, but
+(1994): narrower, the same for one harmonic, but
 it may then exclude zero where the Wald test does not reject. Unadjusted
-(pointwise) bands are not used. A band at level \code{1 - compareFDR} would
+(pointwise) bands are not used. The variances are estimated, so both
+bands take their critical values at the degrees of freedom of the Wald
+tests (\code{metadata(res)$df}; DESeq2 fits without \code{individual} have none
+and keep normal ones): the F quantile of the Wald test for
+\code{"scheffe"}, and for \code{"maxt"} the tube formula of a t-process (Liebl
+and Reimherr 2023), an upper bound that is close with many degrees of
+freedom and conservative with few (a nominal 95\% band covered 97\% of
+simulated t-processes on 8 degrees of freedom; with normal critical
+values 88-92\%). A band at level \code{1 - compareFDR} would
 cover less often than that among the features selected by their
 q-values, so the level is adjusted for the selection: with R DiffR
 features among m, the bands are at level \code{1 - compareFDR * R / m}, which
@@ -458,10 +467,12 @@ the random curves, with a degrees of freedom per feature
 (\code{metadata(res)$df}, that of the joint test of both curves) by
 Satterthwaite (1946), and replaces the quasi-likelihood or likelihood
 ratio tests by F-tests (for all engines) and the covariance in \code{mash}.
-The equivalence tests (\code{qFlatA}, \code{qFlatB}, \code{qSame} for \code{"test"}) and the
-bands of \code{hoursDiff} multiply the covariance by the variance of a
+The equivalence tests (\code{qFlatA}, \code{qFlatB}, \code{qSame} for \code{"test"})
+multiply the covariance by the variance of a
 t distribution, \code{df / (df - 2)}, an approximation that has not been
-validated. \code{sdIndividual} is the root mean square L2 norm (log2) of an
+validated; the bands of \code{hoursDiff} take t critical values with these
+degrees of freedom instead. \code{sdIndividual} is the root mean square L2
+norm (log2) of an
 individual's random curve (\code{NA} above 10, where near-zero counts in
 some individual drive it; an individual without counts of a feature has
 no curve of its own for that feature and is left out of its moments). The RUV factors (\code{ruv}) are estimated from
@@ -577,6 +588,10 @@ inference for longitudinal functional models. J Comput Graph Stat
 Sun J, Loader CR (1994). Simultaneous confidence bands for linear
 regression and smoothing. Ann Stat 22:1328-1345.
 doi:10.1214/aos/1176325631
+
+Liebl D, Reimherr M (2023). Fast and fair simultaneous confidence
+bands for functional parameters. J R Stat Soc B 85:842-868.
+doi:10.1093/jrsssb/qkad026
 
 Morris JS, Brown PJ, Herrick RC, Baggerly KA, Coombes KR (2008).
 Bayesian analysis of mass spectrometry proteomic data using

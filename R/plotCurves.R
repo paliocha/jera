@@ -10,7 +10,8 @@
 #'     more than `ampCutoff` (as `hoursDiff` of [compareCurves()]): for
 #'     `method = "mash"` the times whose Bayesian FDR of a change of that
 #'     size is below this level, otherwise where the simultaneous band of
-#'     the change curve (Scheffe or max-t, as in the fit) at level
+#'     the change curve (Scheffe or max-t and the degrees of freedom, as
+#'     in the fit) at level
 #'     `1 - lfsrLevel`, adjusted for the selection of the DiffR features as
 #'     `hoursDiff` is, excludes `[-ampCutoff, ampCutoff]`; `NA` for none.
 #' @param deriv Order of the derivative to plot (Ramsay and Silverman
@@ -89,7 +90,8 @@ plotCurves <- function(
       iB <- iA + K
       Vd <- V[iB, iB] + V[iA, iA] - V[iA, iB] - V[iB, iA]
       bd <- .changeBand(b, matrix(cf[iB] - cf[iA], 1), array(Vd, c(1, K, K)), tl,
-        1 - lfsrLevel * (md$bandSelect %||% 1), deriv, type = md$band %||% "scheffe"
+        1 - lfsrLevel * (md$bandSelect %||% 1), deriv,
+        type = md$band %||% "scheffe", df = md$df[i] %||% Inf
       )
       on <- which(bd$lower > delta | bd$upper < -delta)
     }

@@ -2,6 +2,27 @@
 
 * Initial Bioconductor submission.
 
+* `compareCurves(method = "test")`: the simultaneous bands behind
+  `hoursDiff`, and the shading of `plotCurves()`, take their critical
+  values at the degrees of freedom of the Wald tests (`metadata(res)$df`)
+  instead of normal ones: the F quantile for `band = "scheffe"`, so the
+  band again excludes zero only where the Wald test rejects, and the tube
+  formula of a t-process for `"maxt"` (Liebl and Reimherr 2023). Normal
+  critical values were too narrow with few degrees of freedom: on
+  simulated t-processes with 8 degrees of freedom a nominal 95% max-t band
+  covered 88-92%, now 97% (the formula is an upper bound, conservative
+  there). In simulations with 4 times, 2 replicates and a dispersion per
+  feature (13 degrees of freedom), 95% bands held the whole true change
+  curve of 91% of the features, now 94% (the Wald test there has 6% of
+  null p-values below 0.05), and `hoursDiff` of the DiffR features fell
+  from 9.3 to 6.6 h: the bands of `hoursDiff` are at the level adjusted
+  for selection, far in the tail, where t and normal quantiles differ
+  most. `simulateCurves()` has one dispersion for all features, which
+  edgeR learns (several hundred degrees of freedom), so nothing changes
+  there. Calls, p- and q-values do not change, nor does `"mash"`. With
+  `individual` the bands no longer multiply the covariance by
+  `df / (df - 2)`, which the equivalence tests keep.
+
 * `inst/bench/bench_calibration.R` and `bench_power.R`: the arm `test`
   runs `method = "test"` again; it had run mash since mash became the
   default method.

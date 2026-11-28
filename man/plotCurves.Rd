@@ -31,7 +31,8 @@ coefficient covariance of the fit; \code{NA} for none.}
 more than \code{ampCutoff} (as \code{hoursDiff} of \code{\link[=compareCurves]{compareCurves()}}): for
 \code{method = "mash"} the times whose Bayesian FDR of a change of that
 size is below this level, otherwise where the simultaneous band of
-the change curve (Scheffe or max-t, as in the fit) at level
+the change curve (Scheffe or max-t and the degrees of freedom, as
+in the fit) at level
 \code{1 - lfsrLevel}, adjusted for the selection of the DiffR features as
 \code{hoursDiff} is, excludes \verb{[-ampCutoff, ampCutoff]}; \code{NA} for none.}
 

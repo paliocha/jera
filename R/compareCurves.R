@@ -147,9 +147,17 @@
 #' of the maximum of the standardised change over the times instead (a
 #' correlation and multiplicity adjusted band, Crainiceanu et al. 2024,
 #' sec. 2.4; Cui et al. 2022), from the tube formula of Sun and Loader
-#' (1994): exact for the curve and narrower, the same for one harmonic, but
+#' (1994): narrower, the same for one harmonic, but
 #' it may then exclude zero where the Wald test does not reject. Unadjusted
-#' (pointwise) bands are not used. A band at level `1 - compareFDR` would
+#' (pointwise) bands are not used. The variances are estimated, so both
+#' bands take their critical values at the degrees of freedom of the Wald
+#' tests (`metadata(res)$df`; DESeq2 fits without `individual` have none
+#' and keep normal ones): the F quantile of the Wald test for
+#' `"scheffe"`, and for `"maxt"` the tube formula of a t-process (Liebl
+#' and Reimherr 2023), an upper bound that is close with many degrees of
+#' freedom and conservative with few (a nominal 95% band covered 97% of
+#' simulated t-processes on 8 degrees of freedom; with normal critical
+#' values 88-92%). A band at level `1 - compareFDR` would
 #' cover less often than that among the features selected by their
 #' q-values, so the level is adjusted for the selection: with R DiffR
 #' features among m, the bands are at level `1 - compareFDR * R / m`, which
@@ -220,10 +228,12 @@
 #' (`metadata(res)$df`, that of the joint test of both curves) by
 #' Satterthwaite (1946), and replaces the quasi-likelihood or likelihood
 #' ratio tests by F-tests (for all engines) and the covariance in `mash`.
-#' The equivalence tests (`qFlatA`, `qFlatB`, `qSame` for `"test"`) and the
-#' bands of `hoursDiff` multiply the covariance by the variance of a
+#' The equivalence tests (`qFlatA`, `qFlatB`, `qSame` for `"test"`)
+#' multiply the covariance by the variance of a
 #' t distribution, `df / (df - 2)`, an approximation that has not been
-#' validated. `sdIndividual` is the root mean square L2 norm (log2) of an
+#' validated; the bands of `hoursDiff` take t critical values with these
+#' degrees of freedom instead. `sdIndividual` is the root mean square L2
+#' norm (log2) of an
 #' individual's random curve (`NA` above 10, where near-zero counts in
 #' some individual drive it; an individual without counts of a feature has
 #' no curve of its own for that feature and is left out of its moments). The RUV factors (`ruv`) are estimated from
@@ -451,6 +461,7 @@
 #' @param band Simultaneous band of the change curve for `hoursDiff` with
 #'     `method = "test"` and for [plotCurves()]: `"scheffe"` (default,
 #'     coherent with the Wald test) or `"maxt"` (narrower; see Details).
+#'     Both use the degrees of freedom of the Wald tests.
 #' @param groupVariance If `TRUE` (default), one negative binomial
 #'     dispersion (edgeR) or variance factor (limma) per group, shared by
 #'     all features, instead of one pooled over the groups (see Details);
@@ -517,6 +528,10 @@
 #'     Sun J, Loader CR (1994). Simultaneous confidence bands for linear
 #'     regression and smoothing. Ann Stat 22:1328-1345.
 #'     doi:10.1214/aos/1176325631
+#'
+#'     Liebl D, Reimherr M (2023). Fast and fair simultaneous confidence
+#'     bands for functional parameters. J R Stat Soc B 85:842-868.
+#'     doi:10.1093/jrsssb/qkad026
 #'
 #'     Morris JS, Brown PJ, Herrick RC, Baggerly KA, Coombes KR (2008).
 #'     Bayesian analysis of mass spectrometry proteomic data using
@@ -903,8 +918,10 @@ compareCurves <- function(
     }
   }
   ## the estimated random-curve variance makes estimates t-distributed with
-  ## few degrees of freedom: the equivalence tests and bands, which assume
-  ## normal estimates, use the variance of a t distribution (approximate)
+  ## few degrees of freedom: the equivalence tests, which assume normal
+  ## estimates, use the variance of a t distribution (approximate). The
+  ## bands take t critical values instead (.changeBand, df), on the
+  ## covariance as fitted
   fitT <- fit
   if (!is.null(random$tau2)) {
     fitT$vcov <- fit$vcov * (fit$df / pmax(fit$df - 2, 1))
@@ -958,7 +975,12 @@ compareCurves <- function(
     dr <- r$category %in% c("change", "gain", "loss")
     sel <- max(sum(dr), 1) / nrow(r)
     tg <- .grid(basis, ngrid)
-    bd <- .changeBand(basis, dc$d, dc$Vd, tg, 1 - compareFDR * sel, type = band)
+    ## t critical values with the df of the Wald tests, so not also the
+    ## inflated covariance of the equivalence tests
+    dcB <- if (is.null(random$tau2)) dc else .diffCoords(fit, basis, iA, iB)
+    bd <- .changeBand(basis, dcB$d, dcB$Vd, tg, 1 - compareFDR * sel,
+      type = band, df = fit$df %||% Inf
+    )
     step <- if (.periodic(basis)) basis$period / ngrid else diff(tg[1:2])
     r$hoursDiff <- rowSums(bd$lower > ampCutoff | bd$upper < -ampCutoff) * step
     ## the band is per feature: only DiffR features (FDR over features) count

@@ -395,20 +395,29 @@
 }
 
 ## Scheffe band of the centred change curves (features x times): the Wald
-## ellipsoid of the coefficients, chi-square on the rank of the centred
-## basis, projected on each time, so the band covers the whole curve at
-## `level` and excludes zero somewhere only if the curves differ at that
-## level. d: features x K, Vd: features x K x K. With deriv > 0 the band is
-## of the derivative of that order (the constant drops out of centring),
-## chi-square on the rank of the derivative basis. type = "maxt": the
-## critical value of the maximum over the grid of |change| / se instead
-## (exact for the curve, narrower), per feature by the tube formula of
-## Sun and Loader (1994) for the standardised process on the unit sphere
-## with length kappa: alpha = kappa / pi exp(-c^2 / 2), plus 2 (1 - Phi(c))
-## for an open curve (B-splines; periodic bases give a closed one). Where
-## the formula exceeds the Scheffe value (one harmonic: a great circle,
-## for which both are exact and equal) the Scheffe value is used.
-.changeBand <- function(basis, d, Vd, tg, level, deriv = 0L, type = "scheffe") {
+## ellipsoid of the coefficients, r F(r, df) on the rank r of the centred
+## basis (chi-square at df = Inf), projected on each time, so the band
+## covers the whole curve at `level` and excludes zero somewhere only if
+## the Wald F-test of the change (.waldTest, the same df) rejects at that
+## level. d: features x K, Vd: features x K x K, df: the degrees of
+## freedom of the variance in Vd, one value or one per feature (Inf: a
+## known variance). With deriv > 0 the band is of the derivative of that
+## order (the constant drops out of centring), on the rank of the
+## derivative basis. type = "maxt": the critical value of the maximum
+## over the grid of |change| / se instead (narrower), per feature by the
+## tube formula of Sun and Loader (1994) for the standardised process on
+## the unit sphere with length kappa: alpha = kappa / pi exp(-c^2 / 2),
+## plus 2 (1 - Phi(c)) for an open curve (B-splines; periodic bases give
+## a closed one). With finite df the process is a t-process (the Gaussian
+## one over a root of chi-square / df, one draw per feature) and the tail
+## is that of Liebl and Reimherr (2023, eq. 8), for two sides:
+## kappa / pi (1 + c^2 / df)^(-df / 2) + 2 P(t_df > c); kappa does not
+## depend on df. It is an upper bound, close at df = Inf and conservative
+## at few df. Where the formula exceeds the Scheffe value the Scheffe
+## value is used (one harmonic: a great circle, where the Scheffe value is
+## exact and the two-sided formula gives twice its tail).
+.changeBand <- function(basis, d, Vd, tg, level, deriv = 0L, type = "scheffe",
+                        df = Inf) {
   gr <- .centredGram(basis)
   Bc <- if (deriv) {
     .evalBasis(basis, tg, deriv)
@@ -421,7 +430,11 @@
   f <- d %*% t(Bc)
   Vm <- matrix(Vd, nrow(d))
   se <- sqrt(pmax(Vm %*% t(.rowKron(Bc)), 0))
-  crit <- sqrt(stats::qchisq(level, r))
+  df <- rep_len(df, nrow(d))
+  inf <- is.infinite(df)
+  crit <- sqrt(ifelse(inf,
+    stats::qchisq(level, r), r * stats::qf(level, r, df)
+  ))
   if (type == "maxt") {
     open <- !.periodic(basis)
     nxt <- if (open) seq_len(nrow(Bc))[-1] else c(seq_len(nrow(Bc))[-1], 1L)
@@ -432,12 +445,15 @@
       (se[, cur, drop = FALSE] * se[, nxt, drop = FALSE])
     kappa <- rowSums(acos(pmin(pmax(cosA, -1), 1)), na.rm = TRUE)
     alpha <- 1 - level
-    tail <- function(cc) kappa / pi * exp(-cc^2 / 2) + open * 2 * stats::pnorm(-cc)
-    lo <- rep(stats::qnorm(1 - alpha / 2), nrow(d))
-    hi <- rep(crit, nrow(d))
+    tail <- function(cc) {
+      g <- ifelse(inf, exp(-cc^2 / 2), exp(-df / 2 * log1p(cc^2 / df)))
+      kappa / pi * g + open * 2 * stats::pt(-cc, df)
+    }
+    lo <- stats::qt(1 - alpha / 2, df)
+    hi <- crit
     for (it in seq_len(60)) {
       mid <- (lo + hi) / 2
-      big <- tail(mid) > alpha
+      big <- (tail(mid) > alpha) %in% TRUE # NA df: an NA band
       lo[big] <- mid[big]
       hi[!big] <- mid[!big]
     }
