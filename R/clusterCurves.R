@@ -202,7 +202,7 @@ clusterCurves <- function(
   out$prob <- prob
 
   z <- stats::qnorm((1 + level) / 2)
-  Finv <- lapply(o, function(i) tryCatch(solve(fit$F[, , i]), error = function(e) NULL))
+  Finv <- lapply(o, function(i) tryCatch(solve(fit$Fc[, , i]), error = function(e) NULL))
   se <- vapply(seq_len(k), function(i) {
     if (is.null(Finv[[i]])) {
       return(rep(NA_real_, length(tg)))
