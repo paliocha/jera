@@ -15,7 +15,8 @@
 #' where `metadata(res)$df` is available. The model is \eqn{z_j \sim
 #' \sum_k \pi_k N(\mu_k, T_k + V_j)}, fitted by EM from a k-means start
 #' (the best of `nstart` k-means runs). The covariance \eqn{T_k} has
-#' an inverse-Wishart prior centred at the typical error variance, and a
+#' an inverse-Wishart prior centred at the typical error variance (a
+#' penalised fit, which Yang et al. 2024 found more accurate), and a
 #' cluster with fewer than \eqn{r + 2} effective members (\eqn{r} the
 #' dimension of the coordinates) is dropped. Cluster covariances are full,
 #' so the amplitude of a curve varies within a cluster: a cluster is a
@@ -90,6 +91,10 @@
 #'
 #'     James GM, Sugar CA (2003). Clustering for sparsely sampled
 #'     functional data. J Am Stat Assoc 98:397-408.
+#'
+#'     Yang Y, Carbonetto P, Gerard D, Stephens M (2024). Improved methods
+#'     for empirical Bayes multivariate multiple testing and effect size
+#'     estimation. arXiv:2406.08784. doi:10.48550/arXiv.2406.08784
 #'
 #'     Biernacki C, Celeux G, Govaert G (2000). Assessing a mixture model
 #'     for clustering with the integrated completed likelihood. IEEE Trans
@@ -268,9 +273,11 @@ clusterCurves <- function(
   )
 }
 
-## EM for the mixture from start p (mu, Tc, pi), with the M-step of Bovy et
-## al. (2011) plus an inverse-Wishart prior (R + 2 degrees of freedom,
-## scale tau2 I) on every T_k. Components with fewer than R + 2 effective
+## EM for the mixture from start p (mu, Tc, pi), with the regularised M-step
+## of Bovy et al. (2011, eq. 19): the MAP estimate under an inverse-Wishart
+## prior on every T_k with mode tau2 I that counts as R + 2 observations
+## (1 degree of freedom, scale (R + 2) tau2 I; the penalty of Yang et al.
+## 2024 with lambda = R + 2). Components with fewer than R + 2 effective
 ## members are dropped. Returns the final parameters, the responsibilities
 ## and information of the last E-step, and its log-likelihood.
 .xdFit <- function(Z, V, p, flat, tau2, maxit, tol, nthreads) {

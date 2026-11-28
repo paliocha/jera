@@ -73,7 +73,9 @@
 #' group only (`gain`, `loss`), and changes (`change`): independent curves
 #' and changes of a shared curve (partly shared, rescaled, phase-shifted
 #' by 3 or 6 h), each on a grid of scales. No class singles out a basis
-#' coefficient, so moving the origin of time does not change the calls.
+#' coefficient, so moving the origin of time does not change the calls
+#' (rank-one prior covariances also give poorly calibrated local false
+#' sign rates; Yang et al. 2024).
 #' The mixture weights, learned
 #' across features, say how often curves are shared, and every feature
 #' gets posterior probabilities of the categories (`pArrhythmic`,
@@ -589,6 +591,10 @@
 #'     Urbut SM, Wang G, Carbonetto P, Stephens M (2019). Flexible
 #'     statistical methods for estimating and testing effects in genomic
 #'     studies with multiple conditions. Nat Genet 51:187-195.
+#'
+#'     Yang Y, Carbonetto P, Gerard D, Stephens M (2024). Improved methods
+#'     for empirical Bayes multivariate multiple testing and effect size
+#'     estimation. arXiv:2406.08784. doi:10.48550/arXiv.2406.08784
 #'
 #'     Ignatiadis N, Klaus B, Zaugg JB, Huber W (2016). Data-driven
 #'     hypothesis weighting increases detection power in genome-scale

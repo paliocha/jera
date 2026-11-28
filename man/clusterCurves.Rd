@@ -98,7 +98,8 @@ with error covariance \eqn{V_j} from the fit, inflated to the F-test
 where \code{metadata(res)$df} is available. The model is \eqn{z_j \sim
 \sum_k \pi_k N(\mu_k, T_k + V_j)}, fitted by EM from a k-means start
 (the best of \code{nstart} k-means runs). The covariance \eqn{T_k} has
-an inverse-Wishart prior centred at the typical error variance, and a
+an inverse-Wishart prior centred at the typical error variance (a
+penalised fit, which Yang et al. 2024 found more accurate), and a
 cluster with fewer than \eqn{r + 2} effective members (\eqn{r} the
 dimension of the coordinates) is dropped. Cluster covariances are full,
 so the amplitude of a curve varies within a cluster: a cluster is a
@@ -141,6 +142,10 @@ substructures of longitudinal data. J R Stat Soc B 69:679-699.
 
 James GM, Sugar CA (2003). Clustering for sparsely sampled
 functional data. J Am Stat Assoc 98:397-408.
+
+Yang Y, Carbonetto P, Gerard D, Stephens M (2024). Improved methods
+for empirical Bayes multivariate multiple testing and effect size
+estimation. arXiv:2406.08784. doi:10.48550/arXiv.2406.08784
 
 Biernacki C, Celeux G, Govaert G (2000). Assessing a mixture model
 for clustering with the integrated completed likelihood. IEEE Trans
