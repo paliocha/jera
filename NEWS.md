@@ -2,6 +2,37 @@
 
 * Initial Bioconductor submission.
 
+* `compareCurves(method = "mash")`, `compareResponses(method = "mash")`:
+  `qDiff`, `qDiffAny` and `qInteraction` are no longer below the plug-in
+  FDR of null draws: the null weight of the mixture times the share of
+  statistics drawn from the null (N(0, V) with each feature's own
+  covariance of the change, 5-25 draws per feature, in the frame and
+  stratum of its shared curve) that the fitted mixture places at or below
+  a feature's probability of no difference, over the number of features
+  there. The running mean of those probabilities alone was liberal where
+  every true difference is large and the other features do not differ:
+  the prior classes are centred at zero and cannot describe "no change
+  or a large one", so features with moderate statistics got too small a
+  probability of no difference. On `simulateCurves()` (4,000 features, 3
+  seeds; every true difference at least 0.4 log2 in amplitude) the true
+  FDR at 0.05 falls from 0.088 to 0.051 with one harmonic and to 0.052
+  with two, with 6 of 3,614 and 7 of 3,607 true calls lost; at 0.01, 0.1
+  and 0.2 it falls from 0.023, 0.152 and 0.268 to 0.013, 0.097 and 0.202.
+  With differences of every size down to zero: 0.049 to 0.045. Three
+  groups (2,000 features): `qDiffAny` 0.057 to 0.047, the pair 0.067 to
+  0.044. `compareResponses()`: 0.073 to 0.048. Random curves of 4
+  individuals per group: 0.079 to 0.050. A set without differences still
+  has no calls, `melica` (LD vs SD) keeps its 6,055 DiffR calls with no
+  `qDiff` raised among them, and B-spline fits did not change in
+  simulations (0.002-0.009). The bound only raises q-values. The draws
+  come from a fixed stream of the package's own (a Mersenne Twister in
+  C++), so results are reproducible and R's random numbers are not used.
+  Run time: 0.3 s more on 6.3 s at 4,000 features with one harmonic, 0.5
+  s on 8.4 s with two, and nothing measurable at 19,000 (the number of
+  draws is capped). `?compareCurves` and the vignette said that the true
+  FDR of mash was 0.01-0.02 at 0.05 in simulations; on `simulateCurves()`
+  it has been 0.053-0.088, and the text now gives the figures above.
+
 * `compareCurves(method = "test")`: the simultaneous bands behind
   `hoursDiff`, and the shading of `plotCurves()`, take their critical
   values at the degrees of freedom of the Wald tests (`metadata(res)$df`)

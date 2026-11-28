@@ -35,6 +35,9 @@ test_that("compareResponses finds features whose response differs between two fi
     expect_gte(sum(ri$differs & d$int), 0.6 * sum(d$int))
     expect_lte(sum(ri$differs & !d$int), 0.1 * sum(ri$differs))
   }
+  ## mash: qInteraction is not below the running mean of the lfdr (the
+  ## plug-in FDR of null draws bounds it from below)
+  expect_true(all(ri$qInteraction >= .lfdrQ(ri$lfdr), na.rm = TRUE))
   ## the same response in both: an experiment against itself gives no calls
   r1 <- suppressWarnings(compareCurves(d$e1, method = "test", basis = b))
   ri <- compareResponses(r1, c("A", "B", "A", "B"), res2 = r1)

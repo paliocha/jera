@@ -34,12 +34,75 @@
 }
 
 ## Estimated FDR of the set {lfdr <= lfdr_i}: the running mean of the
-## sorted local false discovery rates (NA kept).
-.lfdrQ <- function(lfdr) {
+## sorted local false discovery rates (NA kept). With null (.nullDraws),
+## not below the plug-in FDR of null draws: the number of features
+## without a difference expected at lfdr <= lfdr_i (null$n at the sorted
+## null$lfdr) over the number of features there, made monotone.
+.lfdrQ <- function(lfdr, null = NULL) {
   q <- rep(NA_real_, length(lfdr))
   o <- order(lfdr, na.last = NA)
   q[o] <- cumsum(lfdr[o]) / seq_along(o)
+  if (length(null$lfdr)) {
+    v <- c(0, null$n)[findInterval(lfdr[o], null$lfdr) + 1L]
+    q[o] <- pmax(q[o], pmin(rev(cummin(rev(v / seq_along(o)))), 1))
+  }
   q
+}
+
+## Local false discovery rates that the fitted mixture m (.mixFit) gives
+## to statistics without a difference, for the plug-in FDR of .lfdrQ.
+## V: the covariances of the features of the fit before .tInflate
+## (R x R x J), df their degrees of freedom. Each feature gets draws
+## z* = L_j u sqrt(k), u ~ N(0, I), V_j = L_j L_j', with the covariance
+## k V_j, where k inflates as .tInflate does a statistic with Wald value
+## R F(R, df) at the quantile of |u|^2 (chi-square on R): the null
+## distribution of what the mixture is given. 5 to 25 draws per feature
+## (1e5 per fit at most from 4000 features on), from a stream of their
+## own (.unifStream), so results are reproducible and R's random numbers
+## untouched. Returns the draws and the expected
+## number of features each stands for (null weight / draws per feature).
+## The zero-centred classes cannot fit "no change or a large change":
+## with only large differences the lfdr of moderate statistics is too
+## small and the running mean admits them (simulateCurves: FDR 0.088 at
+## 0.05); the null draws need the null model N(0, V_j) only.
+.nullDraws <- function(m, V, df, nthreads = 1L) {
+  J <- length(m$idx)
+  if (!J || m$pi[1] <= 0) {
+    return(NULL)
+  }
+  V <- V[, , m$idx, drop = FALSE]
+  if (length(df) > 1L) df <- df[m$idx]
+  R <- dim(V)[1]
+  ## lower Cholesky factors of all features at once (J x R x R)
+  L <- array(0, c(J, R, R))
+  for (j in seq_len(R)) {
+    b <- seq_len(j - 1L)
+    L[, j, j] <- sqrt(V[j, j, ] - rowSums(L[, j, b, drop = FALSE]^2))
+    for (i in seq_len(R)[-seq_len(j)]) {
+      L[, i, j] <- (V[i, j, ] - rowSums(L[, i, b, drop = FALSE] * L[, j, b, drop = FALSE])) / L[, j, j]
+    }
+  }
+  on <- m$pi > 0
+  r <- m$pi[on][-1] / m$pi[1]
+  U <- m$U[, , on, drop = FALSE]
+  nB <- min(25L, max(5L, ceiling(1e5 / J)))
+  u <- array(stats::qnorm(.unifStream(J * R * nB, 1)), c(J, R, nB))
+  lf <- vapply(seq_len(nB), function(b) {
+    ub <- matrix(u[, , b], J)
+    Zs <- matrix(0, J, R)
+    for (j in seq_len(R)) Zs <- Zs + L[, , j] * ub[, j]
+    k <- 1
+    if (!is.null(df)) {
+      W <- rowSums(ub^2)
+      k <- R * stats::qf(stats::pchisq(W, R, lower.tail = FALSE, log.p = TRUE), R, df,
+        lower.tail = FALSE, log.p = TRUE
+      ) / W
+      k <- ifelse(is.finite(k) & k > 1, k, 1)
+    }
+    ll <- .mixLoglik(Zs * sqrt(k), V * rep(k, each = R * R), U, nthreads)
+    1 / (1 + drop(exp(ll[, -1, drop = FALSE] - ll[, 1]) %*% r))
+  }, numeric(J))
+  list(lfdr = as.vector(lf), n = m$pi[1] / nB)
 }
 
 ## Orthonormal coordinates z = c M of the coefficients i of every feature
@@ -148,8 +211,16 @@
   }
   Ud <- Ud[!duplicated(lapply(Ud, round, 8))]
   m <- .mixFit(Zd, .tInflate(Zd, Vd, df, nthreads), Ud, nthreads = nthreads)
+  ## the null draws of every fit that decides, pooled and sorted: m$null
+  pool <- function(nd) {
+    nd <- Filter(length, nd)
+    l <- unlist(lapply(nd, `[[`, "lfdr"))
+    o <- order(l, na.last = NA)
+    list(lfdr = l[o], n = cumsum(rep(vapply(nd, `[[`, 0, "n"), lengths(lapply(nd, `[[`, "lfdr")))[o]))
+  }
   K <- 2L * harm
   if (harm < 1L || nrow(D) %% K != 0L || ncol(D) %% K != 0L) {
+    m$null <- pool(list(.nullDraws(m, Vd, df, nthreads)))
     return(m)
   }
   ## same or different, decided in the frame of each feature's
@@ -196,19 +267,28 @@
   Vt <- .tInflate(Zr, Vr, df, nthreads)
   rh <- stats::pchisq(Wm, K, lower.tail = FALSE) < 0.05
   lf <- rep(NA_real_, nrow(Z))
+  nd <- list()
+  ## the fit of the features i: their lfdr and null draws. The frame and
+  ## the stratum come from the shared curve, so they stay as they are in
+  ## the null draws of the change
+  decide <- function(i, rows = i) {
+    mi <- .mixFit(Zr[rows, , drop = FALSE], Vt[, , rows, drop = FALSE], Ur, nthreads = nthreads)
+    at <- match(i, rows)
+    lf[i] <<- mi$lfdr[at]
+    mi$idx <- intersect(mi$idx, at)
+    nd[[length(nd) + 1L]] <<- .nullDraws(mi, Vr[, , rows, drop = FALSE], if (length(df) > 1L) df[rows] else df, nthreads)
+  }
   for (i in list(which(rh), which(!rh))) {
-    if (length(i) >= 50L) {
-      lf[i] <- .mixFit(Zr[i, , drop = FALSE], Vt[, , i, drop = FALSE], Ur, nthreads = nthreads)$lfdr
-    }
+    if (length(i) >= 50L) decide(i)
   }
   ## too few features for a stratum of their own: the pooled rotated fit
   if (anyNA(lf[!is.na(Wm)])) {
-    i <- which(is.na(lf) & !is.na(Wm))
-    lf[i] <- .mixFit(Zr, Vt, Ur, nthreads = nthreads)$lfdr[i]
+    decide(which(is.na(lf) & !is.na(Wm)), seq_len(nrow(Z)))
   }
   ## a singular joint covariance (no shared-curve estimate) leaves the
   ## difference undecided, as for any untestable difference
   m$lfdr <- lf
+  m$null <- pool(nd)
   m
 }
 
@@ -339,7 +419,7 @@
   dGrid <- dpost %*% t(H)
   out <- list(
     prob = prob, l2Shrunk = sqrt(rowSums(dpost^2)), lfsr = lfsr, tg = tg,
-    dGrid = dGrid,
+    dGrid = dGrid, null = md$null,
     mash = list(
       pi = tapply(m$pi, factor(comp, lev), sum), lfsr = lfsr, exceed = exceed,
       lfsrTime = tg,
@@ -360,9 +440,9 @@
     out$mash$patternPi <- tapply(m$pi, factor(po, seq_along(plab) - 1L, plab), sum)
     ## no difference among the groups: no change of any curve against the
     ## first
-    out$nullAny <- .mashContrast(
+    out$any <- .mashContrast(
       Z, cc$V, kronecker(rbind(-1, diag(G - 1L)), S), Ul, fit$df, nthreads, if (basis$type == "fourier") K %/% 2L else 0L
-    )$lfdr
+    )[c("lfdr", "null")]
   }
   if (G > 5L) {
     warning(sprintf("%d groups give %d patterns of shared curves: the mixture is large and slow", G, length(pats) + 1L), call. = FALSE)

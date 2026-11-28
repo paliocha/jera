@@ -28,7 +28,10 @@
 #' in the frame of their shared curve (amplitude and phase changes as
 #' fixed directions; Patterson and Thompson 1971) with mixture weights by
 #' rhythm stratum; `lfdr` is the posterior probability of no interaction
-#' and `qInteraction` its running mean. A feature `differs` when
+#' and `qInteraction` its running mean, not below the plug-in FDR of null
+#' draws (as `qDiff` of [compareCurves()]; in simulations where every
+#' interaction is large the true FDR at 0.05 was 0.073 without that bound
+#' and is 0.048 with it). A feature `differs` when
 #' `qInteraction < compareFDR` and the largest amplitude of the curves
 #' involved is at least `ampCutoff`.
 #'
@@ -152,7 +155,7 @@ compareResponses <- function(res, contrast, res2 = NULL, method = c("test", "mas
     Ul <- .jointClasses(basis, G, K)$Ul
     m <- .mashContrast(cc$Z, cc$V, L, Ul, df, nthreads, harm)
     out$lfdr <- m$lfdr
-    out$qInteraction <- .lfdrQ(m$lfdr)
+    out$qInteraction <- .lfdrQ(m$lfdr, m$null)
     dcoef[] <- m$posteriorMean %*% gr$Ghi
     meta$pi <- m$pi
   }

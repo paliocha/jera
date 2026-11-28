@@ -106,12 +106,30 @@
 #' `Shat = Bhat / qnorm(p / 2)`). The weight of no difference
 #' (`arrhythmic` or `same`) is raised to a conservative Bayes-factor bound
 #' (Zhang, Carbonetto and Stephens 2026), which guards against noise
-#' shared across features through a few samples' deviations; `qDiff` is
-#' therefore conservative (true FDR about 0.01-0.02 at 0.05 in
-#' simulations; with one harmonic, `compareFDR = 0.1` gives about 0.05,
-#' see the vignette). `qDiff` and `qSame` are
+#' shared across features through a few samples' deviations. `qDiff` and
+#' `qSame` are
 #' Bayesian FDRs (running means of the sorted posterior probabilities of
-#' the complement) for a difference and for the same curves. Time
+#' the complement) for a difference and for the same curves.
+#' `qDiff` (and `qDiffAny`) is also not below the plug-in FDR of null
+#' draws: the number of features without a difference expected at or
+#' below a feature's probability of no difference, over the number of
+#' features there. The expected number is the null weight of the mixture
+#' times the share of null statistics that the fitted mixture places
+#' there, from 5 to 25 draws per feature from N(0, V) with the feature's
+#' own covariance V of the change (inflated as above), in the frame and
+#' stratum of its shared curve. The draws come from a fixed stream of
+#' their own, so results are reproducible and R's random numbers are not
+#' used. The bound needs the null model only, and can only raise `qDiff`.
+#' It matters where nearly every true difference is several standard
+#' errors large and the other features do not differ. The prior classes
+#' are centred at zero and cannot describe "no change or a large one":
+#' features with moderate statistics then get too small a probability of
+#' no difference, and the running mean alone is liberal. On
+#' `simulateCurves()`, where every true difference has an amplitude of at
+#' least 0.4 log2, the true FDR at 0.05 was 0.088 without the bound and is
+#' 0.051 with it (at 0.1: 0.152 and 0.097), with 6 of 3,614 true calls
+#' lost; with differences of every size down to zero it was 0.049 and is
+#' 0.045. Time
 #' variation is called from the rhythm test as in `"test"` (`pRhythm`,
 #' `qRhythm`).
 #' DiffR features (`qDiff < compareFDR` and a minimum amplitude) are
@@ -939,11 +957,11 @@ compareCurves <- function(
     ms <- .mashJoint(fit, basis, gcols$basis, ngrid, nthreads, levels(g), ampCutoff)
     r <- .byMash(
       ms$prob, p, eff, rhythmFDR, compareFDR, ampCutoff,
-      qFlat, fit$absent
+      qFlat, fit$absent, ms$null
     )
     if (G > 2L) {
       ## any difference among all groups, and the most probable pattern
-      r$qDiffAny <- .lfdrQ(ms$nullAny)
+      r$qDiffAny <- .lfdrQ(ms$any$lfdr, ms$any$null)
       pat <- ms$mash$patterns
       r$pattern <- factor(colnames(pat)[max.col(pat, ties.method = "first")], colnames(pat))
     }
@@ -1158,11 +1176,12 @@ compareCurves <- function(
 ## rhythm tests. Time variation is called from the rhythm test's Storey
 ## q-values, as in "test".
 .byMash <- function(prob, p, eff, rhythmFDR, compareFDR, ampCutoff,
-                    qFlat, absent = NULL) {
+                    qFlat, absent = NULL, null = NULL) {
   pRhythm <- p$rhythm
   q <- list(
     rhythm = .qvalue(pRhythm),
-    diff = .lfdrQ(prob[, "arrhythmic"] + prob[, "same"]),
+    ## a difference: not below the plug-in FDR of null draws (.nullDraws)
+    diff = .lfdrQ(prob[, "arrhythmic"] + prob[, "same"], null),
     same = .lfdrQ(1 - prob[, "same"])
   )
   big <- pmax(eff$ampA, eff$ampB, na.rm = TRUE) >= ampCutoff

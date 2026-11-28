@@ -42,6 +42,18 @@ test_that("three groups: omnibus difference, patterns and pair marginals", {
   call <- res$qDiffAny < 0.05
   expect_lt(sum(call & tr %in% c("000", "111")) / max(sum(call), 1), 0.1)
   expect_gt(mean(call[tr %in% c("112", "121", "011")]), 0.8)
+  ## qDiff and qDiffAny are not below the running mean of their lfdr
+  ## (the plug-in FDR of null draws bounds them from below)
+  expect_true(all(res$qDiff >= .lfdrQ(res$pArrhythmic + res$pSame), na.rm = TRUE))
+  md <- S4Vectors::metadata(res)
+  K <- length(md$gcols$basis[[1]])
+  cc <- .curveCoords(md, kronecker(diag(3), .centredGram(md$basis)$Gh), unlist(md$gcols$basis))
+  m <- .mashContrast(
+    cc$Z, cc$V, kronecker(rbind(-1, diag(2)), diag(K)), .jointClasses(md$basis, 3L, K)$Ul, md$df, 1L, K %/% 2L
+  )
+  expect_equal(res$qDiffAny, .lfdrQ(m$lfdr, m$null))
+  expect_true(all(res$qDiffAny >= .lfdrQ(m$lfdr), na.rm = TRUE))
+  expect_gt(length(m$null$lfdr), 5 * nrow(res) - 1)
   ## the most probable pattern of the differing features
   expect_gt(mean(res$pattern[tr == "112"] == "A=B, C"), 0.7)
   expect_gt(mean(res$pattern[tr == "121"] == "A=C, B"), 0.7)

@@ -10,6 +10,18 @@ Rcpp::Rostream<true>&  Rcpp::Rcout = Rcpp::Rcpp_cout_get();
 Rcpp::Rostream<false>& Rcpp::Rcerr = Rcpp::Rcpp_cerr_get();
 #endif
 
+// unifStream
+Rcpp::NumericVector unifStream(double n, double seed);
+RcppExport SEXP _jera_unifStream(SEXP nSEXP, SEXP seedSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< double >::type n(nSEXP);
+    Rcpp::traits::input_parameter< double >::type seed(seedSEXP);
+    rcpp_result_gen = Rcpp::wrap(unifStream(n, seed));
+    return rcpp_result_gen;
+END_RCPP
+}
 // mixLoglik
 Rcpp::NumericMatrix mixLoglik(const Rcpp::NumericMatrix& Z, const Rcpp::NumericVector& V, const Rcpp::NumericVector& U, int nthreads);
 RcppExport SEXP _jera_mixLoglik(SEXP ZSEXP, SEXP VSEXP, SEXP USEXP, SEXP nthreadsSEXP) {
@@ -101,6 +113,7 @@ END_RCPP
 }
 
 static const R_CallMethodDef CallEntries[] = {
+    {"_jera_unifStream", (DL_FUNC) &_jera_unifStream, 2},
     {"_jera_mixLoglik", (DL_FUNC) &_jera_mixLoglik, 4},
     {"_jera_mixPosteriorMean", (DL_FUNC) &_jera_mixPosteriorMean, 5},
     {"_jera_cholInverse", (DL_FUNC) &_jera_cholInverse, 2},

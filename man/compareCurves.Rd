@@ -345,12 +345,30 @@ variation matches the exact test (as mashr does with
 \code{Shat = Bhat / qnorm(p / 2)}). The weight of no difference
 (\code{arrhythmic} or \code{same}) is raised to a conservative Bayes-factor bound
 (Zhang, Carbonetto and Stephens 2026), which guards against noise
-shared across features through a few samples' deviations; \code{qDiff} is
-therefore conservative (true FDR about 0.01-0.02 at 0.05 in
-simulations; with one harmonic, \code{compareFDR = 0.1} gives about 0.05,
-see the vignette). \code{qDiff} and \code{qSame} are
+shared across features through a few samples' deviations. \code{qDiff} and
+\code{qSame} are
 Bayesian FDRs (running means of the sorted posterior probabilities of
-the complement) for a difference and for the same curves. Time
+the complement) for a difference and for the same curves.
+\code{qDiff} (and \code{qDiffAny}) is also not below the plug-in FDR of null
+draws: the number of features without a difference expected at or
+below a feature's probability of no difference, over the number of
+features there. The expected number is the null weight of the mixture
+times the share of null statistics that the fitted mixture places
+there, from 5 to 25 draws per feature from N(0, V) with the feature's
+own covariance V of the change (inflated as above), in the frame and
+stratum of its shared curve. The draws come from a fixed stream of
+their own, so results are reproducible and R's random numbers are not
+used. The bound needs the null model only, and can only raise \code{qDiff}.
+It matters where nearly every true difference is several standard
+errors large and the other features do not differ. The prior classes
+are centred at zero and cannot describe "no change or a large one":
+features with moderate statistics then get too small a probability of
+no difference, and the running mean alone is liberal. On
+\code{simulateCurves()}, where every true difference has an amplitude of at
+least 0.4 log2, the true FDR at 0.05 was 0.088 without the bound and is
+0.051 with it (at 0.1: 0.152 and 0.097), with 6 of 3,614 true calls
+lost; with differences of every size down to zero it was 0.049 and is
+0.045. Time
 variation is called from the rhythm test as in \code{"test"} (\code{pRhythm},
 \code{qRhythm}).
 DiffR features (\code{qDiff < compareFDR} and a minimum amplitude) are

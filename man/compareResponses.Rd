@@ -72,7 +72,10 @@ the joint prior classes of the curves involved projected on it, judged
 in the frame of their shared curve (amplitude and phase changes as
 fixed directions; Patterson and Thompson 1971) with mixture weights by
 rhythm stratum; \code{lfdr} is the posterior probability of no interaction
-and \code{qInteraction} its running mean. A feature \code{differs} when
+and \code{qInteraction} its running mean, not below the plug-in FDR of null
+draws (as \code{qDiff} of \code{\link[=compareCurves]{compareCurves()}}; in simulations where every
+interaction is large the true FDR at 0.05 was 0.073 without that bound
+and is 0.048 with it). A feature \code{differs} when
 \code{qInteraction < compareFDR} and the largest amplitude of the curves
 involved is at least \code{ampCutoff}.
 }

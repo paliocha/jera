@@ -247,6 +247,58 @@ test_that("mash finds true DiffR and gives shrunk change curves", {
 
 test_that("lfdr-based q-values are running means of sorted lfdr", {
   expect_equal(.lfdrQ(c(0.3, 0.1, 0.2)), c(0.2, 0.1, 0.15))
+  ## not below the plug-in FDR of null draws: 0, 1 and 2 features without
+  ## a difference expected among the first 1, 2 and 3
+  nl <- list(lfdr = c(0.15, 0.25), n = c(1, 2))
+  expect_equal(.lfdrQ(c(0.3, 0.1, 0.2, NA), nl), c(2 / 3, 0.1, 0.5, NA))
+  expect_equal(.lfdrQ(c(0.3, 0.1, 0.2), list(lfdr = NULL, n = numeric(0))), c(0.2, 0.1, 0.15))
+})
+
+test_that("the stream of the null draws is its own and leaves R's alone", {
+  set.seed(1)
+  s <- .Random.seed
+  u <- .unifStream(1000, 1)
+  expect_identical(.Random.seed, s)
+  expect_identical(u, .unifStream(1000, 1))
+  expect_true(all(u > 0 & u < 1))
+  expect_lt(abs(mean(u) - 0.5), 0.03)
+  expect_false(identical(u, .unifStream(1000, 2)))
+})
+
+test_that("mash qDiff holds the FDR when every true difference is large", {
+  dr <- c("change", "gain", "loss")
+  set.seed(1)
+  se <- simulateCurves(4000)
+  truth <- SummarizedExperiment::rowData(se)$truth
+  s <- .Random.seed
+  res <- compareCurves(se)
+  ## reproducible, and the caller's random numbers are not used
+  expect_identical(.Random.seed, s)
+  call <- res$category %in% dr
+  ## 62 false calls of 1269 (0.049); the running mean of the lfdr alone
+  ## gave 118 of 1327 (0.089). Monte Carlo error of the proportion: 0.006
+  expect_lte(sum(call & !truth %in% dr) / sum(call), 0.05 + 2 * 0.006)
+  expect_gt(mean(call[truth %in% dr]), 0.98)
+  ## never below the running mean, and above it near the threshold
+  q0 <- .lfdrQ(res$pArrhythmic + res$pSame)
+  expect_true(all(res$qDiff >= q0, na.rm = TRUE))
+  expect_gt(sum(res$qDiff >= 0.05 & q0 < 0.05, na.rm = TRUE), 30)
+  ## two harmonics: 0.051 (0.090)
+  set.seed(1)
+  se <- simulateCurves(2000)
+  truth <- SummarizedExperiment::rowData(se)$truth
+  b <- timeBasis("fourier", K = 2, period = 24)
+  res <- suppressWarnings(compareCurves(se, basis = b))
+  call <- res$category %in% dr
+  expect_lte(sum(call & !truth %in% dr) / sum(call), 0.05 + 2 * 0.009)
+  expect_true(all(res$qDiff >= .lfdrQ(res$pArrhythmic + res$pSame), na.rm = TRUE))
+  ## no differences: no calls
+  set.seed(2)
+  se <- simulateCurves(1000, prop = c(arrhythmic = 0.6, same = 0.4, change = 0, gain = 0, loss = 0))
+  for (K in 1:2) {
+    res <- suppressWarnings(compareCurves(se, basis = timeBasis("fourier", K = K, period = 24)))
+    expect_identical(sum(res$category %in% dr), 0L)
+  }
 })
 
 test_that("compiled mixture fit reproduces mashr::mash", {

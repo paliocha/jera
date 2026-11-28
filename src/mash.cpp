@@ -16,6 +16,8 @@
 #include <cmath>
 #include <vector>
 #include <algorithm>
+#include <cstdint>
+#include <random>
 #include <R_ext/Applic.h>
 #include <Rmath.h>
 
@@ -51,6 +53,18 @@ static void cholSolve(const double* l, double* b, int R, bool full) {
         for (int m = i + 1; m < R; ++m) b[i] -= l[m + i * R] * b[m];
         b[i] /= l[i + i * R];
     }
+}
+
+// n uniform numbers in (0, 1) from a Mersenne Twister of its own
+// (std::mt19937_64, whose output the C++ standard fixes): the same
+// numbers for a seed on every platform, and R's random number stream is
+// not read or advanced.
+// [[Rcpp::export(.unifStream)]]
+Rcpp::NumericVector unifStream(double n, double seed) {
+    std::mt19937_64 gen((uint64_t) seed);
+    Rcpp::NumericVector out((R_xlen_t) n);
+    for (double& x : out) x = ((gen() >> 11) + 0.5) / 9007199254740992.0;  // 2^53
+    return out;
 }
 
 // Z: J x R effects; V: R x R x J error covariances; U: R x R x P prior

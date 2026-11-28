@@ -243,16 +243,23 @@ c(different = sum(tres$qDiff < 0.05, na.rm = TRUE),
 
 ## How strict is `compareFDR`?
 
-With mash, `compareFDR = 0.05` is conservative: in simulations only 1-2%
-of the calls were false. The caution is deliberate. Samples carry small
+With mash, `compareFDR = 0.05` gave about 5% false calls on
+`simulateCurves()` (5.1% with one harmonic, 5.2% with two; 9.7% at
+`compareFDR = 0.1`), and 4.5% when the true differences were of every
+size down to zero. In `simulateCurves()` every true difference is large
+(an amplitude of at least 0.4 log2) and the other features do not differ
+at all. That is the hard case for mash, whose prior expects small
+changes wherever it sees large ones: it was liberal there (8.8% false
+calls at 0.05) until `qDiff` was also bounded from below by the false
+discovery rate of statistics drawn from the null (see `?compareCurves`).
+The mixture itself is cautious. Samples carry small
 quirks (RNA quality, harvest minute, chamber position) that nudge
 thousands of genes the same way, and when a few land in one group they
 look like a condition effect. In pretend splits of a single condition,
 less cautious versions reported up to about 2,000 false genes, while this
 one reported none or a handful. `ruv = "auto"` can remove such factors
 where replicates allow it, but it is off by default: on real data the
-factors can line up with the design and take biology with them. For one-harmonic fits `compareFDR = 0.1` gives about
-5% false calls; for richer curves keep 0.05.
+factors can line up with the design and take biology with them.
 
 # Repeated individuals
 
