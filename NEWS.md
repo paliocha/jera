@@ -2,6 +2,21 @@
 
 * Initial Bioconductor submission.
 
+* `simulateCurves()`: two arguments that bring the simulated sets closer
+  to real data; their defaults give the same counts as before for a seed.
+  `dispersionSD` draws a dispersion per feature, log-normal around
+  `dispersion`: with one value for all features edgeR learns about 1,000
+  prior degrees of freedom on 2,000 features (total 1,073), with
+  `dispersionSD = 0.5` about 12 (total 54). `minDiff` sets the smallest
+  gained or lost amplitude and the smallest phase shift of a change (by
+  default 0.5 log2 and 3 h, so that no true change curve has an amplitude
+  between 0 and about 0.4 log2); `minDiff = c(0, 0)` gives differences
+  of every size down to zero. At 4,000 features (3 seeds, one harmonic,
+  `compareFDR = 0.05`) the true FDR of mash and `"test"` is 0.050 and
+  0.043 at the defaults (power 0.99), 0.047 and 0.038 with
+  `dispersionSD = 0.5`, 0.045 and 0.043 with `minDiff = c(0, 0)` (power
+  0.80), and 0.038 and 0.042 with both.
+
 * `plotCurves(level = )`: the pointwise bands of the two curves take t
   quantiles on the degrees of freedom of the fit (`metadata(res)$df`)
   instead of normal ones, as the simultaneous bands do; without degrees

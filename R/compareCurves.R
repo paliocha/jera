@@ -128,8 +128,8 @@
 #' `simulateCurves()`, where every true difference has an amplitude of at
 #' least 0.4 log2, the true FDR at 0.05 was 0.088 without the bound and is
 #' 0.051 with it (at 0.1: 0.152 and 0.097), with 6 of 3,614 true calls
-#' lost; with differences of every size down to zero it was 0.049 and is
-#' 0.045. Time
+#' lost; with differences of every size down to zero
+#' (`simulateCurves(minDiff = c(0, 0))`) it was 0.049 and is 0.045. Time
 #' variation is called from the rhythm test as in `"test"` (`pRhythm`,
 #' `qRhythm`).
 #' DiffR features (`qDiff < compareFDR` and a minimum amplitude) are

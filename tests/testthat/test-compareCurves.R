@@ -1165,3 +1165,66 @@ test_that("filter takes the caller's own selection of features", {
   expect_error(compareCurves(se, method = "test", filter = own[-1]), "one value per feature")
   expect_error(compareCurves(se, method = "test", filter = c(own[-1], NA)), "one value per feature")
 })
+
+test_that("simulateCurves: dispersionSD and minDiff are off by default", {
+  ## the recipe before the two arguments
+  old <- function(n, times = seq(0, 44, by = 4), nRep = 2L, period = 24, dispersion = 0.05) {
+    prop <- c(arrhythmic = 0.5, same = 0.2, change = 0.1, gain = 0.1, loss = 0.1)
+    tt <- rep(rep(times, each = nRep), 2)
+    g <- factor(rep(c("A", "B"), each = length(times) * nRep))
+    truth <- sample(names(prop), n, replace = TRUE, prob = prop)
+    ampA <- stats::runif(n, 0.5, 1.5)
+    phA <- stats::runif(n, 0, period)
+    ch <- truth == "change"
+    ampB <- ampA * ifelse(ch, stats::runif(n, 0.5, 2), 1)
+    phB <- (phA + ifelse(ch, sample(c(-1, 1), n, TRUE) * stats::runif(n, 3, 8), 0)) %% period
+    ampA[truth %in% c("arrhythmic", "gain")] <- 0
+    ampB[truth %in% c("arrhythmic", "loss")] <- 0
+    a <- cbind(ampA, ampB)[, as.integer(g)]
+    ph <- cbind(phA, phB)[, as.integer(g)]
+    eta <- stats::runif(n, 5, 10) + a * cos(2 * pi * (rep(tt, each = n) - ph) / period)
+    size <- 1 / rep(rep_len(dispersion, 2L)[as.integer(g)], each = n)
+    list(
+      counts = matrix(stats::rnbinom(length(eta), mu = 2^eta, size = size), n),
+      truth = truth, ampA = ampA, ampB = ampB, phaseA = phA, phaseB = phB
+    )
+  }
+  rd <- SummarizedExperiment::rowData
+  for (a in list(list(300), list(200, nRep = 3L, dispersion = c(0.05, 0.1)))) {
+    set.seed(7)
+    o <- do.call(old, a)
+    set.seed(7)
+    se <- do.call(simulateCurves, a)
+    expect_identical(unname(SummarizedExperiment::assay(se)), o$counts)
+    for (v in names(o)[-1]) expect_identical(rd(se)[[v]], o[[v]])
+  }
+  ## default: no gained or lost rhythm below 0.5, no shift below 3 h
+  shift <- function(se) abs((rd(se)$phaseB - rd(se)$phaseA + 12) %% 24 - 12)[rd(se)$truth == "change"]
+  gl <- function(se) pmax(rd(se)$ampA, rd(se)$ampB)[rd(se)$truth %in% c("gain", "loss")]
+  expect_gte(min(gl(se)), 0.5)
+  expect_gte(min(shift(se)), 3)
+  ## minDiff: differences down to zero, up to the same largest ones
+  set.seed(7)
+  s0 <- simulateCurves(2000, minDiff = c(0, 0))
+  expect_lt(min(gl(s0)), 0.02)
+  expect_lt(min(shift(s0)), 0.1)
+  expect_gt(max(gl(s0)), 1.4)
+  expect_lte(max(gl(s0)), 1.5)
+  expect_gt(max(shift(s0)), 7.5)
+  expect_identical(rd(s0)$truth, rd({
+    set.seed(7)
+    simulateCurves(2000)
+  })$truth)
+  expect_error(simulateCurves(10, minDiff = 0.5))
+  expect_error(simulateCurves(10, minDiff = c(2, 3)))
+  expect_error(simulateCurves(10, dispersionSD = -1))
+  ## dispersionSD: a dispersion per feature, so edgeR no longer learns one
+  ## value for all (prior df about 1000 against about 12)
+  dfOf <- function(sd) {
+    set.seed(1)
+    r <- compareCurves(simulateCurves(1000, dispersionSD = sd), method = "test")
+    stats::median(S4Vectors::metadata(r)$df)
+  }
+  expect_gt(dfOf(0), 300)
+  expect_lt(dfOf(0.5), 100)
+})

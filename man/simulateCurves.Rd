@@ -12,7 +12,9 @@ simulateCurves(
   prop = c(arrhythmic = 0.5, same = 0.2, change = 0.1, gain = 0.1, loss = 0.1),
   dispersion = 0.05,
   individualSD = 0,
-  gaps = NULL
+  gaps = NULL,
+  dispersionSD = 0,
+  minDiff = c(0.5, 3)
 )
 }
 \arguments{
@@ -40,6 +42,21 @@ feature, for
 \code{c(from, to)} per individual (labels \code{A1}, \code{A2}, ..., \code{B1}, ...):
 that individual is not sampled at times in the interval, as a tree
 missed for part of a season. Needs \code{individualSD > 0}.}
+
+\item{dispersionSD}{Standard deviation of the log dispersion across
+features: each feature's dispersion is \code{dispersion} times a
+log-normal factor with median 1. With the default 0 every feature
+has the same dispersion, which edgeR learns (about 1,000 prior
+degrees of freedom on 2,000 features); with 0.5 it learns about 12.}
+
+\item{minDiff}{The smallest true differences, two values: the
+amplitude of a gained or lost rhythm (log2; uniform from this value
+to 1.5) and the phase shift of a \code{change} (hours; uniform from this
+value to 8, earlier or later). With the default \code{c(0.5, 3)} no true
+change curve has an amplitude between 0 and about 0.4 log2, the
+hardest case for \code{compareCurves(method = "mash")}; \code{c(0, 0)} gives
+differences of every size down to zero, as real data are expected
+to have.}
 }
 \value{
 A \code{SummarizedExperiment} with assay \code{counts}, \code{colData} columns
@@ -55,5 +72,11 @@ shifted by 3-8 h and amplitude scaled by 0.5-2), \code{gain} or \code{loss}.
 set.seed(1)
 se <- simulateCurves(100)
 table(SummarizedExperiment::rowData(se)$truth)
+## closer to real data: a dispersion per feature, and true differences
+## of every size down to zero
+se <- simulateCurves(100, dispersionSD = 0.5, minDiff = c(0, 0))
+range(SummarizedExperiment::rowData(se)$ampB[
+  SummarizedExperiment::rowData(se)$truth == "gain"
+])
 
 }

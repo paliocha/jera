@@ -246,7 +246,7 @@ c(different = sum(tres$qDiff < 0.05, na.rm = TRUE),
 With mash, `compareFDR = 0.05` gave about 5% false calls on
 `simulateCurves()` (5.1% with one harmonic, 5.2% with two; 9.7% at
 `compareFDR = 0.1`), and 4.5% when the true differences were of every
-size down to zero. In `simulateCurves()` every true difference is large
+size down to zero (`simulateCurves(minDiff = c(0, 0))`). In `simulateCurves()` every true difference is large
 (an amplitude of at least 0.4 log2) and the other features do not differ
 at all. That is the hard case for mash, whose prior expects small
 changes wherever it sees large ones: it was liberal there (8.8% false
