@@ -186,6 +186,20 @@
   paste(c(b, if (any(p == 0)) paste(glev[p == 0], "flat")), collapse = ", ")
 }
 
+## The stratum of features with a shared rhythm: Wald statistics W on r
+## degrees of freedom with p < level. W uses the estimated covariance, so
+## it is referred to F(r, df) as .waldTest does (a chi-square on r put the
+## gate at 0.07-0.14 instead of 0.05 for 8-30 df); chi-square only
+## without degrees of freedom (DESeq2).
+.rhythmGate <- function(W, r, df, level = 0.05) {
+  p <- if (is.null(df)) {
+    stats::pchisq(W, r, lower.tail = FALSE)
+  } else {
+    stats::pf(W / r, r, df, lower.tail = FALSE)
+  }
+  p < level
+}
+
 ## The mixture on changes of the curves alone: the contrasts z D with their
 ## covariance t(D) V D, inflated on their own Wald statistic, and the joint
 ## prior covariances projected on them (t(D) U D; those of a shared curve
@@ -232,7 +246,7 @@
   ##   lies along cos: amplitude and phase changes become fixed directions,
   ##   which the mixture gets as classes;
   ## - the mixture weights are fitted separately for features with and
-  ##   without a shared rhythm (Wald p < 0.05), as the joint fit judged a
+  ##   without a shared rhythm (Wald F p < 0.05), as the joint fit judged a
   ##   difference among rhythmic features, not among all (an arrhythmic
   ##   majority otherwise dilutes the prior odds of a change: fauxseq
   ##   recall 0.56, now 0.72; old joint decision 0.70). The posterior
@@ -265,7 +279,7 @@
   Ur <- c(Ud, list(e(seq_len(harm)), e(harm + seq_len(harm))), if (harm > 1L) lapply(seq_len(K), e))
   Ur <- Ur[!duplicated(lapply(Ur, round, 8))]
   Vt <- .tInflate(Zr, Vr, df, nthreads)
-  rh <- stats::pchisq(Wm, K, lower.tail = FALSE) < 0.05
+  rh <- .rhythmGate(Wm, K, df)
   lf <- rep(NA_real_, nrow(Z))
   nd <- list()
   ## the fit of the features i: their lfdr and null draws. The frame and

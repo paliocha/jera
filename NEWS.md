@@ -2,6 +2,19 @@
 
 * Initial Bioconductor submission.
 
+* `compareCurves(method = "mash")`: the stratum of features with a shared
+  rhythm, over which the mixture weights of the change are learned, is
+  now gated by the Wald F-test on the degrees of freedom of the fit, as
+  the other Wald tests are, instead of a chi-square on the same
+  statistic, which uses the estimated covariance. The documented gate
+  of p < 0.05 was 0.07-0.14 at 8-30 degrees of freedom. The stratum is
+  a covariate, independent of the change under the null, so the FDR was
+  valid before; calls change little (`simulateCurves(4000,
+  dispersionSD = 0.5)`, 3 seeds: 1250 calls, FDR 0.047, power 0.984
+  before; 1247, 0.046, 0.982 now; no false calls in 3 null splits of
+  each Melica photoperiod either way). Fits without degrees of freedom
+  (DESeq2) keep the chi-square.
+
 * `clusterCurves()`: new columns `misfit`, the squared Mahalanobis
   distance of each curve from its most probable cluster with that
   cluster's covariance plus the curve's own, and `pMisfit`, its upper
