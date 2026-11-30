@@ -23,6 +23,11 @@
   simulations with three clusters, 1.0-2.4% of curves fell below 0.05
   (3 seeds, two noise ranges): the flag is conservative.
 
+* `functionalPCA()` documentation: why the eigenvalue-weighted sum of
+  squared scores (a Mahalanobis distance across features) is a poor
+  measure of how unusual a curve is, with references to functional
+  versions of the distance.
+
 * `simulateCurves()`: two arguments that bring the simulated sets closer
   to real data; their defaults give the same counts as before for a seed.
   `dispersionSD` draws a dispersion per feature, log-normal around
