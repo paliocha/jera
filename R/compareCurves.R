@@ -762,14 +762,17 @@ compareCurves <- function(
   qFlat <- lapply(list(A = iA, B = iB), function(i) {
     .qvalue(.flatP(fitT, basis, i, ampCutoff, nthreads))
   })
+  ## the Wald tests that both methods use, and the shares they imply
+  p <- lapply(cn$L, fit$test)
+  prevalence <- .prevalence(p[c("rhythm", "A", "B", "diff")])
   res <- if (method == "mash") {
     .ccMash(
-      fit, cn$L, basis, cn$gcols, g, eff, qFlat, ngrid,
+      fit, p, basis, cn$gcols, g, eff, qFlat, ngrid,
       rhythmFDR, compareFDR, ampCutoff, nthreads
     )
   } else {
     .ccTest(
-      fit, fitT, f$random, cn$L, cn$I, basis, cn$gcols, iA, iB, G, eff,
+      fit, fitT, f$random, p, cn$L, cn$I, basis, cn$gcols, iA, iB, G, eff,
       qFlat, band, ngrid, rhythmFDR, compareFDR, ampCutoff, nthreads
     )
   }
@@ -777,7 +780,7 @@ compareCurves <- function(
   .ccAssemble(
     se, res, eff, fit, f$random, keep, basis, tt, g, id, X, W, b$harmonics,
     d$contrast, cn$gcols, rd$gr, method, engine, band, ampCutoff,
-    individualEffect
+    individualEffect, prevalence
   )
 }
 
@@ -1051,10 +1054,9 @@ compareCurves <- function(
 
 ## method = "mash": the table of calls, with timeDiff and the mash
 ## results as attributes.
-.ccMash <- function(fit, L, basis, gcols, g, eff, qFlat, ngrid, rhythmFDR,
+.ccMash <- function(fit, p, basis, gcols, g, eff, qFlat, ngrid, rhythmFDR,
                     compareFDR, ampCutoff, nthreads) {
   G <- nlevels(g)
-  p <- lapply(L[c("rhythm", "A", "B", "level", "diff")], fit$test)
   ms <- .mashJoint(fit, basis, gcols$basis, ngrid, nthreads, levels(g), ampCutoff)
   r <- .byMash(
     ms$prob, p, eff, rhythmFDR, compareFDR, ampCutoff,
@@ -1070,22 +1072,24 @@ compareCurves <- function(
   ## when the curves differ: the time over which the change credibly
   ## exceeds ampCutoff in size (Bayesian FDR over the times)
   r$lfsrMin <- apply(ms$lfsr, 1, min)
-  step <- if (.periodic(basis)) basis$period / ngrid else diff(ms$tg[1:2])
-  r$hoursDiff <- .hoursExceed(ms$mash$exceed, compareFDR, step)
+  ## (Bayesian FDR over the times: the largest set of grid times whose mean
+  ## posterior probability of |change| <= ampCutoff is at most compareFDR,
+  ## Morris et al. 2008)
   cred <- t(apply(1 - ms$mash$exceed, 1, .lfdrQ)) < compareFDR
-  cred[!r$category %in% c("change", "gain", "loss"), ] <- FALSE
-  attr(r, "timeDiff") <- .timeDiff(ms$tg, cred & ms$dGrid > 0, cred & ms$dGrid < 0)
+  ch <- .changeHours(basis, ms$tg, cred, ms$dGrid, r$category)
+  r$hoursDiff <- ch$hoursDiff
+  attr(r, "timeDiff") <- ch$timeDiff
   attr(r, "mash") <- ms$mash
   r
 }
 
 ## method = "test": the table of calls, with timeDiff and bandSelect as
 ## attributes.
-.ccTest <- function(fit, fitT, random, L, I, basis, gcols, iA, iB, G, eff,
+.ccTest <- function(fit, fitT, random, p, L, I, basis, gcols, iA, iB, G, eff,
                     qFlat, band, ngrid, rhythmFDR, compareFDR, ampCutoff,
                     nthreads) {
   dc <- .diffCoords(fitT, basis, iA, iB)
-  r <- .byTest(fit, L, eff, rhythmFDR, compareFDR, ampCutoff, qFlat,
+  r <- .byTest(fit, p, L, eff, rhythmFDR, compareFDR, ampCutoff, qFlat,
     ## negligible change: L2 norm below that of a cosine of amplitude
     ## ampCutoff
     pEquiv = .equivP(
@@ -1106,11 +1110,14 @@ compareCurves <- function(
   bd <- .changeBand(basis, dcB$d, dcB$Vd, tg, 1 - compareFDR * sel,
     type = band, df = fit$df %||% Inf
   )
-  step <- if (.periodic(basis)) basis$period / ngrid else diff(tg[1:2])
-  r$hoursDiff <- rowSums(bd$lower > ampCutoff | bd$upper < -ampCutoff) * step
+  ch <- .changeHours(
+    basis, tg, bd$lower > ampCutoff | bd$upper < -ampCutoff,
+    (bd$lower > ampCutoff) - (bd$upper < -ampCutoff), r$category
+  )
+  r$hoursDiff <- ch$hoursDiff
   ## the band is per feature: only DiffR features (FDR over features) count
   r$hoursDiff[!dr] <- 0
-  attr(r, "timeDiff") <- .timeDiff(tg, dr & bd$lower > ampCutoff, dr & bd$upper < -ampCutoff)
+  attr(r, "timeDiff") <- ch$timeDiff
   attr(r, "bandSelect") <- sel
   if (G > 2L) {
     ## any difference among all groups: every curve against the reference
@@ -1142,7 +1149,7 @@ compareCurves <- function(
 ## The DataFrame with a row per feature of `se` and its metadata.
 .ccAssemble <- function(se, res, eff, fit, random, keep, basis, tt, g, id, X, W,
                         harmonics, contrast, gcols, gr, method, engine, band,
-                        ampCutoff, individualEffect) {
+                        ampCutoff, individualEffect, prevalence) {
   outliers <- .outlierLibraries(fit, X)
   outlierIndividuals <- NULL
   if (!is.null(random$tau2)) {
@@ -1152,9 +1159,6 @@ compareCurves <- function(
     }
   }
   pi0 <- attr(res, "pi0")
-  prevalence <- attr(res, "prevalence") %||% if (method == "test") {
-    .prevalence(list(rhythm = res$pRhythm, A = res$pA, B = res$pB, diff = res$pDiff))
-  }
   mash <- attr(res, "mash")
   ## filtered features keep their rows, with NA results
   i <- match(seq_along(keep), which(keep))
@@ -1198,6 +1202,41 @@ compareCurves <- function(
 }
 
 .categories <- c("arrhythmic", "same", "change", "gain", "loss")
+
+## The width of a step of the grid `tg` of a basis.
+.gridStep <- function(basis, tg) {
+  if (.periodic(basis)) basis$period / length(tg) else diff(tg[1:2])
+}
+
+## From `on` (features x grid: the change credibly exceeds ampCutoff in
+## size) and its sign there: the time over which each feature differs, and
+## at each grid time the DiffR features that are higher or lower.
+.changeHours <- function(basis, tg, on, sign, category) {
+  dr <- category %in% c("change", "gain", "loss")
+  list(
+    hoursDiff = rowSums(on) * .gridStep(basis, tg),
+    timeDiff = .timeDiff(tg, dr & on & sign > 0, dr & on & sign < 0)
+  )
+}
+
+## The category of every feature, for both methods. q: q-values of rhythm,
+## A, B, diff and level; flatA, flatB: the group that is flat in a
+## difference.
+.callCategories <- function(q, eff, flatA, flatB, absent, rhythmFDR,
+                            compareFDR, ampCutoff) {
+  big <- pmax(eff$ampA, eff$ampB, na.rm = TRUE) >= ampCutoff
+  rhy <- (q$rhythm < rhythmFDR & big) %in% TRUE
+  diff <- (q$diff < compareFDR & big) %in% TRUE
+  rhyA <- (q$A < rhythmFDR & eff$ampA >= ampCutoff) %in% TRUE
+  rhyB <- (q$B < rhythmFDR & eff$ampB >= ampCutoff) %in% TRUE
+  call <- .classify(diff, rhy, rhyA, rhyB, flatA, flatB)
+  ## an untestable difference (NA) is not evidence of the same rhythm
+  call[call == "same" & is.na(q$diff)] <- NA
+  call <- .oneGroup(
+    call, eff, rhyA, rhyB, q$level < compareFDR | (absent %||% FALSE)
+  )
+  factor(call, .categories)
+}
 
 ## When the groups differ, over all features: at each grid time the
 ## number of DiffR features whose change credibly exceeds ampCutoff, by
@@ -1243,9 +1282,8 @@ compareCurves <- function(
 ## Categories follow Pelikan et al. (same: time-varying without a
 ## detected change); qSame, Storey q-values of the equivalence p-values
 ## pEquiv, says which of them are shown to be the same.
-.byTest <- function(fit, L, eff, rhythmFDR, compareFDR, ampCutoff, qFlat,
+.byTest <- function(fit, p, L, eff, rhythmFDR, compareFDR, ampCutoff, qFlat,
                     pEquiv) {
-  p <- lapply(L, fit$test)
   q <- lapply(p, .qvalue)
   ## all q-values over all features: a difference between curves implies
   ## time variation in at least one group, so DiffR needs no rhythm
@@ -1254,24 +1292,15 @@ compareCurves <- function(
   ## stage-wise confirmation does not help either, as almost every gene
   ## passes the screen in rhythmic tissues)
   q$same <- .qvalue(pEquiv)
-  big <- pmax(eff$ampA, eff$ampB, na.rm = TRUE) >= ampCutoff
-  rhy <- (q$rhythm < rhythmFDR & big) %in% TRUE
-  diff <- (q$diff < compareFDR & big) %in% TRUE
-  rhyA <- (q$A < rhythmFDR & eff$ampA >= ampCutoff) %in% TRUE
-  rhyB <- (q$B < rhythmFDR & eff$ampB >= ampCutoff) %in% TRUE
   ## Schwarz: the flat model of a group wins when its likelihood ratio
   ## statistic is below df log n
   pen <- ncol(L$A) * log(ncol(fit$logNorm))
   flat <- function(p) (stats::qchisq(p, ncol(L$A), lower.tail = FALSE) < pen) %in% TRUE
-  call <- .classify(diff, rhy, rhyA, rhyB, flat(p$A), flat(p$B))
-  ## an untestable difference (NA) is not evidence of the same rhythm
-  call[call == "same" & is.na(q$diff)] <- NA
-  call <- .oneGroup(
-    call, eff, rhyA, rhyB,
-    q$level < compareFDR | (fit$absent %||% FALSE)
-  )
   out <- data.frame(
-    category = factor(call, .categories),
+    category = .callCategories(
+      q, eff, flat(p$A), flat(p$B), fit$absent, rhythmFDR, compareFDR,
+      ampCutoff
+    ),
     pRhythm = p$rhythm, qRhythm = q$rhythm, pA = p$A, pB = p$B,
     pDiff = p$diff, qDiff = q$diff, qFlatA = qFlat$A, qFlatB = qFlat$B
   )
@@ -1293,40 +1322,27 @@ compareCurves <- function(
 .byMash <- function(prob, p, eff, rhythmFDR, compareFDR, ampCutoff,
                     qFlat, absent = NULL, null = NULL) {
   pRhythm <- p$rhythm
-  q <- list(
-    rhythm = .qvalue(pRhythm),
-    ## a difference: not below the plug-in FDR of null draws (.nullDraws)
-    diff = .lfdrQ(prob[, "arrhythmic"] + prob[, "same"], null),
-    same = .lfdrQ(1 - prob[, "same"])
-  )
-  big <- pmax(eff$ampA, eff$ampB, na.rm = TRUE) >= ampCutoff
-  diff <- (q$diff < compareFDR & big) %in% TRUE
-  rhy <- (q$rhythm < rhythmFDR & big) %in% TRUE
+  q <- lapply(p[c("rhythm", "A", "B", "level")], .qvalue)
+  ## a difference: not below the plug-in FDR of null draws (.nullDraws)
+  q$diff <- .lfdrQ(prob[, "arrhythmic"] + prob[, "same"], null)
+  q$same <- .lfdrQ(1 - prob[, "same"])
   ## the kind of difference from the per-group rhythm tests, as in "test"
   ## (Pelikan et al.: gain/loss = time-varying in one group only); in
   ## simulations it names the class of a called difference more often
   ## than the most probable mash class (which reads a weak curve in one
   ## group as gain/loss), and pGain/pLoss/pChange stay available
-  rhyA <- (.qvalue(p$A) < rhythmFDR & eff$ampA >= ampCutoff) %in% TRUE
-  rhyB <- (.qvalue(p$B) < rhythmFDR & eff$ampB >= ampCutoff) %in% TRUE
-  call <- .classify(
-    diff, rhy, rhyA, rhyB,
-    (prob[, "gain"] > prob[, "change"]) %in% TRUE,
-    (prob[, "loss"] > prob[, "change"]) %in% TRUE
-  )
-  call[call == "same" & is.na(q$diff)] <- NA
-  call <- .oneGroup(
-    call, eff, rhyA, rhyB,
-    .qvalue(p$level) < compareFDR | (absent %||% FALSE)
+  call <- .callCategories(
+    q, eff, (prob[, "gain"] > prob[, "change"]) %in% TRUE,
+    (prob[, "loss"] > prob[, "change"]) %in% TRUE,
+    absent, rhythmFDR, compareFDR, ampCutoff
   )
   colnames(prob) <- c("pArrhythmic", "pSame", "pGain", "pLoss", "pChange")
   out <- data.frame(
-    category = factor(call, .categories), prob, pRhythm,
+    category = call, prob, pRhythm,
     qRhythm = q$rhythm, qDiff = q$diff, qSame = q$same,
     qFlatA = qFlat$A, qFlatB = qFlat$B
   )
   attr(out, "pi0") <- c(rhythm = attr(q$rhythm, "pi0"))
-  attr(out, "prevalence") <- .prevalence(p[c("rhythm", "A", "B", "diff")])
   out
 }
 
