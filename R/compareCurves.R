@@ -95,8 +95,9 @@
 #' it involves (the pair, or all groups for `qDiffAny`), estimated under
 #' "same curve" and so uncorrelated with the change under the null: amplitude and phase changes are fixed directions
 #' with prior classes of their own, and the mixture weights are learned
-#' separately for features with and without a shared rhythm (Wald p <
-#' 0.05), as in covariate-weighted testing (Ignatiadis et al. 2016), so
+#' separately for features with and without a shared rhythm (Wald F-test
+#' p < 0.05 on the degrees of freedom of the fit; chi-square for DESeq2),
+#' as in covariate-weighted testing (Ignatiadis et al. 2016), so
 #' that an arrhythmic majority does not dilute the prior odds of a change.
 #' A feature with a singular joint covariance is left undecided.
 #' Each feature's covariance is
