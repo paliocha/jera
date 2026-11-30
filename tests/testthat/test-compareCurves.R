@@ -1228,3 +1228,38 @@ test_that("simulateCurves: dispersionSD and minDiff are off by default", {
   expect_gt(dfOf(0), 300)
   expect_lt(dfOf(0.5), 100)
 })
+
+test_that("the PIT of the mash prior is uniform when the prior is right", {
+  set.seed(1)
+  J <- 3000
+  R <- 2L
+  U <- array(0, c(R, R, 3))
+  U[, , 2] <- diag(R) * 4
+  U[1, 1, 3] <- 9
+  pi <- c(0.5, 0.3, 0.2)
+  s <- exp(stats::runif(J, log(0.3), log(1.5)))
+  V <- array(rep(diag(R), J), c(R, R, J)) * rep(s^2, each = R * R)
+  cl <- sample(3, J, TRUE, pi)
+  Z <- t(vapply(seq_len(J), function(j) {
+    drop(stats::rnorm(R) %*% chol(U[, , cl[j]] + V[, , j]))
+  }, numeric(R)))
+  p <- .mixPIT(Z, V, U, pi)
+  expect_true(all(p > 0 & p < 1))
+  expect_gt(stats::ks.test(p, "punif")$p.value, 0.01)
+  expect_identical(p, .mixPIT(Z, V, U, pi))
+  ## a prior without the cosine-only class: those features are improbable
+  p2 <- .mixPIT(Z, V, U[, , 1:2], c(0.6, 0.4))
+  expect_gt(mean(p2[cl == 3] < 0.05), 0.1)
+})
+
+test_that("compareCurves stores the PIT of the mash prior per feature", {
+  set.seed(4)
+  se <- simulateCurves(400)
+  res <- compareCurves(se, method = "mash")
+  pit <- S4Vectors::metadata(res)$mash$pit
+  expect_identical(names(pit), rownames(res))
+  ok <- !is.na(pit)
+  expect_gt(mean(ok), 0.5)
+  expect_true(all(pit[ok] > 0 & pit[ok] < 1))
+  expect_true(all(is.na(pit[is.na(res$category)])))
+})
