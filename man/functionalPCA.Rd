@@ -79,6 +79,18 @@ functional PCA, and the curves are on the scale of the linear predictor
 covariates of a further regression they carry measurement error that
 attenuates its coefficients (Crainiceanu, Staicu and Di 2009); use
 \code{scoreSE} there.
+
+The scores weighted by the eigenvalues,
+\eqn{\sum_k \xi_{ik}^2 / \lambda_k} (a Mahalanobis distance of a
+curve from the mean of all features), measure poorly how unusual a curve is: the eigenvalues can
+be 0 after denoising (negative ones are set to 0), and the smallest
+get the largest weight although they are the least well estimated.
+For curves in an infinite-dimensional space the sum diverges, and
+functional versions of the distance truncate it to a few components (Galeano, Joseph and Lillo
+2015) or regularise it (Ghiglietti, Ieva and Paganoni 2017; Berrendero,
+Bueno-Larraz and Cuevas 2020). To compare a curve with the others
+given its own uncertainty, use \code{\link[=clusterCurves]{clusterCurves()}}, which models the
+curves as draws from clusters observed with their covariances.
 }
 \examples{
 set.seed(1)
@@ -99,5 +111,16 @@ Data Analysis with R. CRC Press. doi:10.1201/9781003278726
 Crainiceanu CM, Staicu AM, Di CZ (2009). Generalized multilevel
 functional regression. J Am Stat Assoc 104:1550-1561.
 doi:10.1198/jasa.2009.tm08564
+
+Galeano P, Joseph E, Lillo RE (2015). The Mahalanobis distance for
+functional data with applications to classification. Technometrics
+57:281-291.
+
+Ghiglietti A, Ieva F, Paganoni AM (2017). Statistical inference for
+stochastic processes: two-sample hypothesis tests. J Stat Plan
+Inference 180:49-68. doi:10.1016/j.jspi.2016.08.004
+
+Berrendero JR, Bueno-Larraz B, Cuevas A (2020). On Mahalanobis
+distance in functional settings. J Mach Learn Res 21(9):1-33.
 }\if{html}{\out{</div>}}
 }

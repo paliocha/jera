@@ -277,6 +277,24 @@ whose spline coefficients nearly separate: in null splits of a chamber
 experiment 35\% of its p-values fell below 0.01 among features with more
 than 75\% zeros. A group without counts of a feature does not express
 it, so a rhythm in the other group is \code{gain} or \code{loss} (as for limma).
+
+Each Wald statistic \eqn{W = b^\top (L^\top V L)^{-1} b} of r contrasts
+\eqn{b = L^\top \hat\beta} is a studentised Mahalanobis distance
+\eqn{D^2} of the estimated curve coefficients from zero: studentised
+because \eqn{V} is estimated (Bose and Roy 1938), per feature from its
+own replicates and moderated across features. Only scalars of \eqn{V}
+are estimated, the quasi-likelihood dispersion and, with \code{individual},
+the variance of the random curves times a shape shared by all
+features, so \eqn{W / r} is referred to F(r, df) as in an ordinary
+regression F-test, with df those of the moderated variance (Smyth
+2004) or Satterthwaite's. A covariance matrix estimated freely per
+feature from \eqn{\nu} degrees of freedom would make \eqn{W}
+Hotelling's \eqn{T^2} (Hotelling 1931), referred to
+F(r, \eqn{\nu - r + 1}): with two individuals per group, one
+denominator degree of freedom or none.
+\code{"mash"} assumes the covariance known, so it is inflated until the
+chi-square p-value of each feature equals its F p-value.
+
 Features with a difference and a minimum amplitude are \code{gain}
 (\code{loss}) when the second (first) group is time-varying at \code{rhythmFDR},
 the other is not, and the data favour a flat curve in the other group
@@ -666,6 +684,12 @@ Wiley, New York.
 
 Yao F, Müller HG, Wang JL (2005). Functional data analysis for
 sparse longitudinal data. J Am Stat Assoc 100:577-590.
+
+Bose RC, Roy SN (1938). The distribution of studentized
+D²-statistics. Sankhyā 4:19-38.
+
+Hotelling H (1931). The generalization of Student's ratio. Ann Math
+Stat 2:360-378. doi:10.1214/aoms/1177732979
 
 Smyth GK (2004). Linear models and empirical Bayes methods for
 assessing differential expression in microarray experiments. Stat

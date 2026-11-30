@@ -15,6 +15,11 @@
   each Melica photoperiod either way). Fits without degrees of freedom
   (DESeq2) keep the chi-square.
 
+* `functionalPCA()` documentation: why the eigenvalue-weighted sum of
+  squared scores (a Mahalanobis distance across features) is a poor
+  measure of how unusual a curve is, with references to functional
+  versions of the distance.
+
 * `compareCurves(method = "mash")`: `metadata(res)$mash$pit`, a
   randomised probability integral transform of each feature's marginal
   density under the fitted joint mixture, ranked among draws from the
