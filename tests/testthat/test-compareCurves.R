@@ -1070,6 +1070,50 @@ test_that("rotation set test finds DiffR sets and keeps its level", {
   expect_lt(rs2$p[rs2$set == "change"], 0.05)
 })
 
+test_that("rotationSets(test = \"rhythm\") finds rhythmic sets, with or without a difference", {
+  set.seed(1)
+  se <- simulateCurves(300)
+  truth <- SummarizedExperiment::rowData(se)$truth
+  res <- compareCurves(se, method = "test")
+  sets <- split(rownames(se), truth)
+  rs <- rotationSets(res, sets, test = "rhythm", nrot = 199)
+  p <- stats::setNames(rs$p, rs$set)
+  prev <- stats::setNames(rs$prevalence, rs$set)
+  ## a rhythm in one group or both: every feature of the set varies
+  expect_gt(min(prev[c("same", "change", "gain", "loss")]), 0.8)
+  expect_lt(prev[["arrhythmic"]], 0.3)
+  ## competitive: the sets rhythmic in both groups rank above the others
+  expect_lt(p[["change"]], 0.05)
+  expect_lt(p[["same"]], 0.1)
+  expect_gt(p[["arrhythmic"]], 0.5)
+  ## the shared rhythm is no difference
+  rd <- rotationSets(res, sets, nrot = 199)
+  expect_gt(rd$p[rd$set == "same"], 0.5)
+  expect_lt(rd$prevalence[rd$set == "same"], 0.3)
+  ## random sets under the null: p-values roughly uniform
+  null <- split(sample(rownames(se)), rep(1:30, 10))
+  expect_lt(mean(rotationSets(res, null, test = "rhythm", nrot = 99)$p < 0.05), 0.2)
+})
+
+test_that("compareCurves does not depend on the number of threads", {
+  set.seed(12)
+  se <- simulateCurves(300, nRep = 4, individualSD = 0.3)
+  ## only the number of workers is used (threads of the compiled kernels)
+  two <- BiocParallel::SnowParam(2)
+  for (m in c("mash", "test")) {
+    r1 <- suppressWarnings(compareCurves(se, method = m, basis = timeBasis(K = 2)))
+    r2 <- suppressWarnings(compareCurves(se, method = m, basis = timeBasis(K = 2), BPPARAM = two))
+    expect_identical(r1$category, r2$category)
+    expect_equal(as.data.frame(r1), as.data.frame(r2))
+    expect_equal(S4Vectors::metadata(r1), S4Vectors::metadata(r2))
+  }
+  r1 <- suppressWarnings(compareCurves(se, individual = "individual", method = "test"))
+  r2 <- suppressWarnings(compareCurves(se, individual = "individual", method = "test", BPPARAM = two))
+  expect_identical(r1$category, r2$category)
+  expect_equal(as.data.frame(r1), as.data.frame(r2))
+  expect_equal(S4Vectors::metadata(r1)$random, S4Vectors::metadata(r2)$random)
+})
+
 test_that("mash calls do not depend on the origin of time", {
   set.seed(3)
   se <- simulateCurves(600, times = seq(0, 20, 4), nRep = 3)
