@@ -32,6 +32,21 @@
 #' on all features. Clusters are numbered by the time of the peak of their
 #' mean curve. Results do not depend on `nthreads`.
 #'
+#' `misfit` is the squared Mahalanobis distance of each curve from its
+#' most probable cluster,
+#' \eqn{(z_j - \mu_k)^\top (T_k + V_j)^{-1} (z_j - \mu_k)}
+#' (for the flat component \eqn{z_j^\top V_j^{-1} z_j}), and `pMisfit`
+#' its upper tail on a chi-square with \eqn{r} degrees of freedom, its
+#' distribution if the curve came from that cluster (with stored degrees
+#' of freedom \eqn{V_j} is inflated to the F-test, so the chi-square
+#' still applies; with `shape = TRUE` only approximately, the directions
+#' lying on a sphere). Small
+#' values mark curves that no cluster explains, such as a response shape
+#' shared by too few features to form a cluster of their own. When the
+#' clusters fit, at most about a fraction \eqn{\alpha} of curves fall
+#' below \eqn{\alpha}: in simulations with three clusters 1-2.4% fell
+#' below 0.05, as each curve is measured from the cluster it fits best.
+#'
 #' The bands of the mean curves are pointwise and use the information
 #' \eqn{\sum_j r_{jk} (T_k + V_j)^{-1}} given the assignments, so they
 #' ignore uncertainty in the assignments themselves and are somewhat
@@ -73,8 +88,9 @@
 #'
 #' @return A `DataFrame` with a row per feature in `features`: `cluster`
 #'     (factor; `0` is the flat component; `NA` below `minProb` and for
-#'     features without a usable curve), `maxProb` and `prob` (matrix of
-#'     the posterior probability of every cluster). `metadata()` holds
+#'     features without a usable curve), `maxProb`, `prob` (matrix of
+#'     the posterior probability of every cluster), `misfit` and
+#'     `pMisfit` (see Details). `metadata()` holds
 #'     `centers` (clusters x coordinates) and `coef` (mean curves as basis
 #'     coefficients), `cov` (the covariance \eqn{T_k} of the true curves),
 #'     `pi`, `grid`, `meanCurve`, `lower` and `upper` (grid x clusters),
@@ -207,6 +223,14 @@ clusterCurves <- function(
   cl[!(maxProb >= minProb)] <- NA
   out <- S4Vectors::DataFrame(cluster = cl, maxProb = maxProb, row.names = ids)
   out$prob <- prob
+  ## misfit: D^2 of each curve from its most probable cluster, with that
+  ## cluster's covariance plus the curve's own (the flat component: V_j
+  ## alone); chi-square on R under the model, as V_j is inflated to the F-test
+  colmap <- if (shape) c(NA_integer_, o) else c(if (flat) k + 1L, o)
+  d2 <- .xdMisfit(Zo, Vo, fit, colmap[w[ok]], nthreads)
+  out$misfit <- NA_real_
+  out$misfit[ok] <- d2
+  out$pMisfit <- stats::pchisq(out$misfit, R, lower.tail = FALSE)
 
   z <- stats::qnorm((1 + level) / 2)
   Finv <- lapply(o, function(i) tryCatch(solve(fit$Fc[, , i]), error = function(e) NULL))
@@ -243,6 +267,25 @@ clusterCurves <- function(
     members = split(ids, cl), universe = ids[ok | gated]
   )
   out
+}
+
+## Squared Mahalanobis distance of each curve z_j (rows of Z) from the
+## centre of its component a_j, with covariance T_a + V_j (components
+## beyond ncol(fit$mu): the flat one, centre 0 and no spread).
+.xdMisfit <- function(Z, V, fit, a, nthreads = 1L) {
+  R <- ncol(Z)
+  k <- ncol(fit$mu)
+  d2 <- rep(NA_real_, nrow(Z))
+  for (cc in unique(a[!is.na(a)])) {
+    i <- which(a == cc)
+    flatC <- cc > k
+    D <- sweep(Z[i, , drop = FALSE], 2, if (flatC) rep(0, R) else fit$mu[, cc])
+    A <- V[, , i, drop = FALSE] + if (flatC) 0 else as.vector(fit$Tc[, , cc])
+    Ai <- .cholInverse(A, nthreads)
+    d2[i] <- rowSums(D[, rep(seq_len(R), R), drop = FALSE] *
+      D[, rep(seq_len(R), each = R), drop = FALSE] * t(matrix(Ai, R * R)))
+  }
+  d2
 }
 
 ## Directions z / ||z|| with covariance V / ||z||^2: the noise of the

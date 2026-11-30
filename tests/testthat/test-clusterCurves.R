@@ -128,3 +128,40 @@ test_that("shape = TRUE recovers shapes across amplitudes, shape = FALSE does no
   expect_equal(unname(colMeans(md$meanCurve^2)), rep(1, 3), tolerance = 0.02)
   expect_equal(length(md$universe), 900L)
 })
+
+test_that("misfit flags curves that no cluster explains and is conservative otherwise", {
+  ## a fourth shape on 5 of 800 features: too few for a cluster of its own
+  f <- fakeFit(800, cbind(shapes, c(0, 1, 0, -1)), c(0.4, 0.3, 0.3, 0.005),
+    sdrange = c(0.03, 0.6), seed = 2
+  )
+  set.seed(1)
+  cl <- clusterCurves(f$res, K = 2:5, flat = FALSE, nstart = 2)
+  expect_equal(nlevels(cl$cluster), 3L)
+  orph <- f$truth == 4
+  expect_equal(sum(orph), 5L)
+  expect_lt(stats::median(cl$pMisfit[orph]), 0.01)
+  expect_lte(mean(cl$pMisfit[!orph] < 0.05), 0.05)
+  ## the distance of one curve, by hand
+  md <- S4Vectors::metadata(cl)
+  gr <- .centredGram(S4Vectors::metadata(f$res)$basis)
+  ev <- eigen(gr$G, symmetric = TRUE)
+  GE <- gr$Gh %*% ev$vectors[, ev$values > 1e-10 * max(ev$values), drop = FALSE]
+  cc <- .curveCoords(S4Vectors::metadata(f$res), rbind(-GE, GE), c(3:6, 7:10))
+  j <- which(!is.na(cl$cluster))[1]
+  k <- as.character(cl$cluster[j])
+  expect_equal(
+    cl$misfit[j],
+    stats::mahalanobis(cc$Z[j, ], md$centers[k, ], md$cov[, , k] + cc$V[, , j])
+  )
+})
+
+test_that("misfit uses the flat component and skips gated curves", {
+  f <- fakeFit(300, shapes, c(0.4, 0.3, 0.3), seed = 3)
+  set.seed(2)
+  a <- clusterCurves(f$res, K = 2:4, flat = TRUE, nstart = 1)
+  expect_false(anyNA(a$misfit))
+  expect_true(all(a$pMisfit >= 0 & a$pMisfit <= 1))
+  set.seed(2)
+  b <- clusterCurves(f$res, K = 2:4, shape = TRUE, nstart = 1)
+  expect_identical(is.na(b$misfit), b$cluster %in% "0")
+})
