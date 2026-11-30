@@ -24,7 +24,8 @@ test_that("both count engines find true DiffR with few false hits", {
   set.seed(42)
   se <- simulateCurves(300)
   truth <- SummarizedExperiment::rowData(se)$truth
-  for (engine in c("edgeR", "DESeq2")) {
+  deseq2 <- if (requireNamespace("DESeq2", quietly = TRUE)) "DESeq2"
+  for (engine in c("edgeR", deseq2)) {
     res <- suppressMessages(compareCurves(se, engine = engine, method = "test"))
     hit <- res$category %in% c("change", "gain", "loss")
     trueDiff <- truth %in% c("change", "gain", "loss")
@@ -108,6 +109,7 @@ test_that("functional PCA is orthonormal in L2 and reconstructs curves", {
 })
 
 test_that("coefficient covariance matches DESeq2 standard errors", {
+  skip_if_not_installed("DESeq2")
   set.seed(5)
   se <- simulateCurves(50)
   res <- suppressMessages(compareCurves(se, engine = "DESeq2"))

@@ -81,7 +81,13 @@ feature has no observations (e.g. not detected by qPCR in any of its
 samples) counts as not expressed, so a rhythm in the other group is
 \code{loss} or \code{gain}. \code{filter} only drops features without
 observations. With a few features (e.g. a qPCR panel) use
-\code{"test"}: \code{"mash"} learns its prior from many features.}
+\code{"test"}: \code{"mash"} learns its prior from many features.
+\code{"DESeq2"} needs the DESeq2 package (in Suggests). Its tests are
+chi-square likelihood ratio tests (\code{DESeq2::nbinomLRT()}) at
+dispersions estimated once under the full design. The fit has no
+degrees of freedom, so intervals and bands use normal and chi-square
+quantiles; a group without counts is \code{gain} or \code{loss} only through
+the level test; \code{groupVariance} is ignored.}
 
 \item{assay}{Assay name or index.}
 

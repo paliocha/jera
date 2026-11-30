@@ -412,6 +412,12 @@
 #'     `loss` or `gain`. `filter` only drops features without
 #'     observations. With a few features (e.g. a qPCR panel) use
 #'     `"test"`: `"mash"` learns its prior from many features.
+#'     `"DESeq2"` needs the DESeq2 package (in Suggests). Its tests are
+#'     chi-square likelihood ratio tests (`DESeq2::nbinomLRT()`) at
+#'     dispersions estimated once under the full design. The fit has no
+#'     degrees of freedom, so intervals and bands use normal and chi-square
+#'     quantiles; a group without counts is `gain` or `loss` only through
+#'     the level test; `groupVariance` is ignored.
 #' @param assay Assay name or index.
 #' @param rhythmFDR,compareFDR FDR levels for detecting time variation
 #'     and differences between curves. For `"test"` they apply to Storey
@@ -718,6 +724,9 @@ compareCurves <- function(
   method <- match.arg(method)
   individualEffect <- match.arg(individualEffect)
   engine <- match.arg(engine)
+  if (engine == "DESeq2" && !requireNamespace("DESeq2", quietly = TRUE)) {
+    stop("engine = \"DESeq2\" needs the DESeq2 package")
+  }
   band <- match.arg(band)
   nthreads <- BiocParallel::bpnworkers(BPPARAM)
   if (!methods::is(se, "SummarizedExperiment")) {

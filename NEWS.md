@@ -2,6 +2,10 @@
 
 * Initial Bioconductor submission.
 
+* DESeq2 moves from Imports to Suggests: `compareCurves(engine = "DESeq2")`
+  stops with a message when the package is not installed. Results do not
+  change.
+
 * `compareCurves()`: `method = "select"` (the five nested models compared
   by BIC, with `weightCutoff`) and `techRep` are removed. Model selection
   gave no bands and no `hoursDiff`, could not be combined with
