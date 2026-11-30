@@ -20,26 +20,20 @@ test_that("registered shift recovers a known phase difference", {
   expect_lt(e$l2Registered, 1e-6)
 })
 
-test_that("both methods and engines find true DiffR with few false hits", {
+test_that("both count engines find true DiffR with few false hits", {
   set.seed(42)
   se <- simulateCurves(300)
   truth <- SummarizedExperiment::rowData(se)$truth
   for (engine in c("edgeR", "DESeq2")) {
-    for (method in c("test", "select")) {
-      res <- suppressMessages(
-        compareCurves(se, engine = engine, method = method)
-      )
-      hit <- res$category %in% c("change", "gain", "loss")
-      trueDiff <- truth %in% c("change", "gain", "loss")
-      expect_gt(mean(trueDiff[hit]), 0.9)
-      expect_gt(mean(hit[trueDiff]), 0.8)
-    }
+    res <- suppressMessages(compareCurves(se, engine = engine, method = "test"))
+    hit <- res$category %in% c("change", "gain", "loss")
+    trueDiff <- truth %in% c("change", "gain", "loss")
+    expect_gt(mean(trueDiff[hit]), 0.9)
+    expect_gt(mean(hit[trueDiff]), 0.8)
   }
-  w <- as.matrix(compareCurves(se, method = "select")[, paste0(
-    "w_",
-    c("arrhythmic", "same", "change", "gain", "loss")
-  )])
-  expect_equal(unname(rowSums(w)), rep(1, nrow(w)))
+  ## removed: model selection and summing of technical replicates
+  expect_error(compareCurves(se, method = "select"))
+  expect_error(compareCurves(se, techRep = "time"))
 })
 
 test_that("no DiffR is called when both groups share rhythms", {
@@ -176,23 +170,6 @@ test_that("denoised fPCA removes estimation variance", {
   dn <- functionalPCA(res, denoise = TRUE)
   expect_lt(sum(dn$values), sum(raw$values))
   expect_true(all(dn$scoreSE > 0))
-})
-
-test_that("technical replicates are summed", {
-  set.seed(2)
-  se <- simulateCurves(50)
-  se$id <- seq_len(ncol(se))
-  y <- SummarizedExperiment::assay(se)
-  se2 <- SummarizedExperiment::SummarizedExperiment(list(counts = cbind(y, y)),
-    colData = rbind(
-      SummarizedExperiment::colData(se),
-      SummarizedExperiment::colData(se)
-    )
-  )
-  r2 <- compareCurves(se2, techRep = "id")
-  SummarizedExperiment::assay(se) <- 2L * SummarizedExperiment::assay(se)
-  r1 <- compareCurves(se)
-  expect_equal(r2$pDiff, r1$pDiff)
 })
 
 test_that("q-values follow Storey and fall back to BH", {
@@ -364,12 +341,10 @@ test_that("a gene with zero counts in one group does not break any method", {
   y <- SummarizedExperiment::assay(se)
   y[1, se$group == "B"] <- 0L
   SummarizedExperiment::assay(se) <- y
-  for (m in c("test", "select")) {
+  for (m in c("test", "mash")) {
     res <- compareCurves(se, method = m)
     expect_equal(nrow(res), 200L)
   }
-  res <- compareCurves(se, method = "mash")
-  expect_equal(nrow(res), 200L)
   expect_true(all(is.na(res$pSame) | (res$pSame >= 0 & res$pSame <= 1)))
 })
 

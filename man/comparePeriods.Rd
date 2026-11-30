@@ -24,7 +24,9 @@ comparePeriods(
 \item{se}{A \code{SummarizedExperiment} with counts, or for
 \code{engine = "limma"} log-scale expression (e.g. log2 relative qPCR
 expression, microarray intensities, log CPM), \code{NA} where missing or
-not detected.}
+not detected. Technical replicates (several libraries of one
+biological sample) are summed before the call:
+\code{t(rowsum(t(assay(se)), se$sample))} gives the counts per sample.}
 
 \item{time, group}{Names of \code{colData} columns: numeric sampling times
 and the groups (two or more; each is fitted on its own).}

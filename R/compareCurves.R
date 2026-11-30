@@ -78,10 +78,6 @@
 #' estimates: `pEquiv`, with Storey q-values `qSame`; features with
 #' `qSame < compareFDR` are shown to be the same.
 #'
-#' With `method = "select"` the five nested models are compared by BIC,
-#' and the best model is reported when its Schwarz weight exceeds
-#' `weightCutoff` (otherwise `unclassified`).
-#'
 #' `method = "mash"` is the empirical Bayes counterpart of model
 #' selection, by multivariate adaptive shrinkage (Urbut et al. 2019) of
 #' both group curves jointly. Each feature's pair of curves is expressed
@@ -341,7 +337,6 @@
 #' `metadata(res)$mash$patternPi`. With `"test"`, `pDiffAny` and
 #' `qDiffAny` come from the joint test of every group's curve against the
 #' reference. For another pair, refit with another `contrast`.
-#' `method = "select"` needs two groups.
 #'
 #' Curve summaries are computed on a grid from the fitted full model:
 #' `ampA`/`ampB` (half the peak-to-trough range, log2 scale; equals the
@@ -372,7 +367,9 @@
 #' @param se A `SummarizedExperiment` with counts, or for
 #'     `engine = "limma"` log-scale expression (e.g. log2 relative qPCR
 #'     expression, microarray intensities, log CPM), `NA` where missing or
-#'     not detected.
+#'     not detected. Technical replicates (several libraries of one
+#'     biological sample) are summed before the call:
+#'     `t(rowsum(t(assay(se)), se$sample))` gives the counts per sample.
 #' @param time,group,batch Names of `colData` columns: numeric sampling
 #'     time, a grouping of two or more levels, and
 #'     optional nuisance covariates. `batch` may name several columns:
@@ -382,12 +379,6 @@
 #'     so the curves are those of a sample at its mean.
 #'     Without `individual`, every column is taken to come from a
 #'     different individual (a cross-sectional design).
-#' @param techRep Optional `colData` column identifying the biological
-#'     sample each column comes from. Technical replicates (columns with
-#'     the same value) are summed before fitting, since the negative
-#'     binomial dispersion models variation between biological replicates.
-#'     Biological replicates need no special treatment: each is a separate
-#'     column and their variation enters the coefficient covariance.
 #' @param individual Optional `colData` column identifying the individual
 #'     (tree, plant) each column comes from, for individuals sampled
 #'     repeatedly: each gets a random curve (see Details), so that the
@@ -395,8 +386,7 @@
 #'     Individuals must be nested in the groups (a unit that cannot be told
 #'     apart, such as two trees swapped between dates, is one level), there
 #'     must be at least three, and `batch` must not be the same factor.
-#'     Not available for `method = "select"`. Without repeated individuals
-#'     the fit is unchanged.
+#'     Without repeated individuals the fit is unchanged.
 #'     An individual not sampled over part of the time course (a gap
 #'     between its sampling times more than twice that of the median
 #'     individual, or more than half the course) is warned about. It adds
@@ -412,17 +402,16 @@
 #'     equal in the two groups and are anti-conservative where it is not
 #'     (warned).
 #' @param basis A [timeBasis()].
-#' @param method `"mash"` (default), `"test"` or `"select"`.
+#' @param method `"mash"` (default) or `"test"`.
 #' @param engine `"edgeR"` (quasi-likelihood fit, Wald F-tests) or `"DESeq2"`
 #'     (likelihood ratio tests) for counts; `"limma"` for log-scale data:
 #'     least squares on each feature's observed samples with empirical
 #'     Bayes variances (`limma::eBayes()`) and F-tests. A group in which a
 #'     feature has no observations (e.g. not detected by qPCR in any of its
 #'     samples) counts as not expressed, so a rhythm in the other group is
-#'     `loss` or `gain`. Technical replicates are averaged, and `filter`
-#'     only drops features without observations. With a few features
-#'     (e.g. a qPCR panel) use `"test"` or `"select"`: `"mash"` learns its
-#'     prior from many features.
+#'     `loss` or `gain`. `filter` only drops features without
+#'     observations. With a few features (e.g. a qPCR panel) use
+#'     `"test"`: `"mash"` learns its prior from many features.
 #' @param assay Assay name or index.
 #' @param rhythmFDR,compareFDR FDR levels for detecting time variation
 #'     and differences between curves. For `"test"` they apply to Storey
@@ -445,7 +434,6 @@
 #'     range as `ampA`/`ampB`) for a feature to count as time-varying. The
 #'     default 0.25 equals compareRhythms' `amp_cutoff = 0.5`, which is a
 #'     peak-to-trough range.
-#' @param weightCutoff Minimum Schwarz weight for model selection.
 #' @param ngrid Number of grid points for curve summaries: per cycle for
 #'     periodic bases, over the time range for `"bspline"`, and per cycle
 #'     of the shortest period over the time range for several periods.
@@ -468,7 +456,7 @@
 #'     with the hypothesis test, factors estimated from the same data made
 #'     the calls anti-conservative (false discovery proportion 0.08-0.13 at
 #'     0.05 in spike-ins), while mash stayed calibrated; give a number to
-#'     use RUV with `"test"` or `"select"`. `"auto"` keeps the factors whose within-cell
+#'     use RUV with `"test"`. `"auto"` keeps the factors whose within-cell
 #'     eigenvalue exceeds the 95% quantile after permuting each feature's
 #'     residuals within cells (parallel analysis), at most 5 and leaving
 #'     residual degrees of freedom. Needs cells with two or more
@@ -535,7 +523,7 @@
 #'
 #' @return A `DataFrame` with one row per feature: `category`, test
 #'     p-values (`pRhythm`, `pA`, `pB`, `pDiff`; Storey q-values
-#'     `qRhythm`, `qDiff`) or Schwarz weights (`w_*`), and the curve summaries.
+#'     `qRhythm`, `qDiff`), and the curve summaries.
 #'     `metadata()` holds the fit, including the per-feature covariance
 #'     of the log2 coefficients (`vcov`, features x p x p), used by
 #'     [plotCurves()], [curveUncertainty()] and [functionalPCA()], the
@@ -718,10 +706,10 @@
 #' @importFrom Rcpp sourceCpp
 #' @export
 compareCurves <- function(
-  se, time = "time", group = "group", batch = NULL, techRep = NULL,
-  individual = NULL, basis = timeBasis(), method = c("mash", "test", "select"),
+  se, time = "time", group = "group", batch = NULL,
+  individual = NULL, basis = timeBasis(), method = c("mash", "test"),
   engine = c("edgeR", "DESeq2", "limma"), assay = 1L, rhythmFDR = 0.05,
-  compareFDR = 0.05, ampCutoff = 0.25, weightCutoff = 0.6, ngrid = 96L,
+  compareFDR = 0.05, ampCutoff = 0.25, ngrid = 96L,
   filter = TRUE, ruv = FALSE, trend = FALSE, contrast = NULL,
   band = c("scheffe", "maxt"), groupVariance = TRUE,
   individualEffect = c("curve", "level"),
@@ -737,25 +725,6 @@ compareCurves <- function(
   }
   cd <- SummarizedExperiment::colData(se)
   y <- as.matrix(SummarizedExperiment::assay(se, assay))
-  if (!is.null(techRep)) {
-    id <- factor(cd[[techRep]], unique(cd[[techRep]]))
-    keep <- !duplicated(id)
-    differs <- function(v) any(as.character(v) != as.character(v)[keep][id], na.rm = TRUE)
-    if (differs(cd[[time]]) || differs(cd[[group]]) ||
-      (!is.null(individual) && differs(cd[[individual]]))) {
-      stop("technical replicates must share time, group and individual")
-    }
-    y <- if (engine == "limma") {
-      ## log scale: average the observed technical replicates
-      o <- !is.na(y)
-      t(rowsum(t(replace(y, !o, 0)), id, reorder = FALSE) /
-        rowsum(t(o + 0), id, reorder = FALSE))
-    } else {
-      t(rowsum(t(y), id, reorder = FALSE))
-    }
-    y[is.nan(y)] <- NA
-    cd <- cd[keep, , drop = FALSE]
-  }
   tt <- cd[[time]]
   g <- factor(cd[[group]])
   if (!is.numeric(tt) || anyNA(tt)) {
@@ -777,9 +746,6 @@ compareCurves <- function(
   ## the contrast pair first: its columns keep the two-group layout
   g <- factor(g, c(contrast, setdiff(levels(g), contrast)))
   G <- nlevels(g)
-  if (G > 2L && method == "select") {
-    stop("method = \"select\" needs exactly two groups")
-  }
   if (engine == "limma") {
     if (!is.numeric(y) || any(is.infinite(y))) {
       stop("the assay must contain finite log-scale values or NA")
@@ -789,9 +755,6 @@ compareCurves <- function(
   }
   id <- NULL
   if (!is.null(individual)) {
-    if (method == "select") {
-      stop("'individual' is not supported with method = \"select\"")
-    }
     if (is.null(cd[[individual]]) || anyNA(cd[[individual]])) {
       stop("colData column '", individual, "' must exist without NAs")
     }
@@ -1012,7 +975,7 @@ compareCurves <- function(
     attr(r, "timeDiff") <- .timeDiff(ms$tg, cred & ms$dGrid > 0, cred & ms$dGrid < 0)
     attr(r, "mash") <- ms$mash
     r
-  } else if (method == "test") {
+  } else {
     dc <- .diffCoords(fitT, basis, iA, iB)
     r <- .byTest(fit, L, eff, rhythmFDR, compareFDR, ampCutoff, qFlat,
       ## negligible change: L2 norm below that of a cosine of amplitude
@@ -1047,8 +1010,6 @@ compareCurves <- function(
       r$qDiffAny <- .qvalue(r$pDiffAny)
     }
     r
-  } else {
-    .bySelection(fit, X, L, eff, ampCutoff, weightCutoff)
   }
 
   if (.multiPeriod(basis)) {
@@ -1311,31 +1272,6 @@ compareCurves <- function(
   structure(q, pi0 = fit$pi0)
 }
 
-.bySelection <- function(fit, X, L, eff, ampCutoff, weightCutoff) {
-  ## each model constrains the full model: loss = flat in B, etc.
-  models <- list(
-    arrhythmic = L$rhythm, same = L$diff, change = NULL,
-    gain = L$A, loss = L$B
-  )
-  bic <- vapply(models, function(Lm) {
-    Xm <- if (is.null(Lm)) X else X %*% .null(Lm)
-    fit$deviance(Xm) + ncol(Xm) * log(nrow(X))
-  }, numeric(nrow(fit$coef)))
-  bic <- matrix(bic,
-    ncol = length(models),
-    dimnames = list(NULL, names(models))
-  )
-  w <- exp(-(bic - apply(bic, 1, min)) / 2)
-  w <- w / rowSums(w)
-  best <- colnames(w)[max.col(w, ties.method = "first")]
-  call <- ifelse(apply(w, 1, max) >= weightCutoff, best, "unclassified")
-  call[is.na(call)] <- "unclassified"
-  call[!call %in% c("arrhythmic", "unclassified") &
-    pmax(eff$ampA, eff$ampB, na.rm = TRUE) < ampCutoff] <- "arrhythmic"
-  colnames(w) <- paste0("w_", colnames(w))
-  data.frame(category = factor(call, c(.categories, "unclassified")), w)
-}
-
 ## Orthonormal basis of the null space of t(L): the reduced model is
 ## X %*% .null(L), i.e. the full model with t(L) %*% beta = 0.
 .null <- function(L) {
@@ -1346,8 +1282,8 @@ compareCurves <- function(
 }
 
 ## Fit the full model once; return log2-scale coefficients (intercept on
-## the log2 normalized-count scale), log2 normalized data, a test for
-## contrasts and a deviance for reduced designs at fixed dispersions.
+## the log2 normalized-count scale), log2 normalized data and a test for
+## contrasts.
 ## Covariance of the log2 coefficients per feature from the NB Fisher
 ## information, s2 * (X' W X)^-1 with W = w mu / (1 + phi * mu); s2 is the
 ## quasi-likelihood scale (1 for DESeq2), w prior weights. Returns
@@ -1399,8 +1335,7 @@ compareCurves <- function(
   }
   if (engine == "edgeR") {
     d <- edgeR::normLibSizes(edgeR::DGEList(y))
-    ## edgeR >= 4 estimates the quasi-likelihood dispersion itself; tagwise
-    ## NB dispersions are needed only for model selection (deviance)
+    ## edgeR >= 4 estimates the quasi-likelihood dispersion itself
     qf <- edgeR::glmQLFit(d, X, keep.unit.mat = groupVariance)
     gf <- NULL
     if (groupVariance) {
@@ -1451,14 +1386,7 @@ compareCurves <- function(
       ## test (a deviance ratio) was anti-conservative on sparse features:
       ## near-separated coefficients (SE up to 1e9) gave 34% of null
       ## p-values below 0.01 among features with more than 75% zeros
-      test = function(L) .waldTest(coef, V, df, L, nthreads),
-      deviance = local({
-        tw <- NULL
-        function(Xm) {
-          if (is.null(tw)) tw <<- edgeR::estimateDisp(d, X)$tagwise.dispersion
-          edgeR::glmFit(d, Xm, dispersion = tw)$deviance
-        }
-      })
+      test = function(L) .waldTest(coef, V, df, L, nthreads)
     ))
   }
   storage.mode(y) <- "integer"
@@ -1468,13 +1396,7 @@ compareCurves <- function(
   )
   dds <- DESeq2::estimateSizeFactors(dds)
   dds <- DESeq2::estimateDispersions(dds, modelMatrix = X, quiet = TRUE)
-  wald <- function(Xm) {
-    DESeq2::nbinomWaldTest(dds,
-      modelMatrix = Xm,
-      quiet = TRUE
-    )
-  }
-  full <- wald(X)
+  full <- DESeq2::nbinomWaldTest(dds, modelMatrix = X, quiet = TRUE)
   coef <- stats::coef(full)
   colnames(coef) <- colnames(X)
   mu <- SummarizedExperiment::assay(full, "mu")
@@ -1487,8 +1409,7 @@ compareCurves <- function(
       S4Vectors::mcols(DESeq2::nbinomLRT(dds,
         full = X, reduced = X %*% .null(L), quiet = TRUE
       ))$LRTPvalue
-    },
-    deviance = function(Xm) S4Vectors::mcols(wald(Xm))$deviance
+    }
   )
 }
 
@@ -1542,11 +1463,6 @@ compareCurves <- function(
       p <- .waldTest(coef0, V0, eb$df.total, L, nthreads)
       p[drop(none %*% (rowSums(L != 0) > 0)) > 0] <- NA
       p
-    },
-    ## Gaussian deviance at the full model's variance
-    deviance = function(Xm) {
-      f <- suppressWarnings(limma::lmFit(y, Xm, weights = aw))
-      f$sigma^2 * f$df.residual / eb$s2.post
     }
   )
 }

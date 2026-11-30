@@ -9,16 +9,14 @@ compareCurves(
   time = "time",
   group = "group",
   batch = NULL,
-  techRep = NULL,
   individual = NULL,
   basis = timeBasis(),
-  method = c("mash", "test", "select"),
+  method = c("mash", "test"),
   engine = c("edgeR", "DESeq2", "limma"),
   assay = 1L,
   rhythmFDR = 0.05,
   compareFDR = 0.05,
   ampCutoff = 0.25,
-  weightCutoff = 0.6,
   ngrid = 96L,
   filter = TRUE,
   ruv = FALSE,
@@ -34,7 +32,9 @@ compareCurves(
 \item{se}{A \code{SummarizedExperiment} with counts, or for
 \code{engine = "limma"} log-scale expression (e.g. log2 relative qPCR
 expression, microarray intensities, log CPM), \code{NA} where missing or
-not detected.}
+not detected. Technical replicates (several libraries of one
+biological sample) are summed before the call:
+\code{t(rowsum(t(assay(se)), se$sample))} gives the counts per sample.}
 
 \item{time, group, batch}{Names of \code{colData} columns: numeric sampling
 time, a grouping of two or more levels, and
@@ -46,13 +46,6 @@ so the curves are those of a sample at its mean.
 Without \code{individual}, every column is taken to come from a
 different individual (a cross-sectional design).}
 
-\item{techRep}{Optional \code{colData} column identifying the biological
-sample each column comes from. Technical replicates (columns with
-the same value) are summed before fitting, since the negative
-binomial dispersion models variation between biological replicates.
-Biological replicates need no special treatment: each is a separate
-column and their variation enters the coefficient covariance.}
-
 \item{individual}{Optional \code{colData} column identifying the individual
 (tree, plant) each column comes from, for individuals sampled
 repeatedly: each gets a random curve (see Details), so that the
@@ -60,8 +53,7 @@ columns of one individual are not counted as independent replicates.
 Individuals must be nested in the groups (a unit that cannot be told
 apart, such as two trees swapped between dates, is one level), there
 must be at least three, and \code{batch} must not be the same factor.
-Not available for \code{method = "select"}. Without repeated individuals
-the fit is unchanged.
+Without repeated individuals the fit is unchanged.
 An individual not sampled over part of the time course (a gap
 between its sampling times more than twice that of the median
 individual, or more than half the course) is warned about. It adds
@@ -79,7 +71,7 @@ equal in the two groups and are anti-conservative where it is not
 
 \item{basis}{A \code{\link[=timeBasis]{timeBasis()}}.}
 
-\item{method}{\code{"mash"} (default), \code{"test"} or \code{"select"}.}
+\item{method}{\code{"mash"} (default) or \code{"test"}.}
 
 \item{engine}{\code{"edgeR"} (quasi-likelihood fit, Wald F-tests) or \code{"DESeq2"}
 (likelihood ratio tests) for counts; \code{"limma"} for log-scale data:
@@ -87,10 +79,9 @@ least squares on each feature's observed samples with empirical
 Bayes variances (\code{limma::eBayes()}) and F-tests. A group in which a
 feature has no observations (e.g. not detected by qPCR in any of its
 samples) counts as not expressed, so a rhythm in the other group is
-\code{loss} or \code{gain}. Technical replicates are averaged, and \code{filter}
-only drops features without observations. With a few features
-(e.g. a qPCR panel) use \code{"test"} or \code{"select"}: \code{"mash"} learns its
-prior from many features.}
+\code{loss} or \code{gain}. \code{filter} only drops features without
+observations. With a few features (e.g. a qPCR panel) use
+\code{"test"}: \code{"mash"} learns its prior from many features.}
 
 \item{assay}{Assay name or index.}
 
@@ -106,8 +97,6 @@ range as \code{ampA}/\code{ampB}) for a feature to count as time-varying. The
 default 0.25 equals compareRhythms' \code{amp_cutoff = 0.5}, which is a
 peak-to-trough range.}
 
-\item{weightCutoff}{Minimum Schwarz weight for model selection.}
-
 \item{ngrid}{Number of grid points for curve summaries: per cycle for
 periodic bases, over the time range for \code{"bspline"}, and per cycle
 of the shortest period over the time range for several periods.}
@@ -117,8 +106,8 @@ analysed, by \code{edgeR::filterByExpr()} with the model design and
 with counts in at least half the samples of every group (or in none
 of a group's samples: not expressed there). Sparser groups give
 near-separated coefficients, whose tests were anti-conservative
-in null splits of real data. The others keep their rows with \code{NA} results (as in DESeq2's
-independent filtering), and q-values are computed among the kept
+in null splits of real data. The others keep their rows with \code{NA}
+results (as in DESeq2's independent filtering), and q-values are computed among the kept
 features. If \code{FALSE}, features with zero counts in all samples are
 an error; sparse features are then fitted and their tests can be
 anti-conservative. A logical vector with one value per feature
@@ -146,7 +135,7 @@ difference in the curves. \code{"auto"} is used with \code{method = "mash"} only
 with the hypothesis test, factors estimated from the same data made
 the calls anti-conservative (false discovery proportion 0.08-0.13 at
 0.05 in spike-ins), while mash stayed calibrated; give a number to
-use RUV with \code{"test"} or \code{"select"}. \code{"auto"} keeps the factors whose within-cell
+use RUV with \code{"test"}. \code{"auto"} keeps the factors whose within-cell
 eigenvalue exceeds the 95\% quantile after permuting each feature's
 residuals within cells (parallel analysis), at most 5 and leaving
 residual degrees of freedom. Needs cells with two or more
@@ -217,7 +206,7 @@ beyond rounding.}
 \value{
 A \code{DataFrame} with one row per feature: \code{category}, test
 p-values (\code{pRhythm}, \code{pA}, \code{pB}, \code{pDiff}; Storey q-values
-\code{qRhythm}, \code{qDiff}) or Schwarz weights (\verb{w_*}), and the curve summaries.
+\code{qRhythm}, \code{qDiff}), and the curve summaries.
 \code{metadata()} holds the fit, including the per-feature covariance
 of the log2 coefficients (\code{vcov}, features x p x p), used by
 \code{\link[=plotCurves]{plotCurves()}}, \code{\link[=curveUncertainty]{curveUncertainty()}} and \code{\link[=functionalPCA]{functionalPCA()}}, the
@@ -316,10 +305,6 @@ equivalence test of H0: the L2 norm of the change curve is at least
 after Dette et al. (2018), computed exactly for Gaussian coefficient
 estimates: \code{pEquiv}, with Storey q-values \code{qSame}; features with
 \code{qSame < compareFDR} are shown to be the same.
-
-With \code{method = "select"} the five nested models are compared by BIC,
-and the best model is reported when its Schwarz weight exceeds
-\code{weightCutoff} (otherwise \code{unclassified}).
 
 \code{method = "mash"} is the empirical Bayes counterpart of model
 selection, by multivariate adaptive shrinkage (Urbut et al. 2019) of
@@ -580,7 +565,6 @@ pattern, with the probabilities of all patterns in
 \code{metadata(res)$mash$patternPi}. With \code{"test"}, \code{pDiffAny} and
 \code{qDiffAny} come from the joint test of every group's curve against the
 reference. For another pair, refit with another \code{contrast}.
-\code{method = "select"} needs two groups.
 
 Curve summaries are computed on a grid from the fitted full model:
 \code{ampA}/\code{ampB} (half the peak-to-trough range, log2 scale; equals the
