@@ -73,15 +73,7 @@
   V <- V[, , m$idx, drop = FALSE]
   if (length(df) > 1L) df <- df[m$idx]
   R <- dim(V)[1]
-  ## lower Cholesky factors of all features at once (J x R x R)
-  L <- array(0, c(J, R, R))
-  for (j in seq_len(R)) {
-    b <- seq_len(j - 1L)
-    L[, j, j] <- sqrt(V[j, j, ] - rowSums(L[, j, b, drop = FALSE]^2))
-    for (i in seq_len(R)[-seq_len(j)]) {
-      L[, i, j] <- (V[i, j, ] - rowSums(L[, i, b, drop = FALSE] * L[, j, b, drop = FALSE])) / L[, j, j]
-    }
-  }
+  L <- .batchChol(V)
   on <- m$pi > 0
   r <- m$pi[on][-1] / m$pi[1]
   U <- m$U[, , on, drop = FALSE]
@@ -103,6 +95,67 @@
     1 / (1 + drop(exp(ll[, -1, drop = FALSE] - ll[, 1]) %*% r))
   }, numeric(J))
   list(lfdr = as.vector(lf), n = m$pi[1] / nB)
+}
+
+## Lower Cholesky factors of all features at once: V is R x R x J, the
+## result J x R x R.
+.batchChol <- function(V) {
+  J <- dim(V)[3]
+  R <- dim(V)[1]
+  L <- array(0, c(J, R, R))
+  for (j in seq_len(R)) {
+    b <- seq_len(j - 1L)
+    L[, j, j] <- sqrt(V[j, j, ] - rowSums(L[, j, b, drop = FALSE]^2))
+    for (i in seq_len(R)[-seq_len(j)]) {
+      L[, i, j] <- (V[i, j, ] - rowSums(L[, i, b, drop = FALSE] * L[, j, b, drop = FALSE])) / L[, j, j]
+    }
+  }
+  L
+}
+
+## Randomised probability integral transform of each feature under the
+## fitted mixture: the rank of its marginal log-density
+## log sum_p pi_p N(z_j; 0, U_p + V_j) among those of nB draws z* from the
+## same mixture with the same V_j, (rank + u) / (nB + 1) with u uniform.
+## If the mixture describes the features, the values are uniform; an
+## excess near 0 marks features less probable under the prior than its
+## own draws (shapes or sizes the classes miss). Z: J x R; V: R x R x J;
+## U: R x R x P; pi: P. 5 to 25 draws per feature (1e5 at most from 4000
+## features on), from a stream of their own (.unifStream), so results are
+## reproducible and R's random numbers untouched. Components with weight
+## below 1e-8 are dropped (and the weights renormalised).
+.mixPIT <- function(Z, V, U, pi, nthreads = 1L) {
+  J <- nrow(Z)
+  R <- ncol(Z)
+  on <- pi > 1e-8
+  U <- U[, , on, drop = FALSE]
+  pr <- pi[on] / sum(pi[on])
+  lp <- log(pr)
+  dens <- function(Zs) {
+    l <- .mixLoglik(Zs, V, U, nthreads) + rep(lp, each = J)
+    mx <- apply(l, 1, max)
+    mx + log(rowSums(exp(l - mx)))
+  }
+  obs <- dens(Z)
+  nB <- min(25L, max(5L, ceiling(1e5 / J)))
+  u <- matrix(.unifStream(J * (R + 1) * nB + J, 2), J)
+  cp <- cumsum(pr)
+  below <- numeric(J)
+  for (b in seq_len(nB)) {
+    ub <- u[, (b - 1L) * (R + 1L) + seq_len(R + 1L), drop = FALSE]
+    cl <- pmin(findInterval(ub[, 1], cp) + 1L, length(pr))
+    Zs <- matrix(NA_real_, J, R)
+    for (k in unique(cl)) {
+      i <- which(cl == k)
+      L <- .batchChol(V[, , i, drop = FALSE] + as.vector(U[, , k]))
+      x <- stats::qnorm(ub[i, -1L, drop = FALSE])
+      zk <- matrix(0, length(i), R)
+      for (r in seq_len(R)) zk <- zk + matrix(L[, , r], length(i)) * x[, r]
+      Zs[i, ] <- zk
+    }
+    below <- below + (dens(Zs) < obs)
+  }
+  (below + u[, ncol(u)]) / (nB + 1)
 }
 
 ## Orthonormal coordinates z = c M of the coefficients i of every feature
@@ -431,11 +484,15 @@
   lfsr[md$idx, ] <- lf$lfsr
   exceed[md$idx, ] <- lf$exceed
   dGrid <- dpost %*% t(H)
+  ## calibration of the joint prior: randomised PIT per feature
+  pit <- stats::setNames(rep(NA_real_, nrow(Z)), rownames(Z))
+  pit[m$idx] <- .mixPIT(m$Zu, m$Vu, m$U, m$pi, nthreads)
   out <- list(
     prob = prob, l2Shrunk = sqrt(rowSums(dpost^2)), lfsr = lfsr, tg = tg,
     dGrid = dGrid, null = md$null,
     mash = list(
-      pi = tapply(m$pi, factor(comp, lev), sum), lfsr = lfsr, exceed = exceed,
+      pi = tapply(m$pi, factor(comp, lev), sum), pit = pit,
+      lfsr = lfsr, exceed = exceed,
       lfsrTime = tg,
       posteriorDiff = `dimnames<-`(
         dpost %*% gr$Ghi, list(rownames(Z), colnames(fit$coef)[cols[[2]]])

@@ -28,6 +28,16 @@
   measure of how unusual a curve is, with references to functional
   versions of the distance.
 
+* `compareCurves(method = "mash")`: `metadata(res)$mash$pit`, a
+  randomised probability integral transform of each feature's marginal
+  density under the fitted joint mixture, ranked among draws from the
+  same mixture with the feature's own covariance. Uniform values mean
+  the prior describes the features; an excess near 0 marks shapes or
+  sizes it misses. Uniform when the prior is the true one (KS p = 0.93,
+  4,000 simulated features); on `simulateCurves(4000, dispersionSD =
+  0.5)` 4.3-4.5% of values fell below 0.05 (2 seeds). Adds about 5% to
+  the run time of mash.
+
 * `simulateCurves()`: two arguments that bring the simulated sets closer
   to real data; their defaults give the same counts as before for a seed.
   `dispersionSD` draws a dispersion per feature, log-normal around
