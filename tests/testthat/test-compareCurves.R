@@ -1229,6 +1229,28 @@ test_that("simulateCurves: dispersionSD and minDiff are off by default", {
   expect_lt(dfOf(0.5), 100)
 })
 
+test_that("the shared-rhythm stratum of mash keeps its level at few degrees of freedom", {
+  ## under the null W = r F(r, df): the gate admits 5% at any df, where a
+  ## chi-square on r admitted 7-14% at 8-30 df
+  set.seed(3)
+  for (r in c(2L, 4L)) {
+    for (df in c(8, 30)) {
+      W <- r * stats::rf(2e5, r, df)
+      expect_equal(mean(.rhythmGate(W, r, df)), 0.05, tolerance = 0.05)
+      expect_gt(mean(stats::pchisq(W, r, lower.tail = FALSE) < 0.05), 0.06)
+    }
+  }
+  ## no degrees of freedom (DESeq2) or infinitely many: chi-square
+  W <- stats::rchisq(2e5, 2)
+  expect_equal(mean(.rhythmGate(W, 2, NULL)), 0.05, tolerance = 0.05)
+  expect_identical(.rhythmGate(W, 2, Inf), .rhythmGate(W, 2, NULL))
+  ## one df per feature
+  expect_identical(
+    .rhythmGate(c(7, 7), 2, c(8, 1e6)),
+    c(FALSE, TRUE)
+  )
+})
+
 test_that("the PIT of the mash prior is uniform when the prior is right", {
   set.seed(1)
   J <- 3000
