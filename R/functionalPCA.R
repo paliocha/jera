@@ -36,6 +36,18 @@
 #' attenuates its coefficients (Crainiceanu, Staicu and Di 2009); use
 #' `scoreSE` there.
 #'
+#' The scores weighted by the eigenvalues,
+#' \eqn{\sum_k \xi_{ik}^2 / \lambda_k} (a Mahalanobis distance of a
+#' curve from the mean of all features), measure poorly how unusual a curve is: the eigenvalues can
+#' be 0 after denoising (negative ones are set to 0), and the smallest
+#' get the largest weight although they are the least well estimated.
+#' For curves in an infinite-dimensional space the sum diverges, and
+#' functional versions of the distance truncate it to a few components (Galeano, Joseph and Lillo
+#' 2015) or regularise it (Ghiglietti, Ieva and Paganoni 2017; Berrendero,
+#' Bueno-Larraz and Cuevas 2020). To compare a curve with the others
+#' given its own uncertainty, use [clusterCurves()], which models the
+#' curves as draws from clusters observed with their covariances.
+#'
 #' @param res Output of [compareCurves()].
 #' @param features Logical or integer index of rows of `res` to include;
 #'     defaults to DiffR features.
@@ -65,6 +77,17 @@
 #'     Crainiceanu CM, Staicu AM, Di CZ (2009). Generalized multilevel
 #'     functional regression. J Am Stat Assoc 104:1550-1561.
 #'     doi:10.1198/jasa.2009.tm08564
+#'
+#'     Galeano P, Joseph E, Lillo RE (2015). The Mahalanobis distance for
+#'     functional data with applications to classification. Technometrics
+#'     57:281-291.
+#'
+#'     Ghiglietti A, Ieva F, Paganoni AM (2017). Statistical inference for
+#'     stochastic processes: two-sample hypothesis tests. J Stat Plan
+#'     Inference 180:49-68. doi:10.1016/j.jspi.2016.08.004
+#'
+#'     Berrendero JR, Bueno-Larraz B, Cuevas A (2020). On Mahalanobis
+#'     distance in functional settings. J Mach Learn Res 21(9):1-33.
 #'
 #' @examples
 #' set.seed(1)
