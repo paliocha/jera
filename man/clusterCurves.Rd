@@ -72,8 +72,9 @@ change in the mean log-likelihood per feature.}
 \value{
 A \code{DataFrame} with a row per feature in \code{features}: \code{cluster}
 (factor; \code{0} is the flat component; \code{NA} below \code{minProb} and for
-features without a usable curve), \code{maxProb} and \code{prob} (matrix of
-the posterior probability of every cluster). \code{metadata()} holds
+features without a usable curve), \code{maxProb}, \code{prob} (matrix of
+the posterior probability of every cluster), \code{misfit} and
+\code{pMisfit} (see Details). \code{metadata()} holds
 \code{centers} (clusters x coordinates) and \code{coef} (mean curves as basis
 coefficients), \code{cov} (the covariance \eqn{T_k} of the true curves),
 \code{pi}, \code{grid}, \code{meanCurve}, \code{lower} and \code{upper} (grid x clusters),
@@ -116,6 +117,21 @@ is reported too. The choice is made on a random subsample of \code{nfit}
 features (use \code{\link[=set.seed]{set.seed()}} for reproducibility), followed by one refit
 on all features. Clusters are numbered by the time of the peak of their
 mean curve. Results do not depend on \code{nthreads}.
+
+\code{misfit} is the squared Mahalanobis distance of each curve from its
+most probable cluster,
+\eqn{(z_j - \mu_k)^\top (T_k + V_j)^{-1} (z_j - \mu_k)}
+(for the flat component \eqn{z_j^\top V_j^{-1} z_j}), and \code{pMisfit}
+its upper tail on a chi-square with \eqn{r} degrees of freedom, its
+distribution if the curve came from that cluster (with stored degrees
+of freedom \eqn{V_j} is inflated to the F-test, so the chi-square
+still applies; with \code{shape = TRUE} only approximately, the directions
+lying on a sphere). Small
+values mark curves that no cluster explains, such as a response shape
+shared by too few features to form a cluster of their own. When the
+clusters fit, at most about a fraction \eqn{\alpha} of curves fall
+below \eqn{\alpha}: in simulations with three clusters 1-2.4\% fell
+below 0.05, as each curve is measured from the cluster it fits best.
 
 The bands of the mean curves are pointwise and use the information
 \eqn{\sum_j r_{jk} (T_k + V_j)^{-1}} given the assignments, so they
