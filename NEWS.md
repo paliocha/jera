@@ -8,6 +8,10 @@
   They are now computed in the package, and agree with those of edgeR 4
   to rounding error (#23).
 
+* With `engine = "limma"`, `compareCurves()` no longer hides the warnings
+  of `limma::eBayes()`, and of `limma::lmFit()` it hides only the one on
+  partial `NA` coefficients (a group without observations for a feature).
+
 * DESeq2 moves from Imports to Suggests: `compareCurves(engine = "DESeq2")`
   stops with a message when the package is not installed. Results do not
   change.

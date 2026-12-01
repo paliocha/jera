@@ -1568,15 +1568,23 @@ compareCurves <- function(
 ## Tests are F-tests of the contrasts on these covariances with the
 ## moderated degrees of freedom. A group without observations counts as
 ## not expressed (`absent`), the analogue of a group without reads.
+## Evaluates `expr` and muffles the warnings whose message matches `pattern`
+.muffle <- function(expr, pattern) {
+    withCallingHandlers(expr, warning = function(w) {
+        if (grepl(pattern, conditionMessage(w))) invokeRestart("muffleWarning")
+    })
+}
+
 .limmaEngine <- function(y, X, nthreads = 1L, g = NULL, groupVariance = FALSE) {
     p <- ncol(X)
     obs <- !is.na(y)
     ## one variance factor per group (limma::arrayWeights, var.group)
     aw <- if (groupVariance) limma::arrayWeights(y, X, var.group = g) else rep(1, ncol(y))
-    ## a group without observations gives NA coefficients (warned)
-    lf <- suppressWarnings(limma::lmFit(y, X, weights = aw))
+    ## a group without observations gives NA coefficients; only that
+    ## warning of lmFit is muffled
+    lf <- .muffle(limma::lmFit(y, X, weights = aw), "Partial NA coefficients")
     ow <- obs * rep(aw, each = nrow(y))
-    eb <- suppressWarnings(limma::eBayes(lf))
+    eb <- limma::eBayes(lf)
     Q <- X[, rep(seq_len(p), p), drop = FALSE] *
         X[, rep(seq_len(p), each = p), drop = FALSE]
     info <- array(t(ow %*% Q), c(p, p, nrow(y)))
