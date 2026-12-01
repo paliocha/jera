@@ -2,6 +2,12 @@
 
 * Initial Bioconductor submission.
 
+* `compareCurves()` works with edgeR 5 (Bioconductor 3.24): with
+  `groupVariance = TRUE` the edgeR engine stopped with "incorrect number
+  of dimensions", because `glmQLFit()` no longer returns the leverages.
+  They are now computed in the package, and agree with those of edgeR 4
+  to rounding error (#23).
+
 * DESeq2 moves from Imports to Suggests: `compareCurves(engine = "DESeq2")`
   stops with a message when the package is not installed. Results do not
   change.

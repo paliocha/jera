@@ -1437,6 +1437,14 @@ compareCurves <- function(
   V
 }
 
+## Leverages of a negative binomial fit (features x samples): the diagonal
+## of the hat matrix W^1/2 X (X' W X)^-1 X' W^1/2 at the working weights W.
+## edgeR returned them up to version 4 (keep.unit.mat) and no longer does.
+.nbLeverage <- function(X, mu, disp, nthreads = 1L, w = 1) {
+  W <- w * mu / (1 + disp * mu)
+  W * (matrix(.infoInverse(X, W, nthreads), nrow(W)) %*% t(.rowKron(X)))
+}
+
 ## Working residuals and weights of a negative binomial fit (the last
 ## iteration of the iteratively reweighted least squares) on the log2
 ## scale: the residual variance is s2 / w and (X' W X)^-1 s2 the
@@ -1469,7 +1477,7 @@ compareCurves <- function(
   if (engine == "edgeR") {
     d <- edgeR::normLibSizes(edgeR::DGEList(y))
     ## edgeR >= 4 estimates the quasi-likelihood dispersion itself
-    qf <- edgeR::glmQLFit(d, X, keep.unit.mat = groupVariance)
+    qf <- edgeR::glmQLFit(d, X)
     gf <- NULL
     if (groupVariance) {
       ## one NB dispersion per group, shared by all features: edgeR's pooled
@@ -1483,7 +1491,12 @@ compareCurves <- function(
       rho <- NULL
       for (it in seq_len(10)) {
         mu <- qf$fitted.values
-        r2 <- (y - mu)^2 / pmax(1 - qf$leverage, 1e-3)
+        ## at the dispersion edgeR fits with (see `disp` below)
+        h <- .nbLeverage(
+          X, mu, qf$dispersion / (qf$average.ql.dispersion %||% 1),
+          nthreads, d$weights %||% 1
+        )
+        r2 <- (y - mu)^2 / pmax(1 - h, 1e-3)
         f <- vapply(levels(g), function(l) .groupDispersion(r2[, g == l], mu[, g == l]), 1)
         f <- f / exp(mean(log(f[g])))
         if (!is.null(rho) && max(abs(log(f / rho))) < 0.01) break
@@ -1491,7 +1504,7 @@ compareCurves <- function(
         D <- matrix(base, nrow(y), ncol(y)) * rep(rho[g], each = nrow(y))
         Dc <- pmin(D, 4)
         d$weights <- ifelse(D > 4 & mu > 0, (mu + Dc * mu^2) / (mu + D * mu^2), 1)
-        qf <- edgeR::glmQLFit(d, X, dispersion = Dc, keep.unit.mat = TRUE)
+        qf <- edgeR::glmQLFit(d, X, dispersion = Dc)
       }
       gf <- stats::setNames(stats::median(base) * rho, levels(g))
     }
