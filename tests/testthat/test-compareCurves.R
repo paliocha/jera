@@ -20,26 +20,21 @@ test_that("registered shift recovers a known phase difference", {
   expect_lt(e$l2Registered, 1e-6)
 })
 
-test_that("both methods and engines find true DiffR with few false hits", {
+test_that("both count engines find true DiffR with few false hits", {
   set.seed(42)
   se <- simulateCurves(300)
   truth <- SummarizedExperiment::rowData(se)$truth
-  for (engine in c("edgeR", "DESeq2")) {
-    for (method in c("test", "select")) {
-      res <- suppressMessages(
-        compareCurves(se, engine = engine, method = method)
-      )
-      hit <- res$category %in% c("change", "gain", "loss")
-      trueDiff <- truth %in% c("change", "gain", "loss")
-      expect_gt(mean(trueDiff[hit]), 0.9)
-      expect_gt(mean(hit[trueDiff]), 0.8)
-    }
+  deseq2 <- if (requireNamespace("DESeq2", quietly = TRUE)) "DESeq2"
+  for (engine in c("edgeR", deseq2)) {
+    res <- suppressMessages(compareCurves(se, engine = engine, method = "test"))
+    hit <- res$category %in% c("change", "gain", "loss")
+    trueDiff <- truth %in% c("change", "gain", "loss")
+    expect_gt(mean(trueDiff[hit]), 0.9)
+    expect_gt(mean(hit[trueDiff]), 0.8)
   }
-  w <- as.matrix(compareCurves(se, method = "select")[, paste0(
-    "w_",
-    c("arrhythmic", "same", "change", "gain", "loss")
-  )])
-  expect_equal(unname(rowSums(w)), rep(1, nrow(w)))
+  ## removed: model selection and summing of technical replicates
+  expect_error(compareCurves(se, method = "select"))
+  expect_error(compareCurves(se, techRep = "time"))
 })
 
 test_that("no DiffR is called when both groups share rhythms", {
@@ -114,6 +109,7 @@ test_that("functional PCA is orthonormal in L2 and reconstructs curves", {
 })
 
 test_that("coefficient covariance matches DESeq2 standard errors", {
+  skip_if_not_installed("DESeq2")
   set.seed(5)
   se <- simulateCurves(50)
   res <- suppressMessages(compareCurves(se, engine = "DESeq2"))
@@ -176,23 +172,6 @@ test_that("denoised fPCA removes estimation variance", {
   dn <- functionalPCA(res, denoise = TRUE)
   expect_lt(sum(dn$values), sum(raw$values))
   expect_true(all(dn$scoreSE > 0))
-})
-
-test_that("technical replicates are summed", {
-  set.seed(2)
-  se <- simulateCurves(50)
-  se$id <- seq_len(ncol(se))
-  y <- SummarizedExperiment::assay(se)
-  se2 <- SummarizedExperiment::SummarizedExperiment(list(counts = cbind(y, y)),
-    colData = rbind(
-      SummarizedExperiment::colData(se),
-      SummarizedExperiment::colData(se)
-    )
-  )
-  r2 <- compareCurves(se2, techRep = "id")
-  SummarizedExperiment::assay(se) <- 2L * SummarizedExperiment::assay(se)
-  r1 <- compareCurves(se)
-  expect_equal(r2$pDiff, r1$pDiff)
 })
 
 test_that("q-values follow Storey and fall back to BH", {
@@ -364,12 +343,10 @@ test_that("a gene with zero counts in one group does not break any method", {
   y <- SummarizedExperiment::assay(se)
   y[1, se$group == "B"] <- 0L
   SummarizedExperiment::assay(se) <- y
-  for (m in c("test", "select")) {
+  for (m in c("test", "mash")) {
     res <- compareCurves(se, method = m)
     expect_equal(nrow(res), 200L)
   }
-  res <- compareCurves(se, method = "mash")
-  expect_equal(nrow(res), 200L)
   expect_true(all(is.na(res$pSame) | (res$pSame >= 0 & res$pSame <= 1)))
 })
 
@@ -1024,6 +1001,26 @@ test_that("hoursDiff counts only changes larger than ampCutoff", {
   expect_lt(mean(rt$hoursDiff[nod] > 0, na.rm = TRUE), 0.02)
 })
 
+test_that("leverages of the negative binomial fit are the hat diagonal", {
+  ## edgeR returned them up to version 4 and not from 5; the engine
+  ## computes them itself and must not depend on the edgeR version
+  set.seed(4)
+  X <- stats::model.matrix(~ gl(2, 6) * cos(2 * pi * rep(0:5, 2) / 6))
+  mu <- matrix(stats::rexp(5 * 12, 1 / 50), 5)
+  w <- matrix(stats::runif(5 * 12, 0.5, 1), 5)
+  h <- .nbLeverage(X, mu, 0.2, w = w)
+  expect_equal(dim(h), dim(mu))
+  expect_equal(rowSums(h), rep(ncol(X), 5))
+  ref <- t(vapply(seq_len(5), function(i) {
+    W <- w[i, ] * mu[i, ] / (1 + 0.2 * mu[i, ])
+    rowSums(qr.Q(qr(sqrt(W) * X))^2)
+  }, numeric(12)))
+  expect_equal(h, ref, ignore_attr = TRUE)
+  ## the default engine with group dispersions runs on the installed edgeR
+  r <- compareCurves(simulateCurves(200), method = "test")
+  expect_named(S4Vectors::metadata(r)$groupFactors, c("A", "B"))
+})
+
 test_that("groupVariance recovers group dispersions and calibrates rhythm tests", {
   set.seed(2)
   se <- simulateCurves(1500, dispersion = c(0.05, 0.9), prop = c(
@@ -1068,6 +1065,50 @@ test_that("rotation set test finds DiffR sets and keeps its level", {
   t2 <- SummarizedExperiment::rowData(se2)$truth
   rs2 <- rotationSets(r2, split(rownames(se2), t2), nrot = 99)
   expect_lt(rs2$p[rs2$set == "change"], 0.05)
+})
+
+test_that("rotationSets(test = \"rhythm\") finds rhythmic sets, with or without a difference", {
+  set.seed(1)
+  se <- simulateCurves(300)
+  truth <- SummarizedExperiment::rowData(se)$truth
+  res <- compareCurves(se, method = "test")
+  sets <- split(rownames(se), truth)
+  rs <- rotationSets(res, sets, test = "rhythm", nrot = 199)
+  p <- stats::setNames(rs$p, rs$set)
+  prev <- stats::setNames(rs$prevalence, rs$set)
+  ## a rhythm in one group or both: every feature of the set varies
+  expect_gt(min(prev[c("same", "change", "gain", "loss")]), 0.8)
+  expect_lt(prev[["arrhythmic"]], 0.3)
+  ## competitive: the sets rhythmic in both groups rank above the others
+  expect_lt(p[["change"]], 0.05)
+  expect_lt(p[["same"]], 0.1)
+  expect_gt(p[["arrhythmic"]], 0.5)
+  ## the shared rhythm is no difference
+  rd <- rotationSets(res, sets, nrot = 199)
+  expect_gt(rd$p[rd$set == "same"], 0.5)
+  expect_lt(rd$prevalence[rd$set == "same"], 0.3)
+  ## random sets under the null: p-values roughly uniform
+  null <- split(sample(rownames(se)), rep(1:30, 10))
+  expect_lt(mean(rotationSets(res, null, test = "rhythm", nrot = 99)$p < 0.05), 0.2)
+})
+
+test_that("compareCurves does not depend on the number of threads", {
+  set.seed(12)
+  se <- simulateCurves(300, nRep = 4, individualSD = 0.3)
+  ## only the number of workers is used (threads of the compiled kernels)
+  two <- BiocParallel::SnowParam(2)
+  for (m in c("mash", "test")) {
+    r1 <- suppressWarnings(compareCurves(se, method = m, basis = timeBasis(K = 2)))
+    r2 <- suppressWarnings(compareCurves(se, method = m, basis = timeBasis(K = 2), BPPARAM = two))
+    expect_identical(r1$category, r2$category)
+    expect_equal(as.data.frame(r1), as.data.frame(r2))
+    expect_equal(S4Vectors::metadata(r1), S4Vectors::metadata(r2))
+  }
+  r1 <- suppressWarnings(compareCurves(se, individual = "individual", method = "test"))
+  r2 <- suppressWarnings(compareCurves(se, individual = "individual", method = "test", BPPARAM = two))
+  expect_identical(r1$category, r2$category)
+  expect_equal(as.data.frame(r1), as.data.frame(r2))
+  expect_equal(S4Vectors::metadata(r1)$random, S4Vectors::metadata(r2)$random)
 })
 
 test_that("mash calls do not depend on the origin of time", {

@@ -134,7 +134,7 @@ curveTimes <- function(
   periodic <- .periodic(basis)
   P <- basis$period
   tg <- .grid(basis, ngrid)
-  h <- if (periodic) P / ngrid else diff(tg[1:2])
+  h <- .gridStep(basis, tg)
   Bg <- .evalBasis(basis, tg)
   ## time of the steepest upward zero crossing of each column of s
   cross <- function(s) {

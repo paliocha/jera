@@ -2,6 +2,25 @@
 
 * Initial Bioconductor submission.
 
+* `compareCurves()` works with edgeR 5 (Bioconductor 3.24): with
+  `groupVariance = TRUE` the edgeR engine stopped with "incorrect number
+  of dimensions", because `glmQLFit()` no longer returns the leverages.
+  They are now computed in the package, and agree with those of edgeR 4
+  to rounding error (#23).
+
+* DESeq2 moves from Imports to Suggests: `compareCurves(engine = "DESeq2")`
+  stops with a message when the package is not installed. Results do not
+  change.
+
+* `compareCurves()`: `method = "select"` (the five nested models compared
+  by BIC, with `weightCutoff`) and `techRep` are removed. Model selection
+  gave no bands and no `hoursDiff`, could not be combined with
+  `individual` or more than two groups, and `leaveOneOut()` and
+  `permuteIndividuals()` failed with it. Technical replicates are summed
+  before the call: `t(rowsum(t(assay(se)), se$sample))` gives the counts
+  per biological sample. The results of `"mash"` and `"test"` do not
+  change.
+
 * `compareCurves(method = "mash")`: the stratum of features with a shared
   rhythm, over which the mixture weights of the change are learned, is
   now gated by the Wald F-test on the degrees of freedom of the fit, as

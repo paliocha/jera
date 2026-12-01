@@ -141,9 +141,6 @@ test_that("a planted atypical individual is the only one flagged", {
 test_that("individual is validated", {
   set.seed(1)
   se <- simulateCurves(30, nRep = 3, individualSD = 0.1)
-  expect_error(
-    compareCurves(se, individual = "individual", method = "select"), "select"
-  )
   expect_error(compareCurves(se, individual = "nope"), "colData column")
   se$both <- paste0("i", rep(1:3, length.out = ncol(se)))
   expect_error(compareCurves(se, individual = "both"), "nested")
@@ -238,18 +235,6 @@ test_that("an individual without a curve does not make the variances NA", {
   ## its curve is not estimable: zero coefficients
   cf <- S4Vectors::metadata(r)$random$coef
   expect_true(all(cf[, levels(factor(se$individual)) == "A3b", ] == 0, na.rm = TRUE))
-})
-
-test_that("technical replicates must belong to one individual", {
-  set.seed(1)
-  se <- simulateCurves(50, nRep = 3, individualSD = 0.3)
-  se$lib <- paste(se$individual, se$time)
-  i <- se$individual == "A3"
-  se$lib[i] <- paste("A2", se$time[i])
-  expect_error(
-    compareCurves(se, techRep = "lib", individual = "individual", method = "test", ruv = FALSE),
-    "share time, group and individual"
-  )
 })
 
 test_that("permuteIndividuals leaves out splits that cannot be fitted", {

@@ -66,7 +66,6 @@ test_that("three groups: omnibus difference, patterns and pair marginals", {
   expect_gt(mean(r2$category[tr == "121"] == "same"), 0.7)
   expect_gt(mean(r2$category[tr == "112"] == "change"), 0.7)
   expect_lt(mean(r2$qDiffAny[tr %in% c("000", "111")] < 0.05), 0.05)
-  expect_error(compareCurves(se, method = "select"), "two groups")
   expect_error(compareCurves(se, contrast = c("A", "A")), "contrast")
 })
 
