@@ -98,7 +98,7 @@ plotCurves <- function(
       )
       on <- which(bd$lower > delta | bd$upper < -delta)
     }
-    step <- if (periodic) b$period / length(tl) else diff(tl[1:2])
+    step <- .gridStep(b, tl)
     off <- if (!length(on)) {
       numeric(0)
     } else if (periodic) {

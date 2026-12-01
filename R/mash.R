@@ -24,15 +24,6 @@
   )
 }
 
-## Hours over which a feature's change curve credibly exceeds delta in
-## size: the largest set of grid times whose mean posterior probability of
-## |change| <= delta is at most fdr (the Bayesian FDR over that feature's
-## times, Morris et al. 2008), from exceed (features x grid).
-.hoursExceed <- function(exceed, fdr, step) {
-  q <- t(apply(1 - exceed, 1, .lfdrQ))
-  rowSums(q < fdr) * step
-}
-
 ## Estimated FDR of the set {lfdr <= lfdr_i}: the running mean of the
 ## sorted local false discovery rates (NA kept). With null (.nullDraws),
 ## not below the plug-in FDR of null draws: the number of features

@@ -342,7 +342,7 @@ log CPM. Each gene is fitted by least squares, and its variance is
 moderated across genes. Missing values are allowed. A gene with no value
 at all in one group counts as not expressed there, so a rhythm in the
 other group is called `loss` or `gain`. With a small panel of genes use
-`method = "test"` or `"select"`; `"mash"` learns its prior from many genes.
+`method = "test"`; `"mash"` learns its prior from many genes.
 
 ```{r limma}
 lse <- se[1:20, ]

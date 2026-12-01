@@ -25,7 +25,6 @@ Depends: R (>= 4.6.0)
 Imports:
     BiocParallel,
     cluster,
-    DESeq2,
     edgeR,
     graphics,
     grDevices,
@@ -41,6 +40,7 @@ Imports:
     utils
 Suggests:
     BiocStyle,
+    DESeq2,
     knitr,
     mashr,
     rmarkdown,
