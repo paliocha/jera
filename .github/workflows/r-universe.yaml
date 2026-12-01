@@ -1,0 +1,19 @@
+# The build, R CMD check and BiocCheck that R-universe runs for Bioconductor
+# submissions (github.com/Bioconductor/BiocContributions), on R release and
+# devel; see https://docs.r-universe.dev/bioconductor/
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+name: Test R-universe
+
+permissions: read-all
+
+jobs:
+  build:
+    name: R-universe testing
+    uses: r-universe-org/workflows/.github/workflows/build.yml@v3
+    with:
+      universe: bioc
+      organization: bioconductor # for BiocCheck checks
