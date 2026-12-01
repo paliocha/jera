@@ -1001,6 +1001,26 @@ test_that("hoursDiff counts only changes larger than ampCutoff", {
   expect_lt(mean(rt$hoursDiff[nod] > 0, na.rm = TRUE), 0.02)
 })
 
+test_that("leverages of the negative binomial fit are the hat diagonal", {
+  ## edgeR returned them up to version 4 and not from 5; the engine
+  ## computes them itself and must not depend on the edgeR version
+  set.seed(4)
+  X <- stats::model.matrix(~ gl(2, 6) * cos(2 * pi * rep(0:5, 2) / 6))
+  mu <- matrix(stats::rexp(5 * 12, 1 / 50), 5)
+  w <- matrix(stats::runif(5 * 12, 0.5, 1), 5)
+  h <- .nbLeverage(X, mu, 0.2, w = w)
+  expect_equal(dim(h), dim(mu))
+  expect_equal(rowSums(h), rep(ncol(X), 5))
+  ref <- t(vapply(seq_len(5), function(i) {
+    W <- w[i, ] * mu[i, ] / (1 + 0.2 * mu[i, ])
+    rowSums(qr.Q(qr(sqrt(W) * X))^2)
+  }, numeric(12)))
+  expect_equal(h, ref, ignore_attr = TRUE)
+  ## the default engine with group dispersions runs on the installed edgeR
+  r <- compareCurves(simulateCurves(200), method = "test")
+  expect_named(S4Vectors::metadata(r)$groupFactors, c("A", "B"))
+})
+
 test_that("groupVariance recovers group dispersions and calibrates rhythm tests", {
   set.seed(2)
   se <- simulateCurves(1500, dispersion = c(0.05, 0.9), prop = c(
