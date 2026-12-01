@@ -127,113 +127,113 @@
 #'
 #' @export
 rotationSets <- function(res, sets, test = c("diff", "rhythm"), nrot = 999L,
-                         minSize = 5L, maxSize = 500L) {
-  test <- match.arg(test)
-  md <- S4Vectors::metadata(res)
-  y <- md$logNorm
-  ok <- stats::complete.cases(y)
-  y <- y[ok, , drop = FALSE]
-  X <- md$design
-  ## tested coefficients: the contrast pair's curves (or their difference)
-  iA <- md$gcols$basis[[1]]
-  iB <- md$gcols$basis[[2]]
-  C <- diag(ncol(X))
-  C <- if (test == "diff") C[, iB, drop = FALSE] - C[, iA, drop = FALSE] else C[, c(iA, iB)]
-  ## decorrelate the samples: group variance factors, random curves
-  g <- md$group
-  aw <- if (nlevels(droplevels(g)) > 1L) {
-    limma::arrayWeights(y, X, var.group = g)
-  } else {
-    rep(1, ncol(y))
-  }
-  V <- diag(ncol(y))
-  rd <- md$random
-  if (!is.null(rd$Sigma0)) {
-    gr <- .centredGram(md$basis)
-    D <- if (identical(rd$effect, "level")) {
-      matrix(1, length(md$time), 1L)
+    minSize = 5L, maxSize = 500L) {
+    test <- match.arg(test)
+    md <- S4Vectors::metadata(res)
+    y <- md$logNorm
+    ok <- stats::complete.cases(y)
+    y <- y[ok, , drop = FALSE]
+    X <- md$design
+    ## tested coefficients: the contrast pair's curves (or their difference)
+    iA <- md$gcols$basis[[1]]
+    iB <- md$gcols$basis[[2]]
+    C <- diag(ncol(X))
+    C <- if (test == "diff") C[, iB, drop = FALSE] - C[, iA, drop = FALSE] else C[, c(iA, iB)]
+    ## decorrelate the samples: group variance factors, random curves
+    g <- md$group
+    aw <- if (nlevels(droplevels(g)) > 1L) {
+        limma::arrayWeights(y, X, var.group = g)
     } else {
-      cbind(1, .evalBasis(md$basis, md$time) %*% gr$Ghi)
+        rep(1, ncol(y))
     }
-    Z <- stats::model.matrix(~ 0 + md$individual)
-    ## sum over individuals of D_i Sigma0 D_i' (zero between individuals)
-    V <- V + stats::median(rd$tau2 / rd$s2, na.rm = TRUE) *
-      (D %*% rd$Sigma0 %*% t(D)) * tcrossprod(Z)
-  }
-  V <- V / sqrt(tcrossprod(aw))
-  e <- eigen(V, symmetric = TRUE)
-  Wh <- e$vectors %*% (t(e$vectors) / sqrt(e$values))
-  y <- y %*% Wh
-  X <- Wh %*% X
-  ## Langsrud: orthonormal bases of the nuisance, tested and error spaces
-  N <- X %*% .nullSpace(t(C))
-  B <- qr.resid(qr(N), X %*% C %*% solve(crossprod(C)))
-  Q <- qr.Q(qr(cbind(N, B)), complete = TRUE)
-  k <- ncol(C)
-  pN <- qr(N)$rank
-  dfE <- nrow(Q) - pN - k
-  if (dfE < 1L) stop("no residual degrees of freedom")
-  G <- y %*% Q[, -seq_len(pN), drop = FALSE]
-  ## sets as row indices among the analysed features
-  idx <- lapply(sets, function(s) {
-    i <- if (is.character(s)) match(s, rownames(res)) else s
-    match(intersect(i, which(ok)), which(ok))
-  })
-  size <- lengths(idx)
-  keep <- size >= minSize & size <= maxSize
-  if (!any(keep)) stop("no set with between minSize and maxSize analysed features")
-  idx <- idx[keep]
-  ## set statistic: the mean of the top half of the set's normal scores
-  ## (mean50 of Wu et al. 2010), in one pass over all memberships
-  gi <- unlist(idx, use.names = FALSE)
-  si <- rep(seq_along(idx), lengths(idx))
-  n <- lengths(idx)
-  h <- ceiling(n / 2)
-  start <- cumsum(c(1L, n[-length(n)]))
-  stat <- function(G) {
-    ## the feature's own residual variance: under rotation F is then a
-    ## pivot whatever the feature's total variance, while a moderated
-    ## variance keeps features with a large real change ranked high
-    Fs <- rowMeans(G[, seq_len(k), drop = FALSE]^2) /
-      rowMeans(G[, -seq_len(k), drop = FALSE]^2)
-    v <- stats::qnorm((rank(Fs) - 0.5) / length(Fs))[gi]
-    o <- order(si, -v)
-    top <- seq_along(o) - start[si] + 1L <= h[si]
-    drop(rowsum(v[o][top], si[top], reorder = FALSE)) / h
-  }
-  obs <- stat(G)
-  m <- ncol(G)
-  null <- vapply(seq_len(nrot), function(b) {
-    R <- qr.Q(qr(matrix(stats::rnorm(m * m), m)))
-    stat(G %*% R)
-  }, numeric(length(obs)))
-  null <- matrix(null, length(obs))
-  ## each set standardised by its own rotation distribution, so that
-  ## p-values are not bounded below by 1 / (nrot + 1); the top-half mean
-  ## is right-skewed, so the normal tail gets a first-order
-  ## Cornish-Fisher correction for the skewness of the rotations
-  mu <- rowMeans(null)
-  sdv <- apply(null, 1, stats::sd)
-  z <- (obs - mu) / sdv
-  g1 <- rowMeans(((null - mu) / sdv)^3)
-  p <- stats::pnorm(z - g1 / 6 * (z^2 - 1), lower.tail = FALSE)
-  ## share of changing features per set (Storey pi0 at lambda = 0.5 on
-  ## the features' F p-values), an effect size next to p
-  pg <- stats::pf(rowMeans(G[, seq_len(k), drop = FALSE]^2) /
-    rowMeans(G[, -seq_len(k), drop = FALSE]^2), k, dfE, lower.tail = FALSE)
-  out <- data.frame(
-    set = names(idx), size = size[keep],
-    prevalence = 1 - pmin(1, vapply(idx, function(i) mean(pg[i] > 0.5), 1) / 0.5),
-    score = obs, z = z, p = p,
-    fdr = stats::p.adjust(p, "BH"),
-    pRotation = (rowSums(null >= obs) + 1) / (nrot + 1), row.names = NULL
-  )
-  out[order(out$p), , drop = FALSE]
+    V <- diag(ncol(y))
+    rd <- md$random
+    if (!is.null(rd$Sigma0)) {
+        gr <- .centredGram(md$basis)
+        D <- if (identical(rd$effect, "level")) {
+            matrix(1, length(md$time), 1L)
+        } else {
+            cbind(1, .evalBasis(md$basis, md$time) %*% gr$Ghi)
+        }
+        Z <- stats::model.matrix(~ 0 + md$individual)
+        ## sum over individuals of D_i Sigma0 D_i' (zero between individuals)
+        V <- V + stats::median(rd$tau2 / rd$s2, na.rm = TRUE) *
+            (D %*% rd$Sigma0 %*% t(D)) * tcrossprod(Z)
+    }
+    V <- V / sqrt(tcrossprod(aw))
+    e <- eigen(V, symmetric = TRUE)
+    Wh <- e$vectors %*% (t(e$vectors) / sqrt(e$values))
+    y <- y %*% Wh
+    X <- Wh %*% X
+    ## Langsrud: orthonormal bases of the nuisance, tested and error spaces
+    N <- X %*% .nullSpace(t(C))
+    B <- qr.resid(qr(N), X %*% C %*% solve(crossprod(C)))
+    Q <- qr.Q(qr(cbind(N, B)), complete = TRUE)
+    k <- ncol(C)
+    pN <- qr(N)$rank
+    dfE <- nrow(Q) - pN - k
+    if (dfE < 1L) stop("no residual degrees of freedom")
+    G <- y %*% Q[, -seq_len(pN), drop = FALSE]
+    ## sets as row indices among the analysed features
+    idx <- lapply(sets, function(s) {
+        i <- if (is.character(s)) match(s, rownames(res)) else s
+        match(intersect(i, which(ok)), which(ok))
+    })
+    size <- lengths(idx)
+    keep <- size >= minSize & size <= maxSize
+    if (!any(keep)) stop("no set with between minSize and maxSize analysed features")
+    idx <- idx[keep]
+    ## set statistic: the mean of the top half of the set's normal scores
+    ## (mean50 of Wu et al. 2010), in one pass over all memberships
+    gi <- unlist(idx, use.names = FALSE)
+    si <- rep(seq_along(idx), lengths(idx))
+    n <- lengths(idx)
+    h <- ceiling(n / 2)
+    start <- cumsum(c(1L, n[-length(n)]))
+    stat <- function(G) {
+        ## the feature's own residual variance: under rotation F is then a
+        ## pivot whatever the feature's total variance, while a moderated
+        ## variance keeps features with a large real change ranked high
+        Fs <- rowMeans(G[, seq_len(k), drop = FALSE]^2) /
+            rowMeans(G[, -seq_len(k), drop = FALSE]^2)
+        v <- stats::qnorm((rank(Fs) - 0.5) / length(Fs))[gi]
+        o <- order(si, -v)
+        top <- seq_along(o) - start[si] + 1L <= h[si]
+        drop(rowsum(v[o][top], si[top], reorder = FALSE)) / h
+    }
+    obs <- stat(G)
+    m <- ncol(G)
+    null <- vapply(seq_len(nrot), function(b) {
+        R <- qr.Q(qr(matrix(stats::rnorm(m * m), m)))
+        stat(G %*% R)
+    }, numeric(length(obs)))
+    null <- matrix(null, length(obs))
+    ## each set standardised by its own rotation distribution, so that
+    ## p-values are not bounded below by 1 / (nrot + 1); the top-half mean
+    ## is right-skewed, so the normal tail gets a first-order
+    ## Cornish-Fisher correction for the skewness of the rotations
+    mu <- rowMeans(null)
+    sdv <- apply(null, 1, stats::sd)
+    z <- (obs - mu) / sdv
+    g1 <- rowMeans(((null - mu) / sdv)^3)
+    p <- stats::pnorm(z - g1 / 6 * (z^2 - 1), lower.tail = FALSE)
+    ## share of changing features per set (Storey pi0 at lambda = 0.5 on
+    ## the features' F p-values), an effect size next to p
+    pg <- stats::pf(rowMeans(G[, seq_len(k), drop = FALSE]^2) /
+        rowMeans(G[, -seq_len(k), drop = FALSE]^2), k, dfE, lower.tail = FALSE)
+    out <- data.frame(
+        set = names(idx), size = size[keep],
+        prevalence = 1 - pmin(1, vapply(idx, function(i) mean(pg[i] > 0.5), 1) / 0.5),
+        score = obs, z = z, p = p,
+        fdr = stats::p.adjust(p, "BH"),
+        pRotation = (rowSums(null >= obs) + 1) / (nrot + 1), row.names = NULL
+    )
+    out[order(out$p), , drop = FALSE]
 }
 
 ## Orthonormal basis of the null space of A (columns).
 .nullSpace <- function(A) {
-  s <- svd(A, nv = ncol(A))
-  r <- sum(s$d > max(dim(A)) * max(s$d) * .Machine$double.eps)
-  s$v[, setdiff(seq_len(ncol(A)), seq_len(r)), drop = FALSE]
+    s <- svd(A, nv = ncol(A))
+    r <- sum(s$d > max(dim(A)) * max(s$d) * .Machine$double.eps)
+    s$v[, setdiff(seq_len(ncol(A)), seq_len(r)), drop = FALSE]
 }

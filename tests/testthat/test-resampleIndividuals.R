@@ -1,64 +1,64 @@
 test_that("splits keep the group sizes and include the real one once", {
-  ## 3 + 3 units: choose(6, 3) / 2 splits, one of them the real one
-  expect_length(.splits(6L, 1:3, 50L), 10L)
-  expect_length(.splits(6L, c(1L, 4L), 50L), 15L)
-  s <- .splits(8L, c(2L, 3L, 5L, 8L), 20L)
-  expect_length(s, 20L)
-  expect_identical(s[[1L]], c(1L, 4L, 6L, 7L))
-  expect_false(anyDuplicated(vapply(s, paste, "", collapse = " ")) > 0)
-  expect_true(all(lengths(s) == 4L))
+    ## 3 + 3 units: choose(6, 3) / 2 splits, one of them the real one
+    expect_length(.splits(6L, 1:3, 50L), 10L)
+    expect_length(.splits(6L, c(1L, 4L), 50L), 15L)
+    s <- .splits(8L, c(2L, 3L, 5L, 8L), 20L)
+    expect_length(s, 20L)
+    expect_identical(s[[1L]], c(1L, 4L, 6L, 7L))
+    expect_false(anyDuplicated(vapply(s, paste, "", collapse = " ")) > 0)
+    expect_true(all(lengths(s) == 4L))
 })
 
 test_that("permuteIndividuals fits every split and is reproducible", {
-  set.seed(1)
-  se <- simulateCurves(60, nRep = 3, individualSD = 0.3)
-  set.seed(5)
-  r1 <- permuteIndividuals(se, "individual", method = "test", ruv = FALSE, nmax = 4L)
-  set.seed(5)
-  r2 <- permuteIndividuals(se, "individual", method = "test", ruv = FALSE, nmax = 4L)
-  expect_identical(r1, r2)
-  expect_identical(nrow(r1), 4L)
-  expect_identical(r1$real, c(TRUE, FALSE, FALSE, FALSE))
-  expect_identical(r1$units[1L], "A1+A2+A3")
-  md <- S4Vectors::metadata(r1)
-  expect_length(md$nullFreq, 60L)
-  expect_true(md$p > 0 && md$p <= 1)
-  ## the real split is the plain fit
-  r <- compareCurves(se, method = "test", ruv = FALSE)
-  expect_equal(unname(unlist(r1[1L, 3:7])), as.vector(table(r$category)))
+    set.seed(1)
+    se <- simulateCurves(60, nRep = 3, individualSD = 0.3)
+    set.seed(5)
+    r1 <- permuteIndividuals(se, "individual", method = "test", ruv = FALSE, nmax = 4L)
+    set.seed(5)
+    r2 <- permuteIndividuals(se, "individual", method = "test", ruv = FALSE, nmax = 4L)
+    expect_identical(r1, r2)
+    expect_identical(nrow(r1), 4L)
+    expect_identical(r1$real, c(TRUE, FALSE, FALSE, FALSE))
+    expect_identical(r1$units[1L], "A1+A2+A3")
+    md <- S4Vectors::metadata(r1)
+    expect_length(md$nullFreq, 60L)
+    expect_true(md$p > 0 && md$p <= 1)
+    ## the real split is the plain fit
+    r <- compareCurves(se, method = "test", ruv = FALSE)
+    expect_equal(unname(unlist(r1[1L, 3:7])), as.vector(table(r$category)))
 })
 
 test_that("leaveOneOut finds a planted atypical individual", {
-  set.seed(7)
-  se <- simulateCurves(300,
-    nRep = 4, individualSD = 0.1,
-    prop = c(arrhythmic = 0.4, same = 0.3, change = 0.1, gain = 0.1, loss = 0.1)
-  )
-  truth <- SummarizedExperiment::rowData(se)$truth
-  ## one individual of group A has its own curve in 15 of the arrhythmic
-  ## and same genes
-  y <- SummarizedExperiment::assay(se)
-  i <- which(se$individual == "A1")
-  planted <- sample(which(truth %in% c("arrhythmic", "same")), 15)
-  w <- 2 * pi * se$time[i] / 24
-  y[planted, i] <- round(y[planted, i] * 2^(2 * rep(cos(w), each = length(planted))))
-  SummarizedExperiment::assay(se) <- y
-  res <- leaveOneOut(se, "individual", method = "test", ruv = FALSE)
-  diffR <- res$category %in% c("change", "gain", "loss")
-  p <- planted[diffR[planted]]
-  expect_gte(length(p), 8L)
-  expect_gt(mean(!res$stable[p] & res$driver[p] %in% "A1"), 0.6)
-  t <- setdiff(which(truth %in% c("change", "gain", "loss") & diffR), planted)
-  expect_gt(mean(res$stable[t]), 0.6)
-  expect_true(all(is.na(res$driver[res$stable])))
+    set.seed(7)
+    se <- simulateCurves(300,
+        nRep = 4, individualSD = 0.1,
+        prop = c(arrhythmic = 0.4, same = 0.3, change = 0.1, gain = 0.1, loss = 0.1)
+    )
+    truth <- SummarizedExperiment::rowData(se)$truth
+    ## one individual of group A has its own curve in 15 of the arrhythmic
+    ## and same genes
+    y <- SummarizedExperiment::assay(se)
+    i <- which(se$individual == "A1")
+    planted <- sample(which(truth %in% c("arrhythmic", "same")), 15)
+    w <- 2 * pi * se$time[i] / 24
+    y[planted, i] <- round(y[planted, i] * 2^(2 * rep(cos(w), each = length(planted))))
+    SummarizedExperiment::assay(se) <- y
+    res <- leaveOneOut(se, "individual", method = "test", ruv = FALSE)
+    diffR <- res$category %in% c("change", "gain", "loss")
+    p <- planted[diffR[planted]]
+    expect_gte(length(p), 8L)
+    expect_gt(mean(!res$stable[p] & res$driver[p] %in% "A1"), 0.6)
+    t <- setdiff(which(truth %in% c("change", "gain", "loss") & diffR), planted)
+    expect_gt(mean(res$stable[t]), 0.6)
+    expect_true(all(is.na(res$driver[res$stable])))
 })
 
 test_that("crossed designs and too few individuals are errors", {
-  set.seed(1)
-  se <- simulateCurves(30, nRep = 3, individualSD = 0.1)
-  se$both <- paste0("i", rep(1:3, length.out = ncol(se)))
-  expect_error(permuteIndividuals(se, "both"), "nested")
-  expect_error(leaveOneOut(se, "both"), "nested")
-  expect_error(leaveOneOut(se, "nope"), "colData column")
-  expect_error(leaveOneOut(simulateCurves(30, nRep = 2, individualSD = 0.1), "individual"), "fewer than 2")
+    set.seed(1)
+    se <- simulateCurves(30, nRep = 3, individualSD = 0.1)
+    se$both <- paste0("i", rep(1:3, length.out = ncol(se)))
+    expect_error(permuteIndividuals(se, "both"), "nested")
+    expect_error(leaveOneOut(se, "both"), "nested")
+    expect_error(leaveOneOut(se, "nope"), "colData column")
+    expect_error(leaveOneOut(simulateCurves(30, nRep = 2, individualSD = 0.1), "individual"), "fewer than 2")
 })

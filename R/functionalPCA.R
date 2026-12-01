@@ -99,95 +99,95 @@
 #'
 #' @export
 functionalPCA <- function(
-  res,
-  features = res$category %in% c("change", "gain", "loss"),
-  curves = c("difference", "A", "B", "mash"), nComp = 3L, scale = FALSE,
-  denoise = TRUE, ngrid = 96L
+      res,
+      features = res$category %in% c("change", "gain", "loss"),
+      curves = c("difference", "A", "B", "mash"), nComp = 3L, scale = FALSE,
+      denoise = TRUE, ngrid = 96L
 ) {
-  curves <- match.arg(curves)
-  md <- S4Vectors::metadata(res)
-  b <- md$basis
-  if (is.logical(features)) features <- which(rep_len(features, nrow(res)) %in% TRUE)
-  n <- length(features)
-  if (n < 2L) stop("need at least two features")
-  K <- ncol(.evalBasis(b, .grid(b, 2L)))
-  iA <- 2 + seq_len(K)
-  iB <- iA + K
-  cf <- md$coef[features, , drop = FALSE]
-  V <- md$vcov[features, , , drop = FALSE]
-  if (curves == "mash") {
-    if (is.null(md$mash)) stop("curves = \"mash\" needs method = \"mash\"")
-    ## posterior means are already shrunk: no further denoising
-    cf[, iB] <- md$mash$posteriorDiff[features, ]
-    cf[, iA] <- 0
-    V[] <- 0
-    curves <- "difference"
-  }
-  C <- switch(curves,
-    difference = cf[, iB, drop = FALSE] - cf[, iA, drop = FALSE],
-    A = cf[, iA, drop = FALSE],
-    B = cf[, iB, drop = FALSE]
-  )
-  V <- switch(curves,
-    difference = V[, iB, iB, drop = FALSE] + V[, iA, iA, drop = FALSE] -
-      V[, iA, iB, drop = FALSE] - V[, iB, iA, drop = FALSE],
-    A = V[, iA, iA, drop = FALSE],
-    B = V[, iB, iB, drop = FALSE]
-  )
+    curves <- match.arg(curves)
+    md <- S4Vectors::metadata(res)
+    b <- md$basis
+    if (is.logical(features)) features <- which(rep_len(features, nrow(res)) %in% TRUE)
+    n <- length(features)
+    if (n < 2L) stop("need at least two features")
+    K <- ncol(.evalBasis(b, .grid(b, 2L)))
+    iA <- 2 + seq_len(K)
+    iB <- iA + K
+    cf <- md$coef[features, , drop = FALSE]
+    V <- md$vcov[features, , , drop = FALSE]
+    if (curves == "mash") {
+        if (is.null(md$mash)) stop("curves = \"mash\" needs method = \"mash\"")
+        ## posterior means are already shrunk: no further denoising
+        cf[, iB] <- md$mash$posteriorDiff[features, ]
+        cf[, iA] <- 0
+        V[] <- 0
+        curves <- "difference"
+    }
+    C <- switch(curves,
+        difference = cf[, iB, drop = FALSE] - cf[, iA, drop = FALSE],
+        A = cf[, iA, drop = FALSE],
+        B = cf[, iB, drop = FALSE]
+    )
+    V <- switch(curves,
+        difference = V[, iB, iB, drop = FALSE] + V[, iA, iA, drop = FALSE] -
+            V[, iA, iB, drop = FALSE] - V[, iB, iA, drop = FALSE],
+        A = V[, iA, iA, drop = FALSE],
+        B = V[, iB, iB, drop = FALSE]
+    )
 
-  gr <- .centredGram(b)
-  G <- gr$G
-  m <- gr$m
-  if (scale) {
-    # ponytail: V is rescaled by the estimated norm, ignoring the norm's
-    # own uncertainty; fine unless curves are close to flat.
-    nrm <- sqrt(rowSums((C %*% G) * C))
-    nrm <- ifelse(nrm > 0, nrm, 1)
-    C <- C / nrm
-    V <- V / nrm^2
-  }
-  mu <- colMeans(C)
-  Cc <- sweep(C, 2, mu)
-  S <- crossprod(Cc) / (n - 1)
-  if (denoise) S <- S - matrix(colMeans(matrix(V, n), na.rm = TRUE), K)
+    gr <- .centredGram(b)
+    G <- gr$G
+    m <- gr$m
+    if (scale) {
+        # ponytail: V is rescaled by the estimated norm, ignoring the norm's
+        # own uncertainty; fine unless curves are close to flat.
+        nrm <- sqrt(rowSums((C %*% G) * C))
+        nrm <- ifelse(nrm > 0, nrm, 1)
+        C <- C / nrm
+        V <- V / nrm^2
+    }
+    mu <- colMeans(C)
+    Cc <- sweep(C, 2, mu)
+    S <- crossprod(Cc) / (n - 1)
+    if (denoise) S <- S - matrix(colMeans(matrix(V, n), na.rm = TRUE), K)
 
-  Gh <- gr$Gh
-  Ghi <- gr$Ghi
-  ev <- eigen(Gh %*% S %*% Gh, symmetric = TRUE)
-  values <- pmax(ev$values, 0)
-  k <- seq_len(min(nComp, K))
-  H <- Ghi %*% ev$vectors[, k, drop = FALSE]
-  if (denoise) {
-    Sd <- Ghi %*% ev$vectors %*% (values * t(ev$vectors)) %*% Ghi
-    lam <- rep(values[k], each = n)
-    ## batched M_i = (Sd + V_i)^-1, then y_i = M_i (c_i - mu) for all i
-    M <- aperm(.cholInverse(aperm(V, c(2, 3, 1)) + as.vector(Sd)), c(3, 1, 2))
-    y <- matrix(vapply(seq_len(K), function(r) {
-      rowSums(M[, r, ] * Cc)
-    }, numeric(n)), n)
-    scores <- (y %*% H) * lam
-    ## h_k' M_i h_k = <vec(M_i), vec(h_k h_k')> for all i and k at once
-    scoreSE <- sqrt(pmax(lam - lam^2 * (matrix(M, n) %*% .outerCols(H)), 0))
-  } else {
-    GH <- G %*% H
-    scores <- Cc %*% GH
-    scoreSE <- sqrt(pmax(matrix(V, n) %*% .outerCols(GH), 0))
-  }
-  dn <- list(rownames(res)[features], paste0("PC", k))
-  scores <- matrix(scores, n, length(k), dimnames = dn)
-  scoreSE <- matrix(scoreSE, n, length(k), dimnames = dn)
-  tg <- .grid(b, ngrid)
-  Pg <- sweep(.evalBasis(b, tg), 2, m)
-  list(
-    values = values[k], varExplained = values[k] / sum(values),
-    scores = scores, scoreSE = scoreSE, grid = tg,
-    harmonics = `colnames<-`(Pg %*% H, paste0("PC", k)),
-    meanCurve = drop(Pg %*% mu)
-  )
+    Gh <- gr$Gh
+    Ghi <- gr$Ghi
+    ev <- eigen(Gh %*% S %*% Gh, symmetric = TRUE)
+    values <- pmax(ev$values, 0)
+    k <- seq_len(min(nComp, K))
+    H <- Ghi %*% ev$vectors[, k, drop = FALSE]
+    if (denoise) {
+        Sd <- Ghi %*% ev$vectors %*% (values * t(ev$vectors)) %*% Ghi
+        lam <- rep(values[k], each = n)
+        ## batched M_i = (Sd + V_i)^-1, then y_i = M_i (c_i - mu) for all i
+        M <- aperm(.cholInverse(aperm(V, c(2, 3, 1)) + as.vector(Sd)), c(3, 1, 2))
+        y <- matrix(vapply(seq_len(K), function(r) {
+            rowSums(M[, r, ] * Cc)
+        }, numeric(n)), n)
+        scores <- (y %*% H) * lam
+        ## h_k' M_i h_k = <vec(M_i), vec(h_k h_k')> for all i and k at once
+        scoreSE <- sqrt(pmax(lam - lam^2 * (matrix(M, n) %*% .outerCols(H)), 0))
+    } else {
+        GH <- G %*% H
+        scores <- Cc %*% GH
+        scoreSE <- sqrt(pmax(matrix(V, n) %*% .outerCols(GH), 0))
+    }
+    dn <- list(rownames(res)[features], paste0("PC", k))
+    scores <- matrix(scores, n, length(k), dimnames = dn)
+    scoreSE <- matrix(scoreSE, n, length(k), dimnames = dn)
+    tg <- .grid(b, ngrid)
+    Pg <- sweep(.evalBasis(b, tg), 2, m)
+    list(
+        values = values[k], varExplained = values[k] / sum(values),
+        scores = scores, scoreSE = scoreSE, grid = tg,
+        harmonics = `colnames<-`(Pg %*% H, paste0("PC", k)),
+        meanCurve = drop(Pg %*% mu)
+    )
 }
 
 ## vec(h h') for each column h of H, as the columns of a K^2 x k matrix
 .outerCols <- function(H) {
-  H[rep(seq_len(nrow(H)), nrow(H)), , drop = FALSE] *
-    H[rep(seq_len(nrow(H)), each = nrow(H)), , drop = FALSE]
+    H[rep(seq_len(nrow(H)), nrow(H)), , drop = FALSE] *
+        H[rep(seq_len(nrow(H)), each = nrow(H)), , drop = FALSE]
 }

@@ -131,10 +131,10 @@ tt <- rep(seq(0, 94, by = 2), 2)
 g <- factor(rep(c("A", "B"), each = 48))
 P <- ifelse(g == "A", 24, 26)
 mu <- outer(rnorm(100, 5), rep(1, 96)) +
-  outer(rep(1, 100), cos(2 * pi * tt / P))
+    outer(rep(1, 100), cos(2 * pi * tt / P))
 y <- matrix(rnbinom(length(mu), mu = 2^mu * 10, size = 20), 100)
 se <- SummarizedExperiment::SummarizedExperiment(list(counts = y),
-  colData = S4Vectors::DataFrame(time = tt, group = g)
+    colData = S4Vectors::DataFrame(time = tt, group = g)
 )
 S4Vectors::metadata(comparePeriods(se))$groupPeriod
 

@@ -33,96 +33,96 @@
 #'
 #' @export
 plotCurves <- function(
-  res, feature, ngrid = 200L,
-  col = c("#1b6ca8", "#d1495b"), level = 0.95, lfsrLevel = 0.05, deriv = 0L, ...
+      res, feature, ngrid = 200L,
+      col = c("#1b6ca8", "#d1495b"), level = 0.95, lfsrLevel = 0.05, deriv = 0L, ...
 ) {
-  md <- S4Vectors::metadata(res)
-  i <- if (is.character(feature)) match(feature, rownames(res)) else feature
-  if (length(i) != 1L || is.na(i)) {
-    stop("'feature' must identify one row of 'res'")
-  }
-  ## several periods: enough points to draw the shortest cycle
-  if (.multiPeriod(md$basis)) ngrid <- max(ngrid, ceiling(16 * diff(range(md$time)) / min(md$basis$period)))
-  tg <- seq(min(md$time), max(md$time), length.out = ngrid)
-  Bg <- .evalBasis(md$basis, tg, deriv)
-  K <- ncol(Bg)
-  p <- ncol(md$coef)
-  ## rows of the design for each group (reference batch)
-  XA <- cbind(deriv == 0, 0, Bg, 0 * Bg, matrix(0, ngrid, p - 2 - 2 * K))
-  XB <- cbind(deriv == 0, deriv == 0, 0 * Bg, Bg, matrix(0, ngrid, p - 2 - 2 * K))
-  cf <- md$coef[i, ]
-  V <- md$vcov[i, , ]
-  z <- stats::qt(1 - (1 - level) / 2, md$df[i] %||% Inf)
-  band <- function(X) {
-    f <- drop(X %*% cf)
-    se <- if (is.na(level)) 0 else sqrt(rowSums((X %*% V) * X))
-    cbind(f, f - z * se, f + z * se)
-  }
-  fA <- band(XA)
-  fB <- band(XB)
-  y <- md$logNorm[i, ]
-  ## compareCurves(trend = TRUE): the data without the fitted drift
-  tr <- grep("^trend", colnames(md$coef))
-  if (length(tr)) y <- y - drop(md$design[, tr, drop = FALSE] %*% md$coef[i, tr])
-  if (deriv) y[] <- NA
-  ## the samples of the contrast pair (the first two groups)
-  pair <- as.integer(md$group) <= 2L
-  y[!pair] <- NA
-  ## defaults that ... may override (main, xlab, ...)
-  do.call(graphics::plot, utils::modifyList(list(
-    x = md$time, y = y, col = col[md$group], pch = 16,
-    ylim = range(y, fA, fB, na.rm = TRUE), xlab = "time",
-    ylab = if (deriv) paste("derivative of order", deriv) else "log2 normalized expression",
-    main = paste(c(rownames(res)[i], as.character(res$category[i])),
-      collapse = ": "
+    md <- S4Vectors::metadata(res)
+    i <- if (is.character(feature)) match(feature, rownames(res)) else feature
+    if (length(i) != 1L || is.na(i)) {
+        stop("'feature' must identify one row of 'res'")
+    }
+    ## several periods: enough points to draw the shortest cycle
+    if (.multiPeriod(md$basis)) ngrid <- max(ngrid, ceiling(16 * diff(range(md$time)) / min(md$basis$period)))
+    tg <- seq(min(md$time), max(md$time), length.out = ngrid)
+    Bg <- .evalBasis(md$basis, tg, deriv)
+    K <- ncol(Bg)
+    p <- ncol(md$coef)
+    ## rows of the design for each group (reference batch)
+    XA <- cbind(deriv == 0, 0, Bg, 0 * Bg, matrix(0, ngrid, p - 2 - 2 * K))
+    XB <- cbind(deriv == 0, deriv == 0, 0 * Bg, Bg, matrix(0, ngrid, p - 2 - 2 * K))
+    cf <- md$coef[i, ]
+    V <- md$vcov[i, , ]
+    z <- stats::qt(1 - (1 - level) / 2, md$df[i] %||% Inf)
+    band <- function(X) {
+        f <- drop(X %*% cf)
+        se <- if (is.na(level)) 0 else sqrt(rowSums((X %*% V) * X))
+        cbind(f, f - z * se, f + z * se)
+    }
+    fA <- band(XA)
+    fB <- band(XB)
+    y <- md$logNorm[i, ]
+    ## compareCurves(trend = TRUE): the data without the fitted drift
+    tr <- grep("^trend", colnames(md$coef))
+    if (length(tr)) y <- y - drop(md$design[, tr, drop = FALSE] %*% md$coef[i, tr])
+    if (deriv) y[] <- NA
+    ## the samples of the contrast pair (the first two groups)
+    pair <- as.integer(md$group) <= 2L
+    y[!pair] <- NA
+    ## defaults that ... may override (main, xlab, ...)
+    do.call(graphics::plot, utils::modifyList(list(
+        x = md$time, y = y, col = col[md$group], pch = 16,
+        ylim = range(y, fA, fB, na.rm = TRUE), xlab = "time",
+        ylab = if (deriv) paste("derivative of order", deriv) else "log2 normalized expression",
+        main = paste(c(rownames(res)[i], as.character(res$category[i])),
+            collapse = ": "
+        )
+    ), list(...)))
+    ex <- if (!deriv) md$mash$exceed
+    ## the size the change must credibly exceed (as hoursDiff; 0 for
+    ## derivatives, which are on another scale)
+    delta <- if (deriv) 0 else md$ampCutoff %||% 0
+    if (!is.na(lfsrLevel) && !anyNA(cf[c(3:(2 + 2 * K))])) {
+        b <- md$basis
+        periodic <- .periodic(b)
+        if (!is.null(ex)) {
+            tl <- md$mash$lfsrTime
+            on <- which(.lfdrQ(1 - ex[i, ]) < lfsrLevel)
+        } else {
+            tl <- .grid(b, ngrid)
+            iA <- 2 + seq_len(K)
+            iB <- iA + K
+            Vd <- V[iB, iB] + V[iA, iA] - V[iA, iB] - V[iB, iA]
+            bd <- .changeBand(b, matrix(cf[iB] - cf[iA], 1), array(Vd, c(1, K, K)), tl,
+                1 - lfsrLevel * (md$bandSelect %||% 1), deriv,
+                type = md$band %||% "scheffe", df = md$df[i] %||% Inf
+            )
+            on <- which(bd$lower > delta | bd$upper < -delta)
+        }
+        step <- .gridStep(b, tl)
+        off <- if (!length(on)) {
+            numeric(0)
+        } else if (periodic) {
+            b$period * seq(floor(min(md$time) / b$period), ceiling(max(md$time) / b$period))
+        } else {
+            0
+        }
+        u <- graphics::par("usr")
+        for (o in off) {
+            graphics::rect(tl[on] + o, u[3], tl[on] + o + step, u[4],
+                col = grDevices::adjustcolor("grey50", 0.15), border = NA
+            )
+        }
+    }
+    for (k in seq_len(2)) {
+        f <- list(fA, fB)[[k]]
+        graphics::polygon(c(tg, rev(tg)), c(f[, 2], rev(f[, 3])),
+            col = grDevices::adjustcolor(col[k], 0.2), border = NA
+        )
+        graphics::lines(tg, f[, 1], col = col[k], lwd = 2)
+    }
+    graphics::legend("topright", levels(md$group)[1:2],
+        col = col, pch = 16,
+        lwd = 2, bty = "n"
     )
-  ), list(...)))
-  ex <- if (!deriv) md$mash$exceed
-  ## the size the change must credibly exceed (as hoursDiff; 0 for
-  ## derivatives, which are on another scale)
-  delta <- if (deriv) 0 else md$ampCutoff %||% 0
-  if (!is.na(lfsrLevel) && !anyNA(cf[c(3:(2 + 2 * K))])) {
-    b <- md$basis
-    periodic <- .periodic(b)
-    if (!is.null(ex)) {
-      tl <- md$mash$lfsrTime
-      on <- which(.lfdrQ(1 - ex[i, ]) < lfsrLevel)
-    } else {
-      tl <- .grid(b, ngrid)
-      iA <- 2 + seq_len(K)
-      iB <- iA + K
-      Vd <- V[iB, iB] + V[iA, iA] - V[iA, iB] - V[iB, iA]
-      bd <- .changeBand(b, matrix(cf[iB] - cf[iA], 1), array(Vd, c(1, K, K)), tl,
-        1 - lfsrLevel * (md$bandSelect %||% 1), deriv,
-        type = md$band %||% "scheffe", df = md$df[i] %||% Inf
-      )
-      on <- which(bd$lower > delta | bd$upper < -delta)
-    }
-    step <- .gridStep(b, tl)
-    off <- if (!length(on)) {
-      numeric(0)
-    } else if (periodic) {
-      b$period * seq(floor(min(md$time) / b$period), ceiling(max(md$time) / b$period))
-    } else {
-      0
-    }
-    u <- graphics::par("usr")
-    for (o in off) {
-      graphics::rect(tl[on] + o, u[3], tl[on] + o + step, u[4],
-        col = grDevices::adjustcolor("grey50", 0.15), border = NA
-      )
-    }
-  }
-  for (k in seq_len(2)) {
-    f <- list(fA, fB)[[k]]
-    graphics::polygon(c(tg, rev(tg)), c(f[, 2], rev(f[, 3])),
-      col = grDevices::adjustcolor(col[k], 0.2), border = NA
-    )
-    graphics::lines(tg, f[, 1], col = col[k], lwd = 2)
-  }
-  graphics::legend("topright", levels(md$group)[1:2],
-    col = col, pch = 16,
-    lwd = 2, bty = "n"
-  )
-  invisible(NULL)
+    invisible(NULL)
 }

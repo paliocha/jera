@@ -72,7 +72,7 @@ number of DiffR features, not of any one feature.
 set.seed(1)
 se <- simulateCurves(300, nRep = 3, individualSD = 0.3)
 res <- permuteIndividuals(se, "individual",
-  method = "test", ruv = FALSE, nmax = 5
+    method = "test", ruv = FALSE, nmax = 5
 )
 res
 S4Vectors::metadata(res)$falseShare

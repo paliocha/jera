@@ -42,9 +42,10 @@ sim <- compareCurves(se, time = "time", group = "group", method = "test")
 rhyA <- qvalue::qvalue(sim$pA)$qvalues < 0.05
 rhyB <- qvalue::qvalue(sim$pB)$qvalues < 0.05
 vda <- ifelse(rhyA & !rhyB, "loss", ifelse(rhyB & !rhyA, "gain",
-    ifelse(rhyA & rhyB, "both", "arrhythmic")))
-table(truth, vda)                    # Venn-style calls
-table(truth, call = sim$category)    # jēra
+    ifelse(rhyA & rhyB, "both", "arrhythmic")
+))
+table(truth, vda) # Venn-style calls
+table(truth, call = sim$category) # jēra
 ```
 
 VDA never reports `change`, and it calls `same` rhythms gains or losses
@@ -84,15 +85,18 @@ that learns across all genes how often rhythms are shared or changed
 category and Bayesian FDRs (`qRhythm`, `qDiff`, `qSame`).
 
 ```{r fit}
-set.seed(1)  # RUV permutations draw random numbers
+set.seed(1) # RUV permutations draw random numbers
 caught <- character()
 res <- withCallingHandlers(
-    compareCurves(melica, time = "ZT", group = "photoperiod", batch = "block",
-        basis = timeBasis("fourier", K = "auto", period = 24)),
+    compareCurves(melica,
+        time = "ZT", group = "photoperiod", batch = "block",
+        basis = timeBasis("fourier", K = "auto", period = 24)
+    ),
     warning = function(w) {
         caught <<- c(caught, conditionMessage(w))
         invokeRestart("muffleWarning")
-    })
+    }
+)
 table(res$category)
 ```
 
@@ -114,9 +118,9 @@ caught the warnings above instead of hiding them, and print them here:
 ```{r checks}
 caught
 md <- S4Vectors::metadata(res)
-o <- md$outliers                       # one row per library
+o <- md$outliers # one row per library
 head(o[order(-o$distance), c("library", "distance", "flagged")], 3)
-md$ruv$why                             # RUV is off by default (ruv = "auto" to use it)
+md$ruv$why # RUV is off by default (ruv = "auto" to use it)
 ```
 
 `distance` says how far a library's residuals stand out (1 is typical);
@@ -131,9 +135,11 @@ the libraries or factors. If a library is flagged, drop it and refit:
 
 ```{r drop, eval = FALSE}
 bad <- o$library[o$flagged]
-res2 <- compareCurves(melica[, !colnames(melica) %in% bad], time = "ZT",
+res2 <- compareCurves(melica[, !colnames(melica) %in% bad],
+    time = "ZT",
     group = "photoperiod", batch = "block",
-    basis = timeBasis("fourier", K = "auto", period = 24))
+    basis = timeBasis("fourier", K = "auto", period = 24)
+)
 ```
 
 ## Results
@@ -149,8 +155,10 @@ small does not count.
 
 ```{r effects}
 top <- rownames(res)[order(res$qDiff)[1:3]]
-as.data.frame(res[top, c("category", "ampA", "ampB", "peakA", "peakB",
-    "shift", "l2", "l2Registered", "hoursDiff")])
+as.data.frame(res[top, c(
+    "category", "ampA", "ampB", "peakA", "peakB",
+    "shift", "l2", "l2Registered", "hoursDiff"
+)])
 ```
 
 `plotCurves()` draws the data and fitted curves with 95% bands (LD blue,
@@ -164,8 +172,8 @@ lhy <- "Mecil.6G089500"
 toc1 <- rownames(rd)[rd$symbol %in% "TOC1"]
 rd[c(lhy, toc1), "symbol"]
 op <- par(mfrow = c(1, 2))
-plotCurves(res, lhy)   # LHY
-plotCurves(res, toc1)  # TOC1
+plotCurves(res, lhy) # LHY
+plotCurves(res, toc1) # TOC1
 par(op)
 ```
 
@@ -175,8 +183,10 @@ mainly in timing and look at their shifts:
 ```{r shift, fig.width = 5, fig.height = 3}
 timing <- (res$category == "change" & res$ampA > 0.5 & res$ampB > 0.5 &
     res$l2Registered < res$l2 / 2) %in% TRUE
-hist(res$shift[timing], breaks = seq(-12, 12), main = "",
-    xlab = "shift SD - LD (h)")
+hist(res$shift[timing],
+    breaks = seq(-12, 12), main = "",
+    xlab = "shift SD - LD (h)"
+)
 abline(v = c(0, -4, -8), lty = 2, col = c("grey40", "#1b6ca8", "#d1495b"))
 ```
 
@@ -215,8 +225,10 @@ set.seed(1)
 cl <- clusterCurves(res, curves = "difference", shape = TRUE, K = 2:5)
 table(cl$cluster, useNA = "ifany")
 cm <- S4Vectors::metadata(cl)
-matplot(cm$grid, cm$meanCurve, type = "l", lty = 1, lwd = 2,
-    xlab = "ZT (h)", ylab = "shape of change (SD - LD)")
+matplot(cm$grid, cm$meanCurve,
+    type = "l", lty = 1, lwd = 2,
+    xlab = "ZT (h)", ylab = "shape of change (SD - LD)"
+)
 ```
 
 `metadata(cl)$members` lists the gene IDs of each cluster and `$universe`
@@ -234,11 +246,15 @@ differ by less than that. This is evidence of absence, which few
 replicates rarely reach. We use the first 3000 genes to save time.
 
 ```{r test}
-tres <- compareCurves(melica[1:3000, ], time = "ZT", group = "photoperiod",
-    batch = "block", method = "test", basis = timeBasis("fourier", K = 2))
+tres <- compareCurves(melica[1:3000, ],
+    time = "ZT", group = "photoperiod",
+    batch = "block", method = "test", basis = timeBasis("fourier", K = 2)
+)
 table(tres$category)
-c(different = sum(tres$qDiff < 0.05, na.rm = TRUE),
-    shownSame = sum(tres$qSame < 0.05, na.rm = TRUE))
+c(
+    different = sum(tres$qDiff < 0.05, na.rm = TRUE),
+    shownSame = sum(tres$qSame < 0.05, na.rm = TRUE)
+)
 ```
 
 ## How strict is `compareFDR`?
@@ -288,8 +304,10 @@ so we simulate individuals. We use few splits to be fast; use the default
 ```{r individuals}
 set.seed(2)
 ise <- simulateCurves(200, nRep = 3, individualSD = 0.3)
-perm <- permuteIndividuals(ise, "individual", method = "test", ruv = FALSE,
-    nmax = 5)
+perm <- permuteIndividuals(ise, "individual",
+    method = "test", ruv = FALSE,
+    nmax = 5
+)
 perm[, c("units", "real", "diffR")]
 S4Vectors::metadata(perm)[c("falseShare", "p")]
 loo <- leaveOneOut(ise, "individual", method = "test", ruv = FALSE)
@@ -317,13 +335,13 @@ truth3 <- sample(4, 400, TRUE, c(0.5, 0.2, 0.15, 0.15))
 cd3 <- expand.grid(rep = 1:2, time = seq(0, 44, 4), group = c("A", "B", "C"))
 mu3 <- matrix(rnorm(400, 6), 400, nrow(cd3))
 for (j in 1:400) {
-  p <- pats[[truth3[j]]][as.integer(cd3$group)]
-  ph <- runif(2, 0, 24)[pmax(p, 1)]
-  mu3[j, ] <- mu3[j, ] + (p > 0) * cos(2 * pi * (cd3$time - ph) / 24)
+    p <- pats[[truth3[j]]][as.integer(cd3$group)]
+    ph <- runif(2, 0, 24)[pmax(p, 1)]
+    mu3[j, ] <- mu3[j, ] + (p > 0) * cos(2 * pi * (cd3$time - ph) / 24)
 }
 se3 <- SummarizedExperiment::SummarizedExperiment(
-  list(counts = matrix(rnbinom(length(mu3), mu = 2^mu3, size = 20), 400)),
-  colData = S4Vectors::DataFrame(cd3)
+    list(counts = matrix(rnbinom(length(mu3), mu = 2^mu3, size = 20), 400)),
+    colData = S4Vectors::DataFrame(cd3)
 )
 res3 <- compareCurves(se3)
 truthLab <- c("none", "A=B=C", "A=B, C", "A=C, B")[truth3]
@@ -354,9 +372,9 @@ table(truth[1:20], call = lres$category)
 # Choosing a basis
 
 ```{r bases, eval = FALSE}
-compareCurves(se, basis = timeBasis("fourier", K = 2))   # two harmonics
+compareCurves(se, basis = timeBasis("fourier", K = 2)) # two harmonics
 compareCurves(se, basis = timeBasis("pbspline", df = 5)) # periodic spline
-compareCurves(se, basis = timeBasis("bspline", df = 6))  # not periodic
+compareCurves(se, basis = timeBasis("bspline", df = 6)) # not periodic
 ```
 
 More flexible bases need more time points: the full model has
@@ -397,8 +415,8 @@ g <- factor(rep(c("A", "B"), each = 48))
 P <- matrix(ifelse(g == "B", 26, 24), 300, 96, byrow = TRUE)
 mu <- 6 + cos(2 * pi * outer(rep(1, 300), tt) / P + runif(300, 0, 2 * pi))
 fr <- SummarizedExperiment::SummarizedExperiment(
-  list(counts = matrix(rnbinom(length(mu), mu = 2^mu, size = 50), 300)),
-  colData = S4Vectors::DataFrame(time = tt, group = g)
+    list(counts = matrix(rnbinom(length(mu), mu = 2^mu, size = 50), 300)),
+    colData = S4Vectors::DataFrame(time = tt, group = g)
 )
 per <- comparePeriods(fr)
 S4Vectors::metadata(per)$groupPeriod

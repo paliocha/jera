@@ -71,97 +71,97 @@
 #' table(ri$differs)
 #' @export
 compareResponses <- function(res, contrast, res2 = NULL, method = c("test", "mash"),
-                             compareFDR = 0.05, ampCutoff = NULL,
-                             BPPARAM = BiocParallel::SerialParam()) {
-  method <- match.arg(method)
-  if (!is.character(contrast) || length(contrast) != 4L) {
-    stop("contrast must be four group levels c(A, B, C, D)")
-  }
-  md <- S4Vectors::metadata(res)
-  basis <- md$basis
-  ampCutoff <- ampCutoff %||% md$ampCutoff %||% 0.25
-  nthreads <- BiocParallel::bpnworkers(BPPARAM)
-  w4 <- c(-1, 1, 1, -1)
-  cols <- function(m, lev) {
-    k <- match(lev, levels(m$group))
-    if (anyNA(k)) {
-      stop(sprintf("group levels not in the fit: %s", paste(lev[is.na(k)], collapse = ", ")))
+    compareFDR = 0.05, ampCutoff = NULL,
+    BPPARAM = BiocParallel::SerialParam()) {
+    method <- match.arg(method)
+    if (!is.character(contrast) || length(contrast) != 4L) {
+        stop("contrast must be four group levels c(A, B, C, D)")
     }
-    m$gcols$basis[k]
-  }
-  if (is.null(res2)) {
-    ## repeated levels (a shared reference) are one curve
-    u <- unique(contrast)
-    w <- vapply(u, function(l) sum(w4[contrast == l]), 0)
-    cl <- cols(md, u)
-    ids <- rownames(res)
-    coef <- md$coef[, unlist(cl), drop = FALSE]
-    V <- md$vcov[, unlist(cl), unlist(cl), drop = FALSE]
-    df <- md$df
-  } else {
-    m2 <- S4Vectors::metadata(res2)
-    if (!isTRUE(all.equal(basis, m2$basis))) stop("res and res2 need the same basis")
-    if (contrast[1] == contrast[2] || contrast[3] == contrast[4]) {
-      stop("with res2, A and B (and C and D) must differ")
+    md <- S4Vectors::metadata(res)
+    basis <- md$basis
+    ampCutoff <- ampCutoff %||% md$ampCutoff %||% 0.25
+    nthreads <- BiocParallel::bpnworkers(BPPARAM)
+    w4 <- c(-1, 1, 1, -1)
+    cols <- function(m, lev) {
+        k <- match(lev, levels(m$group))
+        if (anyNA(k)) {
+            stop(sprintf("group levels not in the fit: %s", paste(lev[is.na(k)], collapse = ", ")))
+        }
+        m$gcols$basis[k]
     }
-    ids <- intersect(rownames(res), rownames(res2))
-    if (!length(ids)) stop("res and res2 share no row names")
-    i1 <- match(ids, rownames(res))
-    i2 <- match(ids, rownames(res2))
-    c1 <- unlist(cols(md, contrast[1:2]))
-    c2 <- unlist(cols(m2, contrast[3:4]))
-    w <- w4
-    coef <- cbind(md$coef[i1, c1, drop = FALSE], m2$coef[i2, c2, drop = FALSE])
-    p1 <- length(c1)
-    p <- p1 + length(c2)
-    V <- array(0, c(length(ids), p, p))
-    V[, seq_len(p1), seq_len(p1)] <- md$vcov[i1, c1, c1, drop = FALSE]
-    V[, p1 + seq_along(c2), p1 + seq_along(c2)] <- m2$vcov[i2, c2, c2, drop = FALSE]
-    df <- if (is.null(md$df) && is.null(m2$df)) NULL else pmin(md$df[i1] %||% Inf, m2$df[i2] %||% Inf)
-  }
-  if (all(w == 0)) stop("the contrast is zero: (B - A) equals (D - C) by construction")
-  K <- length(md$gcols$basis[[1]])
-  G <- length(w)
-  colnames(coef) <- NULL
-  L <- kronecker(w, diag(K))
-  gr <- .centredGram(basis)
-  J <- length(ids)
-  ok <- is.finite(rowSums(coef)) &
-    apply(V, 1, function(v) all(is.finite(v)))
-  ## the largest amplitude (half the range on the grid) of the curves involved
-  H <- .evalBasis(basis, .grid(basis, 100L))
-  amp <- vapply(seq_len(G), function(k) {
-    y <- coef[, (k - 1L) * K + seq_len(K), drop = FALSE] %*% t(H)
-    (apply(y, 1, max) - apply(y, 1, min)) / 2
-  }, numeric(J))
-  big <- apply(matrix(amp, J), 1, max) >= ampCutoff
-  out <- S4Vectors::DataFrame(l2Interaction = rep(NA_real_, J), row.names = ids)
-  meta <- list(contrast = contrast, weights = stats::setNames(w, if (is.null(res2)) names(w) else contrast), method = method)
-  dcoef <- matrix(NA_real_, J, K, dimnames = list(ids, colnames(md$coef)[md$gcols$basis[[1]]]))
-  if (method == "test") {
-    p <- rep(NA_real_, J)
-    if (any(ok)) {
-      dfo <- if (is.null(df)) Inf else df[ok]
-      p[ok] <- .waldTest(coef[ok, , drop = FALSE], V[ok, , , drop = FALSE], dfo, L, nthreads)
+    if (is.null(res2)) {
+        ## repeated levels (a shared reference) are one curve
+        u <- unique(contrast)
+        w <- vapply(u, function(l) sum(w4[contrast == l]), 0)
+        cl <- cols(md, u)
+        ids <- rownames(res)
+        coef <- md$coef[, unlist(cl), drop = FALSE]
+        V <- md$vcov[, unlist(cl), unlist(cl), drop = FALSE]
+        df <- md$df
+    } else {
+        m2 <- S4Vectors::metadata(res2)
+        if (!isTRUE(all.equal(basis, m2$basis))) stop("res and res2 need the same basis")
+        if (contrast[1] == contrast[2] || contrast[3] == contrast[4]) {
+            stop("with res2, A and B (and C and D) must differ")
+        }
+        ids <- intersect(rownames(res), rownames(res2))
+        if (!length(ids)) stop("res and res2 share no row names")
+        i1 <- match(ids, rownames(res))
+        i2 <- match(ids, rownames(res2))
+        c1 <- unlist(cols(md, contrast[1:2]))
+        c2 <- unlist(cols(m2, contrast[3:4]))
+        w <- w4
+        coef <- cbind(md$coef[i1, c1, drop = FALSE], m2$coef[i2, c2, drop = FALSE])
+        p1 <- length(c1)
+        p <- p1 + length(c2)
+        V <- array(0, c(length(ids), p, p))
+        V[, seq_len(p1), seq_len(p1)] <- md$vcov[i1, c1, c1, drop = FALSE]
+        V[, p1 + seq_along(c2), p1 + seq_along(c2)] <- m2$vcov[i2, c2, c2, drop = FALSE]
+        df <- if (is.null(md$df) && is.null(m2$df)) NULL else pmin(md$df[i1] %||% Inf, m2$df[i2] %||% Inf)
     }
-    dcoef[ok, ] <- coef[ok, , drop = FALSE] %*% L
-    q <- .qvalue(p)
-    out$pInteraction <- p
-    out$qInteraction <- as.vector(q)
-    meta$pi0 <- attr(q, "pi0")
-  } else {
-    harm <- if (basis$type == "fourier") K %/% 2L else 0L
-    cc <- .curveCoords(list(coef = coef, vcov = V), kronecker(diag(G), gr$Gh), seq_len(ncol(coef)))
-    Ul <- .jointClasses(basis, G, K)$Ul
-    m <- .mashContrast(cc$Z, cc$V, L, Ul, df, nthreads, harm)
-    out$lfdr <- m$lfdr
-    out$qInteraction <- .lfdrQ(m$lfdr, m$null)
-    dcoef[] <- m$posteriorMean %*% gr$Ghi
-    meta$pi <- m$pi
-  }
-  out$l2Interaction <- sqrt(rowSums((dcoef %*% gr$Gh)^2))
-  out$differs <- (out$qInteraction < compareFDR & big) %in% TRUE
-  meta$coef <- dcoef
-  S4Vectors::metadata(out) <- meta
-  out
+    if (all(w == 0)) stop("the contrast is zero: (B - A) equals (D - C) by construction")
+    K <- length(md$gcols$basis[[1]])
+    G <- length(w)
+    colnames(coef) <- NULL
+    L <- kronecker(w, diag(K))
+    gr <- .centredGram(basis)
+    J <- length(ids)
+    ok <- is.finite(rowSums(coef)) &
+        apply(V, 1, function(v) all(is.finite(v)))
+    ## the largest amplitude (half the range on the grid) of the curves involved
+    H <- .evalBasis(basis, .grid(basis, 100L))
+    amp <- vapply(seq_len(G), function(k) {
+        y <- coef[, (k - 1L) * K + seq_len(K), drop = FALSE] %*% t(H)
+        (apply(y, 1, max) - apply(y, 1, min)) / 2
+    }, numeric(J))
+    big <- apply(matrix(amp, J), 1, max) >= ampCutoff
+    out <- S4Vectors::DataFrame(l2Interaction = rep(NA_real_, J), row.names = ids)
+    meta <- list(contrast = contrast, weights = stats::setNames(w, if (is.null(res2)) names(w) else contrast), method = method)
+    dcoef <- matrix(NA_real_, J, K, dimnames = list(ids, colnames(md$coef)[md$gcols$basis[[1]]]))
+    if (method == "test") {
+        p <- rep(NA_real_, J)
+        if (any(ok)) {
+            dfo <- if (is.null(df)) Inf else df[ok]
+            p[ok] <- .waldTest(coef[ok, , drop = FALSE], V[ok, , , drop = FALSE], dfo, L, nthreads)
+        }
+        dcoef[ok, ] <- coef[ok, , drop = FALSE] %*% L
+        q <- .qvalue(p)
+        out$pInteraction <- p
+        out$qInteraction <- as.vector(q)
+        meta$pi0 <- attr(q, "pi0")
+    } else {
+        harm <- if (basis$type == "fourier") K %/% 2L else 0L
+        cc <- .curveCoords(list(coef = coef, vcov = V), kronecker(diag(G), gr$Gh), seq_len(ncol(coef)))
+        Ul <- .jointClasses(basis, G, K)$Ul
+        m <- .mashContrast(cc$Z, cc$V, L, Ul, df, nthreads, harm)
+        out$lfdr <- m$lfdr
+        out$qInteraction <- .lfdrQ(m$lfdr, m$null)
+        dcoef[] <- m$posteriorMean %*% gr$Ghi
+        meta$pi <- m$pi
+    }
+    out$l2Interaction <- sqrt(rowSums((dcoef %*% gr$Gh)^2))
+    out$differs <- (out$qInteraction < compareFDR & big) %in% TRUE
+    meta$coef <- dcoef
+    S4Vectors::metadata(out) <- meta
+    out
 }

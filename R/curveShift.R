@@ -127,180 +127,180 @@
 #'
 #' @export
 curveShift <- function(
-  res, features = res$category %in% c("same", "change"), scale = TRUE,
-  step = 0.25, center = 0, level = 0.95, sets = NULL, minSize = 10L,
-  BPPARAM = BiocParallel::SerialParam()
+      res, features = res$category %in% c("same", "change"), scale = TRUE,
+      step = 0.25, center = 0, level = 0.95, sets = NULL, minSize = 10L,
+      BPPARAM = BiocParallel::SerialParam()
 ) {
-  md <- S4Vectors::metadata(res)
-  b <- md$basis
-  if (b$type != "fourier" || !.periodic(b)) {
-    stop("curveShift() needs a Fourier basis of one period")
-  }
-  if (is.logical(features)) features <- which(rep_len(features, nrow(res)) %in% TRUE)
-  P <- b$period
-  iA <- md$gcols$basis[[1]]
-  iB <- md$gcols$basis[[2]]
-  K <- length(iA)
-  j <- c(iA, iB)
-  ok <- !is.na(.estimable(md$coef, md$vcov, iA)[, 1]) &
-    !is.na(.estimable(md$coef, md$vcov, iB)[, 1])
-  ok <- ok & apply(md$vcov[, j, j, drop = FALSE], 1, function(v) all(is.finite(v)))
-  use <- features[ok[features]]
-  grid <- center + seq(-P / 2, P / 2 - step, by = step)
-  ## circular values reported within half a period of center
-  rw <- function(x) (x - center + P / 2) %% P - P / 2 + center
-  Rm <- lapply(grid, function(t) .shiftMatrix(b, t))
-  df <- md$df
-  fits <- BiocParallel::bplapply(use, function(i) {
-    .shiftProfile(md$coef[i, j], md$vcov[i, j, j], Rm, scale)
-  }, BPPARAM = BPPARAM)
-  Q <- do.call(rbind, lapply(fits, `[[`, "Q"))
-  ## p-value of the shape difference left after a fit with k parameters
-  pval <- function(q, df1, i) {
-    if (df1 < 1) {
-      return(rep(NA_real_, length(q)))
+    md <- S4Vectors::metadata(res)
+    b <- md$basis
+    if (b$type != "fourier" || !.periodic(b)) {
+        stop("curveShift() needs a Fourier basis of one period")
     }
-    d2 <- if (is.null(df)) Inf else df[i]
-    ifelse(is.finite(d2), stats::pf(q / df1, df1, d2, lower.tail = FALSE),
-      stats::pchisq(q, df1, lower.tail = FALSE)
+    if (is.logical(features)) features <- which(rep_len(features, nrow(res)) %in% TRUE)
+    P <- b$period
+    iA <- md$gcols$basis[[1]]
+    iB <- md$gcols$basis[[2]]
+    K <- length(iA)
+    j <- c(iA, iB)
+    ok <- !is.na(.estimable(md$coef, md$vcov, iA)[, 1]) &
+        !is.na(.estimable(md$coef, md$vcov, iB)[, 1])
+    ok <- ok & apply(md$vcov[, j, j, drop = FALSE], 1, function(v) all(is.finite(v)))
+    use <- features[ok[features]]
+    grid <- center + seq(-P / 2, P / 2 - step, by = step)
+    ## circular values reported within half a period of center
+    rw <- function(x) (x - center + P / 2) %% P - P / 2 + center
+    Rm <- lapply(grid, function(t) .shiftMatrix(b, t))
+    df <- md$df
+    fits <- BiocParallel::bplapply(use, function(i) {
+        .shiftProfile(md$coef[i, j], md$vcov[i, j, j], Rm, scale)
+    }, BPPARAM = BPPARAM)
+    Q <- do.call(rbind, lapply(fits, `[[`, "Q"))
+    ## p-value of the shape difference left after a fit with k parameters
+    pval <- function(q, df1, i) {
+        if (df1 < 1) {
+            return(rep(NA_real_, length(q)))
+        }
+        d2 <- if (is.null(df)) Inf else df[i]
+        ifelse(is.finite(d2), stats::pf(q / df1, df1, d2, lower.tail = FALSE),
+            stats::pchisq(q, df1, lower.tail = FALSE)
+        )
+    }
+    n <- length(features)
+    out <- S4Vectors::DataFrame(
+        delta = rep(NA_real_, n), deltaLower = NA_real_, deltaUpper = NA_real_,
+        pShift = NA_real_, qShift = NA_real_, scale = NA_real_,
+        deltaScale = NA_real_, pShiftScale = NA_real_, qShiftScale = NA_real_,
+        postDelta = NA_real_, postR = NA_real_,
+        row.names = rownames(res)[features]
     )
-  }
-  n <- length(features)
-  out <- S4Vectors::DataFrame(
-    delta = rep(NA_real_, n), deltaLower = NA_real_, deltaUpper = NA_real_,
-    pShift = NA_real_, qShift = NA_real_, scale = NA_real_,
-    deltaScale = NA_real_, pShiftScale = NA_real_, qShiftScale = NA_real_,
-    postDelta = NA_real_, postR = NA_real_,
-    row.names = rownames(res)[features]
-  )
-  r <- match(use, features)
-  if (length(use)) {
-    gi <- max.col(-Q, ties.method = "first")
-    Qmin <- Q[cbind(seq_along(gi), gi)]
-    out$delta[r] <- grid[gi]
-    ## F(1, df) of the fit; the chi-square value at infinite df and for
-    ## fits without df (one value per feature: a single one left the
-    ## intervals of all features but the first undefined, an error)
-    crit <- stats::qf(level, 1, rep_len(df[use] %||% Inf, length(use)))
-    ## the profile region as the arc of its deviations from the estimate
-    wr <- function(x) (x + P / 2) %% P - P / 2
-    arc <- t(vapply(seq_along(gi), function(k) {
-      d <- wr(grid[Q[k, ] <= Qmin[k] + crit[k]] - grid[gi[k]])
-      if (max(d) - min(d) >= P - 2 * step) center + c(-P / 2, P / 2) else grid[gi[k]] + range(d)
-    }, numeric(2)))
-    out$deltaLower[r] <- arc[, 1]
-    out$deltaUpper[r] <- arc[, 2]
-    out$pShift[r] <- pval(Qmin, K - 1L, use)
-    out$qShift[r] <- as.vector(.qvalue(out$pShift[r]))
-    if (scale) {
-      Qs <- do.call(rbind, lapply(fits, `[[`, "Qs"))
-      S <- do.call(rbind, lapply(fits, `[[`, "s"))
-      gs <- max.col(-Qs, ties.method = "first")
-      out$deltaScale[r] <- grid[gs]
-      out$scale[r] <- S[cbind(seq_along(gs), gs)]
-      out$pShiftScale[r] <- pval(Qs[cbind(seq_along(gs), gs)], K - 2L, use)
-      if (K > 2L) out$qShiftScale[r] <- as.vector(.qvalue(out$pShiftScale[r]))
+    r <- match(use, features)
+    if (length(use)) {
+        gi <- max.col(-Q, ties.method = "first")
+        Qmin <- Q[cbind(seq_along(gi), gi)]
+        out$delta[r] <- grid[gi]
+        ## F(1, df) of the fit; the chi-square value at infinite df and for
+        ## fits without df (one value per feature: a single one left the
+        ## intervals of all features but the first undefined, an error)
+        crit <- stats::qf(level, 1, rep_len(df[use] %||% Inf, length(use)))
+        ## the profile region as the arc of its deviations from the estimate
+        wr <- function(x) (x + P / 2) %% P - P / 2
+        arc <- t(vapply(seq_along(gi), function(k) {
+            d <- wr(grid[Q[k, ] <= Qmin[k] + crit[k]] - grid[gi[k]])
+            if (max(d) - min(d) >= P - 2 * step) center + c(-P / 2, P / 2) else grid[gi[k]] + range(d)
+        }, numeric(2)))
+        out$deltaLower[r] <- arc[, 1]
+        out$deltaUpper[r] <- arc[, 2]
+        out$pShift[r] <- pval(Qmin, K - 1L, use)
+        out$qShift[r] <- as.vector(.qvalue(out$pShift[r]))
+        if (scale) {
+            Qs <- do.call(rbind, lapply(fits, `[[`, "Qs"))
+            S <- do.call(rbind, lapply(fits, `[[`, "s"))
+            gs <- max.col(-Qs, ties.method = "first")
+            out$deltaScale[r] <- grid[gs]
+            out$scale[r] <- S[cbind(seq_along(gs), gs)]
+            out$pShiftScale[r] <- pval(Qs[cbind(seq_along(gs), gs)], K - 2L, use)
+            if (K > 2L) out$qShiftScale[r] <- as.vector(.qvalue(out$pShiftScale[r]))
+        }
+        ## distribution of the shifts (NPMLE on the grid) and posteriors
+        L <- exp(-(Q - Qmin) / 2)
+        w <- rep(1 / length(grid), length(grid))
+        for (it in seq_len(1000L)) {
+            Pm <- L * rep(w, each = nrow(L))
+            Pm <- Pm / rowSums(Pm)
+            w1 <- colMeans(Pm)
+            if (max(abs(w1 - w)) < 1e-8) break
+            w <- w1
+        }
+        ang <- 2 * pi * grid / P
+        cx <- drop(Pm %*% cos(ang))
+        sx <- drop(Pm %*% sin(ang))
+        out$postDelta[r] <- rw(atan2(sx, cx) * P / (2 * pi))
+        out$postR[r] <- sqrt(cx^2 + sx^2)
+        cm <- function(i) c(rw(atan2(mean(sx[i]), mean(cx[i])) * P / (2 * pi)), sqrt(mean(sx[i])^2 + mean(cx[i])^2))
+        g0 <- cm(seq_along(use))
+        S4Vectors::metadata(out) <- list(
+            prior = data.frame(delta = grid, weight = w),
+            global = c(delta = g0[1], R = g0[2])
+        )
+        if (!is.null(sets)) {
+            ## derivatives of the posterior vectors times V^(1/2) (features x 2 x 2K)
+            A <- BiocParallel::bplapply(use, function(i) {
+                .shiftJacobian(md$coef[i, j], md$vcov[i, j, j], Rm, w, ang)
+            }, BPPARAM = BPPARAM)
+            A <- aperm(simplify2array(A), c(3, 1, 2))
+            ## unit residual vectors of the analysed features
+            y <- md$logNorm[match(rownames(res)[use], rownames(md$logNorm)), , drop = FALSE]
+            ## pure-error residuals (after the group x time cell means too, as
+            ## CAMERA removes the full treatment model): lack of fit of the
+            ## basis is shared by features of similar phase and is not noise
+            X0 <- md$design
+            cellf <- interaction(md$group, md$time, drop = TRUE)
+            X1 <- cbind(X0, stats::model.matrix(~ 0 + cellf))
+            q1 <- qr(X1)
+            E <- t(qr.resid(if (nrow(X1) - q1$rank >= 3) q1 else qr(X0), t(y)))
+            E <- E / sqrt(rowSums(E^2))
+            S4Vectors::metadata(out)$sets <- .shiftSets(
+                sets, rownames(res)[use], use, cbind(cx, sx), A, E, P, center, minSize, level
+            )
+        }
     }
-    ## distribution of the shifts (NPMLE on the grid) and posteriors
-    L <- exp(-(Q - Qmin) / 2)
-    w <- rep(1 / length(grid), length(grid))
-    for (it in seq_len(1000L)) {
-      Pm <- L * rep(w, each = nrow(L))
-      Pm <- Pm / rowSums(Pm)
-      w1 <- colMeans(Pm)
-      if (max(abs(w1 - w)) < 1e-8) break
-      w <- w1
-    }
-    ang <- 2 * pi * grid / P
-    cx <- drop(Pm %*% cos(ang))
-    sx <- drop(Pm %*% sin(ang))
-    out$postDelta[r] <- rw(atan2(sx, cx) * P / (2 * pi))
-    out$postR[r] <- sqrt(cx^2 + sx^2)
-    cm <- function(i) c(rw(atan2(mean(sx[i]), mean(cx[i])) * P / (2 * pi)), sqrt(mean(sx[i])^2 + mean(cx[i])^2))
-    g0 <- cm(seq_along(use))
-    S4Vectors::metadata(out) <- list(
-      prior = data.frame(delta = grid, weight = w),
-      global = c(delta = g0[1], R = g0[2])
-    )
-    if (!is.null(sets)) {
-      ## derivatives of the posterior vectors times V^(1/2) (features x 2 x 2K)
-      A <- BiocParallel::bplapply(use, function(i) {
-        .shiftJacobian(md$coef[i, j], md$vcov[i, j, j], Rm, w, ang)
-      }, BPPARAM = BPPARAM)
-      A <- aperm(simplify2array(A), c(3, 1, 2))
-      ## unit residual vectors of the analysed features
-      y <- md$logNorm[match(rownames(res)[use], rownames(md$logNorm)), , drop = FALSE]
-      ## pure-error residuals (after the group x time cell means too, as
-      ## CAMERA removes the full treatment model): lack of fit of the
-      ## basis is shared by features of similar phase and is not noise
-      X0 <- md$design
-      cellf <- interaction(md$group, md$time, drop = TRUE)
-      X1 <- cbind(X0, stats::model.matrix(~ 0 + cellf))
-      q1 <- qr(X1)
-      E <- t(qr.resid(if (nrow(X1) - q1$rank >= 3) q1 else qr(X0), t(y)))
-      E <- E / sqrt(rowSums(E^2))
-      S4Vectors::metadata(out)$sets <- .shiftSets(
-        sets, rownames(res)[use], use, cbind(cx, sx), A, E, P, center, minSize, level
-      )
-    }
-  }
-  out
+    out
 }
 
 ## Profile of the shift models for one feature: Q(delta) of the pure shift
 ## and, with scale, of the shift with a scale factor (alternating least
 ## squares in a and s, which decreases Q at every step) and its s.
 .shiftProfile <- function(cc, V, Rm, scale) {
-  K <- length(cc) / 2
-  W <- solve(V)
-  I <- diag(K)
-  gls <- function(M) {
-    a <- solve(crossprod(M, W %*% M), crossprod(M, W %*% cc))
-    e <- cc - M %*% a
-    list(a = a, Q = drop(crossprod(e, W %*% e)))
-  }
-  Q <- Qs <- s <- numeric(length(Rm))
-  for (g in seq_along(Rm)) {
-    f <- gls(rbind(I, Rm[[g]]))
-    Q[g] <- f$Q
-    if (scale) {
-      sg <- 1
-      for (it in seq_len(10L)) {
-        u <- c(rep(0, K), Rm[[g]] %*% f$a)
-        e0 <- cc - c(f$a, rep(0, K))
-        sg <- max(drop(crossprod(u, W %*% e0) / crossprod(u, W %*% u)), 0)
-        f <- gls(rbind(I, sg * Rm[[g]]))
-      }
-      Qs[g] <- f$Q
-      s[g] <- sg
+    K <- length(cc) / 2
+    W <- solve(V)
+    I <- diag(K)
+    gls <- function(M) {
+        a <- solve(crossprod(M, W %*% M), crossprod(M, W %*% cc))
+        e <- cc - M %*% a
+        list(a = a, Q = drop(crossprod(e, W %*% e)))
     }
-  }
-  list(Q = Q, Qs = Qs, s = s)
+    Q <- Qs <- s <- numeric(length(Rm))
+    for (g in seq_along(Rm)) {
+        f <- gls(rbind(I, Rm[[g]]))
+        Q[g] <- f$Q
+        if (scale) {
+            sg <- 1
+            for (it in seq_len(10L)) {
+                u <- c(rep(0, K), Rm[[g]] %*% f$a)
+                e0 <- cc - c(f$a, rep(0, K))
+                sg <- max(drop(crossprod(u, W %*% e0) / crossprod(u, W %*% u)), 0)
+                f <- gls(rbind(I, sg * Rm[[g]]))
+            }
+            Qs[g] <- f$Q
+            s[g] <- sg
+        }
+    }
+    list(Q = Q, Qs = Qs, s = s)
 }
 
 ## Derivative of a feature's posterior vector (cos, sin) with respect to
 ## its coefficients, times V^(1/2): J = -1/2 sum_g P_g u_g (q_g - qbar)'
 ## with q_g = dQ(delta_g)/dc = 2 W e(delta_g) (envelope theorem).
 .shiftJacobian <- function(cc, V, Rm, w, ang) {
-  K <- length(cc) / 2
-  W <- solve(V)
-  I <- diag(K)
-  q <- matrix(0, length(cc), length(Rm))
-  Q <- numeric(length(Rm))
-  for (g in seq_along(Rm)) {
-    M <- rbind(I, Rm[[g]])
-    a <- solve(crossprod(M, W %*% M), crossprod(M, W %*% cc))
-    e <- cc - M %*% a
-    Q[g] <- drop(crossprod(e, W %*% e))
-    q[, g] <- 2 * W %*% e
-  }
-  P <- w * exp(-(Q - min(Q)) / 2)
-  P <- P / sum(P)
-  qc <- q - drop(q %*% P)
-  U <- rbind(cos(ang), sin(ang))
-  J <- -0.5 * (U * rep(P, each = 2)) %*% t(qc)
-  ev <- eigen(V, symmetric = TRUE)
-  J %*% ev$vectors %*% (sqrt(pmax(ev$values, 0)) * t(ev$vectors))
+    K <- length(cc) / 2
+    W <- solve(V)
+    I <- diag(K)
+    q <- matrix(0, length(cc), length(Rm))
+    Q <- numeric(length(Rm))
+    for (g in seq_along(Rm)) {
+        M <- rbind(I, Rm[[g]])
+        a <- solve(crossprod(M, W %*% M), crossprod(M, W %*% cc))
+        e <- cc - M %*% a
+        Q[g] <- drop(crossprod(e, W %*% e))
+        q[, g] <- 2 * W %*% e
+    }
+    P <- w * exp(-(Q - min(Q)) / 2)
+    P <- P / sum(P)
+    qc <- q - drop(q %*% P)
+    U <- rbind(cos(ang), sin(ang))
+    J <- -0.5 * (U * rep(P, each = 2)) %*% t(qc)
+    ev <- eigen(V, symmetric = TRUE)
+    J %*% ev$vectors %*% (sqrt(pmax(ev$values, 0)) * t(ev$vectors))
 }
 
 ## Set summaries of the posterior vectors v (features x 2): mean vector,
@@ -309,45 +309,45 @@ curveShift <- function(
 ## correlated noise, sum_{i != j} rho_ij A_i A_j' / m^2, computed as
 ## sum_k B_k B_k' - sum_i A_i A_i' with B_k = sum_i r_ik A_i.
 .shiftSets <- function(sets, ids, use, v, A, E, P, center, minSize, level) {
-  idx <- lapply(sets, function(s) {
-    if (is.character(s)) unique(stats::na.omit(match(s, ids))) else unique(stats::na.omit(match(s, use)))
-  })
-  idx <- idx[lengths(idx) >= minSize]
-  if (!length(idx)) {
-    return(NULL)
-  }
-  rw <- function(x) (x - center + P / 2) %% P - P / 2 + center
-  mu <- colMeans(v)
-  Vall <- stats::cov(v)
-  K2 <- dim(A)[3]
-  z <- stats::qnorm(1 - (1 - level) / 2)
-  st <- t(vapply(idx, function(i) {
-    m <- length(i)
-    Ai <- A[i, , , drop = FALSE]
-    B <- crossprod(E[i, , drop = FALSE], matrix(Ai, m)) # samples x (2 * 2K)
-    B <- array(B, c(nrow(B), 2, K2))
-    tot <- matrix(0, 2, 2)
-    dia <- matrix(0, 2, 2)
-    for (k in seq_len(K2)) {
-      tot <- tot + crossprod(B[, , k])
-      dia <- dia + crossprod(Ai[, , k])
+    idx <- lapply(sets, function(s) {
+        if (is.character(s)) unique(stats::na.omit(match(s, ids))) else unique(stats::na.omit(match(s, use)))
+    })
+    idx <- idx[lengths(idx) >= minSize]
+    if (!length(idx)) {
+        return(NULL)
     }
-    off <- (tot - dia) / m^2
-    V0 <- Vall / m + off
-    vb <- colMeans(v[i, , drop = FALSE])
-    d <- vb - mu
-    stat <- drop(crossprod(d, solve(V0, d)))
-    Vs <- (if (m > 2) stats::cov(v[i, , drop = FALSE]) else Vall) / m + off
-    g <- c(-vb[2], vb[1]) / sum(vb^2)
-    se <- sqrt(max(drop(crossprod(g, Vs %*% g)), 0)) * P / (2 * pi)
-    th <- rw(atan2(vb[2], vb[1]) * P / (2 * pi))
-    c(
-      m, th, th - z * se, th + z * se, sqrt(sum(vb^2)),
-      sum(diag(V0)) / sum(diag(Vall / m)), stat, stats::pchisq(stat, 2, lower.tail = FALSE)
-    )
-  }, numeric(8)))
-  colnames(st) <- c("size", "delta", "lower", "upper", "R", "inflation", "stat", "p")
-  st <- S4Vectors::DataFrame(st, row.names = names(idx))
-  st$q <- stats::p.adjust(st$p, "BH")
-  st
+    rw <- function(x) (x - center + P / 2) %% P - P / 2 + center
+    mu <- colMeans(v)
+    Vall <- stats::cov(v)
+    K2 <- dim(A)[3]
+    z <- stats::qnorm(1 - (1 - level) / 2)
+    st <- t(vapply(idx, function(i) {
+        m <- length(i)
+        Ai <- A[i, , , drop = FALSE]
+        B <- crossprod(E[i, , drop = FALSE], matrix(Ai, m)) # samples x (2 * 2K)
+        B <- array(B, c(nrow(B), 2, K2))
+        tot <- matrix(0, 2, 2)
+        dia <- matrix(0, 2, 2)
+        for (k in seq_len(K2)) {
+            tot <- tot + crossprod(B[, , k])
+            dia <- dia + crossprod(Ai[, , k])
+        }
+        off <- (tot - dia) / m^2
+        V0 <- Vall / m + off
+        vb <- colMeans(v[i, , drop = FALSE])
+        d <- vb - mu
+        stat <- drop(crossprod(d, solve(V0, d)))
+        Vs <- (if (m > 2) stats::cov(v[i, , drop = FALSE]) else Vall) / m + off
+        g <- c(-vb[2], vb[1]) / sum(vb^2)
+        se <- sqrt(max(drop(crossprod(g, Vs %*% g)), 0)) * P / (2 * pi)
+        th <- rw(atan2(vb[2], vb[1]) * P / (2 * pi))
+        c(
+            m, th, th - z * se, th + z * se, sqrt(sum(vb^2)),
+            sum(diag(V0)) / sum(diag(Vall / m)), stat, stats::pchisq(stat, 2, lower.tail = FALSE)
+        )
+    }, numeric(8)))
+    colnames(st) <- c("size", "delta", "lower", "upper", "R", "inflation", "stat", "p")
+    st <- S4Vectors::DataFrame(st, row.names = names(idx))
+    st$q <- stats::p.adjust(st$p, "BH")
+    st
 }

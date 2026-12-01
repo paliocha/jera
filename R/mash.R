@@ -5,23 +5,23 @@
 ## over a long course, in which harmonics of different frequencies are
 ## orthogonal with mean 0 and mean square 1/2.
 .centredGram <- function(basis) {
-  if (.multiPeriod(basis)) {
-    m <- rep(0, sum(2L * basis$K))
-    G <- diag(0.5, length(m))
-  } else {
-    q <- .quadrature(basis)
-    w <- q$w / sum(q$w)
-    Bq <- .evalBasis(basis, q$t)
-    m <- colSums(w * Bq)
-    Bq <- sweep(Bq, 2, m)
-    G <- crossprod(Bq, w * Bq)
-  }
-  e <- eigen(G, symmetric = TRUE)
-  list(
-    G = G, m = m,
-    Gh = e$vectors %*% (sqrt(e$values) * t(e$vectors)),
-    Ghi = e$vectors %*% (t(e$vectors) / sqrt(e$values))
-  )
+    if (.multiPeriod(basis)) {
+        m <- rep(0, sum(2L * basis$K))
+        G <- diag(0.5, length(m))
+    } else {
+        q <- .quadrature(basis)
+        w <- q$w / sum(q$w)
+        Bq <- .evalBasis(basis, q$t)
+        m <- colSums(w * Bq)
+        Bq <- sweep(Bq, 2, m)
+        G <- crossprod(Bq, w * Bq)
+    }
+    e <- eigen(G, symmetric = TRUE)
+    list(
+        G = G, m = m,
+        Gh = e$vectors %*% (sqrt(e$values) * t(e$vectors)),
+        Ghi = e$vectors %*% (t(e$vectors) / sqrt(e$values))
+    )
 }
 
 ## Estimated FDR of the set {lfdr <= lfdr_i}: the running mean of the
@@ -30,14 +30,14 @@
 ## without a difference expected at lfdr <= lfdr_i (null$n at the sorted
 ## null$lfdr) over the number of features there, made monotone.
 .lfdrQ <- function(lfdr, null = NULL) {
-  q <- rep(NA_real_, length(lfdr))
-  o <- order(lfdr, na.last = NA)
-  q[o] <- cumsum(lfdr[o]) / seq_along(o)
-  if (length(null$lfdr)) {
-    v <- c(0, null$n)[findInterval(lfdr[o], null$lfdr) + 1L]
-    q[o] <- pmax(q[o], pmin(rev(cummin(rev(v / seq_along(o)))), 1))
-  }
-  q
+    q <- rep(NA_real_, length(lfdr))
+    o <- order(lfdr, na.last = NA)
+    q[o] <- cumsum(lfdr[o]) / seq_along(o)
+    if (length(null$lfdr)) {
+        v <- c(0, null$n)[findInterval(lfdr[o], null$lfdr) + 1L]
+        q[o] <- pmax(q[o], pmin(rev(cummin(rev(v / seq_along(o)))), 1))
+    }
+    q
 }
 
 ## Local false discovery rates that the fitted mixture m (.mixFit) gives
@@ -57,51 +57,51 @@
 ## small and the running mean admits them (simulateCurves: FDR 0.088 at
 ## 0.05); the null draws need the null model N(0, V_j) only.
 .nullDraws <- function(m, V, df, nthreads = 1L) {
-  J <- length(m$idx)
-  if (!J || m$pi[1] <= 0) {
-    return(NULL)
-  }
-  V <- V[, , m$idx, drop = FALSE]
-  if (length(df) > 1L) df <- df[m$idx]
-  R <- dim(V)[1]
-  L <- .batchChol(V)
-  on <- m$pi > 0
-  r <- m$pi[on][-1] / m$pi[1]
-  U <- m$U[, , on, drop = FALSE]
-  nB <- min(25L, max(5L, ceiling(1e5 / J)))
-  u <- array(stats::qnorm(.unifStream(J * R * nB, 1)), c(J, R, nB))
-  lf <- vapply(seq_len(nB), function(b) {
-    ub <- matrix(u[, , b], J)
-    Zs <- matrix(0, J, R)
-    for (j in seq_len(R)) Zs <- Zs + L[, , j] * ub[, j]
-    k <- 1
-    if (!is.null(df)) {
-      W <- rowSums(ub^2)
-      k <- R * stats::qf(stats::pchisq(W, R, lower.tail = FALSE, log.p = TRUE), R, df,
-        lower.tail = FALSE, log.p = TRUE
-      ) / W
-      k <- ifelse(is.finite(k) & k > 1, k, 1)
+    J <- length(m$idx)
+    if (!J || m$pi[1] <= 0) {
+        return(NULL)
     }
-    ll <- .mixLoglik(Zs * sqrt(k), V * rep(k, each = R * R), U, nthreads)
-    1 / (1 + drop(exp(ll[, -1, drop = FALSE] - ll[, 1]) %*% r))
-  }, numeric(J))
-  list(lfdr = as.vector(lf), n = m$pi[1] / nB)
+    V <- V[, , m$idx, drop = FALSE]
+    if (length(df) > 1L) df <- df[m$idx]
+    R <- dim(V)[1]
+    L <- .batchChol(V)
+    on <- m$pi > 0
+    r <- m$pi[on][-1] / m$pi[1]
+    U <- m$U[, , on, drop = FALSE]
+    nB <- min(25L, max(5L, ceiling(1e5 / J)))
+    u <- array(stats::qnorm(.unifStream(J * R * nB, 1)), c(J, R, nB))
+    lf <- vapply(seq_len(nB), function(b) {
+        ub <- matrix(u[, , b], J)
+        Zs <- matrix(0, J, R)
+        for (j in seq_len(R)) Zs <- Zs + L[, , j] * ub[, j]
+        k <- 1
+        if (!is.null(df)) {
+            W <- rowSums(ub^2)
+            k <- R * stats::qf(stats::pchisq(W, R, lower.tail = FALSE, log.p = TRUE), R, df,
+                lower.tail = FALSE, log.p = TRUE
+            ) / W
+            k <- ifelse(is.finite(k) & k > 1, k, 1)
+        }
+        ll <- .mixLoglik(Zs * sqrt(k), V * rep(k, each = R * R), U, nthreads)
+        1 / (1 + drop(exp(ll[, -1, drop = FALSE] - ll[, 1]) %*% r))
+    }, numeric(J))
+    list(lfdr = as.vector(lf), n = m$pi[1] / nB)
 }
 
 ## Lower Cholesky factors of all features at once: V is R x R x J, the
 ## result J x R x R.
 .batchChol <- function(V) {
-  J <- dim(V)[3]
-  R <- dim(V)[1]
-  L <- array(0, c(J, R, R))
-  for (j in seq_len(R)) {
-    b <- seq_len(j - 1L)
-    L[, j, j] <- sqrt(V[j, j, ] - rowSums(L[, j, b, drop = FALSE]^2))
-    for (i in seq_len(R)[-seq_len(j)]) {
-      L[, i, j] <- (V[i, j, ] - rowSums(L[, i, b, drop = FALSE] * L[, j, b, drop = FALSE])) / L[, j, j]
+    J <- dim(V)[3]
+    R <- dim(V)[1]
+    L <- array(0, c(J, R, R))
+    for (j in seq_len(R)) {
+        b <- seq_len(j - 1L)
+        L[, j, j] <- sqrt(V[j, j, ] - rowSums(L[, j, b, drop = FALSE]^2))
+        for (i in seq_len(R)[-seq_len(j)]) {
+            L[, i, j] <- (V[i, j, ] - rowSums(L[, i, b, drop = FALSE] * L[, j, b, drop = FALSE])) / L[, j, j]
+        }
     }
-  }
-  L
+    L
 }
 
 ## Randomised probability integral transform of each feature under the
@@ -116,47 +116,47 @@
 ## reproducible and R's random numbers untouched. Components with weight
 ## below 1e-8 are dropped (and the weights renormalised).
 .mixPIT <- function(Z, V, U, pi, nthreads = 1L) {
-  J <- nrow(Z)
-  R <- ncol(Z)
-  on <- pi > 1e-8
-  U <- U[, , on, drop = FALSE]
-  pr <- pi[on] / sum(pi[on])
-  lp <- log(pr)
-  dens <- function(Zs) {
-    l <- .mixLoglik(Zs, V, U, nthreads) + rep(lp, each = J)
-    mx <- apply(l, 1, max)
-    mx + log(rowSums(exp(l - mx)))
-  }
-  obs <- dens(Z)
-  nB <- min(25L, max(5L, ceiling(1e5 / J)))
-  u <- matrix(.unifStream(J * (R + 1) * nB + J, 2), J)
-  cp <- cumsum(pr)
-  below <- numeric(J)
-  for (b in seq_len(nB)) {
-    ub <- u[, (b - 1L) * (R + 1L) + seq_len(R + 1L), drop = FALSE]
-    cl <- pmin(findInterval(ub[, 1], cp) + 1L, length(pr))
-    Zs <- matrix(NA_real_, J, R)
-    for (k in unique(cl)) {
-      i <- which(cl == k)
-      L <- .batchChol(V[, , i, drop = FALSE] + as.vector(U[, , k]))
-      x <- stats::qnorm(ub[i, -1L, drop = FALSE])
-      zk <- matrix(0, length(i), R)
-      for (r in seq_len(R)) zk <- zk + matrix(L[, , r], length(i)) * x[, r]
-      Zs[i, ] <- zk
+    J <- nrow(Z)
+    R <- ncol(Z)
+    on <- pi > 1e-8
+    U <- U[, , on, drop = FALSE]
+    pr <- pi[on] / sum(pi[on])
+    lp <- log(pr)
+    dens <- function(Zs) {
+        l <- .mixLoglik(Zs, V, U, nthreads) + rep(lp, each = J)
+        mx <- apply(l, 1, max)
+        mx + log(rowSums(exp(l - mx)))
     }
-    below <- below + (dens(Zs) < obs)
-  }
-  (below + u[, ncol(u)]) / (nB + 1)
+    obs <- dens(Z)
+    nB <- min(25L, max(5L, ceiling(1e5 / J)))
+    u <- matrix(.unifStream(J * (R + 1) * nB + J, 2), J)
+    cp <- cumsum(pr)
+    below <- numeric(J)
+    for (b in seq_len(nB)) {
+        ub <- u[, (b - 1L) * (R + 1L) + seq_len(R + 1L), drop = FALSE]
+        cl <- pmin(findInterval(ub[, 1], cp) + 1L, length(pr))
+        Zs <- matrix(NA_real_, J, R)
+        for (k in unique(cl)) {
+            i <- which(cl == k)
+            L <- .batchChol(V[, , i, drop = FALSE] + as.vector(U[, , k]))
+            x <- stats::qnorm(ub[i, -1L, drop = FALSE])
+            zk <- matrix(0, length(i), R)
+            for (r in seq_len(R)) zk <- zk + matrix(L[, , r], length(i)) * x[, r]
+            Zs[i, ] <- zk
+        }
+        below <- below + (dens(Zs) < obs)
+    }
+    (below + u[, ncol(u)]) / (nB + 1)
 }
 
 ## Orthonormal coordinates z = c M of the coefficients i of every feature
 ## (rows) and their covariances t(M) V M as an R x R x J array. fit holds
 ## coef (J x p) and vcov (J x p x p), as in the fit and in metadata(res).
 .curveCoords <- function(fit, M, i, rows = TRUE) {
-  list(
-    Z = fit$coef[rows, i, drop = FALSE] %*% M,
-    V = aperm(.sandwich(fit$vcov[rows, i, i, drop = FALSE], t(M)), c(2, 3, 1))
-  )
+    list(
+        Z = fit$coef[rows, i, drop = FALSE] %*% M,
+        V = aperm(.sandwich(fit$vcov[rows, i, i, drop = FALSE], t(M)), c(2, 3, 1))
+    )
 }
 
 ## The covariance is estimated (quasi-likelihood scale on df_j residual +
@@ -169,41 +169,41 @@
 ## by the ratio of F to chi-square tails far out, up to several-fold at
 ## 20 df, and drown the contrast.
 .tInflate <- function(Z, V, df, nthreads = 1L, D = NULL) {
-  if (is.null(df)) {
-    return(V)
-  }
-  Zw <- Z
-  Vw <- V
-  if (!is.null(D)) {
-    Zw <- Z %*% D
-    Vw <- aperm(.sandwich(aperm(V, c(3, 1, 2)), t(D)), c(2, 3, 1))
-  }
-  R <- ncol(Zw)
-  W <- rowSums(Zw[, rep(seq_len(R), R), drop = FALSE] *
-    Zw[, rep(seq_len(R), each = R), drop = FALSE] *
-    t(matrix(.cholInverse(Vw, nthreads), R * R)))
-  k <- W / stats::qchisq(
-    stats::pf(W / R, R, df, lower.tail = FALSE, log.p = TRUE),
-    R,
-    lower.tail = FALSE, log.p = TRUE
-  )
-  V * rep(ifelse(is.finite(k) & k > 1, k, 1), each = ncol(Z)^2)
+    if (is.null(df)) {
+        return(V)
+    }
+    Zw <- Z
+    Vw <- V
+    if (!is.null(D)) {
+        Zw <- Z %*% D
+        Vw <- aperm(.sandwich(aperm(V, c(3, 1, 2)), t(D)), c(2, 3, 1))
+    }
+    R <- ncol(Zw)
+    W <- rowSums(Zw[, rep(seq_len(R), R), drop = FALSE] *
+        Zw[, rep(seq_len(R), each = R), drop = FALSE] *
+        t(matrix(.cholInverse(Vw, nthreads), R * R)))
+    k <- W / stats::qchisq(
+        stats::pf(W / R, R, df, lower.tail = FALSE, log.p = TRUE),
+        R,
+        lower.tail = FALSE, log.p = TRUE
+    )
+    V * rep(ifelse(is.finite(k) & k > 1, k, 1), each = ncol(Z)^2)
 }
 
 ## Rotation of the Fourier coefficients (cos, sin per harmonic) that shifts
 ## the curve in time by tau (each period's component by its own phase).
 .shiftMatrix <- function(basis, tau) {
-  cp <- .components(basis)
-  Rm <- diag(sum(2L * basis$K))
-  for (k in seq_along(cp)) {
-    Kk <- basis$K[k]
-    for (h in seq_len(Kk)) {
-      th <- 2 * pi * h * tau / basis$period[k]
-      i <- cp[[k]][c(h, Kk + h)]
-      Rm[i, i] <- matrix(c(cos(th), sin(th), -sin(th), cos(th)), 2)
+    cp <- .components(basis)
+    Rm <- diag(sum(2L * basis$K))
+    for (k in seq_along(cp)) {
+        Kk <- basis$K[k]
+        for (h in seq_len(Kk)) {
+            th <- 2 * pi * h * tau / basis$period[k]
+            i <- cp[[k]][c(h, Kk + h)]
+            Rm[i, i] <- matrix(c(cos(th), sin(th), -sin(th), cos(th)), 2)
+        }
     }
-  }
-  Rm
+    Rm
 }
 
 ## Patterns of G curves, as in dryR (Weger et al. 2021): each group is
@@ -212,22 +212,22 @@
 ## Ordered by the number of blocks, then of flat groups, so that G = 2
 ## gives same (1 1), gain (0 1), loss (1 0), change (1 2).
 .setPartitions <- function(G) {
-  pats <- list(integer(0))
-  for (i in seq_len(G)) {
-    pats <- unlist(lapply(pats, function(p) {
-      lapply(0:(max(c(0L, p)) + 1L), function(l) c(p, l))
-    }), recursive = FALSE)
-  }
-  pats <- Filter(function(p) any(p > 0), pats)
-  nb <- vapply(pats, max, 0L)
-  nf <- vapply(pats, function(p) sum(p == 0), 0L)
-  pats[order(nb, nf, vapply(pats, paste, "", collapse = " "))]
+    pats <- list(integer(0))
+    for (i in seq_len(G)) {
+        pats <- unlist(lapply(pats, function(p) {
+            lapply(0:(max(c(0L, p)) + 1L), function(l) c(p, l))
+        }), recursive = FALSE)
+    }
+    pats <- Filter(function(p) any(p > 0), pats)
+    nb <- vapply(pats, max, 0L)
+    nf <- vapply(pats, function(p) sum(p == 0), 0L)
+    pats[order(nb, nf, vapply(pats, paste, "", collapse = " "))]
 }
 
 ## A pattern's name from the group levels, e.g. "LD=SD, LL flat"
 .patternLabel <- function(p, glev) {
-  b <- vapply(seq_len(max(p)), function(k) paste(glev[p == k], collapse = "="), "")
-  paste(c(b, if (any(p == 0)) paste(glev[p == 0], "flat")), collapse = ", ")
+    b <- vapply(seq_len(max(p)), function(k) paste(glev[p == k], collapse = "="), "")
+    paste(c(b, if (any(p == 0)) paste(glev[p == 0], "flat")), collapse = ", ")
 }
 
 ## The stratum of features with a shared rhythm: Wald statistics W on r
@@ -236,12 +236,12 @@
 ## gate at 0.07-0.14 instead of 0.05 for 8-30 df); chi-square only
 ## without degrees of freedom (DESeq2).
 .rhythmGate <- function(W, r, df, level = 0.05) {
-  p <- if (is.null(df)) {
-    stats::pchisq(W, r, lower.tail = FALSE)
-  } else {
-    stats::pf(W / r, r, df, lower.tail = FALSE)
-  }
-  p < level
+    p <- if (is.null(df)) {
+        stats::pchisq(W, r, lower.tail = FALSE)
+    } else {
+        stats::pf(W / r, r, df, lower.tail = FALSE)
+    }
+    p < level
 }
 
 ## The mixture on changes of the curves alone: the contrasts z D with their
@@ -252,102 +252,102 @@
 ## nothing about the shared curve (Patterson and Thompson 1971; Harville
 ## 1974).
 .mashContrast <- function(Z, V, D, Ul, df, nthreads = 1L, harm = 0L) {
-  Zd <- Z %*% D
-  Vd <- aperm(.sandwich(aperm(V, c(3, 1, 2)), t(D)), c(2, 3, 1))
-  Ud <- lapply(Ul, function(u) crossprod(D, u %*% D))
-  Ud <- lapply(Ud[vapply(Ud, function(u) max(diag(u)) > 1e-8, TRUE)], function(u) u / max(diag(u)))
-  ## changes in one harmonic only (harm: harmonics per curve, coordinates
-  ## cos1..cosH, sin1..sinH): the projector on (cos h, sin h), invariant to
-  ## the origin of time. A change confined to one harmonic was otherwise
-  ## spread over full-rank classes and often called same (7-11% more calls
-  ## on the Stipeae and Melica LD vs SD fits, 35 -> 38 false calls on their
-  ## 36 null splits)
-  if (harm > 1L) {
-    Ud <- c(Ud, lapply(seq_len(harm), function(h) {
-      kronecker(diag(ncol(D) %/% (2L * harm)), diag(as.numeric(seq_len(2L * harm) %in% c(h, harm + h))))
-    }))
-  }
-  Ud <- Ud[!duplicated(lapply(Ud, round, 8))]
-  m <- .mixFit(Zd, .tInflate(Zd, Vd, df, nthreads), Ud, nthreads = nthreads)
-  ## the null draws of every fit that decides, pooled and sorted: m$null
-  pool <- function(nd) {
-    nd <- Filter(length, nd)
-    l <- unlist(lapply(nd, `[[`, "lfdr"))
-    o <- order(l, na.last = NA)
-    list(lfdr = l[o], n = cumsum(rep(vapply(nd, `[[`, 0, "n"), lengths(lapply(nd, `[[`, "lfdr")))[o]))
-  }
-  K <- 2L * harm
-  if (harm < 1L || nrow(D) %% K != 0L || ncol(D) %% K != 0L) {
-    m$null <- pool(list(.nullDraws(m, Vd, df, nthreads)))
-    return(m)
-  }
-  ## same or different, decided in the frame of each feature's
-  ## shared curve. Its estimate under "same curve" (generalised least
-  ## squares) is uncorrelated with every error contrast (Patterson and
-  ## Thompson 1971), so under the null it carries no information about the
-  ## change and may orient it and set its prior:
-  ## - harmonic by harmonic the change is rotated so that the shared curve
-  ##   lies along cos: amplitude and phase changes become fixed directions,
-  ##   which the mixture gets as classes;
-  ## - the mixture weights are fitted separately for features with and
-  ##   without a shared rhythm (Wald F p < 0.05), as the joint fit judged a
-  ##   difference among rhythmic features, not among all (an arrhythmic
-  ##   majority otherwise dilutes the prior odds of a change: fauxseq
-  ##   recall 0.56, now 0.72; old joint decision 0.70). The posterior
-  ##   change curve and its sign rates stay those of the unrotated mixture.
-  ## the shared curve of the groups the contrasts involve (the pair, or all
-  ## groups for "any difference"); each change block is rotated alike
-  B <- ncol(D) %/% K
-  gi <- which(tapply(rowSums(abs(D)) > 0, rep(seq_len(nrow(D) %/% K), each = K), any))
-  idx <- as.vector(outer(seq_len(K), (gi - 1L) * K, `+`))
-  X <- kronecker(rep(1, length(gi)), diag(K))
-  Zr <- Zd
-  Vr <- Vd
-  Wm <- rep(NA_real_, nrow(Z))
-  for (j in which(rowSums(is.finite(Z[, idx, drop = FALSE])) == length(idx))) {
-    Vi <- tryCatch(solve(V[idx, idx, j]), error = function(e) NULL)
-    if (is.null(Vi) || !all(is.finite(Vi))) next
-    Im <- crossprod(X, Vi %*% X)
-    s <- solve(Im, crossprod(X, Vi %*% Z[j, idx]))
-    Wm[j] <- drop(crossprod(s, Im %*% s))
-    Rm <- diag(K)
-    for (h in seq_len(harm)) {
-      th <- atan2(s[harm + h], s[h])
-      Rm[c(h, harm + h), c(h, harm + h)] <- matrix(c(cos(th), -sin(th), sin(th), cos(th)), 2L)
+    Zd <- Z %*% D
+    Vd <- aperm(.sandwich(aperm(V, c(3, 1, 2)), t(D)), c(2, 3, 1))
+    Ud <- lapply(Ul, function(u) crossprod(D, u %*% D))
+    Ud <- lapply(Ud[vapply(Ud, function(u) max(diag(u)) > 1e-8, TRUE)], function(u) u / max(diag(u)))
+    ## changes in one harmonic only (harm: harmonics per curve, coordinates
+    ## cos1..cosH, sin1..sinH): the projector on (cos h, sin h), invariant to
+    ## the origin of time. A change confined to one harmonic was otherwise
+    ## spread over full-rank classes and often called same (7-11% more calls
+    ## on the Stipeae and Melica LD vs SD fits, 35 -> 38 false calls on their
+    ## 36 null splits)
+    if (harm > 1L) {
+        Ud <- c(Ud, lapply(seq_len(harm), function(h) {
+            kronecker(diag(ncol(D) %/% (2L * harm)), diag(as.numeric(seq_len(2L * harm) %in% c(h, harm + h))))
+        }))
     }
-    Rm <- kronecker(diag(B), Rm)
-    Zr[j, ] <- Rm %*% Zd[j, ]
-    Vr[, , j] <- Rm %*% Vd[, , j] %*% t(Rm)
-  }
-  e <- function(i) kronecker(diag(B), diag(as.numeric(seq_len(K) %in% i), K))
-  Ur <- c(Ud, list(e(seq_len(harm)), e(harm + seq_len(harm))), if (harm > 1L) lapply(seq_len(K), e))
-  Ur <- Ur[!duplicated(lapply(Ur, round, 8))]
-  Vt <- .tInflate(Zr, Vr, df, nthreads)
-  rh <- .rhythmGate(Wm, K, df)
-  lf <- rep(NA_real_, nrow(Z))
-  nd <- list()
-  ## the fit of the features i: their lfdr and null draws. The frame and
-  ## the stratum come from the shared curve, so they stay as they are in
-  ## the null draws of the change
-  decide <- function(i, rows = i) {
-    mi <- .mixFit(Zr[rows, , drop = FALSE], Vt[, , rows, drop = FALSE], Ur, nthreads = nthreads)
-    at <- match(i, rows)
-    lf[i] <<- mi$lfdr[at]
-    mi$idx <- intersect(mi$idx, at)
-    nd[[length(nd) + 1L]] <<- .nullDraws(mi, Vr[, , rows, drop = FALSE], if (length(df) > 1L) df[rows] else df, nthreads)
-  }
-  for (i in list(which(rh), which(!rh))) {
-    if (length(i) >= 50L) decide(i)
-  }
-  ## too few features for a stratum of their own: the pooled rotated fit
-  if (anyNA(lf[!is.na(Wm)])) {
-    decide(which(is.na(lf) & !is.na(Wm)), seq_len(nrow(Z)))
-  }
-  ## a singular joint covariance (no shared-curve estimate) leaves the
-  ## difference undecided, as for any untestable difference
-  m$lfdr <- lf
-  m$null <- pool(nd)
-  m
+    Ud <- Ud[!duplicated(lapply(Ud, round, 8))]
+    m <- .mixFit(Zd, .tInflate(Zd, Vd, df, nthreads), Ud, nthreads = nthreads)
+    ## the null draws of every fit that decides, pooled and sorted: m$null
+    pool <- function(nd) {
+        nd <- Filter(length, nd)
+        l <- unlist(lapply(nd, `[[`, "lfdr"))
+        o <- order(l, na.last = NA)
+        list(lfdr = l[o], n = cumsum(rep(vapply(nd, `[[`, 0, "n"), lengths(lapply(nd, `[[`, "lfdr")))[o]))
+    }
+    K <- 2L * harm
+    if (harm < 1L || nrow(D) %% K != 0L || ncol(D) %% K != 0L) {
+        m$null <- pool(list(.nullDraws(m, Vd, df, nthreads)))
+        return(m)
+    }
+    ## same or different, decided in the frame of each feature's
+    ## shared curve. Its estimate under "same curve" (generalised least
+    ## squares) is uncorrelated with every error contrast (Patterson and
+    ## Thompson 1971), so under the null it carries no information about the
+    ## change and may orient it and set its prior:
+    ## - harmonic by harmonic the change is rotated so that the shared curve
+    ##   lies along cos: amplitude and phase changes become fixed directions,
+    ##   which the mixture gets as classes;
+    ## - the mixture weights are fitted separately for features with and
+    ##   without a shared rhythm (Wald F p < 0.05), as the joint fit judged a
+    ##   difference among rhythmic features, not among all (an arrhythmic
+    ##   majority otherwise dilutes the prior odds of a change: fauxseq
+    ##   recall 0.56, now 0.72; old joint decision 0.70). The posterior
+    ##   change curve and its sign rates stay those of the unrotated mixture.
+    ## the shared curve of the groups the contrasts involve (the pair, or all
+    ## groups for "any difference"); each change block is rotated alike
+    B <- ncol(D) %/% K
+    gi <- which(tapply(rowSums(abs(D)) > 0, rep(seq_len(nrow(D) %/% K), each = K), any))
+    idx <- as.vector(outer(seq_len(K), (gi - 1L) * K, `+`))
+    X <- kronecker(rep(1, length(gi)), diag(K))
+    Zr <- Zd
+    Vr <- Vd
+    Wm <- rep(NA_real_, nrow(Z))
+    for (j in which(rowSums(is.finite(Z[, idx, drop = FALSE])) == length(idx))) {
+        Vi <- tryCatch(solve(V[idx, idx, j]), error = function(e) NULL)
+        if (is.null(Vi) || !all(is.finite(Vi))) next
+        Im <- crossprod(X, Vi %*% X)
+        s <- solve(Im, crossprod(X, Vi %*% Z[j, idx]))
+        Wm[j] <- drop(crossprod(s, Im %*% s))
+        Rm <- diag(K)
+        for (h in seq_len(harm)) {
+            th <- atan2(s[harm + h], s[h])
+            Rm[c(h, harm + h), c(h, harm + h)] <- matrix(c(cos(th), -sin(th), sin(th), cos(th)), 2L)
+        }
+        Rm <- kronecker(diag(B), Rm)
+        Zr[j, ] <- Rm %*% Zd[j, ]
+        Vr[, , j] <- Rm %*% Vd[, , j] %*% t(Rm)
+    }
+    e <- function(i) kronecker(diag(B), diag(as.numeric(seq_len(K) %in% i), K))
+    Ur <- c(Ud, list(e(seq_len(harm)), e(harm + seq_len(harm))), if (harm > 1L) lapply(seq_len(K), e))
+    Ur <- Ur[!duplicated(lapply(Ur, round, 8))]
+    Vt <- .tInflate(Zr, Vr, df, nthreads)
+    rh <- .rhythmGate(Wm, K, df)
+    lf <- rep(NA_real_, nrow(Z))
+    nd <- list()
+    ## the fit of the features i: their lfdr and null draws. The frame and
+    ## the stratum come from the shared curve, so they stay as they are in
+    ## the null draws of the change
+    decide <- function(i, rows = i) {
+        mi <- .mixFit(Zr[rows, , drop = FALSE], Vt[, , rows, drop = FALSE], Ur, nthreads = nthreads)
+        at <- match(i, rows)
+        lf[i] <<- mi$lfdr[at]
+        mi$idx <- intersect(mi$idx, at)
+        nd[[length(nd) + 1L]] <<- .nullDraws(mi, Vr[, , rows, drop = FALSE], if (length(df) > 1L) df[rows] else df, nthreads)
+    }
+    for (i in list(which(rh), which(!rh))) {
+        if (length(i) >= 50L) decide(i)
+    }
+    ## too few features for a stratum of their own: the pooled rotated fit
+    if (anyNA(lf[!is.na(Wm)])) {
+        decide(which(is.na(lf) & !is.na(Wm)), seq_len(nrow(Z)))
+    }
+    ## a singular joint covariance (no shared-curve estimate) leaves the
+    ## difference undecided, as for any untestable difference
+    m$lfdr <- lf
+    m$null <- pool(nd)
+    m
 }
 
 ## Joint multivariate adaptive shrinkage of all group curves. Each
@@ -365,151 +365,151 @@
 ## The classes for G curves of K coordinates each (Ul), the pattern of each
 ## class (pat, indices into pats = .setPartitions(G)).
 .jointClasses <- function(basis, G, K) {
-  O <- matrix(0, K, K)
-  S <- diag(K)
-  pats <- .setPartitions(G)
-  nb <- vapply(pats, max, 0L)
-  Pm <- lapply(pats, function(p) outer(p, p, "==") * outer(p > 0, p > 0))
-  ## no rank-one components along single coefficients: for a Fourier basis
-  ## they made the calls depend on the origin of time (relabelling Melica by
-  ## 4 h changed 10% of them), and leaving them out also gave fewer false
-  ## calls on null splits and as many true calls in simulations
-  Ul <- lapply(Pm, kronecker, S)
-  pat <- seq_along(pats)
-  ## changes of a shared curve: partly shared (patterns of two or more
-  ## curves), rescaled and phase-shifted (the second of two curves)
-  for (r in c(0.5, 0.9)) {
-    for (j in which(nb >= 2L)) {
-      nf <- pats[[j]] > 0
-      Ul <- c(Ul, list(kronecker(Pm[[j]] + r * (outer(nf, nf) - Pm[[j]]), S)))
-      pat <- c(pat, j)
+    O <- matrix(0, K, K)
+    S <- diag(K)
+    pats <- .setPartitions(G)
+    nb <- vapply(pats, max, 0L)
+    Pm <- lapply(pats, function(p) outer(p, p, "==") * outer(p > 0, p > 0))
+    ## no rank-one components along single coefficients: for a Fourier basis
+    ## they made the calls depend on the origin of time (relabelling Melica by
+    ## 4 h changed 10% of them), and leaving them out also gave fewer false
+    ## calls on null splits and as many true calls in simulations
+    Ul <- lapply(Pm, kronecker, S)
+    pat <- seq_along(pats)
+    ## changes of a shared curve: partly shared (patterns of two or more
+    ## curves), rescaled and phase-shifted (the second of two curves)
+    for (r in c(0.5, 0.9)) {
+        for (j in which(nb >= 2L)) {
+            nf <- pats[[j]] > 0
+            Ul <- c(Ul, list(kronecker(Pm[[j]] + r * (outer(nf, nf) - Pm[[j]]), S)))
+            pat <- c(pat, j)
+        }
     }
-  }
-  Tm <- c(
-    lapply(c(0.5, 2), `*`, S),
-    if (basis$type == "fourier") {
-      lapply(c(-6, -3, 3, 6), function(tau) .shiftMatrix(basis, tau * basis$period[1] / 24))
+    Tm <- c(
+        lapply(c(0.5, 2), `*`, S),
+        if (basis$type == "fourier") {
+            lapply(c(-6, -3, 3, 6), function(tau) .shiftMatrix(basis, tau * basis$period[1] / 24))
+        }
+    )
+    for (Ti in Tm) {
+        for (j in which(nb == 2L)) {
+            M <- do.call(rbind, lapply(pats[[j]], function(l) list(O, S, Ti)[[l + 1L]]))
+            Ul <- c(Ul, list(M %*% S %*% t(M)))
+            pat <- c(pat, j)
+        }
     }
-  )
-  for (Ti in Tm) {
-    for (j in which(nb == 2L)) {
-      M <- do.call(rbind, lapply(pats[[j]], function(l) list(O, S, Ti)[[l + 1L]]))
-      Ul <- c(Ul, list(M %*% S %*% t(M)))
-      pat <- c(pat, j)
-    }
-  }
-  list(Ul = Ul, pat = pat, pats = pats)
+    list(Ul = Ul, pat = pat, pats = pats)
 }
 
 .mashJoint <- function(fit, basis, cols, ngrid, nthreads = 1L, glev = NULL,
-                       delta = 0) {
-  gr <- .centredGram(basis)
-  G <- length(cols)
-  K <- length(cols[[1]])
-  cc <- .curveCoords(fit, kronecker(diag(G), gr$Gh), unlist(cols))
-  Z <- cc$Z
-  ## with random individual curves the uncertainty of the curves is
-  ## modelled and the degrees of freedom are few: inflate from the changes
-  ## z_g - z_A, which the mixture decides on. Without them, matching the
-  ## joint statistic is kept: its extra penalty on strong rhythms absorbs
-  ## sample quirks the model lacks (difference-based inflation raised the
-  ## false calls in real-data null splits from at most 31 to 86 of 20,000)
-  D <- if (!is.null(fit$random$tau2)) kronecker(rbind(-1, diag(G - 1L)), diag(K))
-  V <- .tInflate(Z, cc$V, fit$df, nthreads, D = D)
-  S <- diag(K)
-  jc <- .jointClasses(basis, G, K)
-  Ul <- jc$Ul
-  pat <- jc$pat
-  pats <- jc$pats
-  ## the five categories of the pair (groups 1 and 2) for each pattern
-  pairCat <- vapply(pats, function(p) {
-    if (p[1] == 0 && p[2] == 0) {
-      "arrhythmic"
-    } else if (p[1] == p[2]) {
-      "same"
-    } else if (p[1] == 0) {
-      "gain"
-    } else if (p[2] == 0) {
-      "loss"
-    } else {
-      "change"
-    }
-  }, "")
-  cls <- pairCat[pat]
-  ## the null set: all groups share one curve (pattern 1)
-  m <- .mixFit(Z, V, Ul, null = which(pat == 1L), nthreads = nthreads)
-  lev <- c("arrhythmic", "same", "gain", "loss", "change")
-  comp <- c("arrhythmic", cls)[m$comp + 1L]
-  prob <- matrix(NA_real_, nrow(Z), 5L, dimnames = list(rownames(Z), lev))
-  prob[m$idx, ] <- vapply(lev, function(l) {
-    rowSums(m$W[, comp == l, drop = FALSE])
-  }, numeric(length(m$idx)))
-  ## whether the pair's curves differ is decided on their change z_B - z_A
-  ## alone. The joint fit weighs each group's covariance against the
-  ## other's: where a group's curve is noisier than its covariance says and
-  ## the other's quieter (few replicates per time, unequal individuals,
-  ## nuisance covariates), it read the excess as a rescaled curve and called
-  ## thousands of features in null splits whose own change was unremarkable.
-  ## The covariance of the change stays right then (as a pooled variance
-  ## does for a balanced comparison). The joint fit splits each side:
-  ## arrhythmic or same, and gain, loss or change.
-  md <- .mashContrast(
-    Z, cc$V, rbind(-S, S, matrix(0, (G - 2L) * K, K)), Ul, fit$df, nthreads, if (basis$type == "fourier") K %/% 2L else 0L
-  )
-  share <- function(p, total) {
-    w <- p / rowSums(p)
-    w[is.nan(w)] <- 1 / ncol(p)
-    w * total
-  }
-  prob[] <- cbind(share(prob[, 1:2], md$lfdr), share(prob[, 3:5], 1 - md$lfdr))
-  dpost <- md$posteriorMean
-  ## local false sign rate of the centred change curve of the pair over
-  ## the grid: d(t) = h(t)' d, h(t) = (phi(t) - mean phi) G^(-1/2)
-  tg <- .grid(basis, ngrid)
-  H <- sweep(.evalBasis(basis, tg), 2, gr$m) %*% gr$Ghi
-  ## and the probability that it exceeds delta in size (Morris et al. 2008)
-  lfsr <- exceed <- matrix(NA_real_, nrow(Z), length(tg),
-    dimnames = list(rownames(Z), NULL)
-  )
-  lf <- .mixLfsr(md$Zu, md$Vu, md$U, md$W, H, delta, nthreads)
-  lfsr[md$idx, ] <- lf$lfsr
-  exceed[md$idx, ] <- lf$exceed
-  dGrid <- dpost %*% t(H)
-  ## calibration of the joint prior: randomised PIT per feature
-  pit <- stats::setNames(rep(NA_real_, nrow(Z)), rownames(Z))
-  pit[m$idx] <- .mixPIT(m$Zu, m$Vu, m$U, m$pi, nthreads)
-  out <- list(
-    prob = prob, l2Shrunk = sqrt(rowSums(dpost^2)), lfsr = lfsr, tg = tg,
-    dGrid = dGrid, null = md$null,
-    mash = list(
-      pi = tapply(m$pi, factor(comp, lev), sum), pit = pit,
-      lfsr = lfsr, exceed = exceed,
-      lfsrTime = tg,
-      posteriorDiff = `dimnames<-`(
-        dpost %*% gr$Ghi, list(rownames(Z), colnames(fit$coef)[cols[[2]]])
-      )
-    )
-  )
-  if (G > 2L) {
-    ## posterior probabilities of the patterns (all flat: the point mass)
-    po <- c(0L, pat)[m$comp + 1L]
-    plab <- c("all flat", vapply(pats, .patternLabel, "", glev = glev))
-    pp <- matrix(NA_real_, nrow(Z), length(plab), dimnames = list(rownames(Z), plab))
-    pp[m$idx, ] <- vapply(seq_along(plab) - 1L, function(k) {
-      rowSums(m$W[, po == k, drop = FALSE])
+    delta = 0) {
+    gr <- .centredGram(basis)
+    G <- length(cols)
+    K <- length(cols[[1]])
+    cc <- .curveCoords(fit, kronecker(diag(G), gr$Gh), unlist(cols))
+    Z <- cc$Z
+    ## with random individual curves the uncertainty of the curves is
+    ## modelled and the degrees of freedom are few: inflate from the changes
+    ## z_g - z_A, which the mixture decides on. Without them, matching the
+    ## joint statistic is kept: its extra penalty on strong rhythms absorbs
+    ## sample quirks the model lacks (difference-based inflation raised the
+    ## false calls in real-data null splits from at most 31 to 86 of 20,000)
+    D <- if (!is.null(fit$random$tau2)) kronecker(rbind(-1, diag(G - 1L)), diag(K))
+    V <- .tInflate(Z, cc$V, fit$df, nthreads, D = D)
+    S <- diag(K)
+    jc <- .jointClasses(basis, G, K)
+    Ul <- jc$Ul
+    pat <- jc$pat
+    pats <- jc$pats
+    ## the five categories of the pair (groups 1 and 2) for each pattern
+    pairCat <- vapply(pats, function(p) {
+        if (p[1] == 0 && p[2] == 0) {
+            "arrhythmic"
+        } else if (p[1] == p[2]) {
+            "same"
+        } else if (p[1] == 0) {
+            "gain"
+        } else if (p[2] == 0) {
+            "loss"
+        } else {
+            "change"
+        }
+    }, "")
+    cls <- pairCat[pat]
+    ## the null set: all groups share one curve (pattern 1)
+    m <- .mixFit(Z, V, Ul, null = which(pat == 1L), nthreads = nthreads)
+    lev <- c("arrhythmic", "same", "gain", "loss", "change")
+    comp <- c("arrhythmic", cls)[m$comp + 1L]
+    prob <- matrix(NA_real_, nrow(Z), 5L, dimnames = list(rownames(Z), lev))
+    prob[m$idx, ] <- vapply(lev, function(l) {
+        rowSums(m$W[, comp == l, drop = FALSE])
     }, numeric(length(m$idx)))
-    out$mash$patterns <- pp
-    out$mash$patternPi <- tapply(m$pi, factor(po, seq_along(plab) - 1L, plab), sum)
-    ## no difference among the groups: no change of any curve against the
-    ## first
-    out$any <- .mashContrast(
-      Z, cc$V, kronecker(rbind(-1, diag(G - 1L)), S), Ul, fit$df, nthreads, if (basis$type == "fourier") K %/% 2L else 0L
-    )[c("lfdr", "null")]
-  }
-  if (G > 5L) {
-    warning(sprintf("%d groups give %d patterns of shared curves: the mixture is large and slow", G, length(pats) + 1L), call. = FALSE)
-  }
-  out
+    ## whether the pair's curves differ is decided on their change z_B - z_A
+    ## alone. The joint fit weighs each group's covariance against the
+    ## other's: where a group's curve is noisier than its covariance says and
+    ## the other's quieter (few replicates per time, unequal individuals,
+    ## nuisance covariates), it read the excess as a rescaled curve and called
+    ## thousands of features in null splits whose own change was unremarkable.
+    ## The covariance of the change stays right then (as a pooled variance
+    ## does for a balanced comparison). The joint fit splits each side:
+    ## arrhythmic or same, and gain, loss or change.
+    md <- .mashContrast(
+        Z, cc$V, rbind(-S, S, matrix(0, (G - 2L) * K, K)), Ul, fit$df, nthreads, if (basis$type == "fourier") K %/% 2L else 0L
+    )
+    share <- function(p, total) {
+        w <- p / rowSums(p)
+        w[is.nan(w)] <- 1 / ncol(p)
+        w * total
+    }
+    prob[] <- cbind(share(prob[, 1:2], md$lfdr), share(prob[, 3:5], 1 - md$lfdr))
+    dpost <- md$posteriorMean
+    ## local false sign rate of the centred change curve of the pair over
+    ## the grid: d(t) = h(t)' d, h(t) = (phi(t) - mean phi) G^(-1/2)
+    tg <- .grid(basis, ngrid)
+    H <- sweep(.evalBasis(basis, tg), 2, gr$m) %*% gr$Ghi
+    ## and the probability that it exceeds delta in size (Morris et al. 2008)
+    lfsr <- exceed <- matrix(NA_real_, nrow(Z), length(tg),
+        dimnames = list(rownames(Z), NULL)
+    )
+    lf <- .mixLfsr(md$Zu, md$Vu, md$U, md$W, H, delta, nthreads)
+    lfsr[md$idx, ] <- lf$lfsr
+    exceed[md$idx, ] <- lf$exceed
+    dGrid <- dpost %*% t(H)
+    ## calibration of the joint prior: randomised PIT per feature
+    pit <- stats::setNames(rep(NA_real_, nrow(Z)), rownames(Z))
+    pit[m$idx] <- .mixPIT(m$Zu, m$Vu, m$U, m$pi, nthreads)
+    out <- list(
+        prob = prob, l2Shrunk = sqrt(rowSums(dpost^2)), lfsr = lfsr, tg = tg,
+        dGrid = dGrid, null = md$null,
+        mash = list(
+            pi = tapply(m$pi, factor(comp, lev), sum), pit = pit,
+            lfsr = lfsr, exceed = exceed,
+            lfsrTime = tg,
+            posteriorDiff = `dimnames<-`(
+                dpost %*% gr$Ghi, list(rownames(Z), colnames(fit$coef)[cols[[2]]])
+            )
+        )
+    )
+    if (G > 2L) {
+        ## posterior probabilities of the patterns (all flat: the point mass)
+        po <- c(0L, pat)[m$comp + 1L]
+        plab <- c("all flat", vapply(pats, .patternLabel, "", glev = glev))
+        pp <- matrix(NA_real_, nrow(Z), length(plab), dimnames = list(rownames(Z), plab))
+        pp[m$idx, ] <- vapply(seq_along(plab) - 1L, function(k) {
+            rowSums(m$W[, po == k, drop = FALSE])
+        }, numeric(length(m$idx)))
+        out$mash$patterns <- pp
+        out$mash$patternPi <- tapply(m$pi, factor(po, seq_along(plab) - 1L, plab), sum)
+        ## no difference among the groups: no change of any curve against the
+        ## first
+        out$any <- .mashContrast(
+            Z, cc$V, kronecker(rbind(-1, diag(G - 1L)), S), Ul, fit$df, nthreads, if (basis$type == "fourier") K %/% 2L else 0L
+        )[c("lfdr", "null")]
+    }
+    if (G > 5L) {
+        warning(sprintf("%d groups give %d patterns of shared curves: the mixture is large and slow", G, length(pats) + 1L), call. = FALSE)
+    }
+    out
 }
 
 ## The change curve (group B minus A) of every feature in L2-orthonormal
@@ -519,21 +519,21 @@
 ## i): H0 its centred L2 norm is at least that of a cosine of amplitude
 ## ampCutoff; NA where the group has no estimable curve
 .flatP <- function(fit, basis, i, ampCutoff, nthreads) {
-  Gh <- .centredGram(basis)$Gh
-  .equivP(
-    fit$coef[, i, drop = FALSE] %*% Gh,
-    aperm(.sandwich(fit$vcov[, i, i, drop = FALSE], Gh), c(2, 3, 1)),
-    ampCutoff^2 / 2, nthreads
-  )
+    Gh <- .centredGram(basis)$Gh
+    .equivP(
+        fit$coef[, i, drop = FALSE] %*% Gh,
+        aperm(.sandwich(fit$vcov[, i, i, drop = FALSE], Gh), c(2, 3, 1)),
+        ampCutoff^2 / 2, nthreads
+    )
 }
 
 .diffCoords <- function(fit, basis, iA, iB) {
-  gr <- .centredGram(basis)
-  V <- fit$vcov
-  d <- fit$coef[, iB, drop = FALSE] - fit$coef[, iA, drop = FALSE]
-  Vd <- V[, iB, iB, drop = FALSE] + V[, iA, iA, drop = FALSE] -
-    V[, iA, iB, drop = FALSE] - V[, iB, iA, drop = FALSE]
-  list(gr = gr, d = d, Vd = Vd, Z = d %*% gr$Gh, Vz = .sandwich(Vd, gr$Gh))
+    gr <- .centredGram(basis)
+    V <- fit$vcov
+    d <- fit$coef[, iB, drop = FALSE] - fit$coef[, iA, drop = FALSE]
+    Vd <- V[, iB, iB, drop = FALSE] + V[, iA, iA, drop = FALSE] -
+        V[, iA, iB, drop = FALSE] - V[, iB, iA, drop = FALSE]
+    list(gr = gr, d = d, Vd = Vd, Z = d %*% gr$Gh, Vz = .sandwich(Vd, gr$Gh))
 }
 
 ## Scheffe band of the centred change curves (features x times): the Wald
@@ -559,62 +559,62 @@
 ## value is used (one harmonic: a great circle, where the Scheffe value is
 ## exact and the two-sided formula gives twice its tail).
 .changeBand <- function(basis, d, Vd, tg, level, deriv = 0L, type = "scheffe",
-                        df = Inf) {
-  gr <- .centredGram(basis)
-  Bc <- if (deriv) {
-    .evalBasis(basis, tg, deriv)
-  } else {
-    sweep(.evalBasis(basis, tg), 2, gr$m)
-  }
-  K <- ncol(Bc)
-  ev <- eigen(gr$G, symmetric = TRUE, only.values = TRUE)$values
-  r <- if (deriv) qr(Bc)$rank else sum(ev > 1e-10 * max(ev))
-  f <- d %*% t(Bc)
-  Vm <- matrix(Vd, nrow(d))
-  se <- sqrt(pmax(Vm %*% t(.rowKron(Bc)), 0))
-  df <- rep_len(df, nrow(d))
-  inf <- is.infinite(df)
-  crit <- sqrt(ifelse(inf,
-    stats::qchisq(level, r), r * stats::qf(level, r, df)
-  ))
-  if (type == "maxt") {
-    open <- !.periodic(basis)
-    nxt <- if (open) seq_len(nrow(Bc))[-1] else c(seq_len(nrow(Bc))[-1], 1L)
-    cur <- seq_along(nxt)
-    ## angles between neighbouring standardised directions: the length of
-    ## the curve on the unit sphere
-    cosA <- (Vm %*% t(.rowKron(Bc[cur, , drop = FALSE], Bc[nxt, , drop = FALSE]))) /
-      (se[, cur, drop = FALSE] * se[, nxt, drop = FALSE])
-    kappa <- rowSums(acos(pmin(pmax(cosA, -1), 1)), na.rm = TRUE)
-    alpha <- 1 - level
-    tail <- function(cc) {
-      g <- ifelse(inf, exp(-cc^2 / 2), exp(-df / 2 * log1p(cc^2 / df)))
-      kappa / pi * g + open * 2 * stats::pt(-cc, df)
+    df = Inf) {
+    gr <- .centredGram(basis)
+    Bc <- if (deriv) {
+        .evalBasis(basis, tg, deriv)
+    } else {
+        sweep(.evalBasis(basis, tg), 2, gr$m)
     }
-    lo <- stats::qt(1 - alpha / 2, df)
-    hi <- crit
-    for (it in seq_len(60)) {
-      mid <- (lo + hi) / 2
-      big <- (tail(mid) > alpha) %in% TRUE # NA df: an NA band
-      lo[big] <- mid[big]
-      hi[!big] <- mid[!big]
+    K <- ncol(Bc)
+    ev <- eigen(gr$G, symmetric = TRUE, only.values = TRUE)$values
+    r <- if (deriv) qr(Bc)$rank else sum(ev > 1e-10 * max(ev))
+    f <- d %*% t(Bc)
+    Vm <- matrix(Vd, nrow(d))
+    se <- sqrt(pmax(Vm %*% t(.rowKron(Bc)), 0))
+    df <- rep_len(df, nrow(d))
+    inf <- is.infinite(df)
+    crit <- sqrt(ifelse(inf,
+        stats::qchisq(level, r), r * stats::qf(level, r, df)
+    ))
+    if (type == "maxt") {
+        open <- !.periodic(basis)
+        nxt <- if (open) seq_len(nrow(Bc))[-1] else c(seq_len(nrow(Bc))[-1], 1L)
+        cur <- seq_along(nxt)
+        ## angles between neighbouring standardised directions: the length of
+        ## the curve on the unit sphere
+        cosA <- (Vm %*% t(.rowKron(Bc[cur, , drop = FALSE], Bc[nxt, , drop = FALSE]))) /
+            (se[, cur, drop = FALSE] * se[, nxt, drop = FALSE])
+        kappa <- rowSums(acos(pmin(pmax(cosA, -1), 1)), na.rm = TRUE)
+        alpha <- 1 - level
+        tail <- function(cc) {
+            g <- ifelse(inf, exp(-cc^2 / 2), exp(-df / 2 * log1p(cc^2 / df)))
+            kappa / pi * g + open * 2 * stats::pt(-cc, df)
+        }
+        lo <- stats::qt(1 - alpha / 2, df)
+        hi <- crit
+        for (it in seq_len(60)) {
+            mid <- (lo + hi) / 2
+            big <- (tail(mid) > alpha) %in% TRUE # NA df: an NA band
+            lo[big] <- mid[big]
+            hi[!big] <- mid[!big]
+        }
+        crit <- hi
     }
-    crit <- hi
-  }
-  w <- crit * se
-  list(fit = f, lower = f - w, upper = f + w)
+    w <- crit * se
+    list(fit = f, lower = f - w, upper = f + w)
 }
 
 ## M A_j M' for every slice of a J x K x K array A, as two mode products
 ## (two matrix multiplications) instead of a loop over j; returns
 ## J x R x R, symmetrised against rounding.
 .sandwich <- function(A, M) {
-  J <- dim(A)[1]
-  K <- dim(A)[2]
-  R <- nrow(M)
-  X <- aperm(array(matrix(A, J * K, K) %*% t(M), c(J, K, R)), c(1, 3, 2))
-  X <- array(matrix(X, J * R, K) %*% t(M), c(J, R, R))
-  (X + aperm(X, c(1, 3, 2))) / 2
+    J <- dim(A)[1]
+    K <- dim(A)[2]
+    R <- nrow(M)
+    X <- aperm(array(matrix(A, J * K, K) %*% t(M), c(J, K, R)), c(1, 3, 2))
+    X <- array(matrix(X, J * R, K) %*% t(M), c(J, R, R))
+    (X + aperm(X, c(1, 3, 2))) / 2
 }
 
 ## The mash mixture fit with mashr's defaults (normalised prior
@@ -628,97 +628,97 @@
 ## Features whose effects or error covariance are unusable (non-finite,
 ## or not positive definite) get NA.
 .mixFit <- function(Z, V, Ulist, nullweight = 10, null = integer(0),
-                    calibrate = TRUE, nthreads = 1L) {
-  J <- nrow(Z)
-  R <- ncol(Z)
-  S <- matrix(t(apply(V, 3, function(v) sqrt(diag(v)))), J, R)
-  ok <- rowSums(is.finite(Z)) == R & rowSums(is.finite(S)) == R
-  Zo <- Z[ok, , drop = FALSE]
-  So <- S[ok, , drop = FALSE]
-  ## the grid of scales from rotation-invariant sizes (sums over the
-  ## coordinates), so that a shift of the time origin leaves it unchanged
-  s2 <- rowSums(So^2)
-  z2 <- rowSums(Zo^2)
-  gmin <- sqrt(min(s2) / R) / 10
-  gmax <- if (all(z2 <= s2)) 8 * gmin else 2 * sqrt(max(z2 - s2))
-  grid <- sqrt(2)^(-ceiling(log2(gmax / gmin) / log2(sqrt(2))):0) * gmax
-  Ulist <- lapply(Ulist, function(u) u / max(diag(u)))
-  U <- c(list(matrix(0, R, R)), unlist(lapply(grid^2, function(g) {
-    lapply(Ulist, `*`, g)
-  }), recursive = FALSE))
-  U <- array(unlist(U), c(R, R, length(U)))
-  ## index into Ulist of every component (0: the point mass)
-  comp <- c(0L, rep(seq_along(Ulist), length(grid)))
-  Vo <- V[, , ok, drop = FALSE]
-  if (length(comp) > 2000L) {
-    ## more than two groups give thousands of components (375 covariances
-    ## on a grid of 24 scales for four), and mixsqp's cost grows with
-    ## their square (572 min for 31,000 features). EM steps (300) on an
-    ## evenly spaced subset of 4000 features find the components that carry
-    ## weight: the largest that hold 99.9% of it; mixsqp then fits those
-    ## and the null set on all features. (A cut on each weight kept 4400 of
-    ## 9001 on the 31,000 Nagano features, EM's slowly decaying tail.)
-    ## ponytail: a coarser grid or accelerated EM (SQUAREM) if this step
-    ## binds.
-    sub <- unique(round(seq(1, nrow(Zo), length.out = min(nrow(Zo), 4000L))))
-    l <- .mixLoglik(Zo[sub, , drop = FALSE], Vo[, , sub, drop = FALSE], U, nthreads)
-    l <- exp(l - apply(l, 1, max))
-    l <- l[is.finite(rowSums(l)), , drop = FALSE]
-    p <- rep(1 / ncol(l), ncol(l))
-    for (it in seq_len(300L)) {
-      w <- l * rep(p, each = nrow(l))
-      p <- colMeans(w / rowSums(w))
+    calibrate = TRUE, nthreads = 1L) {
+    J <- nrow(Z)
+    R <- ncol(Z)
+    S <- matrix(t(apply(V, 3, function(v) sqrt(diag(v)))), J, R)
+    ok <- rowSums(is.finite(Z)) == R & rowSums(is.finite(S)) == R
+    Zo <- Z[ok, , drop = FALSE]
+    So <- S[ok, , drop = FALSE]
+    ## the grid of scales from rotation-invariant sizes (sums over the
+    ## coordinates), so that a shift of the time origin leaves it unchanged
+    s2 <- rowSums(So^2)
+    z2 <- rowSums(Zo^2)
+    gmin <- sqrt(min(s2) / R) / 10
+    gmax <- if (all(z2 <= s2)) 8 * gmin else 2 * sqrt(max(z2 - s2))
+    grid <- sqrt(2)^(-ceiling(log2(gmax / gmin) / log2(sqrt(2))):0) * gmax
+    Ulist <- lapply(Ulist, function(u) u / max(diag(u)))
+    U <- c(list(matrix(0, R, R)), unlist(lapply(grid^2, function(g) {
+        lapply(Ulist, `*`, g)
+    }), recursive = FALSE))
+    U <- array(unlist(U), c(R, R, length(U)))
+    ## index into Ulist of every component (0: the point mass)
+    comp <- c(0L, rep(seq_along(Ulist), length(grid)))
+    Vo <- V[, , ok, drop = FALSE]
+    if (length(comp) > 2000L) {
+        ## more than two groups give thousands of components (375 covariances
+        ## on a grid of 24 scales for four), and mixsqp's cost grows with
+        ## their square (572 min for 31,000 features). EM steps (300) on an
+        ## evenly spaced subset of 4000 features find the components that carry
+        ## weight: the largest that hold 99.9% of it; mixsqp then fits those
+        ## and the null set on all features. (A cut on each weight kept 4400 of
+        ## 9001 on the 31,000 Nagano features, EM's slowly decaying tail.)
+        ## ponytail: a coarser grid or accelerated EM (SQUAREM) if this step
+        ## binds.
+        sub <- unique(round(seq(1, nrow(Zo), length.out = min(nrow(Zo), 4000L))))
+        l <- .mixLoglik(Zo[sub, , drop = FALSE], Vo[, , sub, drop = FALSE], U, nthreads)
+        l <- exp(l - apply(l, 1, max))
+        l <- l[is.finite(rowSums(l)), , drop = FALSE]
+        p <- rep(1 / ncol(l), ncol(l))
+        for (it in seq_len(300L)) {
+            w <- l * rep(p, each = nrow(l))
+            p <- colMeans(w / rowSums(w))
+        }
+        o <- order(p, decreasing = TRUE)
+        keep <- comp == 0L | comp %in% null
+        keep[o[seq_len(which(cumsum(p[o]) >= 0.999)[1])]] <- TRUE
+        U <- U[, , keep, drop = FALSE]
+        comp <- comp[keep]
     }
-    o <- order(p, decreasing = TRUE)
-    keep <- comp == 0L | comp %in% null
-    keep[o[seq_len(which(cumsum(p[o]) >= 0.999)[1])]] <- TRUE
-    U <- U[, , keep, drop = FALSE]
-    comp <- comp[keep]
-  }
-  ll <- .mixLoglik(Zo, Vo, U, nthreads)
-  mx <- apply(ll, 1, max)
-  ## the null component needs only V_j positive definite
-  use <- is.finite(mx)
-  lik <- exp(ll[use, , drop = FALSE] - mx[use])
-  P <- ncol(lik)
-  ## penalty (nullweight - 1) log(sum of the null weights) as one extra row
-  isNull <- comp == 0L | comp %in% null
-  A <- rbind(as.numeric(isNull), lik)
-  w <- c(nullweight - 1, rep(1, nrow(lik)))
-  ## exact likelihood matrix: the truncated SVD only saves time with
-  ## thousands of components
-  pi <- mixsqp::mixsqp(A[w != 0, , drop = FALSE], w[w != 0], rep(1, P),
-    control = list(verbose = FALSE, eps = 1e-6, numiter.em = 20, tol.svd = 0)
-  )$x
-  pi <- pi / sum(pi)
-  if (calibrate) {
-    ## conservative null weight from Bayes factors (Zhang, Carbonetto and
-    ## Stephens 2026): under the null a Bayes factor has mean 1 whatever
-    ## the prior, so the largest share of features whose sorted Bayes
-    ## factors average below 1 bounds the null weight from below. It
-    ## guards against noise shared across features (a few samples'
-    ## deviations), which pooling over features would otherwise read as
-    ## an effect in many of them.
-    p0 <- sum(pi[isNull])
-    bf <- sort(drop(lik[, !isNull, drop = FALSE] %*% pi[!isNull]) /
-      drop(lik[, isNull, drop = FALSE] %*% pi[isNull]) * p0 / (1 - p0))
-    hit <- which(cumsum(bf) / seq_along(bf) >= 1)
-    pi0 <- if (length(hit)) hit[1] / length(bf) else 1
-    if (pi0 > p0 && p0 < 1) {
-      pi <- ifelse(isNull, pi * pi0 / p0, pi * (1 - pi0) / (1 - p0))
+    ll <- .mixLoglik(Zo, Vo, U, nthreads)
+    mx <- apply(ll, 1, max)
+    ## the null component needs only V_j positive definite
+    use <- is.finite(mx)
+    lik <- exp(ll[use, , drop = FALSE] - mx[use])
+    P <- ncol(lik)
+    ## penalty (nullweight - 1) log(sum of the null weights) as one extra row
+    isNull <- comp == 0L | comp %in% null
+    A <- rbind(as.numeric(isNull), lik)
+    w <- c(nullweight - 1, rep(1, nrow(lik)))
+    ## exact likelihood matrix: the truncated SVD only saves time with
+    ## thousands of components
+    pi <- mixsqp::mixsqp(A[w != 0, , drop = FALSE], w[w != 0], rep(1, P),
+        control = list(verbose = FALSE, eps = 1e-6, numiter.em = 20, tol.svd = 0)
+    )$x
+    pi <- pi / sum(pi)
+    if (calibrate) {
+        ## conservative null weight from Bayes factors (Zhang, Carbonetto and
+        ## Stephens 2026): under the null a Bayes factor has mean 1 whatever
+        ## the prior, so the largest share of features whose sorted Bayes
+        ## factors average below 1 bounds the null weight from below. It
+        ## guards against noise shared across features (a few samples'
+        ## deviations), which pooling over features would otherwise read as
+        ## an effect in many of them.
+        p0 <- sum(pi[isNull])
+        bf <- sort(drop(lik[, !isNull, drop = FALSE] %*% pi[!isNull]) /
+            drop(lik[, isNull, drop = FALSE] %*% pi[isNull]) * p0 / (1 - p0))
+        hit <- which(cumsum(bf) / seq_along(bf) >= 1)
+        pi0 <- if (length(hit)) hit[1] / length(bf) else 1
+        if (pi0 > p0 && p0 < 1) {
+            pi <- ifelse(isNull, pi * pi0 / p0, pi * (1 - pi0) / (1 - p0))
+        }
     }
-  }
-  W <- lik * rep(pi, each = nrow(lik))
-  W <- W / rowSums(W)
-  idx <- which(ok)[use]
-  Zu <- Zo[use, , drop = FALSE]
-  Vu <- Vo[, , use, drop = FALSE]
-  lfdr <- rep(NA_real_, J)
-  lfdr[idx] <- W[, 1]
-  post <- matrix(NA_real_, J, R, dimnames = dimnames(Z))
-  post[idx, ] <- .mixPosteriorMean(Zu, Vu, U, W, nthreads)
-  list(
-    lfdr = lfdr, pi = pi, posteriorMean = post, W = W, idx = idx,
-    comp = comp, U = U, Zu = Zu, Vu = Vu
-  )
+    W <- lik * rep(pi, each = nrow(lik))
+    W <- W / rowSums(W)
+    idx <- which(ok)[use]
+    Zu <- Zo[use, , drop = FALSE]
+    Vu <- Vo[, , use, drop = FALSE]
+    lfdr <- rep(NA_real_, J)
+    lfdr[idx] <- W[, 1]
+    post <- matrix(NA_real_, J, R, dimnames = dimnames(Z))
+    post[idx, ] <- .mixPosteriorMean(Zu, Vu, U, W, nthreads)
+    list(
+        lfdr = lfdr, pi = pi, posteriorMean = post, W = W, idx = idx,
+        comp = comp, U = U, Zu = Zu, Vu = Vu
+    )
 }
