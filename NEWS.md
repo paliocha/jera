@@ -8,6 +8,14 @@
   They are now computed in the package, and agree with those of edgeR 4
   to rounding error (#23).
 
+* `switchIndividuals()` no longer calls `set.seed()`: the bootstrap draws
+  from BiocParallel's random number streams. For p-values that can be
+  reproduced, give the backend a seed, e.g.
+  `BPPARAM = BiocParallel::SerialParam(RNGseed = 1)`; `set.seed()` no
+  longer has an effect on them, and the session's random number stream is
+  left untouched. The p-values differ from those of earlier versions by
+  bootstrap noise.
+
 * DESeq2 moves from Imports to Suggests: `compareCurves(engine = "DESeq2")`
   stops with a message when the package is not installed. Results do not
   change.

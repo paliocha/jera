@@ -42,8 +42,8 @@ test_that("switchIndividuals keeps its size, finds switch features and their sta
         individual = "individual", engine = "limma", method = "test",
         ruv = FALSE, groupVariance = FALSE
     )
-    set.seed(switchSeed + 1L)
-    sw <- switchIndividuals(res, B = 10L)
+    seeded <- function() BiocParallel::SerialParam(RNGseed = switchSeed + 1L)
+    sw <- switchIndividuals(res, B = 10L, BPPARAM = seeded())
     expect_named(sw, c(
         "pSwitch", "qSwitch", "lrt", "nIndividuals", "piOn", "levelDiff",
         "ampOn", "ampOff", "peakOn", "peakOff", "l2"
@@ -65,6 +65,15 @@ test_that("switchIndividuals keeps its size, finds switch features and their sta
     expect_gt(mean(acc), 0.9)
     expect_true(all(sw$levelDiff[s$type == "level"] > 1))
     expect_true(all(sw$ampOn[s$type == "amp"] > sw$ampOff[s$type == "amp"]))
+    ## the bootstrap follows RNGseed and leaves the session's stream where
+    ## it was; the backend does not matter
+    set.seed(99)
+    state <- .Random.seed
+    one <- switchIndividuals(res, B = 3L, BPPARAM = seeded())
+    expect_identical(.Random.seed, state)
+    expect_identical(one$pSwitch, switchIndividuals(res, B = 3L, BPPARAM = seeded())$pSwitch)
+    two <- BiocParallel::SnowParam(2, RNGseed = switchSeed + 1L)
+    expect_identical(one$pSwitch, switchIndividuals(res, B = 3L, BPPARAM = two)$pSwitch)
     ## too few individuals: not tested
     sw2 <- switchIndividuals(res, B = 2L, minIndividuals = 30L)
     expect_true(all(is.na(sw2$pSwitch)))
