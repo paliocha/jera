@@ -712,541 +712,541 @@
 #' @importFrom Rcpp sourceCpp
 #' @export
 compareCurves <- function(
-  se, time = "time", group = "group", batch = NULL,
-  individual = NULL, basis = timeBasis(), method = c("mash", "test"),
-  engine = c("edgeR", "DESeq2", "limma"), assay = 1L, rhythmFDR = 0.05,
-  compareFDR = 0.05, ampCutoff = 0.25, ngrid = 96L,
-  filter = TRUE, ruv = FALSE, trend = FALSE, contrast = NULL,
-  band = c("scheffe", "maxt"), groupVariance = TRUE,
-  individualEffect = c("curve", "level"),
-  BPPARAM = BiocParallel::SerialParam()
+      se, time = "time", group = "group", batch = NULL,
+      individual = NULL, basis = timeBasis(), method = c("mash", "test"),
+      engine = c("edgeR", "DESeq2", "limma"), assay = 1L, rhythmFDR = 0.05,
+      compareFDR = 0.05, ampCutoff = 0.25, ngrid = 96L,
+      filter = TRUE, ruv = FALSE, trend = FALSE, contrast = NULL,
+      band = c("scheffe", "maxt"), groupVariance = TRUE,
+      individualEffect = c("curve", "level"),
+      BPPARAM = BiocParallel::SerialParam()
 ) {
-  method <- match.arg(method)
-  individualEffect <- match.arg(individualEffect)
-  engine <- match.arg(engine)
-  if (engine == "DESeq2" && !requireNamespace("DESeq2", quietly = TRUE)) {
-    stop("engine = \"DESeq2\" needs the DESeq2 package")
-  }
-  band <- match.arg(band)
-  nthreads <- BiocParallel::bpnworkers(BPPARAM)
-  d <- .ccData(se, time, group, batch, contrast, engine, assay)
-  cd <- d$cd
-  tt <- d$tt
-  g <- d$g
-  G <- nlevels(g)
-  id <- .ccIndividual(cd, individual, g, batch)
-  b <- .ccBasis(basis, d$y, tt, g, cd, batch, trend, engine)
-  basis <- b$basis
-  B <- .evalBasis(basis, tt)
-  K <- ncol(B)
-  rd <- .ccRandomDesign(id, g, tt, basis, B, individualEffect)
-  X <- .ccDesign(B, g, cd, batch, trend, tt, basis)
-  keep <- .ccFilter(d$y, X, g, filter, engine)
-  y <- d$y[keep, , drop = FALSE]
-  W <- .ccRuv(y, X, tt, g, cd, batch, ruv, method, engine)
-  X <- cbind(X, W)
-  cn <- .ccContrasts(X, K, G)
-  iA <- cn$iA
-  iB <- cn$iB
-  f <- .ccFit(
-    engine, y, X, g, groupVariance, id, rd$repeated, rd$D, rd$covered,
-    individualEffect, cn$gcols, iA, iB, nthreads
-  )
-  fit <- f$fit
-  fitT <- f$fitT
-  eff <- .curveEffects(
-    basis, .estimable(fit$coef, fit$vcov, iA),
-    .estimable(fit$coef, fit$vcov, iB), ngrid
-  )
-  ## evidence of absence of a group's rhythm, for gain and loss
-  qFlat <- lapply(list(A = iA, B = iB), function(i) {
-    .qvalue(.flatP(fitT, basis, i, ampCutoff, nthreads))
-  })
-  ## the Wald tests that both methods use, and the shares they imply
-  p <- lapply(cn$L, fit$test)
-  prevalence <- .prevalence(p[c("rhythm", "A", "B", "diff")])
-  res <- if (method == "mash") {
-    .ccMash(
-      fit, p, basis, cn$gcols, g, eff, qFlat, ngrid,
-      rhythmFDR, compareFDR, ampCutoff, nthreads
+    method <- match.arg(method)
+    individualEffect <- match.arg(individualEffect)
+    engine <- match.arg(engine)
+    if (engine == "DESeq2" && !requireNamespace("DESeq2", quietly = TRUE)) {
+        stop("engine = \"DESeq2\" needs the DESeq2 package")
+    }
+    band <- match.arg(band)
+    nthreads <- BiocParallel::bpnworkers(BPPARAM)
+    d <- .ccData(se, time, group, batch, contrast, engine, assay)
+    cd <- d$cd
+    tt <- d$tt
+    g <- d$g
+    G <- nlevels(g)
+    id <- .ccIndividual(cd, individual, g, batch)
+    b <- .ccBasis(basis, d$y, tt, g, cd, batch, trend, engine)
+    basis <- b$basis
+    B <- .evalBasis(basis, tt)
+    K <- ncol(B)
+    rd <- .ccRandomDesign(id, g, tt, basis, B, individualEffect)
+    X <- .ccDesign(B, g, cd, batch, trend, tt, basis)
+    keep <- .ccFilter(d$y, X, g, filter, engine)
+    y <- d$y[keep, , drop = FALSE]
+    W <- .ccRuv(y, X, tt, g, cd, batch, ruv, method, engine)
+    X <- cbind(X, W)
+    cn <- .ccContrasts(X, K, G)
+    iA <- cn$iA
+    iB <- cn$iB
+    f <- .ccFit(
+        engine, y, X, g, groupVariance, id, rd$repeated, rd$D, rd$covered,
+        individualEffect, cn$gcols, iA, iB, nthreads
     )
-  } else {
-    .ccTest(
-      fit, fitT, f$random, p, cn$L, cn$I, basis, cn$gcols, iA, iB, G, eff,
-      qFlat, band, ngrid, rhythmFDR, compareFDR, ampCutoff, nthreads
+    fit <- f$fit
+    fitT <- f$fitT
+    eff <- .curveEffects(
+        basis, .estimable(fit$coef, fit$vcov, iA),
+        .estimable(fit$coef, fit$vcov, iB), ngrid
     )
-  }
-  res <- .ccComponents(res, fit, basis, iA, iB, cn$I)
-  .ccAssemble(
-    se, res, eff, fit, f$random, keep, basis, tt, g, id, X, W, b$harmonics,
-    d$contrast, cn$gcols, rd$gr, method, engine, band, ampCutoff,
-    individualEffect, prevalence
-  )
+    ## evidence of absence of a group's rhythm, for gain and loss
+    qFlat <- lapply(list(A = iA, B = iB), function(i) {
+        .qvalue(.flatP(fitT, basis, i, ampCutoff, nthreads))
+    })
+    ## the Wald tests that both methods use, and the shares they imply
+    p <- lapply(cn$L, fit$test)
+    prevalence <- .prevalence(p[c("rhythm", "A", "B", "diff")])
+    res <- if (method == "mash") {
+        .ccMash(
+            fit, p, basis, cn$gcols, g, eff, qFlat, ngrid,
+            rhythmFDR, compareFDR, ampCutoff, nthreads
+        )
+    } else {
+        .ccTest(
+            fit, fitT, f$random, p, cn$L, cn$I, basis, cn$gcols, iA, iB, G, eff,
+            qFlat, band, ngrid, rhythmFDR, compareFDR, ampCutoff, nthreads
+        )
+    }
+    res <- .ccComponents(res, fit, basis, iA, iB, cn$I)
+    .ccAssemble(
+        se, res, eff, fit, f$random, keep, basis, tt, g, id, X, W, b$harmonics,
+        d$contrast, cn$gcols, rd$gr, method, engine, band, ampCutoff,
+        individualEffect, prevalence
+    )
 }
 
 ## The steps of compareCurves(), in the order they run.
 
 ## The assay, time and groups, checked; the contrast pair first.
 .ccData <- function(se, time, group, batch, contrast, engine, assay) {
-  if (!methods::is(se, "SummarizedExperiment")) {
-    stop("'se' must be a SummarizedExperiment")
-  }
-  cd <- SummarizedExperiment::colData(se)
-  y <- as.matrix(SummarizedExperiment::assay(se, assay))
-  tt <- cd[[time]]
-  g <- factor(cd[[group]])
-  if (!is.numeric(tt) || anyNA(tt)) {
-    stop("colData column '", time, "' must be numeric without NAs")
-  }
-  if (nlevels(g) < 2L || anyNA(g)) {
-    stop("colData column '", group, "' must have two or more levels")
-  }
-  for (v in batch) {
-    if (is.null(cd[[v]]) || anyNA(cd[[v]])) {
-      stop("colData column '", v, "' must exist without NAs")
+    if (!methods::is(se, "SummarizedExperiment")) {
+        stop("'se' must be a SummarizedExperiment")
     }
-  }
-  contrast <- contrast %||% levels(g)[1:2]
-  if (length(contrast) != 2L || !all(contrast %in% levels(g)) ||
-    contrast[1] == contrast[2]) {
-    stop("'contrast' must name two different levels of '", group, "'")
-  }
-  ## the contrast pair first: its columns keep the two-group layout
-  g <- factor(g, c(contrast, setdiff(levels(g), contrast)))
-  if (engine == "limma") {
-    if (!is.numeric(y) || any(is.infinite(y))) {
-      stop("the assay must contain finite log-scale values or NA")
+    cd <- SummarizedExperiment::colData(se)
+    y <- as.matrix(SummarizedExperiment::assay(se, assay))
+    tt <- cd[[time]]
+    g <- factor(cd[[group]])
+    if (!is.numeric(tt) || anyNA(tt)) {
+        stop("colData column '", time, "' must be numeric without NAs")
     }
-  } else if (anyNA(y) || any(y < 0) || any(y != round(y))) {
-    stop("the assay must contain non-negative integer counts")
-  }
-  list(cd = cd, y = y, tt = tt, g = g, contrast = contrast)
+    if (nlevels(g) < 2L || anyNA(g)) {
+        stop("colData column '", group, "' must have two or more levels")
+    }
+    for (v in batch) {
+        if (is.null(cd[[v]]) || anyNA(cd[[v]])) {
+            stop("colData column '", v, "' must exist without NAs")
+        }
+    }
+    contrast <- contrast %||% levels(g)[1:2]
+    if (length(contrast) != 2L || !all(contrast %in% levels(g)) ||
+        contrast[1] == contrast[2]) {
+        stop("'contrast' must name two different levels of '", group, "'")
+    }
+    ## the contrast pair first: its columns keep the two-group layout
+    g <- factor(g, c(contrast, setdiff(levels(g), contrast)))
+    if (engine == "limma") {
+        if (!is.numeric(y) || any(is.infinite(y))) {
+            stop("the assay must contain finite log-scale values or NA")
+        }
+    } else if (anyNA(y) || any(y < 0) || any(y != round(y))) {
+        stop("the assay must contain non-negative integer counts")
+    }
+    list(cd = cd, y = y, tt = tt, g = g, contrast = contrast)
 }
 
 ## The individuals as a factor nested in the groups, or NULL.
 .ccIndividual <- function(cd, individual, g, batch) {
-  id <- NULL
-  if (!is.null(individual)) {
-    if (is.null(cd[[individual]]) || anyNA(cd[[individual]])) {
-      stop("colData column '", individual, "' must exist without NAs")
+    id <- NULL
+    if (!is.null(individual)) {
+        if (is.null(cd[[individual]]) || anyNA(cd[[individual]])) {
+            stop("colData column '", individual, "' must exist without NAs")
+        }
+        id <- factor(cd[[individual]])
+        if (any(rowSums(table(id, g) > 0) > 1)) {
+            stop("individuals must be nested in the groups")
+        }
+        for (v in batch) {
+            if (!is.numeric(cd[[v]]) && nlevels(id) == nlevels(factor(cd[[v]])) &&
+                nlevels(interaction(id, cd[[v]], drop = TRUE)) == nlevels(id)) {
+                stop("'batch' must not be the same factor as 'individual'")
+            }
+        }
+        if (nlevels(id) < 3L) {
+            stop("random individual curves need at least three individuals")
+        }
     }
-    id <- factor(cd[[individual]])
-    if (any(rowSums(table(id, g) > 0) > 1)) {
-      stop("individuals must be nested in the groups")
-    }
-    for (v in batch) {
-      if (!is.numeric(cd[[v]]) && nlevels(id) == nlevels(factor(cd[[v]])) &&
-        nlevels(interaction(id, cd[[v]], drop = TRUE)) == nlevels(id)) {
-        stop("'batch' must not be the same factor as 'individual'")
-      }
-    }
-    if (nlevels(id) < 3L) {
-      stop("random individual curves need at least three individuals")
-    }
-  }
-  id
+    id
 }
 
 ## The basis with its range set and, for K = "auto", its harmonics chosen.
 .ccBasis <- function(basis, y, tt, g, cd, batch, trend, engine) {
-  if (is.null(basis$range)) {
-    basis$range <- range(tt)
-  }
-  harmonics <- NULL
-  if (isTRUE(basis$auto) && basis$type == "fourier") {
-    ## on expressed features, log scale
-    La <- if (engine == "limma") {
-      y[rowSums(is.na(y)) == 0, , drop = FALSE]
-    } else {
-      d <- edgeR::DGEList(y[edgeR::filterByExpr(y, group = g), , drop = FALSE])
-      edgeR::cpm(edgeR::normLibSizes(d), log = TRUE, prior.count = 2)
+    if (is.null(basis$range)) {
+        basis$range <- range(tt)
     }
-    Xb <- .batchCols(cd, batch)
-    if (trend) Xb <- cbind(Xb, .trendCols(tt, g))
-    basis$K <- .autoHarmonics(basis, La, tt, g, Xb)
-    harmonics <- list(K = as.integer(basis$K), share = attr(basis$K, "share"))
-    basis$K <- as.integer(basis$K)
-  }
-  list(basis = basis, harmonics = harmonics)
+    harmonics <- NULL
+    if (isTRUE(basis$auto) && basis$type == "fourier") {
+        ## on expressed features, log scale
+        La <- if (engine == "limma") {
+            y[rowSums(is.na(y)) == 0, , drop = FALSE]
+        } else {
+            d <- edgeR::DGEList(y[edgeR::filterByExpr(y, group = g), , drop = FALSE])
+            edgeR::cpm(edgeR::normLibSizes(d), log = TRUE, prior.count = 2)
+        }
+        Xb <- .batchCols(cd, batch)
+        if (trend) Xb <- cbind(Xb, .trendCols(tt, g))
+        basis$K <- .autoHarmonics(basis, La, tt, g, Xb)
+        harmonics <- list(K = as.integer(basis$K), share = attr(basis$K, "share"))
+        basis$K <- as.integer(basis$K)
+    }
+    list(basis = basis, harmonics = harmonics)
 }
 
 ## The random part of repeatedly sampled individuals: its design D, the
 ## individuals sampled over the whole course and the centred Gram matrix.
 .ccRandomDesign <- function(id, g, tt, basis, B, individualEffect) {
-  D <- covered <- gr <- NULL
-  repeated <- !is.null(id) && any(tabulate(id) >= 2L)
-  if (repeated && individualEffect == "level") {
-    ## a random level only: every individual with a sample has one, after
-    ## the fitted group curves are removed from its samples
-    D <- matrix(1, length(tt), 1L)
-    covered <- TRUE
-    nOwn <- tapply(rep(TRUE, nlevels(id)), g[match(levels(id), id)], sum)
-    if (sum(pmax(nOwn - 1L, 0L)) < 1L) {
-      stop("a random level per individual needs two individuals in a group")
+    D <- covered <- gr <- NULL
+    repeated <- !is.null(id) && any(tabulate(id) >= 2L)
+    if (repeated && individualEffect == "level") {
+        ## a random level only: every individual with a sample has one, after
+        ## the fitted group curves are removed from its samples
+        D <- matrix(1, length(tt), 1L)
+        covered <- TRUE
+        nOwn <- tapply(rep(TRUE, nlevels(id)), g[match(levels(id), id)], sum)
+        if (sum(pmax(nOwn - 1L, 0L)) < 1L) {
+            stop("a random level per individual needs two individuals in a group")
+        }
+    } else if (repeated) {
+        ## once K is known: the individuals with their own curve
+        gr <- .centredGram(basis)
+        D <- cbind(1, B %*% gr$Ghi)
+        covered <- .coverage(tt, id, basis)
+        if (!all(covered)) {
+            warning(sprintf(
+                "individuals %s were not sampled over part of the time course (a gap more than twice that of the median individual, or more than half the course): they add to the between-individual variance only where they were sampled, and calls that rest on that part of the course need care",
+                paste(levels(id)[!covered], collapse = ", ")
+            ), call. = FALSE)
+        }
+        own <- covered & vapply(levels(id), function(i) {
+            qr(D[id == i, , drop = FALSE])$rank == ncol(D)
+        }, TRUE)
+        nOwn <- tapply(own, g[match(levels(id), id)], sum)
+        dfB <- sum(pmax(nOwn - 1L, 0L))
+        counts <- paste(names(nOwn), nOwn, sep = ": ", collapse = ", ")
+        if (dfB < 1L) {
+            stop(sprintf(
+                "random individual curves need two individuals with their own curve (sampled over the whole course at %d or more distinct times) in a group; there are %s",
+                ncol(D), counts
+            ))
+        }
+        if (any(nOwn < 2L) || dfB < 2L) {
+            warning(sprintf(
+                "the between-individual variance rests on %d degree(s) of freedom (individuals with their own curve: %s) and is pooled over the groups: the tests are anti-conservative where it differs between the groups; check with permuteIndividuals(random = TRUE)",
+                dfB, counts
+            ), call. = FALSE)
+        }
     }
-  } else if (repeated) {
-    ## once K is known: the individuals with their own curve
-    gr <- .centredGram(basis)
-    D <- cbind(1, B %*% gr$Ghi)
-    covered <- .coverage(tt, id, basis)
-    if (!all(covered)) {
-      warning(sprintf(
-        "individuals %s were not sampled over part of the time course (a gap more than twice that of the median individual, or more than half the course): they add to the between-individual variance only where they were sampled, and calls that rest on that part of the course need care",
-        paste(levels(id)[!covered], collapse = ", ")
-      ), call. = FALSE)
-    }
-    own <- covered & vapply(levels(id), function(i) {
-      qr(D[id == i, , drop = FALSE])$rank == ncol(D)
-    }, TRUE)
-    nOwn <- tapply(own, g[match(levels(id), id)], sum)
-    dfB <- sum(pmax(nOwn - 1L, 0L))
-    counts <- paste(names(nOwn), nOwn, sep = ": ", collapse = ", ")
-    if (dfB < 1L) {
-      stop(sprintf(
-        "random individual curves need two individuals with their own curve (sampled over the whole course at %d or more distinct times) in a group; there are %s",
-        ncol(D), counts
-      ))
-    }
-    if (any(nOwn < 2L) || dfB < 2L) {
-      warning(sprintf(
-        "the between-individual variance rests on %d degree(s) of freedom (individuals with their own curve: %s) and is pooled over the groups: the tests are anti-conservative where it differs between the groups; check with permuteIndividuals(random = TRUE)",
-        dfB, counts
-      ), call. = FALSE)
-    }
-  }
-  list(repeated = repeated, D = D, covered = covered, gr = gr)
+    list(repeated = repeated, D = D, covered = covered, gr = gr)
 }
 
 ## The design: level and curve per group, batch, trend (no RUV columns).
 .ccDesign <- function(B, g, cd, batch, trend, tt, basis) {
-  K <- ncol(B)
-  G <- nlevels(g)
-  inG <- vapply(levels(g), function(l) as.numeric(g == l), numeric(length(g)))
-  X <- cbind(Intercept = 1, group = inG[, 2], B * inG[, 1], B * inG[, 2])
-  colnames(X)[2 + seq_len(2 * K)] <-
-    paste0(rep(c("A_", "B_"), each = K), colnames(B))
-  ## further groups after the pair: level and curve
-  for (k in seq_len(G)[-(1:2)]) {
-    Xk <- cbind(inG[, k], B * inG[, k])
-    colnames(Xk) <- make.names(paste0(
-      c("group_", rep("g_", K)), levels(g)[k], c("", paste0("_", colnames(B)))
-    ))
-    X <- cbind(X, Xk)
-  }
-  if (!is.null(batch)) {
-    Xb <- .batchCols(cd, batch)
-    X <- cbind(X, Xb)
-    ## a batch nested in the groups (e.g. individuals sampled at every
-    ## time) shares one contrast per group with the group effect: drop the
-    ## batch columns that the others already span
-    q <- qr(X)
-    dep <- q$pivot[-seq_len(q$rank)]
-    dep <- dep[dep > ncol(X) - ncol(Xb)]
-    if (length(dep)) X <- X[, -dep, drop = FALSE]
-  }
-  ## a linear drift per group, as a nuisance: over a cycle or two in free
-  ## running conditions (LL, DD) a drift otherwise reads as a rhythm
-  if (trend && basis$type == "bspline") {
-    stop("trend = TRUE is redundant with a B-spline basis, whose curves already contain linear drifts")
-  }
-  if (trend) X <- cbind(X, .trendCols(tt, g))
-  if (qr(X)$rank < ncol(X)) {
-    stop("design is not of full rank: lower K/df or check 'batch'")
-  }
-  X
+    K <- ncol(B)
+    G <- nlevels(g)
+    inG <- vapply(levels(g), function(l) as.numeric(g == l), numeric(length(g)))
+    X <- cbind(Intercept = 1, group = inG[, 2], B * inG[, 1], B * inG[, 2])
+    colnames(X)[2 + seq_len(2 * K)] <-
+        paste0(rep(c("A_", "B_"), each = K), colnames(B))
+    ## further groups after the pair: level and curve
+    for (k in seq_len(G)[-(1:2)]) {
+        Xk <- cbind(inG[, k], B * inG[, k])
+        colnames(Xk) <- make.names(paste0(
+            c("group_", rep("g_", K)), levels(g)[k], c("", paste0("_", colnames(B)))
+        ))
+        X <- cbind(X, Xk)
+    }
+    if (!is.null(batch)) {
+        Xb <- .batchCols(cd, batch)
+        X <- cbind(X, Xb)
+        ## a batch nested in the groups (e.g. individuals sampled at every
+        ## time) shares one contrast per group with the group effect: drop the
+        ## batch columns that the others already span
+        q <- qr(X)
+        dep <- q$pivot[-seq_len(q$rank)]
+        dep <- dep[dep > ncol(X) - ncol(Xb)]
+        if (length(dep)) X <- X[, -dep, drop = FALSE]
+    }
+    ## a linear drift per group, as a nuisance: over a cycle or two in free
+    ## running conditions (LL, DD) a drift otherwise reads as a rhythm
+    if (trend && basis$type == "bspline") {
+        stop("trend = TRUE is redundant with a B-spline basis, whose curves already contain linear drifts")
+    }
+    if (trend) X <- cbind(X, .trendCols(tt, g))
+    if (qr(X)$rank < ncol(X)) {
+        stop("design is not of full rank: lower K/df or check 'batch'")
+    }
+    X
 }
 
 ## The features that are kept.
 .ccFilter <- function(y, X, g, filter, engine) {
-  own <- !is.logical(filter) || length(filter) != 1L
-  if (own && (!is.logical(filter) || length(filter) != nrow(y) || anyNA(filter))) {
-    stop("'filter' must be TRUE, FALSE or a logical vector with one value per feature")
-  }
-  keep <- if (own) {
-    filter & (if (engine == "limma") rowSums(!is.na(y)) > 0 else rowSums(y) > 0)
-  } else if (engine == "limma") {
-    rowSums(!is.na(y)) > 0
-  } else if (filter) {
-    ## and counts in at least half the samples of every group that has
-    ## any: sparser groups give near-separated coefficients and
-    ## anti-conservative tests (a group without counts is not expressed)
-    nz <- matrix(vapply(levels(g), function(l) {
-      rowMeans(y[, g == l, drop = FALSE] > 0)
-    }, numeric(nrow(y))), nrow(y))
-    edgeR::filterByExpr(y, design = X) & rowSums(nz > 0 & nz < 0.5) == 0
-  } else {
-    rowSums(y) > 0
-  }
-  if (!own && !filter && !all(keep)) {
-    stop("remove features with zero counts (limma: no values) in all samples")
-  }
-  if (!any(keep)) stop("no feature passes the filter: too few counts")
-  keep
+    own <- !is.logical(filter) || length(filter) != 1L
+    if (own && (!is.logical(filter) || length(filter) != nrow(y) || anyNA(filter))) {
+        stop("'filter' must be TRUE, FALSE or a logical vector with one value per feature")
+    }
+    keep <- if (own) {
+        filter & (if (engine == "limma") rowSums(!is.na(y)) > 0 else rowSums(y) > 0)
+    } else if (engine == "limma") {
+        rowSums(!is.na(y)) > 0
+    } else if (filter) {
+        ## and counts in at least half the samples of every group that has
+        ## any: sparser groups give near-separated coefficients and
+        ## anti-conservative tests (a group without counts is not expressed)
+        nz <- matrix(vapply(levels(g), function(l) {
+            rowMeans(y[, g == l, drop = FALSE] > 0)
+        }, numeric(nrow(y))), nrow(y))
+        edgeR::filterByExpr(y, design = X) & rowSums(nz > 0 & nz < 0.5) == 0
+    } else {
+        rowSums(y) > 0
+    }
+    if (!own && !filter && !all(keep)) {
+        stop("remove features with zero counts (limma: no values) in all samples")
+    }
+    if (!any(keep)) stop("no feature passes the filter: too few counts")
+    keep
 }
 
 ## The RUV factors, with their attributes.
 .ccRuv <- function(y, X, tt, g, cd, batch, ruv, method, engine) {
-  ## hidden factors shared by a few samples, from the replicate sets
-  W <- .ruvFactors(
-    if (engine == "limma") {
-      y[rowSums(is.na(y)) == 0, , drop = FALSE]
-    } else {
-      edgeR::cpm(edgeR::normLibSizes(edgeR::DGEList(y)), log = TRUE, prior.count = 2)
-    },
-    do.call(paste, c(list(tt, g), lapply(batch, function(v) if (!is.numeric(cd[[v]])) cd[[v]]))), X,
-    k = if (isFALSE(ruv) || (identical(ruv, "auto") && method != "mash")) 0L else ruv
-  )
-  if (identical(ruv, "auto") && method != "mash") {
-    attr(W, "why") <- "ruv = \"auto\" is used with method = \"mash\" only"
-  }
-  W
+    ## hidden factors shared by a few samples, from the replicate sets
+    W <- .ruvFactors(
+        if (engine == "limma") {
+            y[rowSums(is.na(y)) == 0, , drop = FALSE]
+        } else {
+            edgeR::cpm(edgeR::normLibSizes(edgeR::DGEList(y)), log = TRUE, prior.count = 2)
+        },
+        do.call(paste, c(list(tt, g), lapply(batch, function(v) if (!is.numeric(cd[[v]])) cd[[v]]))), X,
+        k = if (isFALSE(ruv) || (identical(ruv, "auto") && method != "mash")) 0L else ruv
+    )
+    if (identical(ruv, "auto") && method != "mash") {
+        attr(W, "why") <- "ruv = \"auto\" is used with method = \"mash\" only"
+    }
+    W
 }
 
 ## Columns of the groups in the design with its RUV columns, and the
 ## contrasts of the tests.
 .ccContrasts <- function(X, K, G) {
-  I <- diag(ncol(X))
-  iA <- 2 + seq_len(K)
-  iB <- iA + K
-  ## columns of every group's level (NA: the reference) and curve
-  lvl <- c(NA, 2L, 2L + 2L * K + (seq_len(G)[-(1:2)] - 3L) * (K + 1L) + 1L)
-  gcols <- list(
-    level = lvl,
-    basis = c(list(iA, iB), lapply(lvl[-(1:2)], function(l) l + seq_len(K)))
-  )
-  L <- list(
-    rhythm = I[, c(iA, iB)], A = I[, iA, drop = FALSE],
-    B = I[, iB, drop = FALSE],
-    diff = I[, iB, drop = FALSE] - I[, iA, drop = FALSE],
-    level = I[, 2, drop = FALSE]
-  )
-  list(I = I, iA = iA, iB = iB, gcols = gcols, L = L)
+    I <- diag(ncol(X))
+    iA <- 2 + seq_len(K)
+    iB <- iA + K
+    ## columns of every group's level (NA: the reference) and curve
+    lvl <- c(NA, 2L, 2L + 2L * K + (seq_len(G)[-(1:2)] - 3L) * (K + 1L) + 1L)
+    gcols <- list(
+        level = lvl,
+        basis = c(list(iA, iB), lapply(lvl[-(1:2)], function(l) l + seq_len(K)))
+    )
+    L <- list(
+        rhythm = I[, c(iA, iB)], A = I[, iA, drop = FALSE],
+        B = I[, iB, drop = FALSE],
+        diff = I[, iB, drop = FALSE] - I[, iA, drop = FALSE],
+        level = I[, 2, drop = FALSE]
+    )
+    list(I = I, iA = iA, iB = iB, gcols = gcols, L = L)
 }
 
 ## The fit, with random individual curves or levels when sampled repeatedly.
 .ccFit <- function(engine, y, X, g, groupVariance, id, repeated, D, covered,
-                   individualEffect, gcols, iA, iB, nthreads) {
-  fit <- .engine(engine, y, X, nthreads, g, groupVariance && engine != "DESeq2")
-  random <- NULL
-  if (!is.null(id)) {
-    if (!repeated) {
-      random <- list(why = "no repeated individuals")
-    } else {
-      nuis <- grep("^(batch|trend)", colnames(X))
-      ## a random level: the individuals' levels around the fitted curves
-      if (individualEffect == "level") nuis <- c(nuis, unlist(gcols$basis))
-      fit <- .randomCurves(fit, X, D, id, g, nuis, nthreads, covered, c(iA, iB))
-      fit$random$effect <- individualEffect
-      random <- fit$random
+    individualEffect, gcols, iA, iB, nthreads) {
+    fit <- .engine(engine, y, X, nthreads, g, groupVariance && engine != "DESeq2")
+    random <- NULL
+    if (!is.null(id)) {
+        if (!repeated) {
+            random <- list(why = "no repeated individuals")
+        } else {
+            nuis <- grep("^(batch|trend)", colnames(X))
+            ## a random level: the individuals' levels around the fitted curves
+            if (individualEffect == "level") nuis <- c(nuis, unlist(gcols$basis))
+            fit <- .randomCurves(fit, X, D, id, g, nuis, nthreads, covered, c(iA, iB))
+            fit$random$effect <- individualEffect
+            random <- fit$random
+        }
     }
-  }
-  ## the estimated random-curve variance makes estimates t-distributed with
-  ## few degrees of freedom: the equivalence tests, which assume normal
-  ## estimates, use the variance of a t distribution (approximate). The
-  ## bands take t critical values instead (.changeBand, df), on the
-  ## covariance as fitted
-  fitT <- fit
-  if (!is.null(random$tau2)) {
-    fitT$vcov <- fit$vcov * (fit$df / pmax(fit$df - 2, 1))
-  }
-  list(fit = fit, random = random, fitT = fitT)
+    ## the estimated random-curve variance makes estimates t-distributed with
+    ## few degrees of freedom: the equivalence tests, which assume normal
+    ## estimates, use the variance of a t distribution (approximate). The
+    ## bands take t critical values instead (.changeBand, df), on the
+    ## covariance as fitted
+    fitT <- fit
+    if (!is.null(random$tau2)) {
+        fitT$vcov <- fit$vcov * (fit$df / pmax(fit$df - 2, 1))
+    }
+    list(fit = fit, random = random, fitT = fitT)
 }
 
 ## method = "mash": the table of calls, with timeDiff and the mash
 ## results as attributes.
 .ccMash <- function(fit, p, basis, gcols, g, eff, qFlat, ngrid, rhythmFDR,
-                    compareFDR, ampCutoff, nthreads) {
-  G <- nlevels(g)
-  ms <- .mashJoint(fit, basis, gcols$basis, ngrid, nthreads, levels(g), ampCutoff)
-  r <- .byMash(
-    ms$prob, p, eff, rhythmFDR, compareFDR, ampCutoff,
-    qFlat, fit$absent, ms$null
-  )
-  if (G > 2L) {
-    ## any difference among all groups, and the most probable pattern
-    r$qDiffAny <- .lfdrQ(ms$any$lfdr, ms$any$null)
-    pat <- ms$mash$patterns
-    r$pattern <- factor(colnames(pat)[max.col(pat, ties.method = "first")], colnames(pat))
-  }
-  r$l2Shrunk <- ms$l2Shrunk
-  ## when the curves differ: the time over which the change credibly
-  ## exceeds ampCutoff in size (Bayesian FDR over the times)
-  r$lfsrMin <- apply(ms$lfsr, 1, min)
-  ## (Bayesian FDR over the times: the largest set of grid times whose mean
-  ## posterior probability of |change| <= ampCutoff is at most compareFDR,
-  ## Morris et al. 2008)
-  cred <- t(apply(1 - ms$mash$exceed, 1, .lfdrQ)) < compareFDR
-  ch <- .changeHours(basis, ms$tg, cred, ms$dGrid, r$category)
-  r$hoursDiff <- ch$hoursDiff
-  attr(r, "timeDiff") <- ch$timeDiff
-  attr(r, "mash") <- ms$mash
-  r
+    compareFDR, ampCutoff, nthreads) {
+    G <- nlevels(g)
+    ms <- .mashJoint(fit, basis, gcols$basis, ngrid, nthreads, levels(g), ampCutoff)
+    r <- .byMash(
+        ms$prob, p, eff, rhythmFDR, compareFDR, ampCutoff,
+        qFlat, fit$absent, ms$null
+    )
+    if (G > 2L) {
+        ## any difference among all groups, and the most probable pattern
+        r$qDiffAny <- .lfdrQ(ms$any$lfdr, ms$any$null)
+        pat <- ms$mash$patterns
+        r$pattern <- factor(colnames(pat)[max.col(pat, ties.method = "first")], colnames(pat))
+    }
+    r$l2Shrunk <- ms$l2Shrunk
+    ## when the curves differ: the time over which the change credibly
+    ## exceeds ampCutoff in size (Bayesian FDR over the times)
+    r$lfsrMin <- apply(ms$lfsr, 1, min)
+    ## (Bayesian FDR over the times: the largest set of grid times whose mean
+    ## posterior probability of |change| <= ampCutoff is at most compareFDR,
+    ## Morris et al. 2008)
+    cred <- t(apply(1 - ms$mash$exceed, 1, .lfdrQ)) < compareFDR
+    ch <- .changeHours(basis, ms$tg, cred, ms$dGrid, r$category)
+    r$hoursDiff <- ch$hoursDiff
+    attr(r, "timeDiff") <- ch$timeDiff
+    attr(r, "mash") <- ms$mash
+    r
 }
 
 ## method = "test": the table of calls, with timeDiff and bandSelect as
 ## attributes.
 .ccTest <- function(fit, fitT, random, p, L, I, basis, gcols, iA, iB, G, eff,
-                    qFlat, band, ngrid, rhythmFDR, compareFDR, ampCutoff,
-                    nthreads) {
-  dc <- .diffCoords(fitT, basis, iA, iB)
-  r <- .byTest(fit, p, L, eff, rhythmFDR, compareFDR, ampCutoff, qFlat,
-    ## negligible change: L2 norm below that of a cosine of amplitude
-    ## ampCutoff
-    pEquiv = .equivP(
-      dc$Z, aperm(dc$Vz, c(2, 3, 1)), ampCutoff^2 / 2,
-      nthreads
+    qFlat, band, ngrid, rhythmFDR, compareFDR, ampCutoff,
+    nthreads) {
+    dc <- .diffCoords(fitT, basis, iA, iB)
+    r <- .byTest(fit, p, L, eff, rhythmFDR, compareFDR, ampCutoff, qFlat,
+        ## negligible change: L2 norm below that of a cosine of amplitude
+        ## ampCutoff
+        pEquiv = .equivP(
+            dc$Z, aperm(dc$Vz, c(2, 3, 1)), ampCutoff^2 / 2,
+            nthreads
+        )
     )
-  )
-  ## when the curves differ: the time over which the simultaneous band
-  ## of the change curve excludes [-ampCutoff, ampCutoff]
-  ## at the false coverage rate adjusted level of the R DiffR features
-  ## selected among m (Benjamini and Yekutieli 2005)
-  dr <- r$category %in% c("change", "gain", "loss")
-  sel <- max(sum(dr), 1) / nrow(r)
-  tg <- .grid(basis, ngrid)
-  ## t critical values with the df of the Wald tests, so not also the
-  ## inflated covariance of the equivalence tests
-  dcB <- if (is.null(random$tau2)) dc else .diffCoords(fit, basis, iA, iB)
-  bd <- .changeBand(basis, dcB$d, dcB$Vd, tg, 1 - compareFDR * sel,
-    type = band, df = fit$df %||% Inf
-  )
-  ch <- .changeHours(
-    basis, tg, bd$lower > ampCutoff | bd$upper < -ampCutoff,
-    (bd$lower > ampCutoff) - (bd$upper < -ampCutoff), r$category
-  )
-  r$hoursDiff <- ch$hoursDiff
-  ## the band is per feature: only DiffR features (FDR over features) count
-  r$hoursDiff[!dr] <- 0
-  attr(r, "timeDiff") <- ch$timeDiff
-  attr(r, "bandSelect") <- sel
-  if (G > 2L) {
-    ## any difference among all groups: every curve against the reference
-    r$pDiffAny <- fit$test(do.call(cbind, lapply(gcols$basis[-1], function(i) I[, i] - I[, iA])))
-    r$qDiffAny <- .qvalue(r$pDiffAny)
-  }
-  r
+    ## when the curves differ: the time over which the simultaneous band
+    ## of the change curve excludes [-ampCutoff, ampCutoff]
+    ## at the false coverage rate adjusted level of the R DiffR features
+    ## selected among m (Benjamini and Yekutieli 2005)
+    dr <- r$category %in% c("change", "gain", "loss")
+    sel <- max(sum(dr), 1) / nrow(r)
+    tg <- .grid(basis, ngrid)
+    ## t critical values with the df of the Wald tests, so not also the
+    ## inflated covariance of the equivalence tests
+    dcB <- if (is.null(random$tau2)) dc else .diffCoords(fit, basis, iA, iB)
+    bd <- .changeBand(basis, dcB$d, dcB$Vd, tg, 1 - compareFDR * sel,
+        type = band, df = fit$df %||% Inf
+    )
+    ch <- .changeHours(
+        basis, tg, bd$lower > ampCutoff | bd$upper < -ampCutoff,
+        (bd$lower > ampCutoff) - (bd$upper < -ampCutoff), r$category
+    )
+    r$hoursDiff <- ch$hoursDiff
+    ## the band is per feature: only DiffR features (FDR over features) count
+    r$hoursDiff[!dr] <- 0
+    attr(r, "timeDiff") <- ch$timeDiff
+    attr(r, "bandSelect") <- sel
+    if (G > 2L) {
+        ## any difference among all groups: every curve against the reference
+        r$pDiffAny <- fit$test(do.call(cbind, lapply(gcols$basis[-1], function(i) I[, i] - I[, iA])))
+        r$qDiffAny <- .qvalue(r$pDiffAny)
+    }
+    r
 }
 
 ## The tests of each period's component, for a basis of several periods.
 .ccComponents <- function(res, fit, basis, iA, iB, I) {
-  if (.multiPeriod(basis)) {
-    ## each period's component: rhythm per group and difference (Wald or
-    ## F-test of its coefficients), q-values of the difference
-    cp <- .components(basis)
-    for (k in seq_along(cp)) {
-      jA <- iA[cp[[k]]]
-      jB <- iB[cp[[k]]]
-      s <- paste0("_", names(cp)[k])
-      res[[paste0("pA", s)]] <- fit$test(I[, jA, drop = FALSE])
-      res[[paste0("pB", s)]] <- fit$test(I[, jB, drop = FALSE])
-      res[[paste0("pDiff", s)]] <- fit$test(I[, jB, drop = FALSE] - I[, jA, drop = FALSE])
-      res[[paste0("qDiff", s)]] <- as.vector(.qvalue(res[[paste0("pDiff", s)]]))
+    if (.multiPeriod(basis)) {
+        ## each period's component: rhythm per group and difference (Wald or
+        ## F-test of its coefficients), q-values of the difference
+        cp <- .components(basis)
+        for (k in seq_along(cp)) {
+            jA <- iA[cp[[k]]]
+            jB <- iB[cp[[k]]]
+            s <- paste0("_", names(cp)[k])
+            res[[paste0("pA", s)]] <- fit$test(I[, jA, drop = FALSE])
+            res[[paste0("pB", s)]] <- fit$test(I[, jB, drop = FALSE])
+            res[[paste0("pDiff", s)]] <- fit$test(I[, jB, drop = FALSE] - I[, jA, drop = FALSE])
+            res[[paste0("qDiff", s)]] <- as.vector(.qvalue(res[[paste0("pDiff", s)]]))
+        }
     }
-  }
-  res
+    res
 }
 
 ## The DataFrame with a row per feature of `se` and its metadata.
 .ccAssemble <- function(se, res, eff, fit, random, keep, basis, tt, g, id, X, W,
-                        harmonics, contrast, gcols, gr, method, engine, band,
-                        ampCutoff, individualEffect, prevalence) {
-  outliers <- .outlierLibraries(fit, X)
-  outlierIndividuals <- NULL
-  if (!is.null(random$tau2)) {
-    res$sdIndividual <- random$sdIndividual
-    if (individualEffect == "curve") {
-      outlierIndividuals <- .outlierIndividuals(fit, gr$Gh, id, levels(g), gcols)
+    harmonics, contrast, gcols, gr, method, engine, band,
+    ampCutoff, individualEffect, prevalence) {
+    outliers <- .outlierLibraries(fit, X)
+    outlierIndividuals <- NULL
+    if (!is.null(random$tau2)) {
+        res$sdIndividual <- random$sdIndividual
+        if (individualEffect == "curve") {
+            outlierIndividuals <- .outlierIndividuals(fit, gr$Gh, id, levels(g), gcols)
+        }
     }
-  }
-  pi0 <- attr(res, "pi0")
-  mash <- attr(res, "mash")
-  ## filtered features keep their rows, with NA results
-  i <- match(seq_along(keep), which(keep))
-  if (!is.null(mash)) {
-    mash$posteriorDiff <- mash$posteriorDiff[i, , drop = FALSE]
-    mash$lfsr <- mash$lfsr[i, , drop = FALSE]
-    mash$exceed <- mash$exceed[i, , drop = FALSE]
-    mash$pit <- stats::setNames(mash$pit[i], rownames(se))
-    if (!is.null(mash$patterns)) mash$patterns <- mash$patterns[i, , drop = FALSE]
-  }
-  if (!is.null(random$tau2)) {
-    v <- c("tau2", "s2", "nuTau", "nuS")
-    random[v] <- lapply(random[v], `[`, i)
-    random$coef <- random$coef[i, , , drop = FALSE]
-    random$cov <- random$cov[i, , , , drop = FALSE]
-    random$ok <- random$ok[i, , drop = FALSE] %in% TRUE
-    dim(random$ok) <- dim(random$coef)[1:2]
-    random$sdIndividual <- NULL
-  }
-  out <- S4Vectors::DataFrame(cbind(res, eff)[i, , drop = FALSE],
-    row.names = rownames(se), check.names = FALSE
-  )
-  S4Vectors::metadata(out) <- list(
-    basis = basis, coef = fit$coef[i, , drop = FALSE],
-    vcov = fit$vcov[i, , , drop = FALSE], pi0 = pi0,
-    prevalence = prevalence, mash = mash,
-    logNorm = fit$logNorm[i, , drop = FALSE], time = tt, group = g,
-    method = method, engine = engine, filtered = !keep,
-    ruv = list(
-      k = attr(W, "k"), W = W, why = attr(W, "why"),
-      clusters = attr(W, "clusters"), overlap = attr(W, "overlap")
-    ),
-    harmonics = harmonics, outliers = outliers, design = X,
-    contrast = contrast, gcols = gcols, band = band, ampCutoff = ampCutoff,
-    bandSelect = attr(res, "bandSelect"), timeDiff = attr(res, "timeDiff"),
-    df = fit$df[i], individual = id, random = random,
-    groupFactors = fit$groupFactors,
-    outlierIndividuals = outlierIndividuals
-  )
-  out
+    pi0 <- attr(res, "pi0")
+    mash <- attr(res, "mash")
+    ## filtered features keep their rows, with NA results
+    i <- match(seq_along(keep), which(keep))
+    if (!is.null(mash)) {
+        mash$posteriorDiff <- mash$posteriorDiff[i, , drop = FALSE]
+        mash$lfsr <- mash$lfsr[i, , drop = FALSE]
+        mash$exceed <- mash$exceed[i, , drop = FALSE]
+        mash$pit <- stats::setNames(mash$pit[i], rownames(se))
+        if (!is.null(mash$patterns)) mash$patterns <- mash$patterns[i, , drop = FALSE]
+    }
+    if (!is.null(random$tau2)) {
+        v <- c("tau2", "s2", "nuTau", "nuS")
+        random[v] <- lapply(random[v], `[`, i)
+        random$coef <- random$coef[i, , , drop = FALSE]
+        random$cov <- random$cov[i, , , , drop = FALSE]
+        random$ok <- random$ok[i, , drop = FALSE] %in% TRUE
+        dim(random$ok) <- dim(random$coef)[1:2]
+        random$sdIndividual <- NULL
+    }
+    out <- S4Vectors::DataFrame(cbind(res, eff)[i, , drop = FALSE],
+        row.names = rownames(se), check.names = FALSE
+    )
+    S4Vectors::metadata(out) <- list(
+        basis = basis, coef = fit$coef[i, , drop = FALSE],
+        vcov = fit$vcov[i, , , drop = FALSE], pi0 = pi0,
+        prevalence = prevalence, mash = mash,
+        logNorm = fit$logNorm[i, , drop = FALSE], time = tt, group = g,
+        method = method, engine = engine, filtered = !keep,
+        ruv = list(
+            k = attr(W, "k"), W = W, why = attr(W, "why"),
+            clusters = attr(W, "clusters"), overlap = attr(W, "overlap")
+        ),
+        harmonics = harmonics, outliers = outliers, design = X,
+        contrast = contrast, gcols = gcols, band = band, ampCutoff = ampCutoff,
+        bandSelect = attr(res, "bandSelect"), timeDiff = attr(res, "timeDiff"),
+        df = fit$df[i], individual = id, random = random,
+        groupFactors = fit$groupFactors,
+        outlierIndividuals = outlierIndividuals
+    )
+    out
 }
 
 .categories <- c("arrhythmic", "same", "change", "gain", "loss")
 
 ## The width of a step of the grid `tg` of a basis.
 .gridStep <- function(basis, tg) {
-  if (.periodic(basis)) basis$period / length(tg) else diff(tg[1:2])
+    if (.periodic(basis)) basis$period / length(tg) else diff(tg[1:2])
 }
 
 ## From `on` (features x grid: the change credibly exceeds ampCutoff in
 ## size) and its sign there: the time over which each feature differs, and
 ## at each grid time the DiffR features that are higher or lower.
 .changeHours <- function(basis, tg, on, sign, category) {
-  dr <- category %in% c("change", "gain", "loss")
-  list(
-    hoursDiff = rowSums(on) * .gridStep(basis, tg),
-    timeDiff = .timeDiff(tg, dr & on & sign > 0, dr & on & sign < 0)
-  )
+    dr <- category %in% c("change", "gain", "loss")
+    list(
+        hoursDiff = rowSums(on) * .gridStep(basis, tg),
+        timeDiff = .timeDiff(tg, dr & on & sign > 0, dr & on & sign < 0)
+    )
 }
 
 ## The category of every feature, for both methods. q: q-values of rhythm,
 ## A, B, diff and level; flatA, flatB: the group that is flat in a
 ## difference.
 .callCategories <- function(q, eff, flatA, flatB, absent, rhythmFDR,
-                            compareFDR, ampCutoff) {
-  big <- pmax(eff$ampA, eff$ampB, na.rm = TRUE) >= ampCutoff
-  rhy <- (q$rhythm < rhythmFDR & big) %in% TRUE
-  diff <- (q$diff < compareFDR & big) %in% TRUE
-  rhyA <- (q$A < rhythmFDR & eff$ampA >= ampCutoff) %in% TRUE
-  rhyB <- (q$B < rhythmFDR & eff$ampB >= ampCutoff) %in% TRUE
-  call <- .classify(diff, rhy, rhyA, rhyB, flatA, flatB)
-  ## an untestable difference (NA) is not evidence of the same rhythm
-  call[call == "same" & is.na(q$diff)] <- NA
-  call <- .oneGroup(
-    call, eff, rhyA, rhyB, q$level < compareFDR | (absent %||% FALSE)
-  )
-  factor(call, .categories)
+    compareFDR, ampCutoff) {
+    big <- pmax(eff$ampA, eff$ampB, na.rm = TRUE) >= ampCutoff
+    rhy <- (q$rhythm < rhythmFDR & big) %in% TRUE
+    diff <- (q$diff < compareFDR & big) %in% TRUE
+    rhyA <- (q$A < rhythmFDR & eff$ampA >= ampCutoff) %in% TRUE
+    rhyB <- (q$B < rhythmFDR & eff$ampB >= ampCutoff) %in% TRUE
+    call <- .classify(diff, rhy, rhyA, rhyB, flatA, flatB)
+    ## an untestable difference (NA) is not evidence of the same rhythm
+    call[call == "same" & is.na(q$diff)] <- NA
+    call <- .oneGroup(
+        call, eff, rhyA, rhyB, q$level < compareFDR | (absent %||% FALSE)
+    )
+    factor(call, .categories)
 }
 
 ## When the groups differ, over all features: at each grid time the
 ## number of DiffR features whose change credibly exceeds ampCutoff, by
 ## sign (higher: the second curve of the pair above the first).
 .timeDiff <- function(tg, higher, lower) {
-  data.frame(
-    time = tg,
-    higher = colSums(higher, na.rm = TRUE),
-    lower = colSums(lower, na.rm = TRUE)
-  )
+    data.frame(
+        time = tg,
+        higher = colSums(higher, na.rm = TRUE),
+        lower = colSums(lower, na.rm = TRUE)
+    )
 }
 
 ## Individuals sampled over the whole time course: their largest gap
@@ -1255,62 +1255,62 @@ compareCurves <- function(
 ## individuals' own gaps, not the design's: pooled over individuals with
 ## staggered times the design is denser than any of them.
 .coverage <- function(tt, id, basis) {
-  periodic <- .periodic(basis)
-  r <- basis$range %||% range(tt)
-  span <- if (periodic) basis$period else diff(r)
-  gap <- function(t) {
-    if (periodic) {
-      ## rounded as in .autoHarmonics: times typed in decimal hours
-      t <- sort(unique(round(t %% basis$period, 6)))
-      max(diff(c(t, t[1] + basis$period)))
-    } else {
-      max(diff(c(r[1], sort(unique(t)), r[2])))
+    periodic <- .periodic(basis)
+    r <- basis$range %||% range(tt)
+    span <- if (periodic) basis$period else diff(r)
+    gap <- function(t) {
+        if (periodic) {
+            ## rounded as in .autoHarmonics: times typed in decimal hours
+            t <- sort(unique(round(t %% basis$period, 6)))
+            max(diff(c(t, t[1] + basis$period)))
+        } else {
+            max(diff(c(r[1], sort(unique(t)), r[2])))
+        }
     }
-  }
-  gi <- vapply(split(tt, id), gap, 0)
-  gi <= min(2 * stats::median(gi), span / 2) + 1e-6 * span
+    gi <- vapply(split(tt, id), gap, 0)
+    gi <= min(2 * stats::median(gi), span / 2) + 1e-6 * span
 }
 
 ## Centred linear time per group (nuisance columns of the design)
 .trendCols <- function(tt, g) {
-  tc <- tt - mean(tt)
-  out <- vapply(levels(g), function(l) tc * (g == l), numeric(length(tt)))
-  colnames(out) <- c("trendA", "trendB", make.names(sprintf("trend_%s", levels(g)[-(1:2)])))
-  out
+    tc <- tt - mean(tt)
+    out <- vapply(levels(g), function(l) tc * (g == l), numeric(length(tt)))
+    colnames(out) <- c("trendA", "trendB", make.names(sprintf("trend_%s", levels(g)[-(1:2)])))
+    out
 }
 
 ## Categories follow Pelikan et al. (same: time-varying without a
 ## detected change); qSame, Storey q-values of the equivalence p-values
 ## pEquiv, says which of them are shown to be the same.
 .byTest <- function(fit, p, L, eff, rhythmFDR, compareFDR, ampCutoff, qFlat,
-                    pEquiv) {
-  q <- lapply(p, .qvalue)
-  ## all q-values over all features: a difference between curves implies
-  ## time variation in at least one group, so DiffR needs no rhythm
-  ## prefilter, whose selection would make Storey q-values
-  ## anti-conservative (the prefilter statistic contains the difference;
-  ## stage-wise confirmation does not help either, as almost every gene
-  ## passes the screen in rhythmic tissues)
-  q$same <- .qvalue(pEquiv)
-  ## Schwarz: the flat model of a group wins when its likelihood ratio
-  ## statistic is below df log n
-  pen <- ncol(L$A) * log(ncol(fit$logNorm))
-  flat <- function(p) (stats::qchisq(p, ncol(L$A), lower.tail = FALSE) < pen) %in% TRUE
-  out <- data.frame(
-    category = .callCategories(
-      q, eff, flat(p$A), flat(p$B), fit$absent, rhythmFDR, compareFDR,
-      ampCutoff
-    ),
-    pRhythm = p$rhythm, qRhythm = q$rhythm, pA = p$A, pB = p$B,
-    pDiff = p$diff, qDiff = q$diff, qFlatA = qFlat$A, qFlatB = qFlat$B
-  )
-  out$pEquiv <- pEquiv
-  out$qSame <- q$same
-  attr(out, "pi0") <- vapply(
-    q[c("rhythm", "A", "B", "diff", "same")],
-    function(x) attr(x, "pi0") %||% NA_real_, numeric(1)
-  )
-  out
+    pEquiv) {
+    q <- lapply(p, .qvalue)
+    ## all q-values over all features: a difference between curves implies
+    ## time variation in at least one group, so DiffR needs no rhythm
+    ## prefilter, whose selection would make Storey q-values
+    ## anti-conservative (the prefilter statistic contains the difference;
+    ## stage-wise confirmation does not help either, as almost every gene
+    ## passes the screen in rhythmic tissues)
+    q$same <- .qvalue(pEquiv)
+    ## Schwarz: the flat model of a group wins when its likelihood ratio
+    ## statistic is below df log n
+    pen <- ncol(L$A) * log(ncol(fit$logNorm))
+    flat <- function(p) (stats::qchisq(p, ncol(L$A), lower.tail = FALSE) < pen) %in% TRUE
+    out <- data.frame(
+        category = .callCategories(
+            q, eff, flat(p$A), flat(p$B), fit$absent, rhythmFDR, compareFDR,
+            ampCutoff
+        ),
+        pRhythm = p$rhythm, qRhythm = q$rhythm, pA = p$A, pB = p$B,
+        pDiff = p$diff, qDiff = q$diff, qFlatA = qFlat$A, qFlatB = qFlat$B
+    )
+    out$pEquiv <- pEquiv
+    out$qSame <- q$same
+    attr(out, "pi0") <- vapply(
+        q[c("rhythm", "A", "B", "diff", "same")],
+        function(x) attr(x, "pi0") %||% NA_real_, numeric(1)
+    )
+    out
 }
 
 ## Categories from the joint mash posterior probabilities: Bayesian FDRs
@@ -1320,30 +1320,30 @@ compareCurves <- function(
 ## rhythm tests. Time variation is called from the rhythm test's Storey
 ## q-values, as in "test".
 .byMash <- function(prob, p, eff, rhythmFDR, compareFDR, ampCutoff,
-                    qFlat, absent = NULL, null = NULL) {
-  pRhythm <- p$rhythm
-  q <- lapply(p[c("rhythm", "A", "B", "level")], .qvalue)
-  ## a difference: not below the plug-in FDR of null draws (.nullDraws)
-  q$diff <- .lfdrQ(prob[, "arrhythmic"] + prob[, "same"], null)
-  q$same <- .lfdrQ(1 - prob[, "same"])
-  ## the kind of difference from the per-group rhythm tests, as in "test"
-  ## (Pelikan et al.: gain/loss = time-varying in one group only); in
-  ## simulations it names the class of a called difference more often
-  ## than the most probable mash class (which reads a weak curve in one
-  ## group as gain/loss), and pGain/pLoss/pChange stay available
-  call <- .callCategories(
-    q, eff, (prob[, "gain"] > prob[, "change"]) %in% TRUE,
-    (prob[, "loss"] > prob[, "change"]) %in% TRUE,
-    absent, rhythmFDR, compareFDR, ampCutoff
-  )
-  colnames(prob) <- c("pArrhythmic", "pSame", "pGain", "pLoss", "pChange")
-  out <- data.frame(
-    category = call, prob, pRhythm,
-    qRhythm = q$rhythm, qDiff = q$diff, qSame = q$same,
-    qFlatA = qFlat$A, qFlatB = qFlat$B
-  )
-  attr(out, "pi0") <- c(rhythm = attr(q$rhythm, "pi0"))
-  out
+    qFlat, absent = NULL, null = NULL) {
+    pRhythm <- p$rhythm
+    q <- lapply(p[c("rhythm", "A", "B", "level")], .qvalue)
+    ## a difference: not below the plug-in FDR of null draws (.nullDraws)
+    q$diff <- .lfdrQ(prob[, "arrhythmic"] + prob[, "same"], null)
+    q$same <- .lfdrQ(1 - prob[, "same"])
+    ## the kind of difference from the per-group rhythm tests, as in "test"
+    ## (Pelikan et al.: gain/loss = time-varying in one group only); in
+    ## simulations it names the class of a called difference more often
+    ## than the most probable mash class (which reads a weak curve in one
+    ## group as gain/loss), and pGain/pLoss/pChange stay available
+    call <- .callCategories(
+        q, eff, (prob[, "gain"] > prob[, "change"]) %in% TRUE,
+        (prob[, "loss"] > prob[, "change"]) %in% TRUE,
+        absent, rhythmFDR, compareFDR, ampCutoff
+    )
+    colnames(prob) <- c("pArrhythmic", "pSame", "pGain", "pLoss", "pChange")
+    out <- data.frame(
+        category = call, prob, pRhythm,
+        qRhythm = q$rhythm, qDiff = q$diff, qSame = q$same,
+        qFlatA = qFlat$A, qFlatB = qFlat$B
+    )
+    attr(out, "pi0") <- c(rhythm = attr(q$rhythm, "pi0"))
+    out
 }
 
 ## Shares of the features with a rhythm, a rhythm in A or B, and a
@@ -1351,22 +1351,22 @@ compareCurves <- function(
 ## qvalue's smoothed pi0 suits q-values but strayed further from the truth
 ## with a few hundred features.
 .prevalence <- function(p) {
-  vapply(p, function(x) {
-    x <- x[!is.na(x)]
-    if (length(x) < 2L) NA_real_ else 1 - min(1, mean(x > 0.5) / 0.5)
-  }, numeric(1))
+    vapply(p, function(x) {
+        x <- x[!is.na(x)]
+        if (length(x) < 2L) NA_real_ else 1 - min(1, mean(x > 0.5) / 0.5)
+    }, numeric(1))
 }
 
 ## DiffR features are gain (loss) when only the second (first) group is
 ## time-varying and the data favour a flat curve in the other (flatA,
 ## flatB); a missed but supported rhythm leaves them change
 .classify <- function(diff, rhy, rhyA, rhyB, flatA, flatB) {
-  ifelse(diff,
-    ifelse(rhyB & !rhyA & flatA, "gain",
-      ifelse(rhyA & !rhyB & flatB, "loss", "change")
-    ),
-    ifelse(rhy, "same", "arrhythmic")
-  )
+    ifelse(diff,
+        ifelse(rhyB & !rhyA & flatA, "gain",
+            ifelse(rhyA & !rhyB & flatB, "loss", "change")
+        ),
+        ifelse(rhy, "same", "arrhythmic")
+    )
 }
 
 ## A group without expression has no estimable curve (NA summaries), so a
@@ -1377,10 +1377,10 @@ compareCurves <- function(
 ## a group). Without that, the missing reads may be sampling zeros of a
 ## low-count feature.
 .oneGroup <- function(call, eff, rhyA, rhyB, level) {
-  level <- level %in% TRUE
-  call[is.na(eff$ampB) & !is.na(eff$ampA) & rhyA & level] <- "loss"
-  call[is.na(eff$ampA) & !is.na(eff$ampB) & rhyB & level] <- "gain"
-  call
+    level <- level %in% TRUE
+    call[is.na(eff$ampB) & !is.na(eff$ampA) & rhyA & level] <- "loss"
+    call[is.na(eff$ampA) & !is.na(eff$ampB) & rhyB & level] <- "gain"
+    call
 }
 
 ## Storey q-values with pi0 estimated from the p-value distribution
@@ -1388,30 +1388,30 @@ compareCurves <- function(
 ## pi0 cannot be estimated (too few p-values above lambda, e.g. for small
 ## sets) pi0 = 1 is used, which is identical to Benjamini-Hochberg.
 .qvalue <- function(p) {
-  q <- rep(NA_real_, length(p))
-  ok <- !is.na(p)
-  if (!any(ok)) {
-    return(structure(q, pi0 = NA_real_))
-  }
-  if (sum(ok) < 2) {
-    ## too few for qvalue's density estimate: Benjamini-Hochberg
-    q[ok] <- p[ok]
-    return(structure(q, pi0 = 1))
-  }
-  fit <- tryCatch(qvalue::qvalue(p[ok]),
-    error = function(e) qvalue::qvalue(p[ok], pi0 = 1)
-  )
-  q[ok] <- fit$qvalues
-  structure(q, pi0 = fit$pi0)
+    q <- rep(NA_real_, length(p))
+    ok <- !is.na(p)
+    if (!any(ok)) {
+        return(structure(q, pi0 = NA_real_))
+    }
+    if (sum(ok) < 2) {
+        ## too few for qvalue's density estimate: Benjamini-Hochberg
+        q[ok] <- p[ok]
+        return(structure(q, pi0 = 1))
+    }
+    fit <- tryCatch(qvalue::qvalue(p[ok]),
+        error = function(e) qvalue::qvalue(p[ok], pi0 = 1)
+    )
+    q[ok] <- fit$qvalues
+    structure(q, pi0 = fit$pi0)
 }
 
 ## Orthonormal basis of the null space of t(L): the reduced model is
 ## X %*% .null(L), i.e. the full model with t(L) %*% beta = 0.
 .null <- function(L) {
-  q <- qr(L)
-  N <- qr.Q(q, complete = TRUE)[, -seq_len(q$rank), drop = FALSE]
-  colnames(N) <- paste0("r", seq_len(ncol(N)))
-  N
+    q <- qr(L)
+    N <- qr.Q(q, complete = TRUE)[, -seq_len(q$rank), drop = FALSE]
+    colnames(N) <- paste0("r", seq_len(ncol(N)))
+    N
 }
 
 ## Fit the full model once; return log2-scale coefficients (intercept on
@@ -1422,7 +1422,7 @@ compareCurves <- function(
 ## quasi-likelihood scale (1 for DESeq2), w prior weights. Returns
 ## features x p x p.
 .nbVcov <- function(X, mu, disp, s2 = 1, nthreads = 1L, w = 1) {
-  .infoInverse(X, w * mu / (1 + disp * mu), nthreads) * s2 / log(2)^2
+    .infoInverse(X, w * mu / (1 + disp * mu), nthreads) * s2 / log(2)^2
 }
 
 ## Inverses of all information matrices X' W_j X (features x p x p) for
@@ -1430,19 +1430,19 @@ compareCurves <- function(
 ## x_i (x) x_i (samples x p^2), i.e. Khatri-Rao, then a batched inverse;
 ## singular information (e.g. zero counts in a whole group) gives NA.
 .infoInverse <- function(X, W, nthreads = 1L) {
-  p <- ncol(X)
-  info <- array(t(W %*% .rowKron(X)), c(p, p, nrow(W)))
-  V <- aperm(.cholInverse(info, nthreads), c(3, 1, 2))
-  dimnames(V) <- list(rownames(W), colnames(X), colnames(X))
-  V
+    p <- ncol(X)
+    info <- array(t(W %*% .rowKron(X)), c(p, p, nrow(W)))
+    V <- aperm(.cholInverse(info, nthreads), c(3, 1, 2))
+    dimnames(V) <- list(rownames(W), colnames(X), colnames(X))
+    V
 }
 
 ## Leverages of a negative binomial fit (features x samples): the diagonal
 ## of the hat matrix W^1/2 X (X' W X)^-1 X' W^1/2 at the working weights W.
 ## edgeR returned them up to version 4 (keep.unit.mat) and no longer does.
 .nbLeverage <- function(X, mu, disp, nthreads = 1L, w = 1) {
-  W <- w * mu / (1 + disp * mu)
-  W * (matrix(.infoInverse(X, W, nthreads), nrow(W)) %*% t(.rowKron(X)))
+    W <- w * mu / (1 + disp * mu)
+    W * (matrix(.infoInverse(X, W, nthreads), nrow(W)) %*% t(.rowKron(X)))
 }
 
 ## Working residuals and weights of a negative binomial fit (the last
@@ -1450,7 +1450,7 @@ compareCurves <- function(
 ## scale: the residual variance is s2 / w and (X' W X)^-1 s2 the
 ## covariance of the coefficients, as in .nbVcov.
 .nbWork <- function(y, mu, disp, pw = 1) {
-  list(r = (y - mu) / mu / log(2), w = pw * mu / (1 + disp * mu) * log(2)^2)
+    list(r = (y - mu) / mu / log(2), w = pw * mu / (1 + disp * mu) * log(2)^2)
 }
 
 ## One NB dispersion for a group, shared by all features (in the spirit of
@@ -1459,104 +1459,104 @@ compareCurves <- function(
 ## phi mu^2) is 1. Residuals beyond their 99.5% quantile at phi = 0.1 are
 ## winsorised against outliers.
 .groupDispersion <- function(r2, mu) {
-  ok <- is.finite(r2) & mu > 0
-  r2 <- r2[ok]
-  mu <- mu[ok]
-  cap <- stats::quantile(r2 / (mu + 0.1 * mu^2), 0.995)
-  f <- function(p) mean(pmin(r2 / (mu + p * mu^2), cap * (mu + 0.1 * mu^2) / (mu + p * mu^2))) - 1
-  if (f(1e-6) <= 0) {
-    return(1e-6)
-  }
-  stats::uniroot(f, c(1e-6, 100), extendInt = "downX")$root
+    ok <- is.finite(r2) & mu > 0
+    r2 <- r2[ok]
+    mu <- mu[ok]
+    cap <- stats::quantile(r2 / (mu + 0.1 * mu^2), 0.995)
+    f <- function(p) mean(pmin(r2 / (mu + p * mu^2), cap * (mu + 0.1 * mu^2) / (mu + p * mu^2))) - 1
+    if (f(1e-6) <= 0) {
+        return(1e-6)
+    }
+    stats::uniroot(f, c(1e-6, 100), extendInt = "downX")$root
 }
 
 .engine <- function(engine, y, X, nthreads = 1L, g = NULL, groupVariance = FALSE) {
-  if (engine == "limma") {
-    return(.limmaEngine(y, X, nthreads, g, groupVariance))
-  }
-  if (engine == "edgeR") {
-    d <- edgeR::normLibSizes(edgeR::DGEList(y))
-    ## edgeR >= 4 estimates the quasi-likelihood dispersion itself
-    qf <- edgeR::glmQLFit(d, X)
-    gf <- NULL
-    if (groupVariance) {
-      ## one NB dispersion per group, shared by all features: edgeR's pooled
-      ## dispersion times group ratios from the
-      ## squared Pearson residuals against their expectation 1 - leverage,
-      ## refitted until they change by less than 1%. Equal groups give the
-      ## pooled fit. edgeR caps dispersions at 4: the excess of a larger one
-      ## goes into prior weights, which give the same variance at the
-      ## fitted means.
-      base <- qf$dispersion
-      rho <- NULL
-      for (it in seq_len(10)) {
-        mu <- qf$fitted.values
-        ## at the dispersion edgeR fits with (see `disp` below)
-        h <- .nbLeverage(
-          X, mu, qf$dispersion / (qf$average.ql.dispersion %||% 1),
-          nthreads, d$weights %||% 1
-        )
-        r2 <- (y - mu)^2 / pmax(1 - h, 1e-3)
-        f <- vapply(levels(g), function(l) .groupDispersion(r2[, g == l], mu[, g == l]), 1)
-        f <- f / exp(mean(log(f[g])))
-        if (!is.null(rho) && max(abs(log(f / rho))) < 0.01) break
-        rho <- f
-        D <- matrix(base, nrow(y), ncol(y)) * rep(rho[g], each = nrow(y))
-        Dc <- pmin(D, 4)
-        d$weights <- ifelse(D > 4 & mu > 0, (mu + Dc * mu^2) / (mu + D * mu^2), 1)
-        qf <- edgeR::glmQLFit(d, X, dispersion = Dc)
-      }
-      gf <- stats::setNames(stats::median(base) * rho, levels(g))
+    if (engine == "limma") {
+        return(.limmaEngine(y, X, nthreads, g, groupVariance))
     }
-    pw <- d$weights %||% 1
-    coef <- qf$coefficients / log(2)
-    coef[, 1] <- coef[, 1] + log2(1e6)
-    ## edgeR >= 4 fits with dispersion / average.ql.dispersion, which
-    ## s2.post is relative to, but reports the unscaled dispersion
-    disp <- qf$dispersion / (qf$average.ql.dispersion %||% 1)
-    ## residual + prior df of the quasi-likelihood variances
-    df <- edgeR::glmQLFTest(qf, coef = 2)$df.total
-    V <- .nbVcov(X, qf$fitted.values, disp, qf$s2.post, nthreads, pw)
-    ## the contrast pair: a group without counts is not expressed there
-    inB <- X[, 2] == 1
-    inA <- if (is.null(g)) !inB else g == levels(g)[1]
-    return(list(
-      coef = coef, logNorm = edgeR::cpm(d, log = TRUE), groupFactors = gf,
-      df = df, vcov = V, work = .nbWork(y, qf$fitted.values, disp, pw),
-      absent = xor(
-        rowSums(y[, inA, drop = FALSE]) == 0,
-        rowSums(y[, inB, drop = FALSE]) == 0
-      ),
-      ## Wald F-tests on the coefficients and V with the quasi-likelihood
-      ## df, as for random individuals and the mash inputs. edgeR's QL F
-      ## test (a deviance ratio) was anti-conservative on sparse features:
-      ## near-separated coefficients (SE up to 1e9) gave 34% of null
-      ## p-values below 0.01 among features with more than 75% zeros
-      test = function(L) .waldTest(coef, V, df, L, nthreads)
-    ))
-  }
-  storage.mode(y) <- "integer"
-  dds <- DESeq2::DESeqDataSetFromMatrix(
-    y,
-    S4Vectors::DataFrame(sample = seq_len(ncol(y))), ~1
-  )
-  dds <- DESeq2::estimateSizeFactors(dds)
-  dds <- DESeq2::estimateDispersions(dds, modelMatrix = X, quiet = TRUE)
-  full <- DESeq2::nbinomWaldTest(dds, modelMatrix = X, quiet = TRUE)
-  coef <- stats::coef(full)
-  colnames(coef) <- colnames(X)
-  mu <- SummarizedExperiment::assay(full, "mu")
-  list(
-    coef = coef,
-    vcov = .nbVcov(X, mu, DESeq2::dispersions(full)),
-    work = .nbWork(y, mu, DESeq2::dispersions(full)),
-    logNorm = log2(DESeq2::counts(dds, normalized = TRUE) + 1),
-    test = function(L) {
-      S4Vectors::mcols(DESeq2::nbinomLRT(dds,
-        full = X, reduced = X %*% .null(L), quiet = TRUE
-      ))$LRTPvalue
+    if (engine == "edgeR") {
+        d <- edgeR::normLibSizes(edgeR::DGEList(y))
+        ## edgeR >= 4 estimates the quasi-likelihood dispersion itself
+        qf <- edgeR::glmQLFit(d, X)
+        gf <- NULL
+        if (groupVariance) {
+            ## one NB dispersion per group, shared by all features: edgeR's pooled
+            ## dispersion times group ratios from the
+            ## squared Pearson residuals against their expectation 1 - leverage,
+            ## refitted until they change by less than 1%. Equal groups give the
+            ## pooled fit. edgeR caps dispersions at 4: the excess of a larger one
+            ## goes into prior weights, which give the same variance at the
+            ## fitted means.
+            base <- qf$dispersion
+            rho <- NULL
+            for (it in seq_len(10)) {
+                mu <- qf$fitted.values
+                ## at the dispersion edgeR fits with (see `disp` below)
+                h <- .nbLeverage(
+                    X, mu, qf$dispersion / (qf$average.ql.dispersion %||% 1),
+                    nthreads, d$weights %||% 1
+                )
+                r2 <- (y - mu)^2 / pmax(1 - h, 1e-3)
+                f <- vapply(levels(g), function(l) .groupDispersion(r2[, g == l], mu[, g == l]), 1)
+                f <- f / exp(mean(log(f[g])))
+                if (!is.null(rho) && max(abs(log(f / rho))) < 0.01) break
+                rho <- f
+                D <- matrix(base, nrow(y), ncol(y)) * rep(rho[g], each = nrow(y))
+                Dc <- pmin(D, 4)
+                d$weights <- ifelse(D > 4 & mu > 0, (mu + Dc * mu^2) / (mu + D * mu^2), 1)
+                qf <- edgeR::glmQLFit(d, X, dispersion = Dc)
+            }
+            gf <- stats::setNames(stats::median(base) * rho, levels(g))
+        }
+        pw <- d$weights %||% 1
+        coef <- qf$coefficients / log(2)
+        coef[, 1] <- coef[, 1] + log2(1e6)
+        ## edgeR >= 4 fits with dispersion / average.ql.dispersion, which
+        ## s2.post is relative to, but reports the unscaled dispersion
+        disp <- qf$dispersion / (qf$average.ql.dispersion %||% 1)
+        ## residual + prior df of the quasi-likelihood variances
+        df <- edgeR::glmQLFTest(qf, coef = 2)$df.total
+        V <- .nbVcov(X, qf$fitted.values, disp, qf$s2.post, nthreads, pw)
+        ## the contrast pair: a group without counts is not expressed there
+        inB <- X[, 2] == 1
+        inA <- if (is.null(g)) !inB else g == levels(g)[1]
+        return(list(
+            coef = coef, logNorm = edgeR::cpm(d, log = TRUE), groupFactors = gf,
+            df = df, vcov = V, work = .nbWork(y, qf$fitted.values, disp, pw),
+            absent = xor(
+                rowSums(y[, inA, drop = FALSE]) == 0,
+                rowSums(y[, inB, drop = FALSE]) == 0
+            ),
+            ## Wald F-tests on the coefficients and V with the quasi-likelihood
+            ## df, as for random individuals and the mash inputs. edgeR's QL F
+            ## test (a deviance ratio) was anti-conservative on sparse features:
+            ## near-separated coefficients (SE up to 1e9) gave 34% of null
+            ## p-values below 0.01 among features with more than 75% zeros
+            test = function(L) .waldTest(coef, V, df, L, nthreads)
+        ))
     }
-  )
+    storage.mode(y) <- "integer"
+    dds <- DESeq2::DESeqDataSetFromMatrix(
+        y,
+        S4Vectors::DataFrame(sample = seq_len(ncol(y))), ~1
+    )
+    dds <- DESeq2::estimateSizeFactors(dds)
+    dds <- DESeq2::estimateDispersions(dds, modelMatrix = X, quiet = TRUE)
+    full <- DESeq2::nbinomWaldTest(dds, modelMatrix = X, quiet = TRUE)
+    coef <- stats::coef(full)
+    colnames(coef) <- colnames(X)
+    mu <- SummarizedExperiment::assay(full, "mu")
+    list(
+        coef = coef,
+        vcov = .nbVcov(X, mu, DESeq2::dispersions(full)),
+        work = .nbWork(y, mu, DESeq2::dispersions(full)),
+        logNorm = log2(DESeq2::counts(dds, normalized = TRUE) + 1),
+        test = function(L) {
+            S4Vectors::mcols(DESeq2::nbinomLRT(dds,
+                full = X, reduced = X %*% .null(L), quiet = TRUE
+            ))$LRTPvalue
+        }
+    )
 }
 
 ## Log-scale data (qPCR, microarrays, log-transformed abundances), NA for
@@ -1569,48 +1569,48 @@ compareCurves <- function(
 ## moderated degrees of freedom. A group without observations counts as
 ## not expressed (`absent`), the analogue of a group without reads.
 .limmaEngine <- function(y, X, nthreads = 1L, g = NULL, groupVariance = FALSE) {
-  p <- ncol(X)
-  obs <- !is.na(y)
-  ## one variance factor per group (limma::arrayWeights, var.group)
-  aw <- if (groupVariance) limma::arrayWeights(y, X, var.group = g) else rep(1, ncol(y))
-  ## a group without observations gives NA coefficients (warned)
-  lf <- suppressWarnings(limma::lmFit(y, X, weights = aw))
-  ow <- obs * rep(aw, each = nrow(y))
-  eb <- suppressWarnings(limma::eBayes(lf))
-  Q <- X[, rep(seq_len(p), p), drop = FALSE] *
-    X[, rep(seq_len(p), each = p), drop = FALSE]
-  info <- array(t(ow %*% Q), c(p, p, nrow(y)))
-  none <- t(apply(info, 3, diag) == 0)
-  dim(none) <- c(nrow(y), p)
-  for (j in which(rowSums(none) > 0)) {
-    info[, , j][none[j, ], none[j, ]] <- diag(sum(none[j, ]))
-  }
-  V <- aperm(.cholInverse(info, nthreads), c(3, 1, 2)) * eb$s2.post
-  V[none[, rep(seq_len(p), p)] | none[, rep(seq_len(p), each = p)]] <- NA
-  dimnames(V) <- list(rownames(y), colnames(X), colnames(X))
-  coef <- lf$coefficients
-  ## for contrasts: zeros in place of NAs, which then stay out of them
-  coef0 <- replace(coef, is.na(coef), 0)
-  V0 <- replace(V, is.na(V), 0)
-  ## the contrast pair: the reference and the group of column 2
-  inB <- X[, 2] == 1
-  inA <- if (is.null(g)) !inB else g == levels(g)[1]
-  list(
-    coef = coef, logNorm = y, df = eb$df.total, vcov = V,
-    groupFactors = if (groupVariance) {
-      stats::setNames(1 / aw[match(levels(g), g)], levels(g))
-    },
-    absent = xor(
-      rowSums(obs[, inA, drop = FALSE]) == 0,
-      rowSums(obs[, inB, drop = FALSE]) == 0
-    ),
-    work = list(r = replace(y - coef0 %*% t(X), !obs, 0), w = ow),
-    test = function(L) {
-      p <- .waldTest(coef0, V0, eb$df.total, L, nthreads)
-      p[drop(none %*% (rowSums(L != 0) > 0)) > 0] <- NA
-      p
+    p <- ncol(X)
+    obs <- !is.na(y)
+    ## one variance factor per group (limma::arrayWeights, var.group)
+    aw <- if (groupVariance) limma::arrayWeights(y, X, var.group = g) else rep(1, ncol(y))
+    ## a group without observations gives NA coefficients (warned)
+    lf <- suppressWarnings(limma::lmFit(y, X, weights = aw))
+    ow <- obs * rep(aw, each = nrow(y))
+    eb <- suppressWarnings(limma::eBayes(lf))
+    Q <- X[, rep(seq_len(p), p), drop = FALSE] *
+        X[, rep(seq_len(p), each = p), drop = FALSE]
+    info <- array(t(ow %*% Q), c(p, p, nrow(y)))
+    none <- t(apply(info, 3, diag) == 0)
+    dim(none) <- c(nrow(y), p)
+    for (j in which(rowSums(none) > 0)) {
+        info[, , j][none[j, ], none[j, ]] <- diag(sum(none[j, ]))
     }
-  )
+    V <- aperm(.cholInverse(info, nthreads), c(3, 1, 2)) * eb$s2.post
+    V[none[, rep(seq_len(p), p)] | none[, rep(seq_len(p), each = p)]] <- NA
+    dimnames(V) <- list(rownames(y), colnames(X), colnames(X))
+    coef <- lf$coefficients
+    ## for contrasts: zeros in place of NAs, which then stay out of them
+    coef0 <- replace(coef, is.na(coef), 0)
+    V0 <- replace(V, is.na(V), 0)
+    ## the contrast pair: the reference and the group of column 2
+    inB <- X[, 2] == 1
+    inA <- if (is.null(g)) !inB else g == levels(g)[1]
+    list(
+        coef = coef, logNorm = y, df = eb$df.total, vcov = V,
+        groupFactors = if (groupVariance) {
+            stats::setNames(1 / aw[match(levels(g), g)], levels(g))
+        },
+        absent = xor(
+            rowSums(obs[, inA, drop = FALSE]) == 0,
+            rowSums(obs[, inB, drop = FALSE]) == 0
+        ),
+        work = list(r = replace(y - coef0 %*% t(X), !obs, 0), w = ow),
+        test = function(L) {
+            p <- .waldTest(coef0, V0, eb$df.total, L, nthreads)
+            p[drop(none %*% (rowSums(L != 0) > 0)) > 0] <- NA
+            p
+        }
+    )
 }
 
 ## Quadrature rule on the time domain that integrates products of two
@@ -1618,26 +1618,26 @@ compareCurves <- function(
 ## (exact for trigonometric polynomials of degree < N), 4-point
 ## Gauss-Legendre per knot interval for cubic splines (exact to degree 7).
 .quadrature <- function(basis) {
-  P <- basis$period
-  if (basis$type == "fourier") {
-    N <- max(64L, 4L * basis$K)
-    return(list(
-      t = seq(0, P, length.out = N + 1)[-(N + 1)],
-      w = rep(P / N, N)
-    ))
-  }
-  br <- if (basis$type == "pbspline") {
-    seq(0, P, length.out = basis$df + 2)
-  } else {
-    seq(basis$range[1], basis$range[2], length.out = basis$df - 1)
-  }
-  x <- c(-0.861136311594053, -0.339981043584856)
-  x <- c(x, -rev(x))
-  v <- c(0.347854845137454, 0.652145154862546)
-  v <- c(v, rev(v))
-  mid <- (br[-1] + br[-length(br)]) / 2
-  half <- diff(br) / 2
-  list(t = c(outer(x, half) + rep(mid, each = 4)), w = c(outer(v, half)))
+    P <- basis$period
+    if (basis$type == "fourier") {
+        N <- max(64L, 4L * basis$K)
+        return(list(
+            t = seq(0, P, length.out = N + 1)[-(N + 1)],
+            w = rep(P / N, N)
+        ))
+    }
+    br <- if (basis$type == "pbspline") {
+        seq(0, P, length.out = basis$df + 2)
+    } else {
+        seq(basis$range[1], basis$range[2], length.out = basis$df - 1)
+    }
+    x <- c(-0.861136311594053, -0.339981043584856)
+    x <- c(x, -rev(x))
+    v <- c(0.347854845137454, 0.652145154862546)
+    v <- c(v, rev(v))
+    mid <- (br[-1] + br[-length(br)]) / 2
+    half <- diff(br) / 2
+    list(t = c(outer(x, half) + rep(mid, each = 4)), w = c(outer(v, half)))
 }
 
 ## Curve summaries. Means and L2 norms are integrals over the time domain
@@ -1648,96 +1648,96 @@ compareCurves <- function(
 ## estimable: a coefficient standard error above maxSE (log2), as when
 ## the group has (almost) no counts and its fit diverges to -Inf.
 .estimable <- function(coef, vcov, idx, maxSE = 10) {
-  se <- matrix(vcov[, idx, idx, drop = FALSE], nrow(coef))[,
-    (seq_along(idx) - 1) * (length(idx) + 1) + 1,
-    drop = FALSE
-  ]
-  cf <- coef[, idx, drop = FALSE]
-  ## a non-finite variance (failed fit) is not estimable either
-  ok <- sqrt(se) <= maxSE
-  ok[is.na(ok)] <- FALSE
-  cf[rowSums(!ok) > 0, ] <- NA
-  cf
+    se <- matrix(vcov[, idx, idx, drop = FALSE], nrow(coef))[,
+        (seq_along(idx) - 1) * (length(idx) + 1) + 1,
+        drop = FALSE
+    ]
+    cf <- coef[, idx, drop = FALSE]
+    ## a non-finite variance (failed fit) is not estimable either
+    ok <- sqrt(se) <= maxSE
+    ok[is.na(ok)] <- FALSE
+    cf[rowSums(!ok) > 0, ] <- NA
+    cf
 }
 
 .curveEffects <- function(basis, cA, cB, ngrid) {
-  periodic <- .periodic(basis)
-  ## time means and L2 norms are linear / quadratic in the coefficients:
-  ## mean(f) = c.m and ||f - mean(f)||^2 = c' G c with the centred Gram G
-  gr <- .centredGram(basis)
-  mA <- drop(cA %*% gr$m)
-  mB <- drop(cB %*% gr$m)
-  dc <- cA - cB
-  tg <- .grid(basis, ngrid)
-  Bg <- .evalBasis(basis, tg)
-  fA <- tcrossprod(Bg, cA) - rep(mA, each = length(tg))
-  fB <- tcrossprod(Bg, cB) - rep(mB, each = length(tg))
-  cols <- seq_len(nrow(cA))
-  tA <- t(fA)
-  tB <- t(fB)
-  hiA <- max.col(tA, ties.method = "first")
-  hiB <- max.col(tB, ties.method = "first")
-  amp <- function(f, tf, hi) {
-    (f[cbind(hi, cols)] - f[cbind(max.col(-tf, ties.method = "first"), cols)]) / 2
-  }
-  out <- data.frame(
-    ampA = amp(fA, tA, hiA), ampB = amp(fB, tB, hiB),
-    peakA = tg[hiA], peakB = tg[hiB],
-    l2 = sqrt(pmax(rowSums((dc %*% gr$G) * dc), 0))
-  )
-  if (periodic) {
-    ## min over tau of ||fA - fB(. + tau)||^2 = ||fA||^2 + ||fB||^2 -
-    ## 2 <fA, fB(. + tau)>; the circular cross-correlation at all lags comes
-    ## from one FFT per curve set. The uniform-grid rule is exact for
-    ## Fourier bases; the minimum is refined between lags by fitting a
-    ## parabola through the best lag and its two neighbours.
-    n <- ngrid
-    cc <- Re(stats::mvfft(Conj(stats::mvfft(fA)) * stats::mvfft(fB),
-      inverse = TRUE
-    )) / n
-    nA <- colSums(fA^2)
-    nB <- colSums(fB^2)
-    d <- (rep(nA + nB, each = n) - 2 * cc) / n
-    s0 <- max.col(-t(d), ties.method = "first")
-    J <- length(s0)
-    at <- function(k) d[cbind((s0 - 1L + k) %% n + 1L, seq_len(J))]
-    dm <- at(-1L)
-    d0 <- at(0L)
-    dp <- at(1L)
-    den <- dm - 2 * d0 + dp
-    delta <- ifelse(den > 0, pmin(pmax(0.5 * (dm - dp) / den, -0.5), 0.5), 0)
-    tau <- ((s0 - 1 + delta) * basis$period / n) %% basis$period
-    out$shift <- ifelse(tau > basis$period / 2, tau - basis$period, tau)
-    out$l2Registered <- sqrt(pmax(d0 - 0.25 * (dm - dp) * delta, 0))
-    ## no phase is defined for a flat curve
-    flat <- (nA == 0 | nB == 0) %in% TRUE
-    out$shift[flat] <- NA_real_
-    out$l2Registered[flat] <- out$l2[flat]
-  }
-  if (.multiPeriod(basis)) {
-    ## each period's component on its own cycle: columns suffixed _period
-    cp <- .components(basis)
-    for (k in seq_along(cp)) {
-      e <- .curveEffects(
-        .component(basis, k), cA[, cp[[k]], drop = FALSE],
-        cB[, cp[[k]], drop = FALSE], ngrid
-      )
-      out[paste0(names(e), "_", names(cp)[k])] <- e
+    periodic <- .periodic(basis)
+    ## time means and L2 norms are linear / quadratic in the coefficients:
+    ## mean(f) = c.m and ||f - mean(f)||^2 = c' G c with the centred Gram G
+    gr <- .centredGram(basis)
+    mA <- drop(cA %*% gr$m)
+    mB <- drop(cB %*% gr$m)
+    dc <- cA - cB
+    tg <- .grid(basis, ngrid)
+    Bg <- .evalBasis(basis, tg)
+    fA <- tcrossprod(Bg, cA) - rep(mA, each = length(tg))
+    fB <- tcrossprod(Bg, cB) - rep(mB, each = length(tg))
+    cols <- seq_len(nrow(cA))
+    tA <- t(fA)
+    tB <- t(fB)
+    hiA <- max.col(tA, ties.method = "first")
+    hiB <- max.col(tB, ties.method = "first")
+    amp <- function(f, tf, hi) {
+        (f[cbind(hi, cols)] - f[cbind(max.col(-tf, ties.method = "first"), cols)]) / 2
     }
-  }
-  out
+    out <- data.frame(
+        ampA = amp(fA, tA, hiA), ampB = amp(fB, tB, hiB),
+        peakA = tg[hiA], peakB = tg[hiB],
+        l2 = sqrt(pmax(rowSums((dc %*% gr$G) * dc), 0))
+    )
+    if (periodic) {
+        ## min over tau of ||fA - fB(. + tau)||^2 = ||fA||^2 + ||fB||^2 -
+        ## 2 <fA, fB(. + tau)>; the circular cross-correlation at all lags comes
+        ## from one FFT per curve set. The uniform-grid rule is exact for
+        ## Fourier bases; the minimum is refined between lags by fitting a
+        ## parabola through the best lag and its two neighbours.
+        n <- ngrid
+        cc <- Re(stats::mvfft(Conj(stats::mvfft(fA)) * stats::mvfft(fB),
+            inverse = TRUE
+        )) / n
+        nA <- colSums(fA^2)
+        nB <- colSums(fB^2)
+        d <- (rep(nA + nB, each = n) - 2 * cc) / n
+        s0 <- max.col(-t(d), ties.method = "first")
+        J <- length(s0)
+        at <- function(k) d[cbind((s0 - 1L + k) %% n + 1L, seq_len(J))]
+        dm <- at(-1L)
+        d0 <- at(0L)
+        dp <- at(1L)
+        den <- dm - 2 * d0 + dp
+        delta <- ifelse(den > 0, pmin(pmax(0.5 * (dm - dp) / den, -0.5), 0.5), 0)
+        tau <- ((s0 - 1 + delta) * basis$period / n) %% basis$period
+        out$shift <- ifelse(tau > basis$period / 2, tau - basis$period, tau)
+        out$l2Registered <- sqrt(pmax(d0 - 0.25 * (dm - dp) * delta, 0))
+        ## no phase is defined for a flat curve
+        flat <- (nA == 0 | nB == 0) %in% TRUE
+        out$shift[flat] <- NA_real_
+        out$l2Registered[flat] <- out$l2[flat]
+    }
+    if (.multiPeriod(basis)) {
+        ## each period's component on its own cycle: columns suffixed _period
+        cp <- .components(basis)
+        for (k in seq_along(cp)) {
+            e <- .curveEffects(
+                .component(basis, k), cA[, cp[[k]], drop = FALSE],
+                cB[, cp[[k]], drop = FALSE], ngrid
+            )
+            out[paste0(names(e), "_", names(cp)[k])] <- e
+        }
+    }
+    out
 }
 
 .grid <- function(basis, ngrid) {
-  r <- basis$range
-  if (basis$type == "bspline") {
-    seq(r[1], r[2], length.out = ngrid)
-  } else if (.multiPeriod(basis)) {
-    ## the observed range, ngrid points per cycle of the shortest period
-    seq(r[1], r[2], length.out = ceiling(ngrid * diff(r) / min(basis$period)) + 1)
-  } else {
-    seq(0, basis$period, length.out = ngrid + 1)[-(ngrid + 1)]
-  }
+    r <- basis$range
+    if (basis$type == "bspline") {
+        seq(r[1], r[2], length.out = ngrid)
+    } else if (.multiPeriod(basis)) {
+        ## the observed range, ngrid points per cycle of the shortest period
+        seq(r[1], r[2], length.out = ceiling(ngrid * diff(r) / min(basis$period)) + 1)
+    } else {
+        seq(0, basis$period, length.out = ngrid + 1)[-(ngrid + 1)]
+    }
 }
 
 ## Nuisance columns of the design from the batch columns of colData: a factor
@@ -1745,17 +1745,17 @@ compareCurves <- function(
 ## genetic principal components) enters centred, so curves are drawn at the
 ## reference level of each factor and the mean of each covariate
 .batchCols <- function(cd, batch) {
-  if (is.null(batch)) {
-    return(NULL)
-  }
-  do.call(cbind, lapply(batch, function(v) {
-    x <- cd[[v]]
-    if (is.numeric(x)) {
-      return(matrix(x - mean(x), ncol = 1L, dimnames = list(NULL, paste0("batch", v))))
+    if (is.null(batch)) {
+        return(NULL)
     }
-    b <- factor(x)
-    m <- stats::model.matrix(~b)[, -1, drop = FALSE]
-    colnames(m) <- paste0("batch", if (length(batch) > 1L) paste0(v, "_"), levels(b)[-1])
-    m
-  }))
+    do.call(cbind, lapply(batch, function(v) {
+        x <- cd[[v]]
+        if (is.numeric(x)) {
+            return(matrix(x - mean(x), ncol = 1L, dimnames = list(NULL, paste0("batch", v))))
+        }
+        b <- factor(x)
+        m <- stats::model.matrix(~b)[, -1, drop = FALSE]
+        colnames(m) <- paste0("batch", if (length(batch) > 1L) paste0(v, "_"), levels(b)[-1])
+        m
+    }))
 }

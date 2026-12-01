@@ -2,22 +2,22 @@
 ## and/or the columns `keep`; returns only category and qDiff, and the
 ## messages of its warnings as the attribute "warnings"
 .refitLabels <- function(se, args, group, labels = NULL, keep = NULL) {
-  if (!is.null(keep)) se <- se[, keep]
-  if (!is.null(labels)) se[[group]] <- labels
-  w <- character()
-  res <- withCallingHandlers(
-    do.call(compareCurves, c(list(se), args, list(group = group))),
-    warning = function(cnd) {
-      w <<- c(w, conditionMessage(cnd))
-      invokeRestart("muffleWarning")
-    }
-  )
-  out <- S4Vectors::DataFrame(
-    category = res$category, qDiff = res$qDiff, l2 = res$l2,
-    row.names = rownames(res)
-  )
-  attr(out, "warnings") <- w
-  out
+    if (!is.null(keep)) se <- se[, keep]
+    if (!is.null(labels)) se[[group]] <- labels
+    w <- character()
+    res <- withCallingHandlers(
+        do.call(compareCurves, c(list(se), args, list(group = group))),
+        warning = function(cnd) {
+            w <<- c(w, conditionMessage(cnd))
+            invokeRestart("muffleWarning")
+        }
+    )
+    out <- S4Vectors::DataFrame(
+        category = res$category, qDiff = res$qDiff, l2 = res$l2,
+        row.names = rownames(res)
+    )
+    attr(out, "warnings") <- w
+    out
 }
 
 ## The refits of a diagnostic: the first (the real design) must succeed;
@@ -25,17 +25,17 @@
 ## individuals with their own curve, for random = TRUE) are left out, with
 ## a warning. Returns the successful fits and the labels of the failed ones.
 .keepFits <- function(fits, labels) {
-  bad <- vapply(fits, inherits, TRUE, "error")
-  if (bad[1L]) stop(conditionMessage(fits[[1L]]), call. = FALSE)
-  if (all(bad[-1L])) stop("all refits failed: ", conditionMessage(fits[[2L]]), call. = FALSE)
-  if (any(bad)) {
-    warning(sprintf(
-      "%d of %d refits failed and are left out (%s): %s", sum(bad),
-      length(bad) - 1L, paste(labels[bad], collapse = ", "),
-      paste(unique(vapply(fits[bad], conditionMessage, "")), collapse = "; ")
-    ), call. = FALSE)
-  }
-  list(fits = fits[!bad], failed = labels[bad], ok = !bad)
+    bad <- vapply(fits, inherits, TRUE, "error")
+    if (bad[1L]) stop(conditionMessage(fits[[1L]]), call. = FALSE)
+    if (all(bad[-1L])) stop("all refits failed: ", conditionMessage(fits[[2L]]), call. = FALSE)
+    if (any(bad)) {
+        warning(sprintf(
+            "%d of %d refits failed and are left out (%s): %s", sum(bad),
+            length(bad) - 1L, paste(labels[bad], collapse = ", "),
+            paste(unique(vapply(fits[bad], conditionMessage, "")), collapse = "; ")
+        ), call. = FALSE)
+    }
+    list(fits = fits[!bad], failed = labels[bad], ok = !bad)
 }
 
 ## Individuals (units) of a design nested in the groups; `pair` marks
@@ -43,24 +43,24 @@
 ## the first two levels), the only ones resampled: the other groups stay
 ## in every refit
 .units <- function(se, individual, group, contrast = NULL) {
-  cd <- SummarizedExperiment::colData(se)
-  if (is.null(cd[[individual]]) || anyNA(cd[[individual]])) {
-    stop("colData column '", individual, "' must exist without NAs")
-  }
-  ind <- factor(cd[[individual]])
-  g <- factor(cd[[group]])
-  if (nlevels(g) < 2L || anyNA(g)) {
-    stop("colData column '", group, "' must have two or more levels")
-  }
-  if (any(rowSums(table(ind, g) > 0) > 1)) {
-    stop("individuals must be nested in the groups")
-  }
-  contrast <- contrast %||% levels(g)[1:2]
-  if (length(contrast) != 2L || !all(contrast %in% levels(g))) {
-    stop("'contrast' must name two levels of '", group, "'")
-  }
-  ug <- g[match(levels(ind), ind)]
-  list(ind = ind, unitGroup = ug, contrast = contrast, pair = ug %in% contrast)
+    cd <- SummarizedExperiment::colData(se)
+    if (is.null(cd[[individual]]) || anyNA(cd[[individual]])) {
+        stop("colData column '", individual, "' must exist without NAs")
+    }
+    ind <- factor(cd[[individual]])
+    g <- factor(cd[[group]])
+    if (nlevels(g) < 2L || anyNA(g)) {
+        stop("colData column '", group, "' must have two or more levels")
+    }
+    if (any(rowSums(table(ind, g) > 0) > 1)) {
+        stop("individuals must be nested in the groups")
+    }
+    contrast <- contrast %||% levels(g)[1:2]
+    if (length(contrast) != 2L || !all(contrast %in% levels(g))) {
+        stop("'contrast' must name two levels of '", group, "'")
+    }
+    ug <- g[match(levels(ind), ind)]
+    list(ind = ind, unitGroup = ug, contrast = contrast, pair = ug %in% contrast)
 }
 
 ## Units (indices) of the first group in the real split, then in the other
@@ -68,29 +68,29 @@
 ## (without mirror images for equal sizes, which keep unit 1 in the first
 ## group), else nmax - 1 random ones
 .splits <- function(n, real, nmax) {
-  n1 <- length(real)
-  half <- 2L * n1 == n
-  canon <- function(s) sort(if (half && !1L %in% s) seq_len(n)[-s] else s)
-  real <- canon(real)
-  if (choose(n, n1) / (1 + half) <= nmax) {
-    all <- if (half) {
-      lapply(utils::combn(seq_len(n - 1L) + 1L, n1 - 1L, simplify = FALSE), function(s) c(1L, s))
-    } else {
-      utils::combn(n, n1, simplify = FALSE)
+    n1 <- length(real)
+    half <- 2L * n1 == n
+    canon <- function(s) sort(if (half && !1L %in% s) seq_len(n)[-s] else s)
+    real <- canon(real)
+    if (choose(n, n1) / (1 + half) <= nmax) {
+        all <- if (half) {
+            lapply(utils::combn(seq_len(n - 1L) + 1L, n1 - 1L, simplify = FALSE), function(s) c(1L, s))
+        } else {
+            utils::combn(n, n1, simplify = FALSE)
+        }
+        return(c(list(real), Filter(function(s) !identical(s, real), all)))
     }
-    return(c(list(real), Filter(function(s) !identical(s, real), all)))
-  }
-  out <- list(real)
-  keys <- paste(real, collapse = " ")
-  while (length(out) < nmax) {
-    s <- canon(sample.int(n, n1))
-    k <- paste(s, collapse = " ")
-    if (!k %in% keys) {
-      out[[length(out) + 1L]] <- s
-      keys <- c(keys, k)
+    out <- list(real)
+    keys <- paste(real, collapse = " ")
+    while (length(out) < nmax) {
+        s <- canon(sample.int(n, n1))
+        k <- paste(s, collapse = " ")
+        if (!k %in% keys) {
+            out[[length(out) + 1L]] <- s
+            keys <- c(keys, k)
+        }
     }
-  }
-  out
+    out
 }
 
 #' Permuting individuals between the groups
@@ -143,48 +143,48 @@
 #' set.seed(1)
 #' se <- simulateCurves(300, nRep = 3, individualSD = 0.3)
 #' res <- permuteIndividuals(se, "individual",
-#'   method = "test", ruv = FALSE, nmax = 5
+#'     method = "test", ruv = FALSE, nmax = 5
 #' )
 #' res
 #' S4Vectors::metadata(res)$falseShare
 #'
 #' @export
 permuteIndividuals <- function(se, individual, group = "group", ...,
-                               random = FALSE, nmax = 50L,
-                               BPPARAM = BiocParallel::SerialParam()) {
-  u <- .units(se, individual, group, list(...)$contrast)
-  pu <- which(u$pair)
-  n <- length(pu)
-  lev <- u$contrast
-  sp <- .splits(n, which(u$unitGroup[pu] == lev[1L]), nmax)
-  if (length(sp) < 2L) stop("the design has no other split of the individuals")
-  args <- c(list(...), if (random) list(individual = individual))
-  fits <- BiocParallel::bplapply(sp, function(s) {
-    lab <- u$unitGroup
-    lab[pu] <- ifelse(seq_len(n) %in% s, lev[1L], lev[2L])
-    tryCatch(.refitLabels(se, args, group, lab[u$ind]), error = identity)
-  }, BPPARAM = BPPARAM)
-  kf <- .keepFits(fits, vapply(sp, function(s) paste(levels(u$ind)[pu][s], collapse = "+"), ""))
-  fits <- kf$fits
-  sp <- sp[kf$ok]
-  cnt <- t(vapply(fits, function(f) tabulate(f$category, 5L), integer(5L)))
-  colnames(cnt) <- .categories
-  res <- S4Vectors::DataFrame(
-    units = vapply(sp, function(s) paste(levels(u$ind)[pu][s], collapse = "+"), ""),
-    real = seq_along(sp) == 1L, cnt, diffR = rowSums(cnt[, 3:5])
-  )
-  mixed <- !res$real
-  S4Vectors::metadata(res) <- list(
-    falseShare = stats::median(res$diffR[mixed]) / res$diffR[1L],
-    p = (1 + sum(res$diffR[mixed] >= res$diffR[1L])) / (1 + sum(mixed)),
-    nullFreq = rowMeans(vapply(
-      fits[mixed], function(f) f$category %in% .categories[3:5],
-      logical(nrow(fits[[1L]]))
-    )),
-    warnings = unique(unlist(lapply(fits, attr, "warnings"))),
-    failed = kf$failed
-  )
-  res
+    random = FALSE, nmax = 50L,
+    BPPARAM = BiocParallel::SerialParam()) {
+    u <- .units(se, individual, group, list(...)$contrast)
+    pu <- which(u$pair)
+    n <- length(pu)
+    lev <- u$contrast
+    sp <- .splits(n, which(u$unitGroup[pu] == lev[1L]), nmax)
+    if (length(sp) < 2L) stop("the design has no other split of the individuals")
+    args <- c(list(...), if (random) list(individual = individual))
+    fits <- BiocParallel::bplapply(sp, function(s) {
+        lab <- u$unitGroup
+        lab[pu] <- ifelse(seq_len(n) %in% s, lev[1L], lev[2L])
+        tryCatch(.refitLabels(se, args, group, lab[u$ind]), error = identity)
+    }, BPPARAM = BPPARAM)
+    kf <- .keepFits(fits, vapply(sp, function(s) paste(levels(u$ind)[pu][s], collapse = "+"), ""))
+    fits <- kf$fits
+    sp <- sp[kf$ok]
+    cnt <- t(vapply(fits, function(f) tabulate(f$category, 5L), integer(5L)))
+    colnames(cnt) <- .categories
+    res <- S4Vectors::DataFrame(
+        units = vapply(sp, function(s) paste(levels(u$ind)[pu][s], collapse = "+"), ""),
+        real = seq_along(sp) == 1L, cnt, diffR = rowSums(cnt[, 3:5])
+    )
+    mixed <- !res$real
+    S4Vectors::metadata(res) <- list(
+        falseShare = stats::median(res$diffR[mixed]) / res$diffR[1L],
+        p = (1 + sum(res$diffR[mixed] >= res$diffR[1L])) / (1 + sum(mixed)),
+        nullFreq = rowMeans(vapply(
+            fits[mixed], function(f) f$category %in% .categories[3:5],
+            logical(nrow(fits[[1L]]))
+        )),
+        warnings = unique(unlist(lapply(fits, attr, "warnings"))),
+        failed = kf$failed
+    )
+    res
 }
 
 #' Leaving out one individual at a time
@@ -222,43 +222,43 @@ permuteIndividuals <- function(se, individual, group = "group", ...,
 #'
 #' @export
 leaveOneOut <- function(se, individual, group = "group", ..., random = FALSE,
-                        minRatio = 0.5, BPPARAM = BiocParallel::SerialParam()) {
-  u <- .units(se, individual, group, list(...)$contrast)
-  units <- levels(u$ind)[u$pair]
-  if (any(table(u$unitGroup[u$pair])[u$contrast] < 3L)) {
-    stop("leaving out an individual would leave fewer than 2 in a group")
-  }
-  args <- c(list(...), if (random) list(individual = individual))
-  fits <- BiocParallel::bplapply(c(list(NULL), units), function(i) {
-    tryCatch(.refitLabels(se, args, group, keep = if (!is.null(i)) u$ind != i),
-      error = identity
+    minRatio = 0.5, BPPARAM = BiocParallel::SerialParam()) {
+    u <- .units(se, individual, group, list(...)$contrast)
+    units <- levels(u$ind)[u$pair]
+    if (any(table(u$unitGroup[u$pair])[u$contrast] < 3L)) {
+        stop("leaving out an individual would leave fewer than 2 in a group")
+    }
+    args <- c(list(...), if (random) list(individual = individual))
+    fits <- BiocParallel::bplapply(c(list(NULL), units), function(i) {
+        tryCatch(.refitLabels(se, args, group, keep = if (!is.null(i)) u$ind != i),
+            error = identity
+        )
+    }, BPPARAM = BPPARAM)
+    kf <- .keepFits(fits, c("none", units))
+    fits <- kf$fits
+    units <- units[kf$ok[-1L]]
+    full <- fits[[1L]]
+    diffR <- function(f) f$category %in% .categories[3:5]
+    Q <- matrix(vapply(fits[-1L], function(f) f$qDiff, numeric(nrow(full))), nrow(full))
+    ## effect, not significance: with few individuals, leaving one out costs
+    ## power, so a lost call alone does not show that one individual makes
+    ## the difference; its removal shrinking the change curve does
+    R <- matrix(vapply(fits[-1L], function(f) f$l2, numeric(nrow(full))), nrow(full)) / full$l2
+    R[is.na(R)] <- 0
+    low <- max.col(-R, "first")
+    ratio <- R[cbind(seq_len(nrow(R)), low)]
+    stable <- diffR(full) & ratio >= minRatio
+    res <- S4Vectors::DataFrame(
+        category = full$category,
+        qDiffMax = apply(Q, 1L, max),
+        l2Ratio = ifelse(diffR(full), ratio, NA_real_),
+        stable = stable,
+        driver = ifelse(diffR(full) & !stable, units[low], NA_character_),
+        row.names = rownames(full)
     )
-  }, BPPARAM = BPPARAM)
-  kf <- .keepFits(fits, c("none", units))
-  fits <- kf$fits
-  units <- units[kf$ok[-1L]]
-  full <- fits[[1L]]
-  diffR <- function(f) f$category %in% .categories[3:5]
-  Q <- matrix(vapply(fits[-1L], function(f) f$qDiff, numeric(nrow(full))), nrow(full))
-  ## effect, not significance: with few individuals, leaving one out costs
-  ## power, so a lost call alone does not show that one individual makes
-  ## the difference; its removal shrinking the change curve does
-  R <- matrix(vapply(fits[-1L], function(f) f$l2, numeric(nrow(full))), nrow(full)) / full$l2
-  R[is.na(R)] <- 0
-  low <- max.col(-R, "first")
-  ratio <- R[cbind(seq_len(nrow(R)), low)]
-  stable <- diffR(full) & ratio >= minRatio
-  res <- S4Vectors::DataFrame(
-    category = full$category,
-    qDiffMax = apply(Q, 1L, max),
-    l2Ratio = ifelse(diffR(full), ratio, NA_real_),
-    stable = stable,
-    driver = ifelse(diffR(full) & !stable, units[low], NA_character_),
-    row.names = rownames(full)
-  )
-  S4Vectors::metadata(res) <- list(
-    warnings = unique(unlist(lapply(fits, attr, "warnings"))),
-    failed = kf$failed
-  )
-  res
+    S4Vectors::metadata(res) <- list(
+        warnings = unique(unlist(lapply(fits, attr, "warnings"))),
+        failed = kf$failed
+    )
+    res
 }

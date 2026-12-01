@@ -18,32 +18,32 @@
 ## outer products a_i (x) b_i stacked as rows, so that a features x n
 ## matrix of weights times it gives all sum_i w_ji a_i b_i' at once.
 .rowKron <- function(A, B = A) {
-  A[, rep(seq_len(ncol(A)), ncol(B)), drop = FALSE] *
-    B[, rep(seq_len(ncol(B)), each = ncol(A)), drop = FALSE]
+    A[, rep(seq_len(ncol(A)), ncol(B)), drop = FALSE] *
+        B[, rep(seq_len(ncol(B)), each = ncol(A)), drop = FALSE]
 }
 
 ## Batched product A_j B_j of two features x p x p arrays.
 .bmm <- function(A, B) {
-  J <- dim(A)[1]
-  p <- dim(A)[2]
-  out <- 0
-  for (b in seq_len(p)) {
-    out <- out + matrix(A[, , b], J)[, rep(seq_len(p), p)] *
-      matrix(B[, b, ], J)[, rep(seq_len(p), each = p)]
-  }
-  array(out, c(J, p, p))
+    J <- dim(A)[1]
+    p <- dim(A)[2]
+    out <- 0
+    for (b in seq_len(p)) {
+        out <- out + matrix(A[, , b], J)[, rep(seq_len(p), p)] *
+            matrix(B[, b, ], J)[, rep(seq_len(p), each = p)]
+    }
+    array(out, c(J, p, p))
 }
 
 ## Wald F-tests of the contrasts L (p x r) of the coefficients (features
 ## x p) with covariance V (features x p x p) and denominator degrees of
 ## freedom df (a number or one per feature).
 .waldTest <- function(coef, V, df, L, nthreads = 1L) {
-  r <- ncol(L)
-  b <- coef %*% L
-  Vi <- .cholInverse(aperm(.sandwich(V, t(L)), c(2, 3, 1)), nthreads)
-  W <- rowSums(b[, rep(seq_len(r), r), drop = FALSE] *
-    b[, rep(seq_len(r), each = r), drop = FALSE] * t(matrix(Vi, r * r)))
-  stats::pf(W / r, r, df, lower.tail = FALSE)
+    r <- ncol(L)
+    b <- coef %*% L
+    Vi <- .cholInverse(aperm(.sandwich(V, t(L)), c(2, 3, 1)), nthreads)
+    W <- rowSums(b[, rep(seq_len(r), r), drop = FALSE] *
+        b[, rep(seq_len(r), each = r), drop = FALSE] * t(matrix(Vi, r * r)))
+    stats::pf(W / r, r, df, lower.tail = FALSE)
 }
 
 ## Each individual's own curve, by weighted least squares on the working
@@ -59,92 +59,92 @@
 ## (features x individuals x m^2 doubles: 70 MB at 30k features, 6
 ## individuals and K = 3); loop over blocks of features if memory binds.
 .individualCurves <- function(fit, X, id, D, nuis = integer(0), nthreads = 1L,
-                              covered = TRUE) {
-  m <- ncol(D)
-  w <- fit$work$w
-  J <- nrow(w)
-  main <- setdiff(seq_len(ncol(X)), nuis)
-  cf <- replace(fit$coef, is.na(fit$coef), 0)
-  z <- fit$work$r + cf[, main, drop = FALSE] %*% t(X[, main, drop = FALSE])
-  I <- nlevels(id)
-  coef <- array(0, c(J, I, m))
-  cov <- array(0, c(J, I, m, m))
-  ssw <- n <- matrix(0, J, I)
-  ok <- matrix(FALSE, J, I)
-  ## every individual, also one sampled over part of the course: its
-  ## information A_i = D_i' W_i D_i, score g_i = D_i' W_i z_i and, at the
-  ## rank r_i of D_i, the fit g_i' A_i^+ g_i and residual sum of squares of
-  ## its own curve (0 where the individual has no usable counts)
-  A <- array(0, c(J, I, m, m))
-  sc <- array(0, c(J, I, m))
-  own <- rss <- r <- matrix(0, J, I)
-  covered <- rep_len(covered, I)
-  for (i in seq_len(I)) {
-    s <- which(id == levels(id)[i])
-    Di <- D[s, , drop = FALSE]
-    Wi <- w[, s, drop = FALSE]
-    Ai <- Wi %*% .rowKron(Di)
-    V <- aperm(.cholInverse(array(t(Ai), c(m, m, J)), nthreads), c(3, 1, 2))
-    g <- (Wi * z[, s, drop = FALSE]) %*% Di
-    ## rank and projection from the samples a feature observes (weight > 0):
-    ## missing samples carry no information, and with a local basis
-    ## (B-spline) an individual that stops early has a rank-deficient design
-    ## there. One QR per pattern of observed samples (usually one).
-    obs <- Wi > 0
-    key <- do.call(paste0, as.data.frame(obs * 1L))
-    fi <- hmax <- rep(NA_real_, J)
-    ri <- integer(J)
-    for (k in unique(key)) {
-      rows <- which(key == k)
-      o <- obs[rows[1], ]
-      if (!any(o)) next
-      q <- qr(Di[o, , drop = FALSE])
-      rk <- q$rank
-      Fi <- qr.Q(q)[, seq_len(rk), drop = FALSE]
-      Wk <- Wi[rows, o, drop = FALSE]
-      h <- (Wk * z[rows, s[o], drop = FALSE]) %*% Fi
-      Hi <- .cholInverse(array(t(Wk %*% .rowKron(Fi)), c(rk, rk, length(rows))), nthreads)
-      fi[rows] <- rowSums(.rowKron(h) * t(matrix(Hi, rk * rk)))
-      hmax[rows] <- matrix(Hi, rk * rk)[1, ]
-      ri[rows] <- rk
+    covered = TRUE) {
+    m <- ncol(D)
+    w <- fit$work$w
+    J <- nrow(w)
+    main <- setdiff(seq_len(ncol(X)), nuis)
+    cf <- replace(fit$coef, is.na(fit$coef), 0)
+    z <- fit$work$r + cf[, main, drop = FALSE] %*% t(X[, main, drop = FALSE])
+    I <- nlevels(id)
+    coef <- array(0, c(J, I, m))
+    cov <- array(0, c(J, I, m, m))
+    ssw <- n <- matrix(0, J, I)
+    ok <- matrix(FALSE, J, I)
+    ## every individual, also one sampled over part of the course: its
+    ## information A_i = D_i' W_i D_i, score g_i = D_i' W_i z_i and, at the
+    ## rank r_i of D_i, the fit g_i' A_i^+ g_i and residual sum of squares of
+    ## its own curve (0 where the individual has no usable counts)
+    A <- array(0, c(J, I, m, m))
+    sc <- array(0, c(J, I, m))
+    own <- rss <- r <- matrix(0, J, I)
+    covered <- rep_len(covered, I)
+    for (i in seq_len(I)) {
+        s <- which(id == levels(id)[i])
+        Di <- D[s, , drop = FALSE]
+        Wi <- w[, s, drop = FALSE]
+        Ai <- Wi %*% .rowKron(Di)
+        V <- aperm(.cholInverse(array(t(Ai), c(m, m, J)), nthreads), c(3, 1, 2))
+        g <- (Wi * z[, s, drop = FALSE]) %*% Di
+        ## rank and projection from the samples a feature observes (weight > 0):
+        ## missing samples carry no information, and with a local basis
+        ## (B-spline) an individual that stops early has a rank-deficient design
+        ## there. One QR per pattern of observed samples (usually one).
+        obs <- Wi > 0
+        key <- do.call(paste0, as.data.frame(obs * 1L))
+        fi <- hmax <- rep(NA_real_, J)
+        ri <- integer(J)
+        for (k in unique(key)) {
+            rows <- which(key == k)
+            o <- obs[rows[1], ]
+            if (!any(o)) next
+            q <- qr(Di[o, , drop = FALSE])
+            rk <- q$rank
+            Fi <- qr.Q(q)[, seq_len(rk), drop = FALSE]
+            Wk <- Wi[rows, o, drop = FALSE]
+            h <- (Wk * z[rows, s[o], drop = FALSE]) %*% Fi
+            Hi <- .cholInverse(array(t(Wk %*% .rowKron(Fi)), c(rk, rk, length(rows))), nthreads)
+            fi[rows] <- rowSums(.rowKron(h) * t(matrix(Hi, rk * rk)))
+            hmax[rows] <- matrix(Hi, rk * rk)[1, ]
+            ri[rows] <- rk
+        }
+        use <- ri > 0 & rowSums(obs) >= ri & is.finite(fi) &
+            hmax < 1e6 * stats::median(hmax, na.rm = TRUE)
+        use[is.na(use)] <- FALSE
+        A[use, i, , ] <- Ai[use, ]
+        sc[use, i, ] <- g[use, ]
+        own[use, i] <- fi[use]
+        rss[use, i] <- rowSums(Wi * z[, s, drop = FALSE]^2)[use] - fi[use]
+        r[use, i] <- ri[use]
+        ci <- matrix(vapply(seq_len(m), function(a) rowSums(matrix(V[, a, ], J) * g), numeric(J)), J, m)
+        n[, i] <- rowSums(obs)
+        ## an individual (almost) without counts of a feature has weights near
+        ## 0 and a curve of no information: not estimable, as with too few times
+        ## an individual not sampled over the whole course has no curve there
+        ok[, i] <- covered[i] & n[, i] >= m & ri == m &
+            rowSums(is.finite(ci)) == m &
+            V[, 1, 1] < 1e6 * stats::median(V[, 1, 1], na.rm = TRUE)
+        ssw[, i] <- rowSums(Wi * (z[, s, drop = FALSE] - tcrossprod(ci, Di))^2)
+        ## 0, not NA, where not estimable: the sums over individuals skip it
+        ssw[!ok[, i], i] <- 0
+        ci[!ok[, i], ] <- 0
+        V[!ok[, i], , ] <- 0
+        coef[, i, ] <- ci
+        cov[, i, , ] <- V
     }
-    use <- ri > 0 & rowSums(obs) >= ri & is.finite(fi) &
-      hmax < 1e6 * stats::median(hmax, na.rm = TRUE)
-    use[is.na(use)] <- FALSE
-    A[use, i, , ] <- Ai[use, ]
-    sc[use, i, ] <- g[use, ]
-    own[use, i] <- fi[use]
-    rss[use, i] <- rowSums(Wi * z[, s, drop = FALSE]^2)[use] - fi[use]
-    r[use, i] <- ri[use]
-    ci <- matrix(vapply(seq_len(m), function(a) rowSums(matrix(V[, a, ], J) * g), numeric(J)), J, m)
-    n[, i] <- rowSums(obs)
-    ## an individual (almost) without counts of a feature has weights near
-    ## 0 and a curve of no information: not estimable, as with too few times
-    ## an individual not sampled over the whole course has no curve there
-    ok[, i] <- covered[i] & n[, i] >= m & ri == m &
-      rowSums(is.finite(ci)) == m &
-      V[, 1, 1] < 1e6 * stats::median(V[, 1, 1], na.rm = TRUE)
-    ssw[, i] <- rowSums(Wi * (z[, s, drop = FALSE] - tcrossprod(ci, Di))^2)
-    ## 0, not NA, where not estimable: the sums over individuals skip it
-    ssw[!ok[, i], i] <- 0
-    ci[!ok[, i], ] <- 0
-    V[!ok[, i], , ] <- 0
-    coef[, i, ] <- ci
-    cov[, i, , ] <- V
-  }
-  list(
-    coef = coef, cov = cov, ssw = ssw, n = n, ok = ok,
-    A = A, score = sc, own = own, rss = rss, rank = r
-  )
+    list(
+        coef = coef, cov = cov, ssw = ssw, n = n, ok = ok,
+        A = A, score = sc, own = own, rss = rss, rank = r
+    )
 }
 
 ## limma::squeezeVar (robust, trended on the mean), or no moderation (prior
 ## df 0) when fewer than three features have a variance to borrow from.
 .squeeze <- function(x, df, covariate) {
-  if (sum(is.finite(x) & is.finite(df)) < 3L) {
-    return(list(var.post = x, var.prior = x, df.prior = rep(0, length(x))))
-  }
-  limma::squeezeVar(x, df, covariate = covariate, robust = TRUE)
+    if (sum(is.finite(x) & is.finite(df)) < 3L) {
+        return(list(var.post = x, var.prior = x, df.prior = rep(0, length(x))))
+    }
+    limma::squeezeVar(x, df, covariate = covariate, robust = TRUE)
 }
 
 ## Replaces the covariance, degrees of freedom and tests of a fit by those
@@ -188,180 +188,180 @@
 ## 4 df. Per-feature shapes, or a variance per harmonic, would need more
 ## individuals.
 .randomCurves <- function(fit, X, D, id, g, nuis = integer(0), nthreads = 1L,
-                          covered = TRUE, curveCols = 2 + seq_len(2L * (ncol(D) - 1L))) {
-  m <- ncol(D)
-  p <- ncol(X)
-  J <- nrow(fit$coef)
-  ic <- .individualCurves(fit, X, id, D, nuis, nthreads, covered)
-  ok <- ic$ok
-  gi <- as.integer(g)[match(levels(id), as.character(id))]
-  if (!any(ok)) {
-    fit$random <- list(why = "no individual has enough distinct times for its own curve")
-    return(fit)
-  }
-  avg <- rowMeans(fit$logNorm, na.rm = TRUE)
-  ## within stratum: noise, from every individual's own curve at its rank
-  dfW <- rowSums(ic$n * (ic$rank > 0)) - rowSums(ic$rank) - length(nuis)
-  dfW[dfW < 1] <- NA
-  sq <- .squeeze(rowSums(ic$rss) / dfW, dfW, avg)
-  s2 <- sq$var.post
-  ## a fit that has diverged (a fitted mean near 0 for a positive count)
-  ## has no usable noise variance: not estimable
-  s2[!(s2 < 1e6 * stats::median(s2, na.rm = TRUE))] <- NA
-  ## the shape Sigma0: moments of the curves of the individuals sampled over
-  ## the whole course, per group
-  nG <- matrix(vapply(seq_len(nlevels(g)), function(k) rowSums(ok[, gi == k, drop = FALSE]), numeric(J)), J)
-  Q <- Cn <- 0
-  for (k in seq_len(nlevels(g))) {
-    ik <- which(gi == k)
-    cs <- Reduce(`+`, lapply(ik, function(i) matrix(ic$coef[, i, ], J)))
-    css <- Reduce(`+`, lapply(ik, function(i) .rowKron(matrix(ic$coef[, i, ], J))))
-    ## sum of the individuals' A^-1 (0 where not estimable)
-    cn <- Reduce(`+`, lapply(ik, function(i) matrix(ic$cov[, i, , ], J)))
-    n1 <- pmax(nG[, k], 1)
-    Q <- Q + css - .rowKron(matrix(cs, J)) / n1
-    Cn <- Cn + (1 - 1 / n1) * cn
-  }
-  dfB <- rowSums(pmax(nG - 1, 0))
-  dfB[dfB < 1 | is.na(s2)] <- NA
-  if (all(is.na(dfB))) {
-    stop("fewer than three individuals with enough distinct times for random individual curves")
-  }
-  tm <- function(A) {
-    matrix(apply(A, 2, mean, trim = 0.1, na.rm = TRUE), m)
-  }
-  S0 <- tm((Q - s2 * Cn) / dfB / s2)
-  e <- eigen((S0 + t(S0)) / 2, symmetric = TRUE)
-  ev <- if (max(e$values) > 0) {
-    pmax(e$values, 0.05 * max(e$values))
-  } else {
-    rep(1, m)
-  }
-  ev <- ev * m / sum(ev)
-  S0 <- e$vectors %*% (ev * t(e$vectors))
-  L <- e$vectors * rep(sqrt(ev), each = m)
-  ## the scale tau2_j by the analysis of variance of Henderson's method 3
-  ## (Searle, Casella and McCulloch 1992, 5.5) over all individuals, also
-  ## those sampled over part of the course (as PACE pools the time pairs
-  ## each curve was observed at; Yao, Mueller and Wang 2005): in group g,
-  ## SS_g = sum_i g_i' A_i^+ g_i - (sum_i g_i)' (sum_i A_i)^-1 (sum_i g_i),
-  ## own curves against the group curve, has mean s2 d_g + tau2 tr(Sigma0 C_g),
-  ## d_g = sum_i r_i - m, C_g = sum_i A_i - sum_i A_i Abar^-1 A_i. An
-  ## individual enters in its information metric A_i: only in the
-  ## directions its samples estimate.
-  Sx <- function(X) array(matrix(X, J * m, m) %*% S0, c(J, m, m))
-  tr2 <- function(X, Y) rowSums(matrix(X, J) * matrix(aperm(Y, c(1, 3, 2)), J))
-  SS <- cS <- qS <- d <- 0
-  for (k in seq_len(nlevels(g))) {
-    ik <- which(gi == k)
-    Ab <- Reduce(`+`, lapply(ik, function(i) matrix(ic$A[, i, , ], J)))
-    Abi <- array(t(matrix(.cholInverse(array(t(Ab), c(m, m, J)), nthreads), m * m)), c(J, m, m))
-    sg <- Reduce(`+`, lapply(ik, function(i) matrix(ic$score[, i, ], J)))
-    Ak <- lapply(ik, function(i) array(ic$A[, i, , ], c(J, m, m)))
-    H <- lapply(Ak, function(a) .bmm(a, Abi))
-    ## Q_il = delta_il A_i - A_i Abar^-1 A_l, times Sigma0
-    QS <- lapply(seq_along(ik), function(a) {
-      lapply(seq_along(ik), function(b) {
-        Sx((a == b) * Ak[[a]] - .bmm(H[[a]], Ak[[b]]))
-      })
-    })
-    SS <- SS + rowSums(ic$own[, ik, drop = FALSE]) -
-      rowSums(.rowKron(matrix(sg, J)) * matrix(Abi, J))
-    cS <- cS + Reduce(`+`, lapply(seq_along(ik), function(a) rowSums(matrix(QS[[a]][[a]], J)[, (seq_len(m) - 1) * (m + 1) + 1, drop = FALSE])))
-    qS <- qS + Reduce(`+`, lapply(seq_along(ik), function(a) {
-      Reduce(`+`, lapply(seq_along(ik), function(b) tr2(QS[[a]][[b]], QS[[b]][[a]])))
-    }))
-    d <- d + pmax(rowSums(ic$rank[, ik, drop = FALSE]) - m, 0)
-  }
-  d[!((d >= 1 & cS > 0) %in% TRUE) | is.na(s2)] <- NA
-  M <- SS / cS
-  v <- s2 * d / cS
-  ## Satterthwaite degrees of freedom of SS, from Var(SS) / 2 =
-  ## tau2^2 q + 2 tau2 s2 c + s2^2 d (d under noise alone)
-  t0 <- pmax(M - v, 0)
-  dfM <- (t0 * cS + s2 * d)^2 / (t0^2 * qS + 2 * t0 * s2 * cS + s2^2 * d)
-  sq2 <- .squeeze(M, dfM, avg)
-  ## ponytail: the prior df of tau2 capped at the residual df. With few
-  ## individuals (dfM about 5) squeezeVar overestimated it (median 28, up
-  ## to Inf against a true 8), which inflated nuTau and made 2 + 2 designs
-  ## anti-conservative (2.6% of null p-values below 0.01; 1.4% capped, as
-  ## 3 + 3). Conservative where the prior is truly stronger; an unbiased
-  ## estimate of d0 at small df would replace it.
-  d0 <- pmin(sq2$df.prior, dfM)
-  sq2$var.post <- (d0 * sq2$var.prior + dfM * M) / (d0 + dfM)
-  sq2$df.prior <- d0
-  tau2 <- pmax(sq2$var.post - v, 0)
-  ## covariance of the coefficients: noise plus the individuals' share
-  w <- fit$work$w
-  Ainv <- .infoInverse(X, w, nthreads)
-  N <- 0
-  for (i in seq_len(nlevels(id))) {
-    s <- which(id == levels(id)[i])
-    TL <- matrix(w[, s, drop = FALSE] %*% .rowKron(X[s, , drop = FALSE], D[s, , drop = FALSE]), J * p, m) %*% L
-    for (cc in seq_len(m)) N <- N + .rowKron(matrix(TL[, cc], J))
-  }
-  Vs <- Ainv * s2
-  Vt <- .bmm(.bmm(Ainv, array(N, c(J, p, p))), Ainv) * tau2
-  V <- Vs + Vt
-  ## a nearly separated fit (A nearly singular) times a large tau2 breaks
-  ## down numerically (negative variances): such features are not estimable
-  V[rowSums(matrix(V, J)[, (seq_len(p) - 1) * (p + 1) + 1, drop = FALSE] < 0, na.rm = TRUE) > 0, , ] <- NA
-  if (m == 1L) {
-    ## a random level: generalised least squares on the working response,
-    ## which recovers the information between individuals as well as
-    ## within (Patterson and Thompson 1971); the fixed-weight fit with the
-    ## sandwich lost a sixth of the power of plant fixed effects in
-    ## simulations with plants sampled at half the times. Per individual
-    ## V_i = s2 W_i^-1 + tau2 1 1', whose inverse (Sherman-Morrison) is
-    ## (W_i - a_i w_i w_i') / s2 with a_i = tau2 / (s2 + tau2 sum(w_i)).
-    use <- is.finite(s2) & is.finite(tau2) & rowSums(is.finite(fit$coef)) == p
-    cf0 <- replace(fit$coef, is.na(fit$coef), 0)
-    z <- fit$work$r + cf0 %*% t(X)
-    G <- w %*% .rowKron(X)
-    h <- (w * z) %*% X
-    for (i in levels(id)) {
-      s <- which(id == i)
-      ti <- w[, s, drop = FALSE] %*% X[s, , drop = FALSE]
-      a <- tau2 / (s2 + tau2 * rowSums(w[, s, drop = FALSE]))
-      a[!use] <- 0
-      G <- G - a * .rowKron(ti)
-      h <- h - a * ti * rowSums(w[, s, drop = FALSE] * z[, s, drop = FALSE])
+    covered = TRUE, curveCols = 2 + seq_len(2L * (ncol(D) - 1L))) {
+    m <- ncol(D)
+    p <- ncol(X)
+    J <- nrow(fit$coef)
+    ic <- .individualCurves(fit, X, id, D, nuis, nthreads, covered)
+    ok <- ic$ok
+    gi <- as.integer(g)[match(levels(id), as.character(id))]
+    if (!any(ok)) {
+        fit$random <- list(why = "no individual has enough distinct times for its own curve")
+        return(fit)
     }
-    Gi <- aperm(.cholInverse(array(t(G), c(p, p, J)), nthreads), c(3, 1, 2))
-    b <- vapply(seq_len(p), function(a) rowSums(matrix(Gi[, a, ], J) * h), numeric(J))
-    ok1 <- use & is.finite(rowSums(b))
-    fit$coef[ok1, ] <- b[ok1, ]
-    V[ok1, , ] <- Gi[ok1, , , drop = FALSE] * s2[ok1]
-    fit$work$r[ok1, ] <- (z - b %*% t(X))[ok1, ]
-  }
-  nuS <- dfW + sq$df.prior
-  nuT <- dfM + sq2$df.prior
-  ## Satterthwaite: the strata's shares of the contrast's variance
-  satt <- function(L) {
-    a <- aperm(.sandwich(Vs, t(L)), c(2, 3, 1))
-    b <- aperm(.sandwich(Vt, t(L)), c(2, 3, 1))
-    r <- ncol(L)
-    sh <- colSums(matrix(.cholInverse(a + b, nthreads) * a, r * r)) / r
-    1 / (sh^2 / nuS + (1 - sh)^2 / nuT)
-  }
-  cf <- fit$coef
-  fit$vcov <- V
-  fit$df <- satt(diag(p)[, curveCols, drop = FALSE])
-  fit$test <- function(L) .waldTest(cf, V, satt(L), L, nthreads)
-  ## cov: the covariance of each curve up to the factor s2
-  fit$random <- list(
-    Sigma0 = S0, tau2 = tau2, s2 = s2, nuTau = nuT, nuS = nuS,
-    d0 = c(s2 = stats::median(sq$df.prior), tau2 = stats::median(sq2$df.prior)),
-    coef = ic$coef, cov = ic$cov, ok = ok, group = gi,
-    ## beyond 10 (a 1000-fold spread on log2) the variance comes from
-    ## near-zero counts in some individual, not from curves: NA
-    ## (a random level: the SD of the level)
-    sdIndividual = local({
-      sd <- sqrt(tau2 * if (m > 1L) sum(diag(S0)[-1]) else S0[1, 1])
-      replace(sd, sd > 10, NA)
-    })
-  )
-  fit
+    avg <- rowMeans(fit$logNorm, na.rm = TRUE)
+    ## within stratum: noise, from every individual's own curve at its rank
+    dfW <- rowSums(ic$n * (ic$rank > 0)) - rowSums(ic$rank) - length(nuis)
+    dfW[dfW < 1] <- NA
+    sq <- .squeeze(rowSums(ic$rss) / dfW, dfW, avg)
+    s2 <- sq$var.post
+    ## a fit that has diverged (a fitted mean near 0 for a positive count)
+    ## has no usable noise variance: not estimable
+    s2[!(s2 < 1e6 * stats::median(s2, na.rm = TRUE))] <- NA
+    ## the shape Sigma0: moments of the curves of the individuals sampled over
+    ## the whole course, per group
+    nG <- matrix(vapply(seq_len(nlevels(g)), function(k) rowSums(ok[, gi == k, drop = FALSE]), numeric(J)), J)
+    Q <- Cn <- 0
+    for (k in seq_len(nlevels(g))) {
+        ik <- which(gi == k)
+        cs <- Reduce(`+`, lapply(ik, function(i) matrix(ic$coef[, i, ], J)))
+        css <- Reduce(`+`, lapply(ik, function(i) .rowKron(matrix(ic$coef[, i, ], J))))
+        ## sum of the individuals' A^-1 (0 where not estimable)
+        cn <- Reduce(`+`, lapply(ik, function(i) matrix(ic$cov[, i, , ], J)))
+        n1 <- pmax(nG[, k], 1)
+        Q <- Q + css - .rowKron(matrix(cs, J)) / n1
+        Cn <- Cn + (1 - 1 / n1) * cn
+    }
+    dfB <- rowSums(pmax(nG - 1, 0))
+    dfB[dfB < 1 | is.na(s2)] <- NA
+    if (all(is.na(dfB))) {
+        stop("fewer than three individuals with enough distinct times for random individual curves")
+    }
+    tm <- function(A) {
+        matrix(apply(A, 2, mean, trim = 0.1, na.rm = TRUE), m)
+    }
+    S0 <- tm((Q - s2 * Cn) / dfB / s2)
+    e <- eigen((S0 + t(S0)) / 2, symmetric = TRUE)
+    ev <- if (max(e$values) > 0) {
+        pmax(e$values, 0.05 * max(e$values))
+    } else {
+        rep(1, m)
+    }
+    ev <- ev * m / sum(ev)
+    S0 <- e$vectors %*% (ev * t(e$vectors))
+    L <- e$vectors * rep(sqrt(ev), each = m)
+    ## the scale tau2_j by the analysis of variance of Henderson's method 3
+    ## (Searle, Casella and McCulloch 1992, 5.5) over all individuals, also
+    ## those sampled over part of the course (as PACE pools the time pairs
+    ## each curve was observed at; Yao, Mueller and Wang 2005): in group g,
+    ## SS_g = sum_i g_i' A_i^+ g_i - (sum_i g_i)' (sum_i A_i)^-1 (sum_i g_i),
+    ## own curves against the group curve, has mean s2 d_g + tau2 tr(Sigma0 C_g),
+    ## d_g = sum_i r_i - m, C_g = sum_i A_i - sum_i A_i Abar^-1 A_i. An
+    ## individual enters in its information metric A_i: only in the
+    ## directions its samples estimate.
+    Sx <- function(X) array(matrix(X, J * m, m) %*% S0, c(J, m, m))
+    tr2 <- function(X, Y) rowSums(matrix(X, J) * matrix(aperm(Y, c(1, 3, 2)), J))
+    SS <- cS <- qS <- d <- 0
+    for (k in seq_len(nlevels(g))) {
+        ik <- which(gi == k)
+        Ab <- Reduce(`+`, lapply(ik, function(i) matrix(ic$A[, i, , ], J)))
+        Abi <- array(t(matrix(.cholInverse(array(t(Ab), c(m, m, J)), nthreads), m * m)), c(J, m, m))
+        sg <- Reduce(`+`, lapply(ik, function(i) matrix(ic$score[, i, ], J)))
+        Ak <- lapply(ik, function(i) array(ic$A[, i, , ], c(J, m, m)))
+        H <- lapply(Ak, function(a) .bmm(a, Abi))
+        ## Q_il = delta_il A_i - A_i Abar^-1 A_l, times Sigma0
+        QS <- lapply(seq_along(ik), function(a) {
+            lapply(seq_along(ik), function(b) {
+                Sx((a == b) * Ak[[a]] - .bmm(H[[a]], Ak[[b]]))
+            })
+        })
+        SS <- SS + rowSums(ic$own[, ik, drop = FALSE]) -
+            rowSums(.rowKron(matrix(sg, J)) * matrix(Abi, J))
+        cS <- cS + Reduce(`+`, lapply(seq_along(ik), function(a) rowSums(matrix(QS[[a]][[a]], J)[, (seq_len(m) - 1) * (m + 1) + 1, drop = FALSE])))
+        qS <- qS + Reduce(`+`, lapply(seq_along(ik), function(a) {
+            Reduce(`+`, lapply(seq_along(ik), function(b) tr2(QS[[a]][[b]], QS[[b]][[a]])))
+        }))
+        d <- d + pmax(rowSums(ic$rank[, ik, drop = FALSE]) - m, 0)
+    }
+    d[!((d >= 1 & cS > 0) %in% TRUE) | is.na(s2)] <- NA
+    M <- SS / cS
+    v <- s2 * d / cS
+    ## Satterthwaite degrees of freedom of SS, from Var(SS) / 2 =
+    ## tau2^2 q + 2 tau2 s2 c + s2^2 d (d under noise alone)
+    t0 <- pmax(M - v, 0)
+    dfM <- (t0 * cS + s2 * d)^2 / (t0^2 * qS + 2 * t0 * s2 * cS + s2^2 * d)
+    sq2 <- .squeeze(M, dfM, avg)
+    ## ponytail: the prior df of tau2 capped at the residual df. With few
+    ## individuals (dfM about 5) squeezeVar overestimated it (median 28, up
+    ## to Inf against a true 8), which inflated nuTau and made 2 + 2 designs
+    ## anti-conservative (2.6% of null p-values below 0.01; 1.4% capped, as
+    ## 3 + 3). Conservative where the prior is truly stronger; an unbiased
+    ## estimate of d0 at small df would replace it.
+    d0 <- pmin(sq2$df.prior, dfM)
+    sq2$var.post <- (d0 * sq2$var.prior + dfM * M) / (d0 + dfM)
+    sq2$df.prior <- d0
+    tau2 <- pmax(sq2$var.post - v, 0)
+    ## covariance of the coefficients: noise plus the individuals' share
+    w <- fit$work$w
+    Ainv <- .infoInverse(X, w, nthreads)
+    N <- 0
+    for (i in seq_len(nlevels(id))) {
+        s <- which(id == levels(id)[i])
+        TL <- matrix(w[, s, drop = FALSE] %*% .rowKron(X[s, , drop = FALSE], D[s, , drop = FALSE]), J * p, m) %*% L
+        for (cc in seq_len(m)) N <- N + .rowKron(matrix(TL[, cc], J))
+    }
+    Vs <- Ainv * s2
+    Vt <- .bmm(.bmm(Ainv, array(N, c(J, p, p))), Ainv) * tau2
+    V <- Vs + Vt
+    ## a nearly separated fit (A nearly singular) times a large tau2 breaks
+    ## down numerically (negative variances): such features are not estimable
+    V[rowSums(matrix(V, J)[, (seq_len(p) - 1) * (p + 1) + 1, drop = FALSE] < 0, na.rm = TRUE) > 0, , ] <- NA
+    if (m == 1L) {
+        ## a random level: generalised least squares on the working response,
+        ## which recovers the information between individuals as well as
+        ## within (Patterson and Thompson 1971); the fixed-weight fit with the
+        ## sandwich lost a sixth of the power of plant fixed effects in
+        ## simulations with plants sampled at half the times. Per individual
+        ## V_i = s2 W_i^-1 + tau2 1 1', whose inverse (Sherman-Morrison) is
+        ## (W_i - a_i w_i w_i') / s2 with a_i = tau2 / (s2 + tau2 sum(w_i)).
+        use <- is.finite(s2) & is.finite(tau2) & rowSums(is.finite(fit$coef)) == p
+        cf0 <- replace(fit$coef, is.na(fit$coef), 0)
+        z <- fit$work$r + cf0 %*% t(X)
+        G <- w %*% .rowKron(X)
+        h <- (w * z) %*% X
+        for (i in levels(id)) {
+            s <- which(id == i)
+            ti <- w[, s, drop = FALSE] %*% X[s, , drop = FALSE]
+            a <- tau2 / (s2 + tau2 * rowSums(w[, s, drop = FALSE]))
+            a[!use] <- 0
+            G <- G - a * .rowKron(ti)
+            h <- h - a * ti * rowSums(w[, s, drop = FALSE] * z[, s, drop = FALSE])
+        }
+        Gi <- aperm(.cholInverse(array(t(G), c(p, p, J)), nthreads), c(3, 1, 2))
+        b <- vapply(seq_len(p), function(a) rowSums(matrix(Gi[, a, ], J) * h), numeric(J))
+        ok1 <- use & is.finite(rowSums(b))
+        fit$coef[ok1, ] <- b[ok1, ]
+        V[ok1, , ] <- Gi[ok1, , , drop = FALSE] * s2[ok1]
+        fit$work$r[ok1, ] <- (z - b %*% t(X))[ok1, ]
+    }
+    nuS <- dfW + sq$df.prior
+    nuT <- dfM + sq2$df.prior
+    ## Satterthwaite: the strata's shares of the contrast's variance
+    satt <- function(L) {
+        a <- aperm(.sandwich(Vs, t(L)), c(2, 3, 1))
+        b <- aperm(.sandwich(Vt, t(L)), c(2, 3, 1))
+        r <- ncol(L)
+        sh <- colSums(matrix(.cholInverse(a + b, nthreads) * a, r * r)) / r
+        1 / (sh^2 / nuS + (1 - sh)^2 / nuT)
+    }
+    cf <- fit$coef
+    fit$vcov <- V
+    fit$df <- satt(diag(p)[, curveCols, drop = FALSE])
+    fit$test <- function(L) .waldTest(cf, V, satt(L), L, nthreads)
+    ## cov: the covariance of each curve up to the factor s2
+    fit$random <- list(
+        Sigma0 = S0, tau2 = tau2, s2 = s2, nuTau = nuT, nuS = nuS,
+        d0 = c(s2 = stats::median(sq$df.prior), tau2 = stats::median(sq2$df.prior)),
+        coef = ic$coef, cov = ic$cov, ok = ok, group = gi,
+        ## beyond 10 (a 1000-fold spread on log2) the variance comes from
+        ## near-zero counts in some individual, not from curves: NA
+        ## (a random level: the SD of the level)
+        sdIndividual = local({
+            sd <- sqrt(tau2 * if (m > 1L) sum(diag(S0)[-1]) else S0[1, 1])
+            replace(sd, sd > 10, NA)
+        })
+    )
+    fit
 }
 
 ## Individuals whose curves stand out from those of the others, by the
@@ -382,63 +382,63 @@
 ## three in its group: with two, their deviations from the group curve
 ## mirror each other and an atypical individual's partner stands out too.
 .outlierIndividuals <- function(fit, Gh, id, glev, gcols, ratio = 2.5, minFeatures = 50L) {
-  rd <- fit$random
-  J <- dim(rd$coef)[1]
-  ## a genome-wide diagnostic: nothing to say from fewer features
-  if (J < minFeatures) {
-    return(NULL)
-  }
-  I <- dim(rd$coef)[2]
-  m <- dim(rd$coef)[3]
-  K <- m - 1L
-  ## each group's curve: intercept (plus its level) and basis coordinates
-  mu <- lapply(seq_along(glev), function(k) {
-    l <- gcols$level[k]
-    cbind(
-      fit$coef[, 1] + if (is.na(l)) 0 else fit$coef[, l],
-      fit$coef[, gcols$basis[[k]], drop = FALSE] %*% Gh
-    )
-  })
-  nG <- vapply(seq_along(glev), function(k) rowSums(rd$ok[, rd$group == k, drop = FALSE]), numeric(J))
-  sh <- c(outer(2:m, m * seq_len(K), `+`))
-  stat <- vapply(seq_len(I), function(i) {
-    k <- rd$group[i]
-    d <- rd$coef[, i, ] - mu[[k]]
-    S <- matrix(rd$cov[, i, , ], J) * rd$s2 * (1 - 1 / nG[, k])
-    use <- rd$ok[, i] & nG[, k] >= 3 & is.finite(rowSums(d)) & is.finite(rowSums(S))
-    if (sum(use) < minFeatures) {
-      return(c(NA_real_, NA_real_))
+    rd <- fit$random
+    J <- dim(rd$coef)[1]
+    ## a genome-wide diagnostic: nothing to say from fewer features
+    if (J < minFeatures) {
+        return(NULL)
     }
-    Si <- .cholInverse(array(t(S[use, sh, drop = FALSE]), c(K, K, sum(use))))
-    dd <- d[use, -1, drop = FALSE]
-    c(
-      stats::median(d[use, 1]^2 / S[use, 1]) / stats::qchisq(0.5, 1),
-      stats::median(rowSums(.rowKron(dd) * t(matrix(Si, K * K))), na.rm = TRUE) /
-        stats::qchisq(0.5, K)
-    )
-  }, numeric(2))
-  vs <- function(x) {
-    if (sum(!is.na(x)) < 3) {
-      return(rep(NA_real_, I))
+    I <- dim(rd$coef)[2]
+    m <- dim(rd$coef)[3]
+    K <- m - 1L
+    ## each group's curve: intercept (plus its level) and basis coordinates
+    mu <- lapply(seq_along(glev), function(k) {
+        l <- gcols$level[k]
+        cbind(
+            fit$coef[, 1] + if (is.na(l)) 0 else fit$coef[, l],
+            fit$coef[, gcols$basis[[k]], drop = FALSE] %*% Gh
+        )
+    })
+    nG <- vapply(seq_along(glev), function(k) rowSums(rd$ok[, rd$group == k, drop = FALSE]), numeric(J))
+    sh <- c(outer(2:m, m * seq_len(K), `+`))
+    stat <- vapply(seq_len(I), function(i) {
+        k <- rd$group[i]
+        d <- rd$coef[, i, ] - mu[[k]]
+        S <- matrix(rd$cov[, i, , ], J) * rd$s2 * (1 - 1 / nG[, k])
+        use <- rd$ok[, i] & nG[, k] >= 3 & is.finite(rowSums(d)) & is.finite(rowSums(S))
+        if (sum(use) < minFeatures) {
+            return(c(NA_real_, NA_real_))
+        }
+        Si <- .cholInverse(array(t(S[use, sh, drop = FALSE]), c(K, K, sum(use))))
+        dd <- d[use, -1, drop = FALSE]
+        c(
+            stats::median(d[use, 1]^2 / S[use, 1]) / stats::qchisq(0.5, 1),
+            stats::median(rowSums(.rowKron(dd) * t(matrix(Si, K * K))), na.rm = TRUE) /
+                stats::qchisq(0.5, K)
+        )
+    }, numeric(2))
+    vs <- function(x) {
+        if (sum(!is.na(x)) < 3) {
+            return(rep(NA_real_, I))
+        }
+        vapply(seq_len(I), function(i) x[i] / stats::median(x[-i], na.rm = TRUE), numeric(1))
     }
-    vapply(seq_len(I), function(i) x[i] / stats::median(x[-i], na.rm = TRUE), numeric(1))
-  }
-  out <- data.frame(
-    individual = levels(id), group = glev[rd$group], nLib = tabulate(id),
-    level = stat[1, ], shape = stat[2, ],
-    levelRatio = vs(stat[1, ]), shapeRatio = vs(stat[2, ])
-  )
-  out$flagged <- (pmax(out$levelRatio, out$shapeRatio, na.rm = TRUE) >= ratio) %in% TRUE
-  if (sum(out$flagged) > I / 2) {
-    warning(sprintf(
-      "%d of %d individuals stand out together: a shared factor rather than single atypical individuals; see metadata(res)$outlierIndividuals",
-      sum(out$flagged), I
-    ), call. = FALSE)
-  } else if (any(out$flagged)) {
-    warning(sprintf(
-      "individuals %s stand out from the other individuals (squared deviation of the curve at least %g times theirs); see metadata(res)$outlierIndividuals",
-      paste(out$individual[out$flagged], collapse = ", "), ratio
-    ), call. = FALSE)
-  }
-  out
+    out <- data.frame(
+        individual = levels(id), group = glev[rd$group], nLib = tabulate(id),
+        level = stat[1, ], shape = stat[2, ],
+        levelRatio = vs(stat[1, ]), shapeRatio = vs(stat[2, ])
+    )
+    out$flagged <- (pmax(out$levelRatio, out$shapeRatio, na.rm = TRUE) >= ratio) %in% TRUE
+    if (sum(out$flagged) > I / 2) {
+        warning(sprintf(
+            "%d of %d individuals stand out together: a shared factor rather than single atypical individuals; see metadata(res)$outlierIndividuals",
+            sum(out$flagged), I
+        ), call. = FALSE)
+    } else if (any(out$flagged)) {
+        warning(sprintf(
+            "individuals %s stand out from the other individuals (squared deviation of the curve at least %g times theirs); see metadata(res)$outlierIndividuals",
+            paste(out$individual[out$flagged], collapse = ", "), ratio
+        ), call. = FALSE)
+    }
+    out
 }

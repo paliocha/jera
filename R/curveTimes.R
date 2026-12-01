@@ -76,50 +76,50 @@
 #'
 #' @export
 curveTimes <- function(
-  res, events = c("on", "off"), frac = 0.5, minRange = 0.5,
-  features = res$category %in% c("same", "change"), posterior = FALSE,
-  nsim = 1000L, level = 0.95, ngrid = 96L,
-  BPPARAM = BiocParallel::SerialParam()
+      res, events = c("on", "off"), frac = 0.5, minRange = 0.5,
+      features = res$category %in% c("same", "change"), posterior = FALSE,
+      nsim = 1000L, level = 0.95, ngrid = 96L,
+      BPPARAM = BiocParallel::SerialParam()
 ) {
-  events <- match.arg(events, c("on", "off", "rise", "fall"), several.ok = TRUE)
-  if (posterior) {
-    stop(
-      "draws from the mash posterior are not implemented: use ",
-      "posterior = FALSE (draws from the fitted coefficients)"
+    events <- match.arg(events, c("on", "off", "rise", "fall"), several.ok = TRUE)
+    if (posterior) {
+        stop(
+            "draws from the mash posterior are not implemented: use ",
+            "posterior = FALSE (draws from the fitted coefficients)"
+        )
+    }
+    b <- S4Vectors::metadata(res)$basis
+    if (b$type == "fourier" && identical(b$K, 1L)) {
+        message("with one harmonic every event is the peak time plus a constant")
+    }
+    circ <- if (.periodic(b)) {
+        stats::setNames(rep(b$period, 3 * length(events)), paste0(rep(events, each = 3), c("A", "B", "Shift")))
+    }
+    ## shares of draws with an event in each group; sign p-value of the shift
+    extra <- function(est, sim) {
+        unlist(lapply(events, function(e) {
+            d <- sim[[paste0(e, "Shift")]]
+            d <- d[!is.na(d)]
+            p <- if (is.na(est[[paste0(e, "Shift")]]) || !length(d)) {
+                NA_real_
+            } else {
+                min(1, 2 * (1 + min(sum(d >= 0), sum(d <= 0))) / (length(d) + 1))
+            }
+            stats::setNames(
+                c(mean(!is.na(sim[[paste0(e, "A")]])), mean(!is.na(sim[[paste0(e, "B")]])), p),
+                paste0(e, c("APDef", "BPDef", "ShiftP"))
+            )
+        }))
+    }
+    out <- .mcSummary(res, features,
+        function(basis, cA, cB, ngrid) .curveTimes(basis, cA, cB, ngrid, frac, minRange, events),
+        circ, nsim, level, ngrid, BPPARAM,
+        extra = extra
     )
-  }
-  b <- S4Vectors::metadata(res)$basis
-  if (b$type == "fourier" && identical(b$K, 1L)) {
-    message("with one harmonic every event is the peak time plus a constant")
-  }
-  circ <- if (.periodic(b)) {
-    stats::setNames(rep(b$period, 3 * length(events)), paste0(rep(events, each = 3), c("A", "B", "Shift")))
-  }
-  ## shares of draws with an event in each group; sign p-value of the shift
-  extra <- function(est, sim) {
-    unlist(lapply(events, function(e) {
-      d <- sim[[paste0(e, "Shift")]]
-      d <- d[!is.na(d)]
-      p <- if (is.na(est[[paste0(e, "Shift")]]) || !length(d)) {
-        NA_real_
-      } else {
-        min(1, 2 * (1 + min(sum(d >= 0), sum(d <= 0))) / (length(d) + 1))
-      }
-      stats::setNames(
-        c(mean(!is.na(sim[[paste0(e, "A")]])), mean(!is.na(sim[[paste0(e, "B")]])), p),
-        paste0(e, c("APDef", "BPDef", "ShiftP"))
-      )
-    }))
-  }
-  out <- .mcSummary(res, features,
-    function(basis, cA, cB, ngrid) .curveTimes(basis, cA, cB, ngrid, frac, minRange, events),
-    circ, nsim, level, ngrid, BPPARAM,
-    extra = extra
-  )
-  for (e in events) {
-    out[[paste0(e, "ShiftQ")]] <- as.vector(.qvalue(out[[paste0(e, "ShiftP")]]))
-  }
-  out
+    for (e in events) {
+        out[[paste0(e, "ShiftQ")]] <- as.vector(.qvalue(out[[paste0(e, "ShiftP")]]))
+    }
+    out
 }
 
 ## Event times of the curve pairs (rows of cA, cB): on and off (the steepest
@@ -130,67 +130,67 @@ curveTimes <- function(
 ## best point and its neighbours; NA when the curve has no such event or its
 ## range is below minRange.
 .curveTimes <- function(basis, cA, cB, ngrid, frac = 0.5, minRange = 0.5,
-                        events = c("on", "off")) {
-  periodic <- .periodic(basis)
-  P <- basis$period
-  tg <- .grid(basis, ngrid)
-  h <- .gridStep(basis, tg)
-  Bg <- .evalBasis(basis, tg)
-  ## time of the steepest upward zero crossing of each column of s
-  cross <- function(s) {
-    if (periodic) s <- rbind(s, s[1, , drop = FALSE])
-    n <- nrow(s)
-    dd <- s[-1, , drop = FALSE] - s[-n, , drop = FALSE]
-    slope <- dd
-    slope[!(s[-n, , drop = FALSE] < 0 & s[-1, , drop = FALSE] >= 0)] <- -Inf
-    i <- max.col(t(slope), ties.method = "first")
-    ij <- cbind(i, seq_len(ncol(s)))
-    tau <- tg[1] + (i - 1 - s[ij] / dd[ij]) * h
-    tau[!is.finite(slope[ij])] <- NA_real_
-    tau
-  }
-  peak <- function(g) {
-    n <- nrow(g)
-    j <- seq_len(ncol(g))
-    hi <- max.col(t(g), ties.method = "first")
-    im <- if (periodic) (hi - 2L) %% n + 1L else pmax(hi - 1L, 1L)
-    ip <- if (periodic) hi %% n + 1L else pmin(hi + 1L, n)
-    gm <- g[cbind(im, j)]
-    g0 <- g[cbind(hi, j)]
-    gp <- g[cbind(ip, j)]
-    den <- gm - 2 * g0 + gp
-    delta <- pmin(pmax(0.5 * (gm - gp) / den, -0.5), 0.5)
-    ## no refinement at the ends of a non-periodic grid or on a plateau
-    delta[which(!(den < 0) | im == hi | ip == hi)] <- 0
-    tg[1] + (hi - 1 + delta) * h
-  }
-  one <- function(cf) {
-    f <- tcrossprod(Bg, cf)
-    j <- seq_len(ncol(f))
-    tf <- t(f)
-    mx <- f[cbind(max.col(tf, ties.method = "first"), j)]
-    mn <- f[cbind(max.col(-tf, ties.method = "first"), j)]
-    s <- f - rep(mn + frac * (mx - mn), each = length(tg))
-    d1 <- if (any(events %in% c("rise", "fall"))) tcrossprod(.evalBasis(basis, tg, 1L), cf)
-    lapply(stats::setNames(nm = events), function(e) {
-      x <- switch(e,
-        on = cross(s),
-        off = cross(-s),
-        rise = peak(d1),
-        fall = peak(-d1)
-      )
-      if (periodic) x <- x %% P
-      x[!((mx - mn >= minRange) %in% TRUE)] <- NA_real_
-      x
-    })
-  }
-  a <- one(cA)
-  b <- one(cB)
-  wrap <- function(d) if (periodic) (d + P / 2) %% P - P / 2 else d
-  as.data.frame(unlist(lapply(events, function(e) {
-    stats::setNames(
-      list(a[[e]], b[[e]], wrap(b[[e]] - a[[e]])),
-      paste0(e, c("A", "B", "Shift"))
-    )
-  }), recursive = FALSE))
+    events = c("on", "off")) {
+    periodic <- .periodic(basis)
+    P <- basis$period
+    tg <- .grid(basis, ngrid)
+    h <- .gridStep(basis, tg)
+    Bg <- .evalBasis(basis, tg)
+    ## time of the steepest upward zero crossing of each column of s
+    cross <- function(s) {
+        if (periodic) s <- rbind(s, s[1, , drop = FALSE])
+        n <- nrow(s)
+        dd <- s[-1, , drop = FALSE] - s[-n, , drop = FALSE]
+        slope <- dd
+        slope[!(s[-n, , drop = FALSE] < 0 & s[-1, , drop = FALSE] >= 0)] <- -Inf
+        i <- max.col(t(slope), ties.method = "first")
+        ij <- cbind(i, seq_len(ncol(s)))
+        tau <- tg[1] + (i - 1 - s[ij] / dd[ij]) * h
+        tau[!is.finite(slope[ij])] <- NA_real_
+        tau
+    }
+    peak <- function(g) {
+        n <- nrow(g)
+        j <- seq_len(ncol(g))
+        hi <- max.col(t(g), ties.method = "first")
+        im <- if (periodic) (hi - 2L) %% n + 1L else pmax(hi - 1L, 1L)
+        ip <- if (periodic) hi %% n + 1L else pmin(hi + 1L, n)
+        gm <- g[cbind(im, j)]
+        g0 <- g[cbind(hi, j)]
+        gp <- g[cbind(ip, j)]
+        den <- gm - 2 * g0 + gp
+        delta <- pmin(pmax(0.5 * (gm - gp) / den, -0.5), 0.5)
+        ## no refinement at the ends of a non-periodic grid or on a plateau
+        delta[which(!(den < 0) | im == hi | ip == hi)] <- 0
+        tg[1] + (hi - 1 + delta) * h
+    }
+    one <- function(cf) {
+        f <- tcrossprod(Bg, cf)
+        j <- seq_len(ncol(f))
+        tf <- t(f)
+        mx <- f[cbind(max.col(tf, ties.method = "first"), j)]
+        mn <- f[cbind(max.col(-tf, ties.method = "first"), j)]
+        s <- f - rep(mn + frac * (mx - mn), each = length(tg))
+        d1 <- if (any(events %in% c("rise", "fall"))) tcrossprod(.evalBasis(basis, tg, 1L), cf)
+        lapply(stats::setNames(nm = events), function(e) {
+            x <- switch(e,
+                on = cross(s),
+                off = cross(-s),
+                rise = peak(d1),
+                fall = peak(-d1)
+            )
+            if (periodic) x <- x %% P
+            x[!((mx - mn >= minRange) %in% TRUE)] <- NA_real_
+            x
+        })
+    }
+    a <- one(cA)
+    b <- one(cB)
+    wrap <- function(d) if (periodic) (d + P / 2) %% P - P / 2 else d
+    as.data.frame(unlist(lapply(events, function(e) {
+        stats::setNames(
+            list(a[[e]], b[[e]], wrap(b[[e]] - a[[e]])),
+            paste0(e, c("A", "B", "Shift"))
+        )
+    }), recursive = FALSE))
 }

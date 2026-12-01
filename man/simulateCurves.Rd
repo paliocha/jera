@@ -76,7 +76,7 @@ table(SummarizedExperiment::rowData(se)$truth)
 ## of every size down to zero
 se <- simulateCurves(100, dispersionSD = 0.5, minDiff = c(0, 0))
 range(SummarizedExperiment::rowData(se)$ampB[
-  SummarizedExperiment::rowData(se)$truth == "gain"
+    SummarizedExperiment::rowData(se)$truth == "gain"
 ])
 
 }

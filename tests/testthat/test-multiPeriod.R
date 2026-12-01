@@ -2,95 +2,95 @@
 ## component of the first nDiff features is shifted by 3 h in group B, and
 ## the last nFlat features are flat
 simTwoPeriods <- function(n = 200L, nDiff = 40L, nFlat = 0L, days = 20, nRep = 2L,
-                          sd = 0.4) {
-  tt <- rep(seq(0, 24 * days - 1), each = 2L * nRep)
-  g <- rep(rep(c("A", "B"), each = nRep), length.out = length(tt))
-  ph24 <- stats::runif(n, 0, 24)
-  ph12 <- stats::runif(n, 0, 12.42)
-  shift <- c(rep(3, nDiff), rep(0, n - nDiff))
-  a <- c(rep(0.8, n - nFlat), rep(0, nFlat))
-  y <- t(vapply(seq_len(n), function(i) {
-    p12 <- ph12[i] + shift[i] * (g == "B")
-    5 + a[i] * cos(2 * pi * (tt - ph24[i]) / 24) +
-      a[i] * cos(2 * pi * (tt - p12) / 12.42) + stats::rnorm(length(tt), 0, sd)
-  }, numeric(length(tt))))
-  rownames(y) <- paste0("f", seq_len(n))
-  SummarizedExperiment::SummarizedExperiment(list(expr = y),
-    colData = S4Vectors::DataFrame(time = tt, group = g),
-    rowData = S4Vectors::DataFrame(diff = shift != 0)
-  )
+    sd = 0.4) {
+    tt <- rep(seq(0, 24 * days - 1), each = 2L * nRep)
+    g <- rep(rep(c("A", "B"), each = nRep), length.out = length(tt))
+    ph24 <- stats::runif(n, 0, 24)
+    ph12 <- stats::runif(n, 0, 12.42)
+    shift <- c(rep(3, nDiff), rep(0, n - nDiff))
+    a <- c(rep(0.8, n - nFlat), rep(0, nFlat))
+    y <- t(vapply(seq_len(n), function(i) {
+        p12 <- ph12[i] + shift[i] * (g == "B")
+        5 + a[i] * cos(2 * pi * (tt - ph24[i]) / 24) +
+            a[i] * cos(2 * pi * (tt - p12) / 12.42) + stats::rnorm(length(tt), 0, sd)
+    }, numeric(length(tt))))
+    rownames(y) <- paste0("f", seq_len(n))
+    SummarizedExperiment::SummarizedExperiment(list(expr = y),
+        colData = S4Vectors::DataFrame(time = tt, group = g),
+        rowData = S4Vectors::DataFrame(diff = shift != 0)
+    )
 }
 
 test_that("one period keeps the basis as before", {
-  b <- timeBasis("fourier", K = 2)
-  expect_identical(b$K, 2L)
-  expect_identical(b$period, 24)
-  expect_identical(colnames(.evalBasis(b, 0)), c("cos1", "cos2", "sin1", "sin2"))
-  expect_true(.periodic(b))
+    b <- timeBasis("fourier", K = 2)
+    expect_identical(b$K, 2L)
+    expect_identical(b$period, 24)
+    expect_identical(colnames(.evalBasis(b, 0)), c("cos1", "cos2", "sin1", "sin2"))
+    expect_true(.periodic(b))
 })
 
 test_that("several periods: basis, Gram and argument checks", {
-  b <- timeBasis("fourier", K = c(2, 1), period = c(24, 12.42))
-  expect_identical(b$K, c(2L, 1L))
-  expect_false(.periodic(b))
-  B <- .evalBasis(b, 0:5)
-  expect_equal(unname(B), unname(cbind(
-    .evalBasis(timeBasis("fourier", K = 2), 0:5),
-    .evalBasis(timeBasis("fourier", K = 1, period = 12.42), 0:5)
-  )))
-  expect_identical(colnames(B)[5:6], c("cos1_12.42", "sin1_12.42"))
-  ## the long-course Gram matrix against the mean over 2000 days
-  t <- seq(0, 48000, by = 0.25)
-  Bc <- .evalBasis(b, t)
-  expect_lt(max(abs(crossprod(Bc) / length(t) - .centredGram(b)$G)), 1e-3)
-  ## a time shift rotates each component by its own phase
-  expect_equal(
-    drop(.evalBasis(b, 2) %*% .shiftMatrix(b, 1.5) %*% 1:6),
-    drop(.evalBasis(b, 2 - 1.5) %*% 1:6)
-  )
-  expect_error(timeBasis("fourier", K = c(2, 1), period = c(24, 12)), "same frequency")
-  expect_error(timeBasis("fourier", K = "auto", period = c(24, 12.42)), "one period")
-  expect_error(timeBasis("bspline", period = c(24, 12.42)), "fourier")
+    b <- timeBasis("fourier", K = c(2, 1), period = c(24, 12.42))
+    expect_identical(b$K, c(2L, 1L))
+    expect_false(.periodic(b))
+    B <- .evalBasis(b, 0:5)
+    expect_equal(unname(B), unname(cbind(
+        .evalBasis(timeBasis("fourier", K = 2), 0:5),
+        .evalBasis(timeBasis("fourier", K = 1, period = 12.42), 0:5)
+    )))
+    expect_identical(colnames(B)[5:6], c("cos1_12.42", "sin1_12.42"))
+    ## the long-course Gram matrix against the mean over 2000 days
+    t <- seq(0, 48000, by = 0.25)
+    Bc <- .evalBasis(b, t)
+    expect_lt(max(abs(crossprod(Bc) / length(t) - .centredGram(b)$G)), 1e-3)
+    ## a time shift rotates each component by its own phase
+    expect_equal(
+        drop(.evalBasis(b, 2) %*% .shiftMatrix(b, 1.5) %*% 1:6),
+        drop(.evalBasis(b, 2 - 1.5) %*% 1:6)
+    )
+    expect_error(timeBasis("fourier", K = c(2, 1), period = c(24, 12)), "same frequency")
+    expect_error(timeBasis("fourier", K = "auto", period = c(24, 12.42)), "one period")
+    expect_error(timeBasis("bspline", period = c(24, 12.42)), "fourier")
 })
 
 test_that("a tidal phase change is found in the tidal component only", {
-  set.seed(1)
-  se <- simTwoPeriods()
-  truth <- SummarizedExperiment::rowData(se)$diff
-  res <- compareCurves(se,
-    engine = "limma", method = "test",
-    basis = timeBasis("fourier", K = c(2, 1), period = c(24, 12.42)), ngrid = 24L
-  )
-  expect_true(all(c("pDiff_24", "qDiff_12.42", "ampA_12.42", "shift_24") %in% names(res)))
-  expect_true(mean(res$qDiff_12.42[truth] < 0.05) > 0.9)
-  expect_true(mean(res$qDiff_12.42[!truth] < 0.05) < 0.1)
-  expect_true(mean(res$qDiff_24 < 0.05) < 0.1)
-  expect_true(mean(res$qDiff[truth] < 0.05) > 0.9)
-  ## the tidal shift is 3 h, the daily one none
-  expect_equal(stats::median(res$shift_12.42[truth]), 3, tolerance = 0.1)
-  expect_lt(stats::median(abs(res$shift_24)), 0.3)
-  expect_equal(res$ampA_12.42, res$ampB_12.42, tolerance = 0.1)
-  ## squared L2 norms add over the components
-  expect_equal(res$l2^2, res$l2_24^2 + res$l2_12.42^2)
-  ## hoursDiff over the observed course (480 h)
-  expect_true(all(res$hoursDiff <= 480))
-  expect_gt(stats::median(res$hoursDiff[truth]), 0)
-  expect_equal(nrow(S4Vectors::metadata(res)$timeDiff), ceiling(24 * 479 / 12.42) + 1)
-  u <- curveUncertainty(res, features = 1:3, nsim = 50)
-  expect_true(all(c("shift_12.42Lower", "ampA_24Upper") %in% names(u)))
-  expect_silent(plotCurves(res, 1))
+    set.seed(1)
+    se <- simTwoPeriods()
+    truth <- SummarizedExperiment::rowData(se)$diff
+    res <- compareCurves(se,
+        engine = "limma", method = "test",
+        basis = timeBasis("fourier", K = c(2, 1), period = c(24, 12.42)), ngrid = 24L
+    )
+    expect_true(all(c("pDiff_24", "qDiff_12.42", "ampA_12.42", "shift_24") %in% names(res)))
+    expect_true(mean(res$qDiff_12.42[truth] < 0.05) > 0.9)
+    expect_true(mean(res$qDiff_12.42[!truth] < 0.05) < 0.1)
+    expect_true(mean(res$qDiff_24 < 0.05) < 0.1)
+    expect_true(mean(res$qDiff[truth] < 0.05) > 0.9)
+    ## the tidal shift is 3 h, the daily one none
+    expect_equal(stats::median(res$shift_12.42[truth]), 3, tolerance = 0.1)
+    expect_lt(stats::median(abs(res$shift_24)), 0.3)
+    expect_equal(res$ampA_12.42, res$ampB_12.42, tolerance = 0.1)
+    ## squared L2 norms add over the components
+    expect_equal(res$l2^2, res$l2_24^2 + res$l2_12.42^2)
+    ## hoursDiff over the observed course (480 h)
+    expect_true(all(res$hoursDiff <= 480))
+    expect_gt(stats::median(res$hoursDiff[truth]), 0)
+    expect_equal(nrow(S4Vectors::metadata(res)$timeDiff), ceiling(24 * 479 / 12.42) + 1)
+    u <- curveUncertainty(res, features = 1:3, nsim = 50)
+    expect_true(all(c("shift_12.42Lower", "ampA_24Upper") %in% names(u)))
+    expect_silent(plotCurves(res, 1))
 })
 
 test_that("mash with several periods", {
-  set.seed(2)
-  se <- simTwoPeriods(n = 300L, nDiff = 60L, nFlat = 100L, days = 15, nRep = 1L)
-  truth <- SummarizedExperiment::rowData(se)$diff
-  res <- compareCurves(se,
-    engine = "limma",
-    basis = timeBasis("fourier", K = 1, period = c(24, 12.42)), ngrid = 12L
-  )
-  expect_true(mean(res$qDiff[truth] < 0.05) > 0.8)
-  expect_true(mean(res$qDiff[!truth] < 0.05) < 0.1)
-  expect_true(mean(res$qDiff_24 < 0.05) < 0.1)
-  expect_true(all(res$hoursDiff <= 15 * 24))
+    set.seed(2)
+    se <- simTwoPeriods(n = 300L, nDiff = 60L, nFlat = 100L, days = 15, nRep = 1L)
+    truth <- SummarizedExperiment::rowData(se)$diff
+    res <- compareCurves(se,
+        engine = "limma",
+        basis = timeBasis("fourier", K = 1, period = c(24, 12.42)), ngrid = 12L
+    )
+    expect_true(mean(res$qDiff[truth] < 0.05) > 0.8)
+    expect_true(mean(res$qDiff[!truth] < 0.05) < 0.1)
+    expect_true(mean(res$qDiff_24 < 0.05) < 0.1)
+    expect_true(all(res$hoursDiff <= 15 * 24))
 })
