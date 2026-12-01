@@ -7,3 +7,4 @@
 ^\.claude$
 ^\.github$
 ^CONTRIBUTING\.md$
+^\.git-blame-ignore-revs$
