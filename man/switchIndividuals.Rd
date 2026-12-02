@@ -23,8 +23,11 @@ curve.}
 \item{ngrid}{Number of grid points for the curve summaries.}
 
 \item{BPPARAM}{A \link[BiocParallel:BiocParallelParam]{BiocParallel::BiocParallelParam}; blocks of features
-are processed in parallel. The bootstrap draws from the random
-number stream: call \code{\link[=set.seed]{set.seed()}} first.}
+are processed in parallel. The bootstrap draws from BiocParallel's
+random number streams, which \code{\link[=set.seed]{set.seed()}} does not reach: for
+p-values that can be reproduced, and that do not depend on the
+backend or the number of workers, set its \code{RNGseed}, e.g.
+\code{SerialParam(RNGseed = 1)}.}
 }
 \value{
 A \code{DataFrame} with a row per feature of \code{res}: \code{pSwitch},
@@ -111,7 +114,10 @@ look like two states.
 set.seed(1)
 se <- simulateCurves(100, nRep = 4, individualSD = 0.3)
 res <- compareCurves(se, individual = "individual", method = "test")
-sw <- switchIndividuals(res, B = 5, minIndividuals = 6)
+sw <- switchIndividuals(res,
+    B = 5, minIndividuals = 6,
+    BPPARAM = BiocParallel::SerialParam(RNGseed = 1)
+)
 head(sw)
 
 }
