@@ -1,0 +1,96 @@
+## What must not change when the input is only relabelled: the order of
+## samples and features, which group is the reference, the origin of time.
+
+test_that("results do not depend on the order of samples", {
+    set.seed(301)
+    se <- simulateCurves(150)
+    o <- sample(ncol(se))
+    for (m in c("test", "mash")) {
+        r0 <- compareCurves(se, method = m)
+        r1 <- compareCurves(se[, o], method = m)
+        expect_identical(as.character(r1$category), as.character(r0$category))
+        num <- vapply(as.data.frame(r0), is.numeric, TRUE)
+        ## mash q-values of features whose probability of no difference is
+        ## within rounding of 1 jump with that rounding (the plug-in bound
+        ## counts null draws at exactly 1): compared where they matter
+        num[c("qDiff", "qSame")] <- FALSE
+        expect_equal(as.data.frame(r1)[num], as.data.frame(r0)[num],
+            tolerance = 1e-6
+        )
+        for (v in c("qDiff", "qSame")) {
+            k <- which(r0[[v]] < 0.25 | r1[[v]] < 0.25)
+            expect_gt(length(k), 10L)
+            expect_equal(r1[[v]][k], r0[[v]][k], tolerance = 1e-6)
+        }
+    }
+})
+
+test_that("method test: results follow the features when they are reordered", {
+    set.seed(302)
+    se <- simulateCurves(150)
+    o <- sample(nrow(se))
+    r0 <- compareCurves(se, method = "test")
+    r1 <- compareCurves(se[o, ], method = "test")
+    expect_identical(rownames(r1), rownames(r0)[o])
+    expect_equal(as.data.frame(r1), as.data.frame(r0)[o, ], tolerance = 1e-6)
+})
+
+test_that("swapping the reference group mirrors the summaries and calls", {
+    set.seed(303)
+    se <- simulateCurves(200)
+    r0 <- compareCurves(se, method = "test")
+    r1 <- compareCurves(se, method = "test", contrast = c("B", "A"))
+    for (v in c("pRhythm", "pDiff", "qDiff", "l2", "l2Registered")) {
+        expect_equal(r1[[v]], r0[[v]], tolerance = 1e-6)
+    }
+    expect_equal(r1$ampA, r0$ampB, tolerance = 1e-6)
+    expect_equal(r1$pA, r0$pB, tolerance = 1e-6)
+    expect_equal(r1$peakA, r0$peakB, tolerance = 1e-6)
+    ## the shift of A onto B is minus that of B onto A (away from +-12 h)
+    ok <- abs(abs(r0$shift) - 12) > 0.01
+    expect_equal(r1$shift[ok], -r0$shift[ok], tolerance = 1e-6)
+    mirror <- c(
+        arrhythmic = "arrhythmic", same = "same", change = "change",
+        gain = "loss", loss = "gain"
+    )
+    expect_identical(
+        as.character(r1$category), unname(mirror[as.character(r0$category)])
+    )
+})
+
+test_that("method test with a Fourier basis: the time origin moves the peaks only", {
+    set.seed(304)
+    se <- simulateCurves(150)
+    b <- timeBasis("fourier", K = 2)
+    r0 <- compareCurves(se, method = "test", basis = b)
+    ## a whole period: the same basis
+    s24 <- se
+    s24$time <- se$time + 24
+    r24 <- compareCurves(s24, method = "test", basis = b)
+    expect_equal(as.data.frame(r24), as.data.frame(r0), tolerance = 1e-6)
+    ## 5 h, a multiple of the grid step: a rotation of each harmonic
+    s5 <- se
+    s5$time <- se$time + 5
+    r5 <- compareCurves(s5, method = "test", basis = b)
+    for (v in c(
+        "pRhythm", "pA", "pB", "pDiff", "qDiff", "ampA", "ampB", "l2",
+        "shift", "l2Registered", "pEquiv"
+    )) {
+        expect_equal(r5[[v]], r0[[v]], tolerance = 1e-5)
+    }
+    expect_identical(as.character(r5$category), as.character(r0$category))
+    dp <- (r5$peakA - r0$peakA) %% 24
+    expect_equal(dp[!is.na(dp) & r0$ampA > 0.3], rep(5, sum(!is.na(dp) & r0$ampA > 0.3)),
+        tolerance = 1e-8
+    )
+})
+
+test_that("individuals: relabelling them changes nothing", {
+    set.seed(305)
+    se <- simulateCurves(100, nRep = 4, individualSD = 0.3)
+    r0 <- suppressWarnings(compareCurves(se, method = "test", individual = "individual"))
+    lv <- levels(se$individual)
+    se$individual <- factor(se$individual, levels = rev(lv), labels = paste0("x", seq_along(lv)))
+    r1 <- suppressWarnings(compareCurves(se, method = "test", individual = "individual"))
+    expect_equal(as.data.frame(r1), as.data.frame(r0), tolerance = 1e-6)
+})
