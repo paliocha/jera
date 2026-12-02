@@ -1,0 +1,50 @@
+## Wrong input stops with a message that names the problem.
+
+test_that("timeBasis rejects impossible bases", {
+    expect_error(timeBasis("bspline", df = 2), "'df' must be at least 3")
+    expect_error(timeBasis("pbspline", df = 2), "'df' must be at least 3")
+    expect_error(timeBasis(period = 0), "'period' must be positive")
+    expect_error(timeBasis(period = -24), "'period' must be positive")
+    expect_error(timeBasis(period = "24"), "'period' must be positive")
+    expect_error(timeBasis("nope"))
+    b <- timeBasis("fourier", K = 2, period = c(24, 12.42))
+    expect_identical(b$K, c(2L, 2L))
+    a <- timeBasis(K = "auto", Kmax = 4)
+    expect_true(a$auto)
+    expect_identical(a$K, 1L)
+    expect_identical(a$Kmax, 4L)
+})
+
+test_that("compareCurves names the column or argument that is wrong", {
+    set.seed(501)
+    se <- simulateCurves(30)
+    expect_error(compareCurves(SummarizedExperiment::assay(se)), "SummarizedExperiment")
+    one <- se
+    one$group <- "A"
+    expect_error(compareCurves(one), "two or more levels")
+    na <- se
+    na$time[1] <- NA
+    expect_error(compareCurves(na), "numeric without NAs")
+    expect_error(compareCurves(se, contrast = c("A", "Z")), "'contrast' must name")
+    expect_error(compareCurves(se, contrast = c("A", "A")), "'contrast' must name")
+    neg <- se
+    SummarizedExperiment::assay(neg)[1, 1] <- -1L
+    expect_error(compareCurves(neg), "non-negative integer counts")
+    frac <- se
+    SummarizedExperiment::assay(frac) <- SummarizedExperiment::assay(frac) + 0.5
+    expect_error(compareCurves(frac), "non-negative integer counts")
+    inf <- se
+    SummarizedExperiment::assay(inf) <- log2(SummarizedExperiment::assay(inf) + 1)
+    SummarizedExperiment::assay(inf)[1, 1] <- Inf
+    expect_error(compareCurves(inf, engine = "limma"), "finite log-scale")
+    expect_error(compareCurves(se, individual = "nope"), "must exist")
+    ## an individual in both groups is not nested
+    se$ind <- rep_len(c("i1", "i2", "i3"), ncol(se))
+    expect_error(compareCurves(se, individual = "ind"), "nested in the groups")
+    se$ind2 <- paste0(se$group, rep_len(1:2, ncol(se)))
+    se$ind2[se$ind2 == "A2"] <- "A1"
+    se$ind2[se$ind2 == "B2"] <- "B1"
+    expect_error(compareCurves(se, individual = "ind2"), "at least three individuals")
+    expect_error(compareCurves(se, method = "nope"))
+    expect_error(compareCurves(se, band = "nope"))
+})
