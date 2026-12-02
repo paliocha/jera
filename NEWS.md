@@ -20,6 +20,13 @@
   of `limma::eBayes()`, and of `limma::lmFit()` it hides only the one on
   partial `NA` coefficients (a group without observations for a feature).
 
+* `compareCurves(method = "mash")`: `qDiff` no longer depends on the order
+  of the samples. For features whose probability of no difference is 1,
+  rounding decided whether the null draws at 1 were counted in the bound
+  of `qDiff`, which could move it by 0.3; they now always are. Only values
+  of `qDiff` far above any threshold are affected (above 0.3 in the
+  package's checks), and no call.
+
 * DESeq2 moves from Imports to Suggests: `compareCurves(engine = "DESeq2")`
   stops with a message when the package is not installed. Results do not
   change.

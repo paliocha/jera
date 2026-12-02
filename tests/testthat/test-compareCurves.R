@@ -1326,3 +1326,17 @@ test_that("compareCurves stores the PIT of the mash prior per feature", {
     expect_true(all(pit[ok] > 0 & pit[ok] < 1))
     expect_true(all(is.na(pit[is.na(res$category)])))
 })
+
+test_that("mash: qDiff does not depend on the order of the samples", {
+    ## the features of a stratum without differences have probability 1 of
+    ## no difference, and so have its null draws. Summed from its two
+    ## shares, the probability was one rounding step below 1 for some
+    ## features, whose qDiff then moved by up to 0.26 with the order
+    set.seed(301)
+    se <- simulateCurves(150)
+    r0 <- compareCurves(se)
+    r1 <- compareCurves(se[, sample(ncol(se))])
+    expect_lt(max(abs(r1$qDiff - r0$qDiff), na.rm = TRUE), 1e-8)
+    expect_lt(max(abs(r1$qSame - r0$qSame), na.rm = TRUE), 1e-8)
+    expect_identical(r1$category, r0$category)
+})
