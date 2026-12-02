@@ -73,8 +73,11 @@
 #'     curve.
 #' @param ngrid Number of grid points for the curve summaries.
 #' @param BPPARAM A [BiocParallel::BiocParallelParam]; blocks of features
-#'     are processed in parallel. The bootstrap draws from the random
-#'     number stream: call [set.seed()] first.
+#'     are processed in parallel. The bootstrap draws from BiocParallel's
+#'     random number streams, which [set.seed()] does not reach: for
+#'     p-values that can be reproduced, and that do not depend on the
+#'     backend or the number of workers, set its `RNGseed`, e.g.
+#'     `SerialParam(RNGseed = 1)`.
 #'
 #' @return A `DataFrame` with a row per feature of `res`: `pSwitch`,
 #'     `qSwitch`, `lrt`, `nIndividuals` (with their own curve), `piOn` (the
@@ -105,7 +108,10 @@
 #' set.seed(1)
 #' se <- simulateCurves(100, nRep = 4, individualSD = 0.3)
 #' res <- compareCurves(se, individual = "individual", method = "test")
-#' sw <- switchIndividuals(res, B = 5, minIndividuals = 6)
+#' sw <- switchIndividuals(res,
+#'     B = 5, minIndividuals = 6,
+#'     BPPARAM = BiocParallel::SerialParam(RNGseed = 1)
+#' )
 #' head(sw)
 #'
 #' @export
@@ -193,11 +199,8 @@ switchIndividuals <- function(res, B = 20L, minIndividuals = 8L, ngrid = 48L,
     L <- t(chol(S0))
     Li <- solve(L)
     blocks <- split(test, ceiling(seq_along(test) / 500))
-    seeds <- sample.int(.Machine$integer.max, length(blocks))
-    ## the workers seed their blocks; the caller's stream continues from here
-    rs <- get(".Random.seed", envir = globalenv())
+    ## each block draws from its own BiocParallel stream (RNGseed of BPPARAM)
     fits <- BiocParallel::bplapply(seq_along(blocks), function(b) {
-        set.seed(seeds[b])
         j <- blocks[[b]]
         d <- .switchData(rd, j, Li)
         obs <- .switchFit(d$y, d, rd$group, G)
@@ -207,7 +210,6 @@ switchIndividuals <- function(res, B = 20L, minIndividuals = 8L, ngrid = 48L,
         }, numeric(length(j)))
         c(obs, list(null = matrix(null, length(j))))
     }, BPPARAM = BPPARAM)
-    assign(".Random.seed", rs, envir = globalenv())
     lrt <- unlist(lapply(fits, `[[`, "lrt"))
     null <- do.call(rbind, lapply(fits, `[[`, "null"))
     ## pooled null within bins of reliability tr(T) / tr(V_i)
