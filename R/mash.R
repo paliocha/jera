@@ -28,13 +28,18 @@
 ## sorted local false discovery rates (NA kept). With null (.nullDraws),
 ## not below the plug-in FDR of null draws: the number of features
 ## without a difference expected at lfdr <= lfdr_i (null$n at the sorted
-## null$lfdr) over the number of features there, made monotone.
+## null$lfdr) over the number of features there, made monotone. Null
+## draws within rounding of lfdr_i count as equal to it: a stratum
+## without differences has its features and its draws at 1, and a feature
+## one rounding step below (lfdr is a sum of two probabilities) otherwise
+## fell beside those draws, which moved its q by up to 0.26.
 .lfdrQ <- function(lfdr, null = NULL) {
     q <- rep(NA_real_, length(lfdr))
     o <- order(lfdr, na.last = NA)
     q[o] <- cumsum(lfdr[o]) / seq_along(o)
     if (length(null$lfdr)) {
-        v <- c(0, null$n)[findInterval(lfdr[o], null$lfdr) + 1L]
+        at <- findInterval(lfdr[o] * (1 + 1e-12), null$lfdr)
+        v <- c(0, null$n)[at + 1L]
         q[o] <- pmax(q[o], pmin(rev(cummin(rev(v / seq_along(o)))), 1))
     }
     q
