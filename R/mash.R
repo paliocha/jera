@@ -332,16 +332,23 @@
     decide <- function(i, rows = i) {
         mi <- .mixFit(Zr[rows, , drop = FALSE], Vt[, , rows, drop = FALSE], Ur, nthreads = nthreads)
         at <- match(i, rows)
-        lf[i] <<- mi$lfdr[at]
+        lfdr <- mi$lfdr[at]
         mi$idx <- intersect(mi$idx, at)
-        nd[[length(nd) + 1L]] <<- .nullDraws(mi, Vr[, , rows, drop = FALSE], if (length(df) > 1L) df[rows] else df, nthreads)
+        list(lfdr = lfdr, draws = .nullDraws(mi, Vr[, , rows, drop = FALSE], if (length(df) > 1L) df[rows] else df, nthreads))
     }
     for (i in list(which(rh), which(!rh))) {
-        if (length(i) >= 50L) decide(i)
+        if (length(i) >= 50L) {
+            d <- decide(i)
+            lf[i] <- d$lfdr
+            nd <- c(nd, list(d$draws))
+        }
     }
     ## too few features for a stratum of their own: the pooled rotated fit
     if (anyNA(lf[!is.na(Wm)])) {
-        decide(which(is.na(lf) & !is.na(Wm)), seq_len(nrow(Z)))
+        i <- which(is.na(lf) & !is.na(Wm))
+        d <- decide(i, seq_len(nrow(Z)))
+        lf[i] <- d$lfdr
+        nd <- c(nd, list(d$draws))
     }
     ## a singular joint covariance (no shared-curve estimate) leaves the
     ## difference undecided, as for any untestable difference

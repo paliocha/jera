@@ -4,11 +4,11 @@
 .refitLabels <- function(se, args, group, labels = NULL, keep = NULL) {
     if (!is.null(keep)) se <- se[, keep]
     if (!is.null(labels)) se[[group]] <- labels
-    w <- character()
+    w <- new.env()
     res <- withCallingHandlers(
         do.call(compareCurves, c(list(se), args, list(group = group))),
         warning = function(cnd) {
-            w <<- c(w, conditionMessage(cnd))
+            w$messages <- c(w$messages, conditionMessage(cnd))
             invokeRestart("muffleWarning")
         }
     )
@@ -16,7 +16,7 @@
         category = res$category, qDiff = res$qDiff, l2 = res$l2,
         row.names = rownames(res)
     )
-    attr(out, "warnings") <- w
+    attr(out, "warnings") <- as.character(w$messages)
     out
 }
 
