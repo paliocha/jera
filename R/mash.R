@@ -256,7 +256,8 @@
 ## common baseline: the likelihood of the error contrasts, which assumes
 ## nothing about the shared curve (Patterson and Thompson 1971; Harville
 ## 1974).
-.mashContrast <- function(Z, V, D, Ul, df, nthreads = 1L, harm = 0L) {
+.mashContrast <- function(Z, V, D, Ul, df, nthreads = 1L, harm = 0L,
+    full = TRUE) {
     Zd <- Z %*% D
     Vd <- aperm(.sandwich(aperm(V, c(3, 1, 2)), t(D)), c(2, 3, 1))
     Ud <- lapply(Ul, function(u) crossprod(D, u %*% D))
@@ -273,7 +274,15 @@
         }))
     }
     Ud <- Ud[!duplicated(lapply(Ud, round, 8))]
-    m <- .mixFit(Zd, .tInflate(Zd, Vd, df, nthreads), Ud, nthreads = nthreads)
+    K <- 2L * harm
+    rotate <- harm >= 1L && nrow(D) %% K == 0L && ncol(D) %% K == 0L
+    ## full = FALSE: only lfdr and null are wanted, which the rotated fits
+    ## below give alone; the unrotated fit is then skipped
+    m <- if (full || !rotate) {
+        .mixFit(Zd, .tInflate(Zd, Vd, df, nthreads), Ud, nthreads = nthreads)
+    } else {
+        list()
+    }
     ## the null draws of every fit that decides, pooled and sorted: m$null
     pool <- function(nd) {
         nd <- Filter(length, nd)
@@ -281,8 +290,7 @@
         o <- order(l, na.last = NA)
         list(lfdr = l[o], n = cumsum(rep(vapply(nd, `[[`, 0, "n"), lengths(lapply(nd, `[[`, "lfdr")))[o]))
     }
-    K <- 2L * harm
-    if (harm < 1L || nrow(D) %% K != 0L || ncol(D) %% K != 0L) {
+    if (!rotate) {
         m$null <- pool(list(.nullDraws(m, Vd, df, nthreads)))
         return(m)
     }
@@ -515,7 +523,8 @@
         ## no difference among the groups: no change of any curve against the
         ## first
         out$any <- .mashContrast(
-            Z, cc$V, kronecker(rbind(-1, diag(G - 1L)), S), Ul, fit$df, nthreads, if (basis$type == "fourier") K %/% 2L else 0L
+            Z, cc$V, kronecker(rbind(-1, diag(G - 1L)), S), Ul, fit$df, nthreads, if (basis$type == "fourier") K %/% 2L else 0L,
+            full = FALSE
         )[c("lfdr", "null")]
     }
     if (G > 5L) {
