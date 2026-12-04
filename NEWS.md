@@ -27,6 +27,11 @@
   of `qDiff` far above any threshold are affected (above 0.3 in the
   package's checks), and no call.
 
+* `compareCurves()` is faster. With `method = "mash"` and more than two
+  groups, a mixture fit whose results were not used is skipped, and the
+  exact integrals behind the equivalence p-values run in parallel on the
+  workers of `BPPARAM`. Results do not change.
+
 * DESeq2 moves from Imports to Suggests: `compareCurves(engine = "DESeq2")`
   stops with a message when the package is not installed. Results do not
   change.
