@@ -350,19 +350,25 @@ Rcpp::NumericVector equivP(const Rcpp::NumericMatrix& Z,
             }
         }
     }
-    // Imhof's exact integral where the p-value is small enough to matter
-    // (serially: it calls R's QUADPACK)
-    std::vector<double> b2(R);
-    for (int j = 0; j < J; ++j) {
-        const int n = neig[j];
-        if (n == 0) continue;
-        const double* lam = eig.data() + (size_t) j * R;
-        double p = 0;
-        for (int i = 0; i < n; ++i) {
-            for (int r = 0; r < n; ++r) b2[r] = r == i ? delta2 / lam[r] : 0;
-            p = std::max(p, 1 - imhofUpper(lam, b2.data(), n, obs[j]));
+    // Imhof's exact integral where the p-value is small enough to matter.
+    // Rdqagi (src/appl/integrate.c) has no writable static state and calls
+    // no R API, nor does the integrand, so features run in parallel.
+#pragma omp parallel num_threads(nthreads)
+    {
+        std::vector<double> b2(R);
+#pragma omp for schedule(dynamic)
+        for (int j = 0; j < J; ++j) {
+            const int n = neig[j];
+            if (n == 0) continue;
+            const double* lam = eig.data() + (size_t) j * R;
+            double p = 0;
+            for (int i = 0; i < n; ++i) {
+                for (int r = 0; r < n; ++r)
+                    b2[r] = r == i ? delta2 / lam[r] : 0;
+                p = std::max(p, 1 - imhofUpper(lam, b2.data(), n, obs[j]));
+            }
+            op[j] = clampP(p);
         }
-        op[j] = clampP(p);
     }
     return out;
 }
