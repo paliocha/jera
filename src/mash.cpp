@@ -351,8 +351,14 @@ Rcpp::NumericVector equivP(const Rcpp::NumericMatrix& Z,
         }
     }
     // Imhof's exact integral where the p-value is small enough to matter.
-    // Rdqagi (src/appl/integrate.c) has no writable static state and calls
-    // no R API, nor does the integrand, so features run in parallel.
+    // The features run in parallel. Rdqagi and its callees (rdqagie,
+    // rdqk15i, rdqpsrt, rdqelg in R's src/appl/integrate.c) call only fabs,
+    // pow, fmax2, fmin2, imin2 and the integrand; they raise no error or
+    // warning, check no interrupt, allocate nothing, and only read their
+    // static tables. That file is the same in R 4.5.0 to 4.6.2 and in
+    // R-devel of 2026-12-05. The integrand reads its own arguments only,
+    // and every thread has its own workspace. A test checks that the
+    // p-values do not depend on the number of threads.
 #pragma omp parallel num_threads(nthreads)
     {
         std::vector<double> b2(R);

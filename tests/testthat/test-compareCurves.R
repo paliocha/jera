@@ -415,6 +415,20 @@ test_that("the L2 equivalence test holds its size on the boundary", {
     expect_gt(mean(.equivP(Z0, array(V * 0.04, c(R, R, 2000)), 0.25^2) < 0.05), 0.5)
 })
 
+test_that("the L2 equivalence test does not depend on the number of threads", {
+    set.seed(7)
+    R <- 4
+    J <- 2000
+    Z <- matrix(stats::rnorm(J * R, sd = 0.3), J, R)
+    V <- vapply(seq_len(J), function(j) {
+        crossprod(matrix(stats::rnorm(R * R), R) / 4) + diag(0.01, R)
+    }, matrix(0, R, R))
+    p1 <- .equivP(Z, V, 0.5, 1L)
+    ## most features take the exact integral (p below 0.3)
+    expect_gt(mean(p1 < 0.3), 0.5)
+    for (nt in c(2L, 4L)) expect_identical(.equivP(Z, V, 0.5, nt), p1)
+})
+
 test_that("lfsr of curve functionals matches the mixture posterior", {
     set.seed(9)
     R <- 4
