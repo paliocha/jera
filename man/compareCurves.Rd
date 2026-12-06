@@ -145,7 +145,10 @@ use RUV with \code{"test"}. \code{"auto"} keeps the factors whose within-cell
 eigenvalue exceeds the 95\% quantile after permuting each feature's
 residuals within cells (parallel analysis), at most 5 and leaving
 residual degrees of freedom. Needs cells with two or more
-replicates; without them nothing is removed. The number of factors,
+replicates; without them nothing is removed. Not used with repeated
+individuals (\code{individual}): the replicates of a cell are then the
+individuals, which the random effects already model, so \code{"auto"}
+keeps no factor and a number is an error. The number of factors,
 the scores and the reason for none are in \code{metadata(res)$ruv}.
 The permutations and the cluster check draw random numbers: call
 \code{\link[=set.seed]{set.seed()}} first for a reproducible number of factors.
@@ -510,13 +513,13 @@ degrees of freedom instead. \code{sdIndividual} is the root mean square L2
 norm (log2) of an
 individual's random curve (\code{NA} above 10, where near-zero counts in
 some individual drive it; an individual without counts of a feature has
-no curve of its own for that feature and is left out of its moments). The RUV factors (\code{ruv}) are estimated from
-replicates in the same cell, which are different individuals, so they
-partly follow persistent individual effects. They stay in the model
-as covariates, and the individuals' curves are fitted to the response
-without removing them, so \code{tau2} includes the part of the individual
-effects that they absorb (removing it underestimated the variance of
-the coefficients in simulations). Batch columns are removed first.
+no curve of its own for that feature and is left out of its moments).
+The removal of unwanted variation (\code{ruv}) is not used with repeated
+individuals: its factors come from replicates in the same cell, which
+are then different individuals, so the factors found are the
+individuals themselves, which the random curves already model. Batch
+columns are removed from the response before the individuals' curves
+are fitted.
 Without any individual with repeated samples (e.g. one plant per
 library) the fit is unchanged and \code{metadata(res)$random$why} says so.
 \code{metadata(res)$outlierIndividuals} flags an individual whose curve

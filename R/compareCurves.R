@@ -276,13 +276,13 @@
 #' norm (log2) of an
 #' individual's random curve (`NA` above 10, where near-zero counts in
 #' some individual drive it; an individual without counts of a feature has
-#' no curve of its own for that feature and is left out of its moments). The RUV factors (`ruv`) are estimated from
-#' replicates in the same cell, which are different individuals, so they
-#' partly follow persistent individual effects. They stay in the model
-#' as covariates, and the individuals' curves are fitted to the response
-#' without removing them, so `tau2` includes the part of the individual
-#' effects that they absorb (removing it underestimated the variance of
-#' the coefficients in simulations). Batch columns are removed first.
+#' no curve of its own for that feature and is left out of its moments).
+#' The removal of unwanted variation (`ruv`) is not used with repeated
+#' individuals: its factors come from replicates in the same cell, which
+#' are then different individuals, so the factors found are the
+#' individuals themselves, which the random curves already model. Batch
+#' columns are removed from the response before the individuals' curves
+#' are fitted.
 #' Without any individual with repeated samples (e.g. one plant per
 #' library) the fit is unchanged and `metadata(res)$random$why` says so.
 #' `metadata(res)$outlierIndividuals` flags an individual whose curve
@@ -466,7 +466,10 @@
 #'     eigenvalue exceeds the 95% quantile after permuting each feature's
 #'     residuals within cells (parallel analysis), at most 5 and leaving
 #'     residual degrees of freedom. Needs cells with two or more
-#'     replicates; without them nothing is removed. The number of factors,
+#'     replicates; without them nothing is removed. Not used with repeated
+#'     individuals (`individual`): the replicates of a cell are then the
+#'     individuals, which the random effects already model, so `"auto"`
+#'     keeps no factor and a number is an error. The number of factors,
 #'     the scores and the reason for none are in `metadata(res)$ruv`.
 #'     The permutations and the cluster check draw random numbers: call
 #'     [set.seed()] first for a reproducible number of factors.
@@ -743,7 +746,7 @@ compareCurves <- function(
     X <- .ccDesign(B, g, cd, batch, trend, tt, basis)
     keep <- .ccFilter(d$y, X, g, filter, engine)
     y <- d$y[keep, , drop = FALSE]
-    W <- .ccRuv(y, X, tt, g, cd, batch, ruv, method, engine)
+    W <- .ccRuv(y, X, tt, g, cd, batch, ruv, method, engine, rd$repeated)
     X <- cbind(X, W)
     cn <- .ccContrasts(X, K, G)
     iA <- cn$iA
@@ -984,21 +987,42 @@ compareCurves <- function(
     keep
 }
 
-## The RUV factors, with their attributes.
-.ccRuv <- function(y, X, tt, g, cd, batch, ruv, method, engine) {
+## The RUV factors, with their attributes. With repeated individuals the
+## replicates of a time and group are the individuals, and the factors of
+## their differences are the individuals themselves, which the random
+## effects already model (5 of 5 factors, R^2 0.99, in simulation; issue
+## 38): "auto" then keeps none, and a number is an error.
+.ccRuv <- function(y, X, tt, g, cd, batch, ruv, method, engine,
+    repeated = FALSE) {
+    auto <- identical(ruv, "auto")
+    off <- isFALSE(ruv) || identical(as.numeric(ruv[!auto]), 0)
+    if (repeated && !auto && !off) {
+        stop(
+            "'ruv' cannot be used with repeated individuals: the replicates ",
+            "of a time and group are then the individuals, which ",
+            "'individual' already models. Use ruv = FALSE.",
+            call. = FALSE
+        )
+    }
+    why <- if (!auto) {
+        NULL
+    } else if (repeated) {
+        "ruv is not used with repeated individuals"
+    } else if (method != "mash") {
+        "ruv = \"auto\" is used with method = \"mash\" only"
+    }
     ## hidden factors shared by a few samples, from the replicate sets
     W <- .ruvFactors(
         if (engine == "limma") {
             y[rowSums(is.na(y)) == 0, , drop = FALSE]
         } else {
-            edgeR::cpm(edgeR::normLibSizes(edgeR::DGEList(y)), log = TRUE, prior.count = 2)
+            edgeR::normLibSizes(edgeR::DGEList(y)) |>
+                edgeR::cpm(log = TRUE, prior.count = 2)
         },
         do.call(paste, c(list(tt, g), lapply(batch, \(v) if (!is.numeric(cd[[v]])) cd[[v]]))), X,
-        k = if (isFALSE(ruv) || (identical(ruv, "auto") && method != "mash")) 0L else ruv
+        k = if (off || !is.null(why)) 0L else ruv
     )
-    if (identical(ruv, "auto") && method != "mash") {
-        attr(W, "why") <- "ruv = \"auto\" is used with method = \"mash\" only"
-    }
+    if (!is.null(why)) attr(W, "why") <- why
     W
 }
 
