@@ -1084,6 +1084,23 @@ test_that("rotation set test finds DiffR sets and keeps its level", {
     expect_lt(rs2$p[rs2$set == "change"], 0.05)
 })
 
+test_that("rotationSets() ranks features that fit almost exactly", {
+    set.seed(3)
+    se <- simulateCurves(300)
+    res <- compareCurves(se, method = "test")
+    md <- S4Vectors::metadata(res)
+    ## ten features in the span of the design but for a residual of size
+    ## 1e-9 to 1e-8: their F ratios are huge and all different
+    X <- md$design
+    e <- qr.resid(qr(X), stats::rnorm(nrow(X)))
+    b <- matrix(stats::rnorm(10 * ncol(X)), 10)
+    md$logNorm[1:10, ] <- b %*% t(X) + outer(1e-9 * (1:10), e)
+    S4Vectors::metadata(res) <- md
+    f <- rownames(res)
+    rs <- rotationSets(res, list(tight = f[1:5], loose = f[6:10]), nrot = 49)
+    expect_gt(rs$score[rs$set == "tight"], rs$score[rs$set == "loose"])
+})
+
 test_that("rotationSets(test = \"rhythm\") finds rhythmic sets, with or without a difference", {
     set.seed(1)
     se <- simulateCurves(300)

@@ -191,15 +191,24 @@ rotationSets <- function(res, sets, test = c("diff", "rhythm"), nrot = 999L,
     h <- ceiling(n / 2)
     start <- cumsum(c(1L, n[-length(n)]))
     ## a rotation leaves a feature's sum of squares unchanged, so its F
-    ## ratio follows from the k tested columns (Gk) alone
+    ## ratio follows from the k tested columns (Gk) of G %*% R alone
     tot <- rowSums(G^2)
     m <- ncol(G)
-    stat <- function(Gk) {
+    stat <- function(Gk, R = NULL) {
         ## the feature's own residual variance: under rotation F is then a
         ## pivot whatever the feature's total variance, while a moderated
         ## variance keeps features with a large real change ranked high
         num <- rowSums(Gk^2)
-        Fs <- (num / k) / ((tot - num) / (m - k))
+        den <- tot - num
+        ## the difference loses the residual of a nearly exact fit: such
+        ## features get it from their residual columns
+        i <- which(den < 1e-8 * tot)
+        if (length(i)) {
+            Gi <- G[i, , drop = FALSE]
+            if (!is.null(R)) Gi <- Gi %*% R
+            den[i] <- rowSums(Gi[, -seq_len(k), drop = FALSE]^2)
+        }
+        Fs <- (num / k) / (den / (m - k))
         v <- stats::qnorm((rank(Fs) - 0.5) / length(Fs))[gi]
         o <- order(si, -v)
         top <- seq_along(o) - start[si] + 1L <= h[si]
@@ -208,7 +217,7 @@ rotationSets <- function(res, sets, test = c("diff", "rhythm"), nrot = 999L,
     obs <- stat(G[, seq_len(k), drop = FALSE])
     null <- vapply(seq_len(nrot), function(b) {
         R <- qr.Q(qr(matrix(stats::rnorm(m * m), m)))
-        stat(G %*% R[, seq_len(k), drop = FALSE])
+        stat(G %*% R[, seq_len(k), drop = FALSE], R)
     }, numeric(length(obs)))
     null <- matrix(null, length(obs))
     ## each set standardised by its own rotation distribution, so that
