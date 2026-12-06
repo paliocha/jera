@@ -20,6 +20,16 @@
     out
 }
 
+## The worker of permuteIndividuals() and leaveOneOut(): the refit of an
+## item (new group labels, or the columns to keep); an error is returned
+## for .keepFits(). A top-level function, so that a worker is not sent the
+## calling frame.
+.refitItem <- function(it, se, args, group) {
+    tryCatch(.refitLabels(se, args, group, it$labels, it$keep),
+        error = identity
+    )
+}
+
 ## The refits of a diagnostic: the first (the real design) must succeed;
 ## the others that fail (e.g. a split leaving a group without two
 ## individuals with their own curve, for random = TRUE) are left out, with
@@ -159,11 +169,14 @@ permuteIndividuals <- function(se, individual, group = "group", ...,
     sp <- .splits(n, which(u$unitGroup[pu] == lev[1L]), nmax)
     if (length(sp) < 2L) stop("the design has no other split of the individuals")
     args <- c(list(...), if (random) list(individual = individual))
-    fits <- BiocParallel::bplapply(sp, \(s) {
+    labels <- lapply(sp, \(s) {
         lab <- u$unitGroup
         lab[pu] <- ifelse(seq_len(n) %in% s, lev[1L], lev[2L])
-        tryCatch(.refitLabels(se, args, group, lab[u$ind]), error = identity)
-    }, BPPARAM = BPPARAM)
+        list(labels = lab[u$ind])
+    })
+    fits <- BiocParallel::bplapply(labels, .refitItem,
+        se = se, args = args, group = group, BPPARAM = BPPARAM
+    )
     kf <- .keepFits(fits, vapply(sp, \(s) paste(levels(u$ind)[pu][s], collapse = "+"), ""))
     fits <- kf$fits
     sp <- sp[kf$ok]
@@ -229,11 +242,12 @@ leaveOneOut <- function(se, individual, group = "group", ..., random = FALSE,
         stop("leaving out an individual would leave fewer than 2 in a group")
     }
     args <- c(list(...), if (random) list(individual = individual))
-    fits <- BiocParallel::bplapply(c(list(NULL), units), \(i) {
-        tryCatch(.refitLabels(se, args, group, keep = if (!is.null(i)) u$ind != i),
-            error = identity
-        )
-    }, BPPARAM = BPPARAM)
+    keep <- lapply(c(list(NULL), units), \(i) {
+        list(keep = if (!is.null(i)) u$ind != i)
+    })
+    fits <- BiocParallel::bplapply(keep, .refitItem,
+        se = se, args = args, group = group, BPPARAM = BPPARAM
+    )
     kf <- .keepFits(fits, c("none", units))
     fits <- kf$fits
     units <- units[kf$ok[-1L]]

@@ -6,6 +6,12 @@
   of workers is the number of threads. The argument `nthreads` is
   deprecated: it still works, with a warning, and will be removed (#39).
 
+* The functions that run in parallel (`curveShift()`, `curveUncertainty()`,
+  `curveTimes()`, `switchIndividuals()`, `permuteIndividuals()`,
+  `leaveOneOut()`) send a worker only what it needs, not the whole fit:
+  with a `SnowParam`, the only parallel backend on Windows, this was tens
+  of megabytes per worker. Results are unchanged (#48).
+
 * `compareCurves()` works with edgeR 5 (Bioconductor 3.24): with
   `groupVariance = TRUE` the edgeR engine stopped with "incorrect number
   of dimensions", because `glmQLFit()` no longer returns the leverages.

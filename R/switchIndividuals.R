@@ -199,17 +199,18 @@ switchIndividuals <- function(res, B = 20L, minIndividuals = 8L, ngrid = 48L,
     L <- t(chol(S0))
     Li <- solve(L)
     blocks <- split(test, ceiling(seq_along(test) / 500))
-    ## each block draws from its own BiocParallel stream (RNGseed of BPPARAM)
-    fits <- BiocParallel::bplapply(seq_along(blocks), \(b) {
-        j <- blocks[[b]]
-        d <- .switchData(rd, j, Li)
-        obs <- .switchFit(d$y, d, rd$group, G)
-        ## the bootstrap from the fitted null, with the same individuals
-        null <- vapply(seq_len(B), \(k) {
-            .switchFit(.switchDraw(obs$h0, d), d, rd$group, G)$lrt
-        }, numeric(length(j)))
-        c(obs, list(null = matrix(null, length(j))))
-    }, BPPARAM = BPPARAM)
+    ## a worker is sent the fits of its blocks only; each block draws from
+    ## its own BiocParallel stream (RNGseed of BPPARAM)
+    items <- lapply(unname(blocks), \(j) {
+        list(
+            coef = rd$coef[j, , , drop = FALSE],
+            cov = rd$cov[j, , , , drop = FALSE], s2 = rd$s2[j],
+            ok = rd$ok[j, , drop = FALSE]
+        )
+    })
+    fits <- BiocParallel::bplapply(items, .switchBlock,
+        group = rd$group, Li = Li, B = B, G = G, BPPARAM = BPPARAM
+    )
     lrt <- unlist(lapply(fits, `[[`, "lrt"))
     null <- do.call(rbind, lapply(fits, `[[`, "null"))
     ## pooled null within bins of reliability tr(T) / tr(V_i)
@@ -228,6 +229,20 @@ switchIndividuals <- function(res, B = 20L, minIndividuals = 8L, ngrid = 48L,
         p[bt == k] <- (1 + length(s) - findInterval(lrt[bt == k], s, left.open = TRUE)) / (1 + length(s))
     }
     list(fits = fits, lrt = lrt, p = p, bin = bt, L = L)
+}
+
+## The worker of .switchRun() for a block of features (rd: their coef,
+## cov, s2 and ok): the observed fit and B bootstrap statistics from the
+## fitted null, with the same individuals. A top-level function, so that a
+## worker is not sent the calling frame.
+.switchBlock <- function(rd, group, Li, B, G) {
+    J <- length(rd$s2)
+    d <- .switchData(rd, seq_len(J), Li)
+    obs <- .switchFit(d$y, d, group, G)
+    null <- vapply(seq_len(B), \(k) {
+        .switchFit(.switchDraw(obs$h0, d), d, group, G)$lrt
+    }, numeric(J))
+    c(obs, list(null = matrix(null, J)))
 }
 
 ## The shape Sigma0 as in the fit (the 10% trimmed mean over features of

@@ -151,9 +151,11 @@ curveShift <- function(
     rw <- function(x) (x - center + P / 2) %% P - P / 2 + center
     Rm <- lapply(grid, \(t) .shiftMatrix(b, t))
     df <- md$df
-    fits <- BiocParallel::bplapply(use, \(i) {
-        .shiftProfile(md$coef[i, j], md$vcov[i, j, j], Rm, scale)
-    }, BPPARAM = BPPARAM)
+    ## a worker is sent the coefficients and covariances of its features
+    items <- lapply(use, \(i) list(cc = md$coef[i, j], V = md$vcov[i, j, j]))
+    fits <- BiocParallel::bplapply(items, .shiftProfileItem,
+        Rm = Rm, scale = scale, BPPARAM = BPPARAM
+    )
     Q <- do.call(rbind, lapply(fits, `[[`, "Q"))
     ## p-value of the shape difference left after a fit with k parameters
     pval <- function(q, df1, i) {
@@ -224,9 +226,9 @@ curveShift <- function(
         )
         if (!is.null(sets)) {
             ## derivatives of the posterior vectors times V^(1/2) (features x 2 x 2K)
-            A <- BiocParallel::bplapply(use, \(i) {
-                .shiftJacobian(md$coef[i, j], md$vcov[i, j, j], Rm, w, ang)
-            }, BPPARAM = BPPARAM)
+            A <- BiocParallel::bplapply(items, .shiftJacobianItem,
+                Rm = Rm, w = w, ang = ang, BPPARAM = BPPARAM
+            )
             A <- aperm(simplify2array(A), c(3, 1, 2))
             ## unit residual vectors of the analysed features
             y <- md$logNorm[match(rownames(res)[use], rownames(md$logNorm)), , drop = FALSE]
@@ -245,6 +247,17 @@ curveShift <- function(
         }
     }
     out
+}
+
+## The workers of curveShift() for one feature (an item: cc, V). They are
+## top-level functions, so that a worker is sent its items and the named
+## arguments, and not the calling frame with the whole fit.
+.shiftProfileItem <- function(it, Rm, scale) {
+    .shiftProfile(it$cc, it$V, Rm, scale)
+}
+
+.shiftJacobianItem <- function(it, Rm, w, ang) {
+    .shiftJacobian(it$cc, it$V, Rm, w, ang)
 }
 
 ## Profile of the shift models for one feature: Q(delta) of the pure shift
