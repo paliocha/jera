@@ -44,13 +44,15 @@
   Storey's estimate at a fixed threshold of 0.5. Choices of `K` made
   where the smoother works do not change (#31).
 * `curveShift(scale = TRUE)`: the scale of the fit with a shift and a
-  scale factor is found by minimising the residual directly. The fit
-  used to stop after 10 alternating steps from a scale of 1, which left
-  `scale` up to 3.6 % off for scales far from 1 and the residual too
-  large, so that `pShiftScale` was too small for some features. `scale`,
-  `pShiftScale` and `qShiftScale` change, `deltaScale` for a few
-  features by one grid step; `delta` and `pShift` do not. The function
-  is about a quarter faster (#32).
+  scale factor is the least-squares one. The fit used to stop after 10
+  alternating steps from a scale of 1, which left `scale` up to 3.6 % off
+  for scales far from 1 and the residual too large, so that `pShiftScale`
+  was too small for some features. The residual is now minimised over
+  the scale directly, from the best of several starting scales, since it
+  can have more than one minimum; a flat curve in one group gives a
+  `scale` of 0 or `Inf`. `scale`, `pShiftScale` and `qShiftScale` change,
+  `deltaScale` for a few features by one grid step; `delta` and `pShift`
+  do not, beyond rounding. The run time is about 7 % longer (#32).
 
 * DESeq2 moves from Imports to Suggests: `compareCurves(engine = "DESeq2")`
   stops with a message when the package is not installed. Results do not

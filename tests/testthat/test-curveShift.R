@@ -48,7 +48,7 @@ test_that("curveShift recovers a known shift, its sign and a rescaling", {
     expect_true(s6$deltaLower <= -13 && s6$deltaUpper >= -13)
 })
 
-test_that("the shift-and-scale fit is exact for unequal precisions and far scales", {
+test_that("the shift-and-scale fit finds the least-squares scale in hard cases", {
     ## group B measured 1e8 times more precisely: alternating steps in the
     ## curve and the scale barely move at s = 1, the exact fit is s = 2
     o <- .shiftProfile(c(1, 0, 2, 0), diag(c(1, 1, 1e-8, 1e-8)), list(diag(2)), TRUE)
@@ -63,6 +63,17 @@ test_that("the shift-and-scale fit is exact for unequal precisions and far scale
         expect_equal(o$s, sc, tolerance = 1e-6)
         expect_lt(o$Qs, 1e-10)
     }
+    ## two minima of the residual: the lower one is found (near 0.02;
+    ## the other, near 1.95, has a residual of 9.8)
+    o <- .shiftProfile(c(1, 1, 0.02, 2), diag(c(0.1, 0.001, 1e-6, 1)), list(diag(2)), TRUE)
+    expect_equal(o$s, 0.02, tolerance = 0.01)
+    expect_lt(o$Qs, 3.9205)
+    ## a flat curve in one group is the end of the range: scale 0 or Inf
+    o <- .shiftProfile(c(1, 0, 1, 0, 0, 0, 0, 0), diag(1e-18, 8), list(diag(4)), TRUE)
+    expect_identical(c(o$s, o$Qs), c(0, 0))
+    o <- .shiftProfile(c(0, 0, 1, 0.5), diag(0.01, 4), list(diag(2)), TRUE)
+    expect_identical(o$s, Inf)
+    expect_lt(o$Qs, 1e-10)
     ## the residual with the scale is never above that of the pure shift
     set.seed(9)
     V <- crossprod(matrix(stats::rnorm(64), 8)) / 50

@@ -250,35 +250,50 @@ curveShift <- function(
 ## Profile of the shift models for one feature: Q(delta) of the pure shift
 ## and, with scale, of the shift with a scale factor and its s. For the
 ## scale, c_A = cos(phi) a and c_B = sin(phi) R a with a profiled out, and
-## Q is minimised over phi in [0, pi / 2] (s = tan(phi), so that a flat
-## curve in either group is inside the range). Q is the residual sum of
-## squares of a least-squares fit in whitened coordinates, so the result
-## depends neither on how fast alternating steps in a and s would
-## converge nor on the difference of two large numbers.
+## Q is minimised over phi in [0, pi / 2], s = tan(phi): 0 and Inf are a
+## flat curve in group B and in group A. Q(phi) is the residual sum of
+## squares of a least-squares fit in whitened coordinates, so it does not
+## depend on how fast alternating steps in a and s would converge, nor on
+## the difference of two large numbers. It can have several minima, and
+## its minimum can be at either end. The search therefore starts from the
+## best of: both ends; the scales the data suggest (each coefficient's
+## own ratio between the groups, the ratio of the two norms, and 1); and
+## an even grid of angles. That angle is refined between its neighbours.
 .shiftProfile <- function(cc, V, Rm, scale) {
     K <- length(cc) / 2
-    W <- solve(V)
-    I <- diag(K)
     iA <- seq_len(K)
-    gls <- function(M) {
-        a <- solve(crossprod(M, W %*% M), crossprod(M, W %*% cc))
-        e <- cc - M %*% a
-        list(a = a, Q = drop(crossprod(e, W %*% e)))
-    }
-    U <- chol(W)
+    ## e' V^-1 e = ||U e||^2 with V = C'C, U = C^-T
+    U <- backsolve(chol(V), diag(2 * K), transpose = TRUE)
     y <- drop(U %*% cc)
     XA <- U[, iA, drop = FALSE]
+    rss <- function(X) sum(stats::.lm.fit(X, y)$residuals^2)
+    qA <- rss(XA)
+    even <- seq(0, pi / 2, length.out = 9L)[2:8]
     Q <- Qs <- s <- numeric(length(Rm))
     for (g in seq_along(Rm)) {
-        Q[g] <- gls(rbind(I, Rm[[g]]))$Q
+        XB <- U[, -iA, drop = FALSE] %*% Rm[[g]]
+        Q[g] <- rss(XA + XB)
         if (scale) {
-            XB <- U[, -iA, drop = FALSE] %*% Rm[[g]]
-            o <- stats::optimize(function(phi) {
-                X <- cos(phi) * XA + sin(phi) * XB
-                sum(stats::.lm.fit(X, y)$residuals^2)
-            }, c(0, pi / 2), tol = 1e-8)
-            Qs[g] <- o$objective
-            s[g] <- tan(o$minimum)
+            f <- function(phi) rss(cos(phi) * XA + sin(phi) * XB)
+            ## R is orthogonal: R'c_B is c_B shifted back onto c_A
+            cB <- drop(crossprod(Rm[[g]], cc[-iA]))
+            r <- c(cB / cc[iA], sqrt(sum(cB^2) / sum(cc[iA]^2)), 1)
+            ph <- atan(r[is.finite(r) & r > 0])
+            ph <- sort(unique(c(ph[ph < pi / 2], even)))
+            q <- c(qA, vapply(ph, f, 0), rss(XB))
+            ph <- c(0, ph, pi / 2)
+            i <- which.min(q)
+            o <- stats::optimize(
+                f, ph[c(max(i - 1L, 1L), min(i + 1L, length(ph)))],
+                tol = 1e-8
+            )
+            if (o$objective < q[i]) {
+                Qs[g] <- o$objective
+                s[g] <- tan(o$minimum)
+            } else {
+                Qs[g] <- q[i]
+                s[g] <- if (i == length(ph)) Inf else tan(ph[i])
+            }
         }
     }
     list(Q = Q, Qs = Qs, s = s)
