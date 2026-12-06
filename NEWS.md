@@ -53,7 +53,8 @@
   A flat curve in one group gives a `scale` of 0 or `Inf`. `scale`,
   `pShiftScale` and `qShiftScale` change, `deltaScale` for a few features
   by one grid step; `delta` and `pShift` do not, beyond rounding. The run
-  time is the same or shorter (#32).
+  time is within about 15 % of what it was, shorter for one harmonic and
+  longer for two (#32).
 
 * DESeq2 moves from Imports to Suggests: `compareCurves(engine = "DESeq2")`
   stops with a message when the package is not installed. Results do not
