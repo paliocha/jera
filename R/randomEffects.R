@@ -47,8 +47,8 @@
 }
 
 ## Each individual's own curve, by weighted least squares on the working
-## response without the nuisance covariates (columns nuis of X, e.g. batch
-## and RUV factors), whose fitted effect is taken from the fit: its
+## response without the nuisance covariates (columns nuis of X, the batch
+## columns), whose fitted effect is taken from the fit: its
 ## coefficients (features x individuals x m), their covariance up to the
 ## scale s2 (features x individuals x m x m), the weighted residual sum of
 ## squares and the number of observations. D: samples x m, the design of an
@@ -155,10 +155,11 @@
 ## a variance per L2 direction. fit$work holds the working residuals and
 ## weights of the final fit (log2 scale). nuis: the columns of X removed
 ## from the response before the individuals' curves are fitted, the batch
-## columns. The RUV scores are not: they follow the individuals, absorb a
-## part of their curves in the fit, and the covariance of the coefficients
-## needs the whole random curve (removing them underestimated tau2: with
-## five factors in a null simulation 24% of the p-values were below 0.05).
+## columns. There are no RUV scores here: compareCurves() does not use
+## `ruv` with repeated individuals, because the scores followed the
+## individuals (when they were removed like batch columns, tau2 was
+## underestimated: with five factors in a null simulation 24% of the
+## p-values were below 0.05).
 ##  1. Individuals' curves c_i; the noise covariance of c_i is s2 A_i^-1.
 ##  2. Noise: the residual sum of squares of the individual curves (within
 ##     stratum), moderated across features (s2~, Smyth 2004; Phipson et al.

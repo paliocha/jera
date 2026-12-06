@@ -276,13 +276,13 @@
 #' norm (log2) of an
 #' individual's random curve (`NA` above 10, where near-zero counts in
 #' some individual drive it; an individual without counts of a feature has
-#' no curve of its own for that feature and is left out of its moments). The RUV factors (`ruv`) are estimated from
-#' replicates in the same cell, which are different individuals, so they
-#' partly follow persistent individual effects. They stay in the model
-#' as covariates, and the individuals' curves are fitted to the response
-#' without removing them, so `tau2` includes the part of the individual
-#' effects that they absorb (removing it underestimated the variance of
-#' the coefficients in simulations). Batch columns are removed first.
+#' no curve of its own for that feature and is left out of its moments).
+#' The removal of unwanted variation (`ruv`) is not used with repeated
+#' individuals: its factors come from replicates in the same cell, which
+#' are then different individuals, so the factors found are the
+#' individuals themselves, which the random curves already model. Batch
+#' columns are removed from the response before the individuals' curves
+#' are fitted.
 #' Without any individual with repeated samples (e.g. one plant per
 #' library) the fit is unchanged and `metadata(res)$random$why` says so.
 #' `metadata(res)$outlierIndividuals` flags an individual whose curve
