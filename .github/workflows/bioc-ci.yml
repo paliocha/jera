@@ -1,0 +1,27 @@
+# R CMD check and BiocCheck in the Bioconductor devel container
+# (bioconductor/bioconductor_docker:devel), by Bioconductor's reusable
+# workflow, https://github.com/Bioconductor/workflows. That workflow is a
+# pre-release without a version tag, so it is pinned to a commit: move the
+# pin to its tag v1 once that exists. Also reports test coverage and the
+# cyclomatic complexity of every function, as artifacts of the run.
+# The R-universe workflow next to this one covers the other platforms.
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+name: Bioconductor CI
+
+permissions: read-all
+
+jobs:
+  bioccheck:
+    name: Bioconductor devel container
+    uses: bioconductor/workflows/.github/workflows/bioccheck.yml@a3c56c1cbf0db4ff243b3d154adf222736c74bdb
+    with:
+      rcmdcheck_error_on: 'warning'
+      bioccheck_error_on: 'error'
+      enable_coverage_report: true
+      enable_cyclocomp: true
