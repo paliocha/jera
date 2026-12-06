@@ -27,6 +27,10 @@
   of `qDiff` far above any threshold are affected (above 0.3 in the
   package's checks), and no call.
 
+* `compareCurves(method = "mash")` with more than two groups is faster: a
+  mixture fit whose results were not used is skipped. Results do not
+  change.
+
 * DESeq2 moves from Imports to Suggests: `compareCurves(engine = "DESeq2")`
   stops with a message when the package is not installed. Results do not
   change.
