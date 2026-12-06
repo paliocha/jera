@@ -1084,6 +1084,43 @@ test_that("rotation set test finds DiffR sets and keeps its level", {
     expect_lt(rs2$p[rs2$set == "change"], 0.05)
 })
 
+test_that("rotationSets() ranks features that fit almost exactly", {
+    set.seed(3)
+    se <- simulateCurves(300)
+    res <- compareCurves(se, method = "test")
+    md <- S4Vectors::metadata(res)
+    ## ten features in the span of the design but for a residual of size
+    ## 1e-9 to 1e-8: their F ratios are huge and all different
+    X <- md$design
+    e <- qr.resid(qr(X), stats::rnorm(nrow(X)))
+    b <- matrix(stats::rnorm(10 * ncol(X)), 10)
+    md$logNorm[1:10, ] <- b %*% t(X) + outer(1e-9 * (1:10), e)
+    S4Vectors::metadata(res) <- md
+    f <- rownames(res)
+    rs <- rotationSets(res, list(tight = f[1:5], loose = f[6:10]), nrot = 49)
+    expect_gt(rs$score[rs$set == "tight"], rs$score[rs$set == "loose"])
+})
+
+test_that("the rotated F ratios are those of the full rotation", {
+    set.seed(4)
+    m <- 12
+    k <- 3
+    R <- qr.Q(qr(matrix(stats::rnorm(m * m), m)))
+    ## ordinary features, and five that this rotation fits almost exactly:
+    ## their residual columns after it are of size 1e-9 to 5e-9
+    A <- matrix(stats::rnorm(40 * m), 40)
+    A[1:5, -(1:k)] <- 1e-9 * (1:5) * matrix(stats::rnorm(5 * (m - k)), 5)
+    G <- A %*% t(R)
+    full <- rowMeans(A[, 1:k]^2) / rowMeans(A[, -(1:k)]^2)
+    f <- .rotatedF(G, rowSums(G^2), k, R)
+    expect_true(all(is.finite(f)))
+    expect_equal(f[6:40], full[6:40], tolerance = 1e-10)
+    expect_equal(f[1:5], full[1:5], tolerance = 1e-6)
+    expect_identical(order(f[1:5]), order(full[1:5]))
+    ## without a rotation: the observed ratios
+    expect_equal(.rotatedF(A, rowSums(A^2), k), full, tolerance = 1e-10)
+})
+
 test_that("rotationSets(test = \"rhythm\") finds rhythmic sets, with or without a difference", {
     set.seed(1)
     se <- simulateCurves(300)

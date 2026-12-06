@@ -56,6 +56,11 @@
   time is within about 15 % of what it was, shorter for one harmonic and
   longer for two (#32).
 
+* `rotationSets()` is about four times faster: every rotation is applied
+  to the tested columns only, since it leaves each feature's sum of
+  squares unchanged. The random rotations are the same, and so are the
+  results (#44).
+
 * DESeq2 moves from Imports to Suggests: `compareCurves(engine = "DESeq2")`
   stops with a message when the package is not installed. Results do not
   change.

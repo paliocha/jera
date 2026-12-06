@@ -190,22 +190,21 @@ rotationSets <- function(res, sets, test = c("diff", "rhythm"), nrot = 999L,
     n <- lengths(idx)
     h <- ceiling(n / 2)
     start <- cumsum(c(1L, n[-length(n)]))
-    stat <- function(G) {
+    tot <- rowSums(G^2)
+    m <- ncol(G)
+    stat <- function(Fs) {
         ## the feature's own residual variance: under rotation F is then a
         ## pivot whatever the feature's total variance, while a moderated
         ## variance keeps features with a large real change ranked high
-        Fs <- rowMeans(G[, seq_len(k), drop = FALSE]^2) /
-            rowMeans(G[, -seq_len(k), drop = FALSE]^2)
         v <- stats::qnorm((rank(Fs) - 0.5) / length(Fs))[gi]
         o <- order(si, -v)
         top <- seq_along(o) - start[si] + 1L <= h[si]
         drop(rowsum(v[o][top], si[top], reorder = FALSE)) / h
     }
-    obs <- stat(G)
-    m <- ncol(G)
+    obs <- stat(.rotatedF(G, tot, k))
     null <- vapply(seq_len(nrot), function(b) {
         R <- qr.Q(qr(matrix(stats::rnorm(m * m), m)))
-        stat(G %*% R)
+        stat(.rotatedF(G, tot, k, R))
     }, numeric(length(obs)))
     null <- matrix(null, length(obs))
     ## each set standardised by its own rotation distribution, so that
@@ -236,4 +235,24 @@ rotationSets <- function(res, sets, test = c("diff", "rhythm"), nrot = 999L,
     s <- svd(A, nv = ncol(A))
     r <- sum(s$d > max(dim(A)) * max(s$d) * .Machine$double.eps)
     s$v[, setdiff(seq_len(ncol(A)), seq_len(r)), drop = FALSE]
+}
+
+## F ratios of the features (rows of G) after the rotation R, or as
+## observed without one: mean square of the k tested columns of G %*% R
+## over that of the other columns. A rotation leaves a feature's sum of
+## squares tot unchanged, so only the tested columns are rotated and the
+## residual is the difference. The difference loses the residual of a
+## nearly exact fit; such features get it from their residual columns.
+.rotatedF <- function(G, tot, k, R = NULL) {
+    j <- seq_len(k)
+    Gk <- if (is.null(R)) G[, j, drop = FALSE] else G %*% R[, j, drop = FALSE]
+    num <- rowSums(Gk^2)
+    den <- tot - num
+    i <- which(den < 1e-8 * tot)
+    if (length(i)) {
+        Gi <- G[i, , drop = FALSE]
+        if (!is.null(R)) Gi <- Gi %*% R
+        den[i] <- rowSums(Gi[, -j, drop = FALSE]^2)
+    }
+    (num / k) / (den / (ncol(G) - k))
 }
