@@ -18,9 +18,10 @@ clusterCurves(
   minProb = 0.8,
   level = 0.95,
   ngrid = 96L,
-  nthreads = 1L,
   maxit = 100L,
-  tol = 1e-05
+  tol = 1e-05,
+  BPPARAM = BiocParallel::SerialParam(),
+  nthreads = NULL
 )
 }
 \arguments{
@@ -64,10 +65,14 @@ mixture fit over the features, which has no degrees of freedom).}
 
 \item{ngrid}{Number of time points of the returned curves.}
 
-\item{nthreads}{Number of OpenMP threads.}
-
 \item{maxit, tol}{Maximum number of EM iterations and the smallest
 change in the mean log-likelihood per feature.}
+
+\item{BPPARAM}{A \link[BiocParallel:BiocParallelParam]{BiocParallel::BiocParallelParam}; its number of
+workers is the number of OpenMP threads, as in \code{\link[=compareCurves]{compareCurves()}}.}
+
+\item{nthreads}{Deprecated: give the number of threads as the number
+of workers of \code{BPPARAM}.}
 }
 \value{
 A \code{DataFrame} with a row per feature in \code{features}: \code{cluster}
@@ -116,7 +121,7 @@ assignments to the BIC and so prefers well separated clusters; the BIC
 is reported too. The choice is made on a random subsample of \code{nfit}
 features (use \code{\link[=set.seed]{set.seed()}} for reproducibility), followed by one refit
 on all features. Clusters are numbered by the time of the peak of their
-mean curve. Results do not depend on \code{nthreads}.
+mean curve. Results do not depend on the number of threads.
 
 \code{misfit} is the squared Mahalanobis distance of each curve from its
 most probable cluster,

@@ -66,17 +66,22 @@ test_that("heteroscedastic clusters are recovered better than by k-means", {
 
 test_that("results are reproducible and do not depend on the number of threads", {
     f <- fakeFit(300, shapes, c(0.4, 0.3, 0.3), seed = 3)
-    run <- function(nt) {
+    run <- function(...) {
         set.seed(5)
-        clusterCurves(f$res, K = 3, nthreads = nt, nstart = 1)
+        clusterCurves(f$res, K = 3, nstart = 1, ...)
     }
-    a <- run(1L)
-    expect_identical(a, run(1L))
-    b <- run(2L)
+    a <- run()
+    expect_identical(a, run())
+    ## only the number of workers is read: no cluster is started
+    two <- BiocParallel::SnowParam(2)
+    b <- run(BPPARAM = two)
     expect_identical(a$prob, b$prob)
     expect_identical(
         S4Vectors::metadata(a)$centers, S4Vectors::metadata(b)$centers
     )
+    ## the deprecated nthreads still works, and gives the same as BPPARAM
+    expect_warning(d <- run(nthreads = 2L), "deprecated", class = "deprecatedWarning")
+    expect_identical(d, b)
 })
 
 test_that("a single cloud is one cluster and zero curves go to cluster 0", {

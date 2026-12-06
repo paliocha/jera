@@ -2,6 +2,10 @@
 
 * Initial Bioconductor submission.
 
+* `clusterCurves()` takes `BPPARAM` like the other functions; its number
+  of workers is the number of threads. The argument `nthreads` is
+  deprecated: it still works, with a warning, and will be removed (#39).
+
 * `compareCurves()` works with edgeR 5 (Bioconductor 3.24): with
   `groupVariance = TRUE` the edgeR engine stopped with "incorrect number
   of dimensions", because `glmQLFit()` no longer returns the leverages.

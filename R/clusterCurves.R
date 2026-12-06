@@ -30,7 +30,7 @@
 #' is reported too. The choice is made on a random subsample of `nfit`
 #' features (use [set.seed()] for reproducibility), followed by one refit
 #' on all features. Clusters are numbered by the time of the peak of their
-#' mean curve. Results do not depend on `nthreads`.
+#' mean curve. Results do not depend on the number of threads.
 #'
 #' `misfit` is the squared Mahalanobis distance of each curve from its
 #' most probable cluster,
@@ -82,9 +82,12 @@
 #'     quantiles: the standard errors come from the information of the
 #'     mixture fit over the features, which has no degrees of freedom).
 #' @param ngrid Number of time points of the returned curves.
-#' @param nthreads Number of OpenMP threads.
 #' @param maxit,tol Maximum number of EM iterations and the smallest
 #'     change in the mean log-likelihood per feature.
+#' @param BPPARAM A [BiocParallel::BiocParallelParam]; its number of
+#'     workers is the number of OpenMP threads, as in [compareCurves()].
+#' @param nthreads Deprecated: give the number of threads as the number
+#'     of workers of `BPPARAM`.
 #'
 #' @return A `DataFrame` with a row per feature in `features`: `cluster`
 #'     (factor; `0` is the flat component; `NA` below `minProb` and for
@@ -131,10 +134,19 @@ clusterCurves <- function(
       res, K = 2:8, curves = c("difference", "A", "B"),
       features = res$category %in% c("change", "gain", "loss"), flat = TRUE,
       shape = FALSE, gate = 4, criterion = c("ICL", "BIC"), nstart = 3L, nfit = 5000L, minProb = 0.8,
-      level = 0.95, ngrid = 96L, nthreads = 1L, maxit = 100L, tol = 1e-5
+      level = 0.95, ngrid = 96L, maxit = 100L, tol = 1e-5,
+      BPPARAM = BiocParallel::SerialParam(), nthreads = NULL
 ) {
     curves <- match.arg(curves)
     criterion <- match.arg(criterion)
+    if (is.null(nthreads)) {
+        nthreads <- BiocParallel::bpnworkers(BPPARAM)
+    } else {
+        .Deprecated(msg = paste(
+            "clusterCurves(): 'nthreads' is deprecated; give the number of",
+            "threads as the number of workers of 'BPPARAM'"
+        ))
+    }
     md <- S4Vectors::metadata(res)
     b <- md$basis
     if (is.logical(features)) features <- which(features %in% TRUE)
