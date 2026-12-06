@@ -75,6 +75,10 @@ test_that("the shift-and-scale fit finds the least-squares scale in hard cases",
     )
     expect_equal(o$s, 1.925965, tolerance = 1e-5)
     expect_equal(o$Qs, 1.064827, tolerance = 1e-6)
+    ## ten coefficients per curve and tiny variances: the determinants
+    ## behind the stationary points are of the order of 1e180
+    o <- .shiftProfile(c(rep(1, 10), rep(2, 10)), diag(1e-18, 20), list(diag(10)), TRUE)
+    expect_equal(o$s, 2, tolerance = 1e-6)
     ## a flat curve in one group is the end of the range: scale 0 or Inf
     o <- .shiftProfile(c(1, 0, 1, 0, 0, 0, 0, 0), diag(1e-18, 8), list(diag(4)), TRUE)
     expect_identical(c(o$s, o$Qs), c(0, 0))

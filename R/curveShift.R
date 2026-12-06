@@ -282,21 +282,29 @@ curveShift <- function(
         Q[g] <- rss(XA + XB)
         if (scale) {
             f <- function(phi) rss(cos(phi) * XA + sin(phi) * XB)
-            ## N and D at theta = 2 pi j / M, then their coefficients
-            nd <- vapply(half, function(phi) {
+            ## N and D at theta = 2 pi j / M, then their coefficients.
+            ## Each is scaled by its largest value, which leaves the
+            ## roots where they are and keeps the products finite; D
+            ## from the logarithm, since the determinant can overflow
+            ed <- vapply(half, function(phi) {
                 z <- stats::.lm.fit(cos(phi) * XA + sin(phi) * XB, y)
-                d <- prod(diag(z$qr)[iA]^2)
-                c((yy - sum(z$residuals^2)) * d, d)
-            }, numeric(2)) / M
-            pN <- stats::fft(nd[1L, ])[neg]
-            pD <- stats::fft(nd[2L, ])[neg]
+                c(yy - sum(z$residuals^2), 2 * sum(log(abs(diag(z$qr)[iA]))))
+            }, numeric(2))
+            D <- exp(ed[2L, ] - max(ed[2L, ]))
+            N <- ed[1L, ] * D
+            pN <- stats::fft(N / max(abs(N), .Machine$double.xmin))[neg]
+            pD <- stats::fft(D)[neg]
             ## N'D - ND' times exp(i 2K theta), by increasing power
             p <- complex(4L * K + 1L)
             for (k in seq_len(M)) {
                 j <- k - 1L + seq_len(M)
                 p[j] <- p[j] + ik[k] * pN[k] * pD - pN[k] * ik * pD
             }
-            ph <- (Arg(polyroot(p)) %% (2 * pi)) / 2
+            ## without roots (the root finder can fail) an even grid
+            ph <- tryCatch(
+                (Arg(polyroot(p)) %% (2 * pi)) / 2,
+                error = function(e) seq(0, pi / 2, length.out = 4L * K + 3L)
+            )
             ph <- sort(ph[ph > 0 & ph < pi / 2])
             q <- c(qA, vapply(ph, f, 0), rss(XB))
             ph <- c(0, ph, pi / 2)
