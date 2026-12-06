@@ -37,6 +37,12 @@
   warn, which is only safe on R's main thread, so an interrupt at that
   moment could crash the session. It is now computed after the threads.
   Results do not change (#33).
+* `timeBasis(K = "auto")`: a harmonic that (nearly) every feature has is
+  now added. All its p-values are then small, the smoother of
+  `qvalue::qvalue()` fails, and the share of features was taken as 0, so
+  the harmonic was left out. In that case the share now comes from
+  Storey's estimate at a fixed threshold of 0.5. Choices of `K` made
+  where the smoother works do not change (#31).
 
 * DESeq2 moves from Imports to Suggests: `compareCurves(engine = "DESeq2")`
   stops with a message when the package is not installed. Results do not
