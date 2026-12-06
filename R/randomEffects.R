@@ -116,7 +116,7 @@
         own[use, i] <- fi[use]
         rss[use, i] <- rowSums(Wi * z[, s, drop = FALSE]^2)[use] - fi[use]
         r[use, i] <- ri[use]
-        ci <- matrix(vapply(seq_len(m), function(a) rowSums(matrix(V[, a, ], J) * g), numeric(J)), J, m)
+        ci <- matrix(vapply(seq_len(m), \(a) rowSums(matrix(V[, a, ], J) * g), numeric(J)), J, m)
         n[, i] <- rowSums(obs)
         ## an individual (almost) without counts of a feature has weights near
         ## 0 and a curve of no information: not estimable, as with too few times
@@ -210,14 +210,14 @@
     s2[!(s2 < 1e6 * stats::median(s2, na.rm = TRUE))] <- NA
     ## the shape Sigma0: moments of the curves of the individuals sampled over
     ## the whole course, per group
-    nG <- matrix(vapply(seq_len(nlevels(g)), function(k) rowSums(ok[, gi == k, drop = FALSE]), numeric(J)), J)
+    nG <- matrix(vapply(seq_len(nlevels(g)), \(k) rowSums(ok[, gi == k, drop = FALSE]), numeric(J)), J)
     Q <- Cn <- 0
     for (k in seq_len(nlevels(g))) {
         ik <- which(gi == k)
-        cs <- Reduce(`+`, lapply(ik, function(i) matrix(ic$coef[, i, ], J)))
-        css <- Reduce(`+`, lapply(ik, function(i) .rowKron(matrix(ic$coef[, i, ], J))))
+        cs <- Reduce(`+`, lapply(ik, \(i) matrix(ic$coef[, i, ], J)))
+        css <- Reduce(`+`, lapply(ik, \(i) .rowKron(matrix(ic$coef[, i, ], J))))
         ## sum of the individuals' A^-1 (0 where not estimable)
-        cn <- Reduce(`+`, lapply(ik, function(i) matrix(ic$cov[, i, , ], J)))
+        cn <- Reduce(`+`, lapply(ik, \(i) matrix(ic$cov[, i, , ], J)))
         n1 <- pmax(nG[, k], 1)
         Q <- Q + css - .rowKron(matrix(cs, J)) / n1
         Cn <- Cn + (1 - 1 / n1) * cn
@@ -254,22 +254,22 @@
     SS <- cS <- qS <- d <- 0
     for (k in seq_len(nlevels(g))) {
         ik <- which(gi == k)
-        Ab <- Reduce(`+`, lapply(ik, function(i) matrix(ic$A[, i, , ], J)))
+        Ab <- Reduce(`+`, lapply(ik, \(i) matrix(ic$A[, i, , ], J)))
         Abi <- array(t(matrix(.cholInverse(array(t(Ab), c(m, m, J)), nthreads), m * m)), c(J, m, m))
-        sg <- Reduce(`+`, lapply(ik, function(i) matrix(ic$score[, i, ], J)))
-        Ak <- lapply(ik, function(i) array(ic$A[, i, , ], c(J, m, m)))
-        H <- lapply(Ak, function(a) .bmm(a, Abi))
+        sg <- Reduce(`+`, lapply(ik, \(i) matrix(ic$score[, i, ], J)))
+        Ak <- lapply(ik, \(i) array(ic$A[, i, , ], c(J, m, m)))
+        H <- lapply(Ak, \(a) .bmm(a, Abi))
         ## Q_il = delta_il A_i - A_i Abar^-1 A_l, times Sigma0
-        QS <- lapply(seq_along(ik), function(a) {
-            lapply(seq_along(ik), function(b) {
+        QS <- lapply(seq_along(ik), \(a) {
+            lapply(seq_along(ik), \(b) {
                 Sx((a == b) * Ak[[a]] - .bmm(H[[a]], Ak[[b]]))
             })
         })
         SS <- SS + rowSums(ic$own[, ik, drop = FALSE]) -
             rowSums(.rowKron(matrix(sg, J)) * matrix(Abi, J))
-        cS <- cS + Reduce(`+`, lapply(seq_along(ik), function(a) rowSums(matrix(QS[[a]][[a]], J)[, (seq_len(m) - 1) * (m + 1) + 1, drop = FALSE])))
-        qS <- qS + Reduce(`+`, lapply(seq_along(ik), function(a) {
-            Reduce(`+`, lapply(seq_along(ik), function(b) tr2(QS[[a]][[b]], QS[[b]][[a]])))
+        cS <- cS + Reduce(`+`, lapply(seq_along(ik), \(a) rowSums(matrix(QS[[a]][[a]], J)[, (seq_len(m) - 1) * (m + 1) + 1, drop = FALSE])))
+        qS <- qS + Reduce(`+`, lapply(seq_along(ik), \(a) {
+            Reduce(`+`, lapply(seq_along(ik), \(b) tr2(QS[[a]][[b]], QS[[b]][[a]])))
         }))
         d <- d + pmax(rowSums(ic$rank[, ik, drop = FALSE]) - m, 0)
     }
@@ -328,7 +328,7 @@
             h <- h - a * ti * rowSums(w[, s, drop = FALSE] * z[, s, drop = FALSE])
         }
         Gi <- aperm(.cholInverse(array(t(G), c(p, p, J)), nthreads), c(3, 1, 2))
-        b <- vapply(seq_len(p), function(a) rowSums(matrix(Gi[, a, ], J) * h), numeric(J))
+        b <- vapply(seq_len(p), \(a) rowSums(matrix(Gi[, a, ], J) * h), numeric(J))
         ok1 <- use & is.finite(rowSums(b))
         fit$coef[ok1, ] <- b[ok1, ]
         V[ok1, , ] <- Gi[ok1, , , drop = FALSE] * s2[ok1]
@@ -392,16 +392,16 @@
     m <- dim(rd$coef)[3]
     K <- m - 1L
     ## each group's curve: intercept (plus its level) and basis coordinates
-    mu <- lapply(seq_along(glev), function(k) {
+    mu <- lapply(seq_along(glev), \(k) {
         l <- gcols$level[k]
         cbind(
             fit$coef[, 1] + if (is.na(l)) 0 else fit$coef[, l],
             fit$coef[, gcols$basis[[k]], drop = FALSE] %*% Gh
         )
     })
-    nG <- vapply(seq_along(glev), function(k) rowSums(rd$ok[, rd$group == k, drop = FALSE]), numeric(J))
+    nG <- vapply(seq_along(glev), \(k) rowSums(rd$ok[, rd$group == k, drop = FALSE]), numeric(J))
     sh <- c(outer(2:m, m * seq_len(K), `+`))
-    stat <- vapply(seq_len(I), function(i) {
+    stat <- vapply(seq_len(I), \(i) {
         k <- rd$group[i]
         d <- rd$coef[, i, ] - mu[[k]]
         S <- matrix(rd$cov[, i, , ], J) * rd$s2 * (1 - 1 / nG[, k])
@@ -421,7 +421,7 @@
         if (sum(!is.na(x)) < 3) {
             return(rep(NA_real_, I))
         }
-        vapply(seq_len(I), function(i) x[i] / stats::median(x[-i], na.rm = TRUE), numeric(1))
+        vapply(seq_len(I), \(i) x[i] / stats::median(x[-i], na.rm = TRUE), numeric(1))
     }
     out <- data.frame(
         individual = levels(id), group = glev[rd$group], nLib = tabulate(id),

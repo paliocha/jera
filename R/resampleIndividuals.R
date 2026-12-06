@@ -7,7 +7,7 @@
     w <- new.env()
     res <- withCallingHandlers(
         do.call(compareCurves, c(list(se), args, list(group = group))),
-        warning = function(cnd) {
+        warning = \(cnd) {
             w$messages <- c(w$messages, conditionMessage(cnd))
             invokeRestart("muffleWarning")
         }
@@ -74,11 +74,11 @@
     real <- canon(real)
     if (choose(n, n1) / (1 + half) <= nmax) {
         all <- if (half) {
-            lapply(utils::combn(seq_len(n - 1L) + 1L, n1 - 1L, simplify = FALSE), function(s) c(1L, s))
+            lapply(utils::combn(seq_len(n - 1L) + 1L, n1 - 1L, simplify = FALSE), \(s) c(1L, s))
         } else {
             utils::combn(n, n1, simplify = FALSE)
         }
-        return(c(list(real), Filter(function(s) !identical(s, real), all)))
+        return(c(list(real), Filter(\(s) !identical(s, real), all)))
     }
     out <- list(real)
     keys <- paste(real, collapse = " ")
@@ -159,18 +159,18 @@ permuteIndividuals <- function(se, individual, group = "group", ...,
     sp <- .splits(n, which(u$unitGroup[pu] == lev[1L]), nmax)
     if (length(sp) < 2L) stop("the design has no other split of the individuals")
     args <- c(list(...), if (random) list(individual = individual))
-    fits <- BiocParallel::bplapply(sp, function(s) {
+    fits <- BiocParallel::bplapply(sp, \(s) {
         lab <- u$unitGroup
         lab[pu] <- ifelse(seq_len(n) %in% s, lev[1L], lev[2L])
         tryCatch(.refitLabels(se, args, group, lab[u$ind]), error = identity)
     }, BPPARAM = BPPARAM)
-    kf <- .keepFits(fits, vapply(sp, function(s) paste(levels(u$ind)[pu][s], collapse = "+"), ""))
+    kf <- .keepFits(fits, vapply(sp, \(s) paste(levels(u$ind)[pu][s], collapse = "+"), ""))
     fits <- kf$fits
     sp <- sp[kf$ok]
-    cnt <- t(vapply(fits, function(f) tabulate(f$category, 5L), integer(5L)))
+    cnt <- t(vapply(fits, \(f) tabulate(f$category, 5L), integer(5L)))
     colnames(cnt) <- .categories
     res <- S4Vectors::DataFrame(
-        units = vapply(sp, function(s) paste(levels(u$ind)[pu][s], collapse = "+"), ""),
+        units = vapply(sp, \(s) paste(levels(u$ind)[pu][s], collapse = "+"), ""),
         real = seq_along(sp) == 1L, cnt, diffR = rowSums(cnt[, 3:5])
     )
     mixed <- !res$real
@@ -178,7 +178,7 @@ permuteIndividuals <- function(se, individual, group = "group", ...,
         falseShare = stats::median(res$diffR[mixed]) / res$diffR[1L],
         p = (1 + sum(res$diffR[mixed] >= res$diffR[1L])) / (1 + sum(mixed)),
         nullFreq = rowMeans(vapply(
-            fits[mixed], function(f) f$category %in% .categories[3:5],
+            fits[mixed], \(f) f$category %in% .categories[3:5],
             logical(nrow(fits[[1L]]))
         )),
         warnings = unique(unlist(lapply(fits, attr, "warnings"))),
@@ -229,7 +229,7 @@ leaveOneOut <- function(se, individual, group = "group", ..., random = FALSE,
         stop("leaving out an individual would leave fewer than 2 in a group")
     }
     args <- c(list(...), if (random) list(individual = individual))
-    fits <- BiocParallel::bplapply(c(list(NULL), units), function(i) {
+    fits <- BiocParallel::bplapply(c(list(NULL), units), \(i) {
         tryCatch(.refitLabels(se, args, group, keep = if (!is.null(i)) u$ind != i),
             error = identity
         )
@@ -239,11 +239,11 @@ leaveOneOut <- function(se, individual, group = "group", ..., random = FALSE,
     units <- units[kf$ok[-1L]]
     full <- fits[[1L]]
     diffR <- function(f) f$category %in% .categories[3:5]
-    Q <- matrix(vapply(fits[-1L], function(f) f$qDiff, numeric(nrow(full))), nrow(full))
+    Q <- matrix(vapply(fits[-1L], \(f) f$qDiff, numeric(nrow(full))), nrow(full))
     ## effect, not significance: with few individuals, leaving one out costs
     ## power, so a lost call alone does not show that one individual makes
     ## the difference; its removal shrinking the change curve does
-    R <- matrix(vapply(fits[-1L], function(f) f$l2, numeric(nrow(full))), nrow(full)) / full$l2
+    R <- matrix(vapply(fits[-1L], \(f) f$l2, numeric(nrow(full))), nrow(full)) / full$l2
     R[is.na(R)] <- 0
     low <- max.col(-R, "first")
     ratio <- R[cbind(seq_len(nrow(R)), low)]

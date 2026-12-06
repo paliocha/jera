@@ -92,7 +92,7 @@ compareResponses <- function(res, contrast, res2 = NULL, method = c("test", "mas
     if (is.null(res2)) {
         ## repeated levels (a shared reference) are one curve
         u <- unique(contrast)
-        w <- vapply(u, function(l) sum(w4[contrast == l]), 0)
+        w <- vapply(u, \(l) sum(w4[contrast == l]), 0)
         cl <- cols(md, u)
         ids <- rownames(res)
         coef <- md$coef[, unlist(cl), drop = FALSE]
@@ -127,10 +127,10 @@ compareResponses <- function(res, contrast, res2 = NULL, method = c("test", "mas
     gr <- .centredGram(basis)
     J <- length(ids)
     ok <- is.finite(rowSums(coef)) &
-        apply(V, 1, function(v) all(is.finite(v)))
+        apply(V, 1, \(v) all(is.finite(v)))
     ## the largest amplitude (half the range on the grid) of the curves involved
     H <- .evalBasis(basis, .grid(basis, 100L))
-    amp <- vapply(seq_len(G), function(k) {
+    amp <- vapply(seq_len(G), \(k) {
         y <- coef[, (k - 1L) * K + seq_len(K), drop = FALSE] %*% t(H)
         (apply(y, 1, max) - apply(y, 1, min)) / 2
     }, numeric(J))

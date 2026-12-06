@@ -162,7 +162,7 @@ functionalPCA <- function(
         lam <- rep(values[k], each = n)
         ## batched M_i = (Sd + V_i)^-1, then y_i = M_i (c_i - mu) for all i
         M <- aperm(.cholInverse(aperm(V, c(2, 3, 1)) + as.vector(Sd)), c(3, 1, 2))
-        y <- matrix(vapply(seq_len(K), function(r) {
+        y <- matrix(vapply(seq_len(K), \(r) {
             rowSums(M[, r, ] * Cc)
         }, numeric(n)), n)
         scores <- (y %*% H) * lam

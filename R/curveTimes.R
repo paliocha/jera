@@ -97,7 +97,7 @@ curveTimes <- function(
     }
     ## shares of draws with an event in each group; sign p-value of the shift
     extra <- function(est, sim) {
-        unlist(lapply(events, function(e) {
+        unlist(lapply(events, \(e) {
             d <- sim[[paste0(e, "Shift")]]
             d <- d[!is.na(d)]
             p <- if (is.na(est[[paste0(e, "Shift")]]) || !length(d)) {
@@ -112,7 +112,7 @@ curveTimes <- function(
         }))
     }
     out <- .mcSummary(res, features,
-        function(basis, cA, cB, ngrid) .curveTimes(basis, cA, cB, ngrid, frac, minRange, events),
+        \(basis, cA, cB, ngrid) .curveTimes(basis, cA, cB, ngrid, frac, minRange, events),
         circ, nsim, level, ngrid, BPPARAM,
         extra = extra
     )
@@ -172,7 +172,7 @@ curveTimes <- function(
         mn <- f[cbind(max.col(-tf, ties.method = "first"), j)]
         s <- f - rep(mn + frac * (mx - mn), each = length(tg))
         d1 <- if (any(events %in% c("rise", "fall"))) tcrossprod(.evalBasis(basis, tg, 1L), cf)
-        lapply(stats::setNames(nm = events), function(e) {
+        lapply(stats::setNames(nm = events), \(e) {
             x <- switch(e,
                 on = cross(s),
                 off = cross(-s),
@@ -187,7 +187,7 @@ curveTimes <- function(
     a <- one(cA)
     b <- one(cB)
     wrap <- function(d) if (periodic) (d + P / 2) %% P - P / 2 else d
-    as.data.frame(unlist(lapply(events, function(e) {
+    as.data.frame(unlist(lapply(events, \(e) {
         stats::setNames(
             list(a[[e]], b[[e]], wrap(b[[e]] - a[[e]])),
             paste0(e, c("A", "B", "Shift"))

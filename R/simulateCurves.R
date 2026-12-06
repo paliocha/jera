@@ -114,7 +114,7 @@ simulateCurves <- function(
     )
     if (length(gaps)) {
         stopifnot(any(individualSD > 0), all(names(gaps) %in% levels(ind)))
-        drop <- Reduce(`|`, lapply(names(gaps), function(i) {
+        drop <- Reduce(`|`, lapply(names(gaps), \(i) {
             ind == i & tt >= gaps[[i]][1] & tt <= gaps[[i]][2]
         }))
         se <- se[, !drop]

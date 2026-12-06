@@ -127,13 +127,13 @@ comparePeriods <- function(
         edgeR::cpm(edgeR::normLibSizes(edgeR::DGEList(y)), log = TRUE, prior.count = 2)
     }
     id <- if (!is.null(individual)) factor(cd[[individual]])
-    if (!is.null(id) && any(tapply(g, id, function(x) length(unique(x))) > 1L)) {
+    if (!is.null(id) && any(tapply(g, id, \(x) length(unique(x))) > 1L)) {
         stop("individuals must be nested in groups (one group per individual)")
     }
     cycles <- if (is.null(id)) {
         diff(range(tt)) / period
     } else {
-        min(tapply(tt, id, function(x) diff(range(x)))) / period
+        min(tapply(tt, id, \(x) diff(range(x)))) / period
     }
     if (cycles < 3) {
         warning(sprintf(
@@ -141,7 +141,7 @@ comparePeriods <- function(
             cycles
         ), call. = FALSE)
     }
-    fits <- lapply(levels(g), function(l) {
+    fits <- lapply(levels(g), \(l) {
         .periodFit(L[, g == l, drop = FALSE], tt[g == l], periods, trend, period, K)
     })
     names(fits) <- levels(g)
@@ -173,7 +173,7 @@ comparePeriods <- function(
         ## with the individuals as replicates (moderated t): the residuals
         ## within an individual's long series are autocorrelated, the
         ## individuals are independent
-        ind <- vapply(levels(id), function(i) {
+        ind <- vapply(levels(id), \(i) {
             s <- id == i
             P <- .periodFit(L[, s, drop = FALSE], tt[s], periods, trend, period, K)$period
             ## a period at the end of the grid is no estimate
@@ -197,7 +197,7 @@ comparePeriods <- function(
         out$qPeriod <- .qvalue(pI)
     }
     S4Vectors::metadata(out) <- list(
-        groupPeriod = vapply(fits, function(f) {
+        groupPeriod = vapply(fits, \(f) {
             k <- ok(f)
             ## a group period needs rhythmic features (none: arrhythmic group)
             if (sum(k) < 10) NA_real_ else .refine(colSums(f$rss[k, , drop = FALSE]), periods)
@@ -235,7 +235,7 @@ comparePeriods <- function(
         cbind(cos(w), sin(w))
     }
     ss <- colSums(Y^2)
-    rss <- vapply(periods, function(P) {
+    rss <- vapply(periods, \(P) {
         Q <- qr.Q(qr(cbind(base, harm(P))))
         ss - colSums(crossprod(Q, Y)^2)
     }, numeric(ncol(Y)))
@@ -255,7 +255,7 @@ comparePeriods <- function(
     q <- ncol(base)
     ph <- 2 * pi * seq(0, 1, length.out = 97)[-97]
     Hg <- cbind(cos(outer(ph, h)), sin(outer(ph, h)))
-    fit <- vapply(seq_along(P), function(j) {
+    fit <- vapply(seq_along(P), \(j) {
         X <- cbind(base, harm(P[j]))
         b <- qr.coef(qr(X), Yt[j, ])
         r <- Yt[j, ] - X %*% b
@@ -266,7 +266,7 @@ comparePeriods <- function(
         D <- drop((sin(th) * th) %*% a - (cos(th) * th) %*% bs) / P[j]
         J <- cbind(X, D)
         p <- ncol(J)
-        V <- tryCatch(solve(crossprod(J)), error = function(e) matrix(NA, p, p)) *
+        V <- tryCatch(solve(crossprod(J)), error = \(e) matrix(NA, p, p)) *
             sum(r^2) / (n - p)
         amp <- if (K == 1L) sqrt(a^2 + bs^2) else diff(range(Hg %*% c(a, bs))) / 2
         c(amp, sqrt(V[p, p]))

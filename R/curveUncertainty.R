@@ -98,8 +98,8 @@ curveUncertainty <- function(
 ## named in circ (their periods). ci(x, est, sim, q) may replace the interval q of a column;
 ## extra(est, sim) returns further named values per feature.
 .mcSummary <- function(res, features, fun, circ, nsim, level, ngrid, BPPARAM,
-    ci = function(v, est, sim, q) q,
-    extra = function(est, sim) NULL) {
+    ci = \(v, est, sim, q) q,
+    extra = \(est, sim) NULL) {
     md <- S4Vectors::metadata(res)
     b <- md$basis
     if (is.logical(features)) features <- which(rep_len(features, nrow(res)) %in% TRUE)
@@ -112,13 +112,13 @@ curveUncertainty <- function(
         .estimable(md$coef, md$vcov, j[seq_len(K)]),
         .estimable(md$coef, md$vcov, j[K + seq_len(K)])
     )
-    items <- lapply(features, function(i) {
+    items <- lapply(features, \(i) {
         list(
             cf = md$coef[i, j], V = md$vcov[i, j, j], na = is.na(ok[i, ]),
             df = md$df[i]
         )
     })
-    rows <- BiocParallel::bplapply(items, function(it) {
+    rows <- BiocParallel::bplapply(items, \(it) {
         cf <- matrix(it$cf, 1)
         cf[, it$na] <- NA
         est <- fun(
@@ -142,7 +142,7 @@ curveUncertainty <- function(
             b, D[, seq_len(K), drop = FALSE],
             D[, K + seq_len(K), drop = FALSE], ngrid
         )
-        out <- lapply(names(est), function(v) {
+        out <- lapply(names(est), \(v) {
             d <- sim[[v]] - est[[v]]
             if (v %in% names(circ)) {
                 P <- circ[[v]]

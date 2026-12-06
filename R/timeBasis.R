@@ -70,7 +70,7 @@ timeBasis <- function(
         if (type != "fourier") stop("several periods need type = \"fourier\"")
         if (auto) stop("K = \"auto\" needs one period")
         K <- rep_len(as.integer(K), length(period))
-        fr <- unlist(lapply(seq_along(period), function(k) seq_len(K[k]) / period[k]))
+        fr <- unlist(lapply(seq_along(period), \(k) seq_len(K[k]) / period[k]))
         if (anyDuplicated(signif(fr, 8))) {
             stop("two harmonics of 'period' have the same frequency")
         }
@@ -92,7 +92,7 @@ timeBasis <- function(
 .components <- function(basis) {
     end <- cumsum(2L * basis$K)
     stats::setNames(
-        lapply(seq_along(end), function(k) seq_len(2L * basis$K[k]) + end[k] - 2L * basis$K[k]),
+        lapply(seq_along(end), \(k) seq_len(2L * basis$K[k]) + end[k] - 2L * basis$K[k]),
         as.character(basis$period)
     )
 }
@@ -108,14 +108,14 @@ timeBasis <- function(
 ## log scale L) reaches minShare and each group has 2h + 1 distinct times
 ## of day. Returns K with the table of shares.
 .autoHarmonics <- function(basis, L, tt, g, Xextra = NULL) {
-    ntod <- min(tapply(tt %% basis$period, g, function(x) length(unique(round(x, 6)))))
+    ntod <- min(tapply(tt %% basis$period, g, \(x) length(unique(round(x, 6)))))
     kmax <- min(basis$Kmax, (ntod - 1L) %/% 2L)
     share <- numeric(0)
     Y <- t(L)
-    inG <- vapply(levels(g), function(l) as.numeric(g == l), numeric(length(g)))
+    inG <- vapply(levels(g), \(l) as.numeric(g == l), numeric(length(g)))
     design <- function(K) {
         B <- .evalBasis(`[[<-`(basis, "K", K), tt)
-        cbind(1, inG[, -1], do.call(cbind, lapply(seq_len(ncol(inG)), function(k) B * inG[, k])), Xextra)
+        cbind(1, inG[, -1], do.call(cbind, lapply(seq_len(ncol(inG)), \(k) B * inG[, k])), Xextra)
     }
     rss <- function(X) colSums(qr.resid(qr(X), Y)^2)
     K <- 1L
@@ -131,7 +131,7 @@ timeBasis <- function(
         ## at lambda = 0.5 as in .prevalence(): the pi0 = 1 that .qvalue()
         ## falls back on is right for q-values, not for a share
         s <- tryCatch(1 - qvalue::qvalue(p[!is.na(p)])$pi0,
-            error = function(e) .prevalence(list(p))[[1]]
+            error = \(e) .prevalence(list(p))[[1]]
         )
         share[paste0("K", h)] <- if (is.na(s)) 0 else s
         if (share[[paste0("K", h)]] < basis$minShare) break
@@ -146,7 +146,7 @@ timeBasis <- function(
 .evalBasis <- function(basis, t, deriv = 0L) {
     P <- basis$period
     B <- switch(basis$type,
-        fourier = do.call(cbind, lapply(seq_along(P), function(k) {
+        fourier = do.call(cbind, lapply(seq_along(P), \(k) {
             h <- seq_len(basis$K[k])
             w <- 2 * pi * outer(t, h) / P[k] + deriv * pi / 2
             cbind(cos(w), sin(w)) * rep((2 * pi * h / P[k])^deriv, each = length(t))
@@ -169,7 +169,7 @@ timeBasis <- function(
     colnames(B) <- if (basis$type != "fourier") {
         paste0("s", seq_len(ncol(B)))
     } else if (.multiPeriod(basis)) {
-        unlist(lapply(seq_along(P), function(k) {
+        unlist(lapply(seq_along(P), \(k) {
             paste0(rep(c("cos", "sin"), each = basis$K[k]), seq_len(basis$K[k]), "_", P[k])
         }))
     } else {

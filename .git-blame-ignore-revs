@@ -1,2 +1,4 @@
 # Reformat to Bioconductor style (4 spaces), formatting only
 6c4dddc3f4ea67a408d1a932af68a599e2b73ef8
+# Function shorthand \(x) for anonymous functions, token replacement only
+c0fb1e3587e5bb7e642f10a6d314aa59d9e3eedd

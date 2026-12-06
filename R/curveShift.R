@@ -144,14 +144,14 @@ curveShift <- function(
     j <- c(iA, iB)
     ok <- !is.na(.estimable(md$coef, md$vcov, iA)[, 1]) &
         !is.na(.estimable(md$coef, md$vcov, iB)[, 1])
-    ok <- ok & apply(md$vcov[, j, j, drop = FALSE], 1, function(v) all(is.finite(v)))
+    ok <- ok & apply(md$vcov[, j, j, drop = FALSE], 1, \(v) all(is.finite(v)))
     use <- features[ok[features]]
     grid <- center + seq(-P / 2, P / 2 - step, by = step)
     ## circular values reported within half a period of center
     rw <- function(x) (x - center + P / 2) %% P - P / 2 + center
-    Rm <- lapply(grid, function(t) .shiftMatrix(b, t))
+    Rm <- lapply(grid, \(t) .shiftMatrix(b, t))
     df <- md$df
-    fits <- BiocParallel::bplapply(use, function(i) {
+    fits <- BiocParallel::bplapply(use, \(i) {
         .shiftProfile(md$coef[i, j], md$vcov[i, j, j], Rm, scale)
     }, BPPARAM = BPPARAM)
     Q <- do.call(rbind, lapply(fits, `[[`, "Q"))
@@ -184,7 +184,7 @@ curveShift <- function(
         crit <- stats::qf(level, 1, rep_len(df[use] %||% Inf, length(use)))
         ## the profile region as the arc of its deviations from the estimate
         wr <- function(x) (x + P / 2) %% P - P / 2
-        arc <- t(vapply(seq_along(gi), function(k) {
+        arc <- t(vapply(seq_along(gi), \(k) {
             d <- wr(grid[Q[k, ] <= Qmin[k] + crit[k]] - grid[gi[k]])
             if (max(d) - min(d) >= P - 2 * step) center + c(-P / 2, P / 2) else grid[gi[k]] + range(d)
         }, numeric(2)))
@@ -224,7 +224,7 @@ curveShift <- function(
         )
         if (!is.null(sets)) {
             ## derivatives of the posterior vectors times V^(1/2) (features x 2 x 2K)
-            A <- BiocParallel::bplapply(use, function(i) {
+            A <- BiocParallel::bplapply(use, \(i) {
                 .shiftJacobian(md$coef[i, j], md$vcov[i, j, j], Rm, w, ang)
             }, BPPARAM = BPPARAM)
             A <- aperm(simplify2array(A), c(3, 1, 2))
@@ -286,7 +286,7 @@ curveShift <- function(
             ## Each is scaled by its largest value, which leaves the
             ## roots where they are and keeps the products finite; D
             ## from the logarithm, since the determinant can overflow
-            ed <- vapply(half, function(phi) {
+            ed <- vapply(half, \(phi) {
                 z <- stats::.lm.fit(cos(phi) * XA + sin(phi) * XB, y)
                 c(yy - sum(z$residuals^2), 2 * sum(log(abs(diag(z$qr)[iA]))))
             }, numeric(2))
@@ -303,7 +303,7 @@ curveShift <- function(
             ## without roots (the root finder can fail) an even grid
             ph <- tryCatch(
                 (Arg(polyroot(p)) %% (2 * pi)) / 2,
-                error = function(e) seq(0, pi / 2, length.out = 4L * K + 3L)
+                error = \(e) seq(0, pi / 2, length.out = 4L * K + 3L)
             )
             ph <- sort(ph[ph > 0 & ph < pi / 2])
             q <- c(qA, vapply(ph, f, 0), rss(XB))
@@ -372,7 +372,7 @@ curveShift <- function(
 ## correlated noise, sum_{i != j} rho_ij A_i A_j' / m^2, computed as
 ## sum_k B_k B_k' - sum_i A_i A_i' with B_k = sum_i r_ik A_i.
 .shiftSets <- function(sets, ids, use, v, A, E, P, center, minSize, level) {
-    idx <- lapply(sets, function(s) {
+    idx <- lapply(sets, \(s) {
         if (is.character(s)) unique(stats::na.omit(match(s, ids))) else unique(stats::na.omit(match(s, use)))
     })
     idx <- idx[lengths(idx) >= minSize]
@@ -384,7 +384,7 @@ curveShift <- function(
     Vall <- stats::cov(v)
     K2 <- dim(A)[3]
     z <- stats::qnorm(1 - (1 - level) / 2)
-    st <- t(vapply(idx, function(i) {
+    st <- t(vapply(idx, \(i) {
         m <- length(i)
         Ai <- A[i, , , drop = FALSE]
         B <- crossprod(E[i, , drop = FALSE], matrix(Ai, m)) # samples x (2 * 2K)

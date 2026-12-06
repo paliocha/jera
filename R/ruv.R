@@ -49,8 +49,8 @@
         cols <- split(seq_len(ncol(Z)), cr)
         ## all orders of small cells, drawn per feature (fast); larger cells by
         ## sorting random keys within each feature
-        perms <- lapply(lengths(cols), function(r) if (r <= 5) .allPerms(r))
-        null <- vapply(seq_len(nperm), function(b) {
+        perms <- lapply(lengths(cols), \(r) if (r <= 5) .allPerms(r))
+        null <- vapply(seq_len(nperm), \(b) {
             for (i in seq_along(cols)) {
                 idx <- cols[[i]]
                 r <- length(idx)
@@ -96,7 +96,7 @@
     ## discrete sample groups in each factor (a continuous factor next to a
     ## batch would hide it in a joint clustering)
     n <- nrow(W)
-    clusters <- vapply(seq_len(ncol(W)), function(j) {
+    clusters <- vapply(seq_len(ncol(W)), \(j) {
         gap <- cluster::clusGap(W[, j, drop = FALSE], stats::kmeans,
             K.max = min(5L, n - 1L), B = 50L, nstart = 5L, verbose = FALSE
         )$Tab
@@ -117,7 +117,7 @@
     if (r == 1L) {
         return(matrix(1L))
     }
-    do.call(rbind, lapply(seq_len(r), function(i) {
+    do.call(rbind, lapply(seq_len(r), \(i) {
         cbind(i, matrix(setdiff(seq_len(r), i)[.allPerms(r - 1L)], ncol = r - 1L))
     }))
 }
