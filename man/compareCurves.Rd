@@ -145,7 +145,10 @@ use RUV with \code{"test"}. \code{"auto"} keeps the factors whose within-cell
 eigenvalue exceeds the 95\% quantile after permuting each feature's
 residuals within cells (parallel analysis), at most 5 and leaving
 residual degrees of freedom. Needs cells with two or more
-replicates; without them nothing is removed. The number of factors,
+replicates; without them nothing is removed. Not used with repeated
+individuals (\code{individual}): the replicates of a cell are then the
+individuals, which the random effects already model, so \code{"auto"}
+keeps no factor and a number is an error. The number of factors,
 the scores and the reason for none are in \code{metadata(res)$ruv}.
 The permutations and the cluster check draw random numbers: call
 \code{\link[=set.seed]{set.seed()}} first for a reproducible number of factors.

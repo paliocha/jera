@@ -61,6 +61,15 @@
   squares unchanged. The random rotations are the same, and so are the
   results (#44).
 
+* `compareCurves(ruv = )` is not used with repeated individuals. The
+  replicates of a time and group are then the individuals, and the
+  factors found were the individuals themselves (in simulation always
+  the maximum of five, with 99 % of each explained by the individuals),
+  next to the random effects that already model them. With `individual`,
+  `ruv = "auto"` now keeps no factor and says why in
+  `metadata(res)$ruv$why`, and a number of factors is an error. Results
+  change only for fits that combined the two (#38).
+
 * DESeq2 moves from Imports to Suggests: `compareCurves(engine = "DESeq2")`
   stops with a message when the package is not installed. Results do not
   change.

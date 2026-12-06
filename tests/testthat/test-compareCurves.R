@@ -1065,6 +1065,27 @@ test_that("test-method bands are adjusted for the selection of DiffR features", 
     expect_true(all(res$hoursDiff[!dr] == 0, na.rm = TRUE))
 })
 
+test_that("ruv is not used with repeated individuals", {
+    set.seed(5)
+    se <- simulateCurves(200, times = seq(0, 22, 2), nRep = 3, individualSD = 0.3)
+    set.seed(6)
+    r0 <- compareCurves(se, individual = "individual", ruv = FALSE)
+    set.seed(6)
+    res <- compareCurves(se, individual = "individual", ruv = "auto")
+    md <- S4Vectors::metadata(res)$ruv
+    expect_identical(md$k, 0L)
+    expect_match(md$why, "repeated individuals")
+    expect_identical(as.data.frame(res), as.data.frame(r0))
+    expect_error(
+        compareCurves(se, individual = "individual", ruv = 2),
+        "cannot be used with repeated individuals"
+    )
+    ## a column with one sample per individual is no repeated design
+    se$one <- colnames(se)
+    r1 <- suppressWarnings(compareCurves(se, individual = "one", ruv = "auto"))
+    expect_null(S4Vectors::metadata(r1)$ruv$why)
+})
+
 test_that("rotation set test finds DiffR sets and keeps its level", {
     set.seed(1)
     se <- simulateCurves(300)
