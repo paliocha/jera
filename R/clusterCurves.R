@@ -180,12 +180,12 @@ clusterCurves <- function(
     if (!length(K)) stop("'K' is too large for the number of features")
 
     sub <- if (J > nfit) sort(sample.int(J, nfit)) else seq_len(J)
-    fits <- lapply(K, function(k) {
+    fits <- lapply(K, \(k) {
         Zs <- Zo[sub, , drop = FALSE]
         Vs <- Vo[, , sub, drop = FALSE]
         .xdFit(Zs, Vs, .xdInit(Zs, Vs, k, flat, tau2, nstart), flat, tau2, maxit, tol, nthreads)
     })
-    crit <- do.call(rbind, lapply(seq_along(fits), function(i) {
+    crit <- do.call(rbind, lapply(seq_along(fits), \(i) {
         f <- fits[[i]]
         k <- ncol(f$mu)
         npar <- k * (R + R * (R + 1) / 2) + k + flat - 1
@@ -233,8 +233,8 @@ clusterCurves <- function(
     out$pMisfit <- stats::pchisq(out$misfit, R, lower.tail = FALSE)
 
     z <- stats::qnorm((1 + level) / 2)
-    Finv <- lapply(o, function(i) tryCatch(solve(fit$Fc[, , i]), error = function(e) NULL))
-    se <- vapply(seq_len(k), function(i) {
+    Finv <- lapply(o, \(i) tryCatch(solve(fit$Fc[, , i]), error = \(e) NULL))
+    se <- vapply(seq_len(k), \(i) {
         if (is.null(Finv[[i]])) {
             return(rep(NA_real_, length(tg)))
         }
@@ -260,7 +260,7 @@ clusterCurves <- function(
         grid = tg, meanCurve = nm(H %*% mu * rep(sc, each = length(tg))),
         lower = nm((H %*% mu - z * se) * rep(sc, each = length(tg))),
         upper = nm((H %*% mu + z * se) * rep(sc, each = length(tg))),
-        spread = nm(vapply(seq_len(k), function(i) {
+        spread = nm(vapply(seq_len(k), \(i) {
             sc[i] * sqrt(pmax(rowSums((H %*% Tk[, , i]) * H), 0))
         }, numeric(length(tg)))),
         criteria = crit, curves = curves, shape = shape, minProb = minProb,
@@ -306,14 +306,14 @@ clusterCurves <- function(
     ## start values only: MacQueen avoids Hartigan-Wong's Quick-TRANSfer
     ## warnings on large sets of nearly tied directions
     cl <- stats::kmeans(Z, k, nstart = nstart, iter.max = 200L, algorithm = "MacQueen")$cluster
-    Tc <- vapply(seq_len(k), function(i) {
+    Tc <- vapply(seq_len(k), \(i) {
         S <- if (sum(cl == i) > R) stats::cov(Z[cl == i, , drop = FALSE]) else diag(tau2, R)
         e <- eigen(S, symmetric = TRUE)
         e$vectors %*% (pmax(e$values, tau2) * t(e$vectors))
     }, matrix(0, R, R))
     w <- tabulate(cl, k) / nrow(Z)
     list(
-        mu = vapply(seq_len(k), function(i) colMeans(Z[cl == i, , drop = FALSE]), numeric(R)),
+        mu = vapply(seq_len(k), \(i) colMeans(Z[cl == i, , drop = FALSE]), numeric(R)),
         Tc = array(Tc, c(R, R, k)), pi = if (flat) c(0.9 * w, 0.1) else w
     )
 }
@@ -345,7 +345,7 @@ clusterCurves <- function(
         if (!any(keep)) break
         if (!all(keep)) ll0 <- -Inf
         mu <- s$S1[, keep, drop = FALSE] / rep(n[seq_len(k)][keep], each = R)
-        Tc <- array(vapply(which(keep), function(i) {
+        Tc <- array(vapply(which(keep), \(i) {
             m <- mu[, match(i, which(keep))]
             S <- (s$Sbb[, , i] - n[i] * tcrossprod(m) + nu * tau2 * diag(R)) / (n[i] + nu)
             (S + t(S)) / 2

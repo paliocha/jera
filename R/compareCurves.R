@@ -759,7 +759,7 @@ compareCurves <- function(
         .estimable(fit$coef, fit$vcov, iB), ngrid
     )
     ## evidence of absence of a group's rhythm, for gain and loss
-    qFlat <- lapply(list(A = iA, B = iB), function(i) {
+    qFlat <- lapply(list(A = iA, B = iB), \(i) {
         .qvalue(.flatP(fitT, basis, i, ampCutoff, nthreads))
     })
     ## the Wald tests that both methods use, and the shares they imply
@@ -895,7 +895,7 @@ compareCurves <- function(
                 paste(levels(id)[!covered], collapse = ", ")
             ), call. = FALSE)
         }
-        own <- covered & vapply(levels(id), function(i) {
+        own <- covered & vapply(levels(id), \(i) {
             qr(D[id == i, , drop = FALSE])$rank == ncol(D)
         }, TRUE)
         nOwn <- tapply(own, g[match(levels(id), id)], sum)
@@ -921,7 +921,7 @@ compareCurves <- function(
 .ccDesign <- function(B, g, cd, batch, trend, tt, basis) {
     K <- ncol(B)
     G <- nlevels(g)
-    inG <- vapply(levels(g), function(l) as.numeric(g == l), numeric(length(g)))
+    inG <- vapply(levels(g), \(l) as.numeric(g == l), numeric(length(g)))
     X <- cbind(Intercept = 1, group = inG[, 2], B * inG[, 1], B * inG[, 2])
     colnames(X)[2 + seq_len(2 * K)] <-
         paste0(rep(c("A_", "B_"), each = K), colnames(B))
@@ -970,7 +970,7 @@ compareCurves <- function(
         ## and counts in at least half the samples of every group that has
         ## any: sparser groups give near-separated coefficients and
         ## anti-conservative tests (a group without counts is not expressed)
-        nz <- matrix(vapply(levels(g), function(l) {
+        nz <- matrix(vapply(levels(g), \(l) {
             rowMeans(y[, g == l, drop = FALSE] > 0)
         }, numeric(nrow(y))), nrow(y))
         edgeR::filterByExpr(y, design = X) & rowSums(nz > 0 & nz < 0.5) == 0
@@ -993,7 +993,7 @@ compareCurves <- function(
         } else {
             edgeR::cpm(edgeR::normLibSizes(edgeR::DGEList(y)), log = TRUE, prior.count = 2)
         },
-        do.call(paste, c(list(tt, g), lapply(batch, function(v) if (!is.numeric(cd[[v]])) cd[[v]]))), X,
+        do.call(paste, c(list(tt, g), lapply(batch, \(v) if (!is.numeric(cd[[v]])) cd[[v]]))), X,
         k = if (isFALSE(ruv) || (identical(ruv, "auto") && method != "mash")) 0L else ruv
     )
     if (identical(ruv, "auto") && method != "mash") {
@@ -1012,7 +1012,7 @@ compareCurves <- function(
     lvl <- c(NA, 2L, 2L + 2L * K + (seq_len(G)[-(1:2)] - 3L) * (K + 1L) + 1L)
     gcols <- list(
         level = lvl,
-        basis = c(list(iA, iB), lapply(lvl[-(1:2)], function(l) l + seq_len(K)))
+        basis = c(list(iA, iB), lapply(lvl[-(1:2)], \(l) l + seq_len(K)))
     )
     L <- list(
         rhythm = I[, c(iA, iB)], A = I[, iA, drop = FALSE],
@@ -1121,7 +1121,7 @@ compareCurves <- function(
     attr(r, "bandSelect") <- sel
     if (G > 2L) {
         ## any difference among all groups: every curve against the reference
-        r$pDiffAny <- fit$test(do.call(cbind, lapply(gcols$basis[-1], function(i) I[, i] - I[, iA])))
+        r$pDiffAny <- fit$test(do.call(cbind, lapply(gcols$basis[-1], \(i) I[, i] - I[, iA])))
         r$qDiffAny <- .qvalue(r$pDiffAny)
     }
     r
@@ -1274,7 +1274,7 @@ compareCurves <- function(
 ## Centred linear time per group (nuisance columns of the design)
 .trendCols <- function(tt, g) {
     tc <- tt - mean(tt)
-    out <- vapply(levels(g), function(l) tc * (g == l), numeric(length(tt)))
+    out <- vapply(levels(g), \(l) tc * (g == l), numeric(length(tt)))
     colnames(out) <- c("trendA", "trendB", make.names(sprintf("trend_%s", levels(g)[-(1:2)])))
     out
 }
@@ -1308,7 +1308,7 @@ compareCurves <- function(
     out$qSame <- q$same
     attr(out, "pi0") <- vapply(
         q[c("rhythm", "A", "B", "diff", "same")],
-        function(x) attr(x, "pi0") %||% NA_real_, numeric(1)
+        \(x) attr(x, "pi0") %||% NA_real_, numeric(1)
     )
     out
 }
@@ -1351,7 +1351,7 @@ compareCurves <- function(
 ## qvalue's smoothed pi0 suits q-values but strayed further from the truth
 ## with a few hundred features.
 .prevalence <- function(p) {
-    vapply(p, function(x) {
+    vapply(p, \(x) {
         x <- x[!is.na(x)]
         if (length(x) < 2L) NA_real_ else 1 - min(1, mean(x > 0.5) / 0.5)
     }, numeric(1))
@@ -1399,7 +1399,7 @@ compareCurves <- function(
         return(structure(q, pi0 = 1))
     }
     fit <- tryCatch(qvalue::qvalue(p[ok]),
-        error = function(e) qvalue::qvalue(p[ok], pi0 = 1)
+        error = \(e) qvalue::qvalue(p[ok], pi0 = 1)
     )
     q[ok] <- fit$qvalues
     structure(q, pi0 = fit$pi0)
@@ -1497,7 +1497,7 @@ compareCurves <- function(
                     nthreads, d$weights %||% 1
                 )
                 r2 <- (y - mu)^2 / pmax(1 - h, 1e-3)
-                f <- vapply(levels(g), function(l) .groupDispersion(r2[, g == l], mu[, g == l]), 1)
+                f <- vapply(levels(g), \(l) .groupDispersion(r2[, g == l], mu[, g == l]), 1)
                 f <- f / exp(mean(log(f[g])))
                 if (!is.null(rho) && max(abs(log(f / rho))) < 0.01) break
                 rho <- f
@@ -1532,7 +1532,7 @@ compareCurves <- function(
             ## test (a deviance ratio) was anti-conservative on sparse features:
             ## near-separated coefficients (SE up to 1e9) gave 34% of null
             ## p-values below 0.01 among features with more than 75% zeros
-            test = function(L) .waldTest(coef, V, df, L, nthreads)
+            test = \(L) .waldTest(coef, V, df, L, nthreads)
         ))
     }
     storage.mode(y) <- "integer"
@@ -1551,7 +1551,7 @@ compareCurves <- function(
         vcov = .nbVcov(X, mu, DESeq2::dispersions(full)),
         work = .nbWork(y, mu, DESeq2::dispersions(full)),
         logNorm = log2(DESeq2::counts(dds, normalized = TRUE) + 1),
-        test = function(L) {
+        test = \(L) {
             S4Vectors::mcols(DESeq2::nbinomLRT(dds,
                 full = X, reduced = X %*% .null(L), quiet = TRUE
             ))$LRTPvalue
@@ -1570,7 +1570,7 @@ compareCurves <- function(
 ## not expressed (`absent`), the analogue of a group without reads.
 ## Evaluates `expr` and muffles the warnings whose message matches `pattern`
 .muffle <- function(expr, pattern) {
-    withCallingHandlers(expr, warning = function(w) {
+    withCallingHandlers(expr, warning = \(w) {
         if (grepl(pattern, conditionMessage(w))) invokeRestart("muffleWarning")
     })
 }
@@ -1613,7 +1613,7 @@ compareCurves <- function(
             rowSums(obs[, inB, drop = FALSE]) == 0
         ),
         work = list(r = replace(y - coef0 %*% t(X), !obs, 0), w = ow),
-        test = function(L) {
+        test = \(L) {
             p <- .waldTest(coef0, V0, eb$df.total, L, nthreads)
             p[drop(none %*% (rowSums(L != 0) > 0)) > 0] <- NA
             p
@@ -1756,7 +1756,7 @@ compareCurves <- function(
     if (is.null(batch)) {
         return(NULL)
     }
-    do.call(cbind, lapply(batch, function(v) {
+    do.call(cbind, lapply(batch, \(v) {
         x <- cd[[v]]
         if (is.numeric(x)) {
             return(matrix(x - mean(x), ncol = 1L, dimnames = list(NULL, paste0("batch", v))))

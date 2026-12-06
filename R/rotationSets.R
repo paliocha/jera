@@ -175,7 +175,7 @@ rotationSets <- function(res, sets, test = c("diff", "rhythm"), nrot = 999L,
     if (dfE < 1L) stop("no residual degrees of freedom")
     G <- y %*% Q[, -seq_len(pN), drop = FALSE]
     ## sets as row indices among the analysed features
-    idx <- lapply(sets, function(s) {
+    idx <- lapply(sets, \(s) {
         i <- if (is.character(s)) match(s, rownames(res)) else s
         match(intersect(i, which(ok)), which(ok))
     })
@@ -202,7 +202,7 @@ rotationSets <- function(res, sets, test = c("diff", "rhythm"), nrot = 999L,
         drop(rowsum(v[o][top], si[top], reorder = FALSE)) / h
     }
     obs <- stat(.rotatedF(G, tot, k))
-    null <- vapply(seq_len(nrot), function(b) {
+    null <- vapply(seq_len(nrot), \(b) {
         R <- qr.Q(qr(matrix(stats::rnorm(m * m), m)))
         stat(.rotatedF(G, tot, k, R))
     }, numeric(length(obs)))
@@ -222,7 +222,7 @@ rotationSets <- function(res, sets, test = c("diff", "rhythm"), nrot = 999L,
         rowMeans(G[, -seq_len(k), drop = FALSE]^2), k, dfE, lower.tail = FALSE)
     out <- data.frame(
         set = names(idx), size = size[keep],
-        prevalence = 1 - pmin(1, vapply(idx, function(i) mean(pg[i] > 0.5), 1) / 0.5),
+        prevalence = 1 - pmin(1, vapply(idx, \(i) mean(pg[i] > 0.5), 1) / 0.5),
         score = obs, z = z, p = p,
         fdr = stats::p.adjust(p, "BH"),
         pRotation = (rowSums(null >= obs) + 1) / (nrot + 1), row.names = NULL

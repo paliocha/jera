@@ -75,7 +75,7 @@
     U <- m$U[, , on, drop = FALSE]
     nB <- min(25L, max(5L, ceiling(1e5 / J)))
     u <- array(stats::qnorm(.unifStream(J * R * nB, 1)), c(J, R, nB))
-    lf <- vapply(seq_len(nB), function(b) {
+    lf <- vapply(seq_len(nB), \(b) {
         ub <- matrix(u[, , b], J)
         Zs <- matrix(0, J, R)
         for (j in seq_len(R)) Zs <- Zs + L[, , j] * ub[, j]
@@ -219,19 +219,19 @@
 .setPartitions <- function(G) {
     pats <- list(integer(0))
     for (i in seq_len(G)) {
-        pats <- unlist(lapply(pats, function(p) {
-            lapply(0:(max(c(0L, p)) + 1L), function(l) c(p, l))
+        pats <- unlist(lapply(pats, \(p) {
+            lapply(0:(max(c(0L, p)) + 1L), \(l) c(p, l))
         }), recursive = FALSE)
     }
-    pats <- Filter(function(p) any(p > 0), pats)
+    pats <- Filter(\(p) any(p > 0), pats)
     nb <- vapply(pats, max, 0L)
-    nf <- vapply(pats, function(p) sum(p == 0), 0L)
+    nf <- vapply(pats, \(p) sum(p == 0), 0L)
     pats[order(nb, nf, vapply(pats, paste, "", collapse = " "))]
 }
 
 ## A pattern's name from the group levels, e.g. "LD=SD, LL flat"
 .patternLabel <- function(p, glev) {
-    b <- vapply(seq_len(max(p)), function(k) paste(glev[p == k], collapse = "="), "")
+    b <- vapply(seq_len(max(p)), \(k) paste(glev[p == k], collapse = "="), "")
     paste(c(b, if (any(p == 0)) paste(glev[p == 0], "flat")), collapse = ", ")
 }
 
@@ -260,8 +260,8 @@
     full = TRUE) {
     Zd <- Z %*% D
     Vd <- aperm(.sandwich(aperm(V, c(3, 1, 2)), t(D)), c(2, 3, 1))
-    Ud <- lapply(Ul, function(u) crossprod(D, u %*% D))
-    Ud <- lapply(Ud[vapply(Ud, function(u) max(diag(u)) > 1e-8, TRUE)], function(u) u / max(diag(u)))
+    Ud <- lapply(Ul, \(u) crossprod(D, u %*% D))
+    Ud <- lapply(Ud[vapply(Ud, \(u) max(diag(u)) > 1e-8, TRUE)], \(u) u / max(diag(u)))
     ## changes in one harmonic only (harm: harmonics per curve, coordinates
     ## cos1..cosH, sin1..sinH): the projector on (cos h, sin h), invariant to
     ## the origin of time. A change confined to one harmonic was otherwise
@@ -269,7 +269,7 @@
     ## on the Stipeae and Melica LD vs SD fits, 35 -> 38 false calls on their
     ## 36 null splits)
     if (harm > 1L) {
-        Ud <- c(Ud, lapply(seq_len(harm), function(h) {
+        Ud <- c(Ud, lapply(seq_len(harm), \(h) {
             kronecker(diag(ncol(D) %/% (2L * harm)), diag(as.numeric(seq_len(2L * harm) %in% c(h, harm + h))))
         }))
     }
@@ -318,7 +318,7 @@
     Vr <- Vd
     Wm <- rep(NA_real_, nrow(Z))
     for (j in which(rowSums(is.finite(Z[, idx, drop = FALSE])) == length(idx))) {
-        Vi <- tryCatch(solve(V[idx, idx, j]), error = function(e) NULL)
+        Vi <- tryCatch(solve(V[idx, idx, j]), error = \(e) NULL)
         if (is.null(Vi) || !all(is.finite(Vi))) next
         Im <- crossprod(X, Vi %*% X)
         s <- solve(Im, crossprod(X, Vi %*% Z[j, idx]))
@@ -389,7 +389,7 @@
     S <- diag(K)
     pats <- .setPartitions(G)
     nb <- vapply(pats, max, 0L)
-    Pm <- lapply(pats, function(p) outer(p, p, "==") * outer(p > 0, p > 0))
+    Pm <- lapply(pats, \(p) outer(p, p, "==") * outer(p > 0, p > 0))
     ## no rank-one components along single coefficients: for a Fourier basis
     ## they made the calls depend on the origin of time (relabelling Melica by
     ## 4 h changed 10% of them), and leaving them out also gave fewer false
@@ -408,12 +408,12 @@
     Tm <- c(
         lapply(c(0.5, 2), `*`, S),
         if (basis$type == "fourier") {
-            lapply(c(-6, -3, 3, 6), function(tau) .shiftMatrix(basis, tau * basis$period[1] / 24))
+            lapply(c(-6, -3, 3, 6), \(tau) .shiftMatrix(basis, tau * basis$period[1] / 24))
         }
     )
     for (Ti in Tm) {
         for (j in which(nb == 2L)) {
-            M <- do.call(rbind, lapply(pats[[j]], function(l) list(O, S, Ti)[[l + 1L]]))
+            M <- do.call(rbind, lapply(pats[[j]], \(l) list(O, S, Ti)[[l + 1L]]))
             Ul <- c(Ul, list(M %*% S %*% t(M)))
             pat <- c(pat, j)
         }
@@ -442,7 +442,7 @@
     pat <- jc$pat
     pats <- jc$pats
     ## the five categories of the pair (groups 1 and 2) for each pattern
-    pairCat <- vapply(pats, function(p) {
+    pairCat <- vapply(pats, \(p) {
         if (p[1] == 0 && p[2] == 0) {
             "arrhythmic"
         } else if (p[1] == p[2]) {
@@ -461,7 +461,7 @@
     lev <- c("arrhythmic", "same", "gain", "loss", "change")
     comp <- c("arrhythmic", cls)[m$comp + 1L]
     prob <- matrix(NA_real_, nrow(Z), 5L, dimnames = list(rownames(Z), lev))
-    prob[m$idx, ] <- vapply(lev, function(l) {
+    prob[m$idx, ] <- vapply(lev, \(l) {
         rowSums(m$W[, comp == l, drop = FALSE])
     }, numeric(length(m$idx)))
     ## whether the pair's curves differ is decided on their change z_B - z_A
@@ -515,7 +515,7 @@
         po <- c(0L, pat)[m$comp + 1L]
         plab <- c("all flat", vapply(pats, .patternLabel, "", glev = glev))
         pp <- matrix(NA_real_, nrow(Z), length(plab), dimnames = list(rownames(Z), plab))
-        pp[m$idx, ] <- vapply(seq_along(plab) - 1L, function(k) {
+        pp[m$idx, ] <- vapply(seq_along(plab) - 1L, \(k) {
             rowSums(m$W[, po == k, drop = FALSE])
         }, numeric(length(m$idx)))
         out$mash$patterns <- pp
@@ -652,7 +652,7 @@
     calibrate = TRUE, nthreads = 1L) {
     J <- nrow(Z)
     R <- ncol(Z)
-    S <- matrix(t(apply(V, 3, function(v) sqrt(diag(v)))), J, R)
+    S <- matrix(t(apply(V, 3, \(v) sqrt(diag(v)))), J, R)
     ok <- rowSums(is.finite(Z)) == R & rowSums(is.finite(S)) == R
     Zo <- Z[ok, , drop = FALSE]
     So <- S[ok, , drop = FALSE]
@@ -663,8 +663,8 @@
     gmin <- sqrt(min(s2) / R) / 10
     gmax <- if (all(z2 <= s2)) 8 * gmin else 2 * sqrt(max(z2 - s2))
     grid <- sqrt(2)^(-ceiling(log2(gmax / gmin) / log2(sqrt(2))):0) * gmax
-    Ulist <- lapply(Ulist, function(u) u / max(diag(u)))
-    U <- c(list(matrix(0, R, R)), unlist(lapply(grid^2, function(g) {
+    Ulist <- lapply(Ulist, \(u) u / max(diag(u)))
+    U <- c(list(matrix(0, R, R)), unlist(lapply(grid^2, \(g) {
         lapply(Ulist, `*`, g)
     }), recursive = FALSE))
     U <- array(unlist(U), c(R, R, length(U)))
