@@ -333,8 +333,10 @@ Rcpp::NumericVector equivP(const Rcpp::NumericMatrix& Z,
             int n = 0;
             for (int r = 0; r < R; ++r)
                 if (lam[r] > 1e-12 * lmax) lam[n++] = lam[r];
-            if (n == 1) {
-                op[j] = clampP(R::pnchisq(o / lam[0], 1, delta2 / lam[0], 1, 0));
+            if (n == 1) {  // exact, after the threads: pnchisq uses R's API
+                neig[j] = -1;
+                obs[j] = o;
+                eig[(size_t) j * R] = lam[0];
                 continue;
             }
             double p = 0;
@@ -350,13 +352,19 @@ Rcpp::NumericVector equivP(const Rcpp::NumericMatrix& Z,
             }
         }
     }
-    // Imhof's exact integral where the p-value is small enough to matter
-    // (serially: it calls R's QUADPACK)
+    // Serially, because both call R's API: the noncentral chi-square of a
+    // feature with one eigenvalue (pnchisq checks for interrupts and may
+    // warn), and Imhof's exact integral where the p-value is small enough
+    // to matter (R's QUADPACK)
     std::vector<double> b2(R);
     for (int j = 0; j < J; ++j) {
         const int n = neig[j];
         if (n == 0) continue;
         const double* lam = eig.data() + (size_t) j * R;
+        if (n < 0) {
+            op[j] = clampP(R::pnchisq(obs[j] / lam[0], 1, delta2 / lam[0], 1, 0));
+            continue;
+        }
         double p = 0;
         for (int i = 0; i < n; ++i) {
             for (int r = 0; r < n; ++r) b2[r] = r == i ? delta2 / lam[r] : 0;
