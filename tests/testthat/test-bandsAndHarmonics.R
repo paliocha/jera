@@ -23,6 +23,17 @@ simHarmonics <- function(n = 200, h2 = 0.5, sdB = 0.3) {
     )
 }
 
+test_that("K = 'auto' adds a harmonic that every feature has", {
+    set.seed(602)
+    se <- simHarmonics(h2 = 1)
+    res <- compareCurves(se,
+        engine = "limma", method = "test", basis = timeBasis(K = "auto")
+    )
+    hm <- S4Vectors::metadata(res)$harmonics
+    expect_identical(hm$K, 2L)
+    expect_gt(hm$share[["K2"]], 0.9)
+})
+
 test_that("hoursDiff is the time the Scheffe band excludes [-ampCutoff, ampCutoff]", {
     set.seed(601)
     se <- simHarmonics(h2 = 0)
