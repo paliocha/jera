@@ -48,6 +48,30 @@ test_that("curveShift recovers a known shift, its sign and a rescaling", {
     expect_true(s6$deltaLower <= -13 && s6$deltaUpper >= -13)
 })
 
+test_that("the shift-and-scale fit is exact for unequal precisions and far scales", {
+    ## group B measured 1e8 times more precisely: alternating steps in the
+    ## curve and the scale barely move at s = 1, the exact fit is s = 2
+    o <- .shiftProfile(c(1, 0, 2, 0), diag(c(1, 1, 1e-8, 1e-8)), list(diag(2)), TRUE)
+    expect_equal(o$s, 2, tolerance = 1e-6)
+    expect_lt(o$Qs, 1e-10)
+    expect_equal(o$Q, 1, tolerance = 1e-6)
+    ## scales far from 1, with a shift and unequal variances
+    a <- c(1, 0.3)
+    R <- .shiftMatrix(timeBasis("fourier", K = 1), 5)
+    for (sc in c(0.02, 50)) {
+        o <- .shiftProfile(c(a, sc * R %*% a), diag(c(0.01, 0.01, 1e-4, 1)), list(R), TRUE)
+        expect_equal(o$s, sc, tolerance = 1e-6)
+        expect_lt(o$Qs, 1e-10)
+    }
+    ## the residual with the scale is never above that of the pure shift
+    set.seed(9)
+    V <- crossprod(matrix(stats::rnorm(64), 8)) / 50
+    o <- .shiftProfile(stats::rnorm(8), V, lapply(c(0, 3, 9, 15), function(d) {
+        .shiftMatrix(timeBasis("fourier", K = 2), d)
+    }), TRUE)
+    expect_true(all(o$Qs <= o$Q + 1e-10))
+})
+
 test_that("curveShift summarises sets and refuses non-Fourier bases", {
     set.seed(2)
     res <- compareCurves(simulateCurves(150), method = "test", basis = timeBasis("fourier", K = 2))

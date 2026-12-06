@@ -248,51 +248,37 @@ curveShift <- function(
 }
 
 ## Profile of the shift models for one feature: Q(delta) of the pure shift
-## and, with scale, of the shift with a scale factor (alternating least
-## squares in a and s, iterated to convergence) and its s.
+## and, with scale, of the shift with a scale factor and its s. For the
+## scale, c_A = cos(phi) a and c_B = sin(phi) R a with a profiled out, and
+## Q is minimised over phi in [0, pi / 2] (s = tan(phi), so that a flat
+## curve in either group is inside the range). Q is the residual sum of
+## squares of a least-squares fit in whitened coordinates, so the result
+## depends neither on how fast alternating steps in a and s would
+## converge nor on the difference of two large numbers.
 .shiftProfile <- function(cc, V, Rm, scale) {
     K <- length(cc) / 2
     W <- solve(V)
     I <- diag(K)
+    iA <- seq_len(K)
     gls <- function(M) {
         a <- solve(crossprod(M, W %*% M), crossprod(M, W %*% cc))
         e <- cc - M %*% a
         list(a = a, Q = drop(crossprod(e, W %*% e)))
     }
-    ## one alternating step from the scale s: Q(s) and the next scale
-    als <- function(s, Rg) {
-        f <- gls(rbind(I, s * Rg))
-        u <- c(rep(0, K), Rg %*% f$a)
-        e0 <- cc - c(f$a, rep(0, K))
-        s1 <- max(drop(crossprod(u, W %*% e0) / crossprod(u, W %*% u)), 0)
-        c(f$Q, if (is.finite(s1)) s1 else s)
-    }
+    U <- chol(W)
+    y <- drop(U %*% cc)
+    XA <- U[, iA, drop = FALSE]
     Q <- Qs <- s <- numeric(length(Rm))
     for (g in seq_along(Rm)) {
-        r0 <- als(1, Rm[[g]])
-        Q[g] <- r0[1]
+        Q[g] <- gls(rbind(I, Rm[[g]]))$Q
         if (scale) {
-            ## from 1 to convergence, with Steffensen's extrapolation of
-            ## every two steps; it is kept only where Q is no larger than
-            ## after one step, so Q never increases
-            sg <- 1
-            for (it in seq_len(50L)) {
-                if (abs(r0[2] - sg) <= 1e-8 * max(sg, 1)) break
-                r1 <- als(r0[2], Rm[[g]])
-                d <- r1[2] - 2 * r0[2] + sg
-                s3 <- if (d != 0) sg - (r0[2] - sg)^2 / d else r1[2]
-                if (!is.finite(s3) || s3 < 0) s3 <- r1[2]
-                r3 <- als(s3, Rm[[g]])
-                if (r3[1] <= r1[1]) {
-                    sg <- s3
-                    r0 <- r3
-                } else {
-                    sg <- r0[2]
-                    r0 <- r1
-                }
-            }
-            Qs[g] <- r0[1]
-            s[g] <- sg
+            XB <- U[, -iA, drop = FALSE] %*% Rm[[g]]
+            o <- stats::optimize(function(phi) {
+                X <- cos(phi) * XA + sin(phi) * XB
+                sum(stats::.lm.fit(X, y)$residuals^2)
+            }, c(0, pi / 2), tol = 1e-8)
+            Qs[g] <- o$objective
+            s[g] <- tan(o$minimum)
         }
     }
     list(Q = Q, Qs = Qs, s = s)

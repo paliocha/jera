@@ -37,13 +37,14 @@
   warn, which is only safe on R's main thread, so an interrupt at that
   moment could crash the session. It is now computed after the threads.
   Results do not change (#33).
-* `curveShift(scale = TRUE)`: the fit of the shift with a scale factor is
-  iterated to convergence. It stopped after 10 alternating steps from a
-  scale of 1, which left `scale` up to 3.6 % off for scales far from 1
-  and the residual of that fit too large, so that `pShiftScale` was too
-  small for some features. `scale`, `pShiftScale` and `qShiftScale`
-  change, `deltaScale` for a few features by one grid step; `delta` and
-  `pShift` do not. The run time is unchanged (#32).
+* `curveShift(scale = TRUE)`: the scale of the fit with a shift and a
+  scale factor is found by minimising the residual directly. The fit
+  used to stop after 10 alternating steps from a scale of 1, which left
+  `scale` up to 3.6 % off for scales far from 1 and the residual too
+  large, so that `pShiftScale` was too small for some features. `scale`,
+  `pShiftScale` and `qShiftScale` change, `deltaScale` for a few
+  features by one grid step; `delta` and `pShift` do not. The function
+  is about a quarter faster (#32).
 
 * DESeq2 moves from Imports to Suggests: `compareCurves(engine = "DESeq2")`
   stops with a message when the package is not installed. Results do not
