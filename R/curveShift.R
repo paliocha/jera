@@ -248,31 +248,94 @@ curveShift <- function(
 }
 
 ## Profile of the shift models for one feature: Q(delta) of the pure shift
-## and, with scale, of the shift with a scale factor (alternating least
-## squares in a and s, which decreases Q at every step) and its s.
+## and, with scale, of the shift with a scale factor and its s. For the
+## scale, c_A = cos(phi) a and c_B = sin(phi) R a with a profiled out, and
+## Q is minimised over phi in [0, pi / 2], s = tan(phi): 0 and Inf are a
+## flat curve in group B and in group A. Q(phi) is the residual sum of
+## squares of a least-squares fit in whitened coordinates.
+##
+## Q(phi) can have several minima. With X(phi) = cos(phi) XA + sin(phi) XB
+## and theta = 2 phi, X'X is a trigonometric polynomial of degree 1 in
+## theta, so the sum of squares that the fit explains is N(theta) /
+## D(theta) with D = det(X'X) and N of degree K. Both follow from 2K + 1
+## fits, and the stationary points of Q are the roots of N'D - ND', a
+## polynomial of degree 4K in exp(i theta). Q is evaluated at those in
+## [0, pi / 2] and at both ends, and the lowest is refined between its
+## neighbours.
 .shiftProfile <- function(cc, V, Rm, scale) {
     K <- length(cc) / 2
-    W <- solve(V)
-    I <- diag(K)
-    gls <- function(M) {
-        a <- solve(crossprod(M, W %*% M), crossprod(M, W %*% cc))
-        e <- cc - M %*% a
-        list(a = a, Q = drop(crossprod(e, W %*% e)))
-    }
+    iA <- seq_len(K)
+    ## e' V^-1 e = ||U e||^2 with V = C'C, U = C^-T
+    U <- backsolve(chol(V), diag(2 * K), transpose = TRUE)
+    y <- drop(U %*% cc)
+    yy <- sum(y^2)
+    XA <- U[, iA, drop = FALSE]
+    rss <- function(X) sum(stats::.lm.fit(X, y)$residuals^2)
+    qA <- rss(XA)
+    M <- 2L * K + 1L
+    half <- pi * (seq_len(M) - 1L) / M
+    neg <- c((K + 2L):M, seq_len(K + 1L))
+    ik <- 1i * (-K:K)
     Q <- Qs <- s <- numeric(length(Rm))
     for (g in seq_along(Rm)) {
-        f <- gls(rbind(I, Rm[[g]]))
-        Q[g] <- f$Q
+        XB <- U[, -iA, drop = FALSE] %*% Rm[[g]]
+        Q[g] <- rss(XA + XB)
         if (scale) {
-            sg <- 1
-            for (it in seq_len(10L)) {
-                u <- c(rep(0, K), Rm[[g]] %*% f$a)
-                e0 <- cc - c(f$a, rep(0, K))
-                sg <- max(drop(crossprod(u, W %*% e0) / crossprod(u, W %*% u)), 0)
-                f <- gls(rbind(I, sg * Rm[[g]]))
+            f <- function(phi) rss(cos(phi) * XA + sin(phi) * XB)
+            ## N and D at theta = 2 pi j / M, then their coefficients.
+            ## Each is scaled by its largest value, which leaves the
+            ## roots where they are and keeps the products finite; D
+            ## from the logarithm, since the determinant can overflow
+            ed <- vapply(half, function(phi) {
+                z <- stats::.lm.fit(cos(phi) * XA + sin(phi) * XB, y)
+                c(yy - sum(z$residuals^2), 2 * sum(log(abs(diag(z$qr)[iA]))))
+            }, numeric(2))
+            D <- exp(ed[2L, ] - max(ed[2L, ]))
+            N <- ed[1L, ] * D
+            pN <- stats::fft(N / max(abs(N), .Machine$double.xmin))[neg]
+            pD <- stats::fft(D)[neg]
+            ## N'D - ND' times exp(i 2K theta), by increasing power
+            p <- complex(4L * K + 1L)
+            for (k in seq_len(M)) {
+                j <- k - 1L + seq_len(M)
+                p[j] <- p[j] + ik[k] * pN[k] * pD - pN[k] * ik * pD
             }
-            Qs[g] <- f$Q
-            s[g] <- sg
+            ## without roots (the root finder can fail) an even grid
+            ph <- tryCatch(
+                (Arg(polyroot(p)) %% (2 * pi)) / 2,
+                error = function(e) seq(0, pi / 2, length.out = 4L * K + 3L)
+            )
+            ph <- sort(ph[ph > 0 & ph < pi / 2])
+            q <- c(qA, vapply(ph, f, 0), rss(XB))
+            ph <- c(0, ph, pi / 2)
+            n <- length(ph)
+            i <- which.min(q)
+            Qs[g] <- q[i]
+            s[g] <- if (i == n) Inf else tan(ph[i])
+            if (i > 1L && i < n) {
+                ## a root is as exact as the root finder: one parabolic
+                ## step from it, or a search around it where the root
+                ## is not the lowest of three angles
+                h <- min(1e-3, ph[i] - ph[i - 1L], ph[i + 1L] - ph[i])
+                qm <- f(ph[i] - h)
+                qp <- f(ph[i] + h)
+                den <- qm - 2 * q[i] + qp
+                if (qm < q[i] || qp < q[i] || den <= 0) {
+                    o <- stats::optimize(f, c(
+                        max(ph[i] - 0.01, ph[i - 1L]),
+                        min(ph[i] + 0.01, ph[i + 1L])
+                    ), tol = 1e-8)
+                    x <- o$minimum
+                    qx <- o$objective
+                } else {
+                    x <- ph[i] + 0.5 * h * (qm - qp) / den
+                    qx <- f(x)
+                }
+                if (qx < q[i]) {
+                    Qs[g] <- qx
+                    s[g] <- tan(x)
+                }
+            }
         }
     }
     list(Q = Q, Qs = Qs, s = s)

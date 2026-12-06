@@ -48,6 +48,66 @@ test_that("curveShift recovers a known shift, its sign and a rescaling", {
     expect_true(s6$deltaLower <= -13 && s6$deltaUpper >= -13)
 })
 
+test_that("the shift-and-scale fit finds the least-squares scale in hard cases", {
+    ## group B measured 1e8 times more precisely: alternating steps in the
+    ## curve and the scale barely move at s = 1, the exact fit is s = 2
+    o <- .shiftProfile(c(1, 0, 2, 0), diag(c(1, 1, 1e-8, 1e-8)), list(diag(2)), TRUE)
+    expect_equal(o$s, 2, tolerance = 1e-6)
+    expect_lt(o$Qs, 1e-10)
+    expect_equal(o$Q, 1, tolerance = 1e-6)
+    ## scales far from 1, with a shift and unequal variances
+    a <- c(1, 0.3)
+    R <- .shiftMatrix(timeBasis("fourier", K = 1), 5)
+    for (sc in c(0.02, 50)) {
+        o <- .shiftProfile(c(a, sc * R %*% a), diag(c(0.01, 0.01, 1e-4, 1)), list(R), TRUE)
+        expect_equal(o$s, sc, tolerance = 1e-6)
+        expect_lt(o$Qs, 1e-10)
+    }
+    ## two minima of the residual: the lower one is found (near 0.02;
+    ## the other, near 1.95, has a residual of 9.8)
+    o <- .shiftProfile(c(1, 1, 0.02, 2), diag(c(0.1, 0.001, 1e-6, 1)), list(diag(2)), TRUE)
+    expect_equal(o$s, 0.02, tolerance = 0.01)
+    expect_lt(o$Qs, 3.9205)
+    ## two minima of nearly the same depth, the higher one at scale 0
+    o <- .shiftProfile(
+        c(-1.934, 1.176, 1.618, 1.287),
+        diag(c(7.09537, 0.66182, 3.05478, 7.82586)), list(diag(2)), TRUE
+    )
+    expect_equal(o$s, 1.925965, tolerance = 1e-5)
+    expect_equal(o$Qs, 1.064827, tolerance = 1e-6)
+    ## ten coefficients per curve and tiny variances: the determinants
+    ## behind the stationary points are of the order of 1e180
+    o <- .shiftProfile(c(rep(1, 10), rep(2, 10)), diag(1e-18, 20), list(diag(10)), TRUE)
+    expect_equal(o$s, 2, tolerance = 1e-6)
+    ## a flat curve in one group is the end of the range: scale 0 or Inf
+    o <- .shiftProfile(c(1, 0, 1, 0, 0, 0, 0, 0), diag(1e-18, 8), list(diag(4)), TRUE)
+    expect_identical(c(o$s, o$Qs), c(0, 0))
+    o <- .shiftProfile(c(0, 0, 1, 0.5), diag(0.01, 4), list(diag(2)), TRUE)
+    expect_identical(o$s, Inf)
+    expect_lt(o$Qs, 1e-10)
+    ## the residual with the scale is never above that of the pure shift,
+    ## and it is the lowest over a fine grid of scales, ends included
+    ## (c_A = cos(phi) a, c_B = sin(phi) R a, scale = tan(phi))
+    set.seed(9)
+    V <- crossprod(matrix(stats::rnorm(64), 8)) / 50
+    cc <- stats::rnorm(8)
+    Rm <- lapply(c(0, 3, 9, 15), function(d) {
+        .shiftMatrix(timeBasis("fourier", K = 2), d)
+    })
+    o <- .shiftProfile(cc, V, Rm, TRUE)
+    expect_true(all(o$Qs <= o$Q + 1e-10))
+    W <- solve(V)
+    brute <- vapply(Rm, function(R) {
+        min(vapply(seq(0, pi / 2, length.out = 2001), function(phi) {
+            M <- rbind(cos(phi) * diag(4), sin(phi) * R)
+            e <- cc - M %*% solve(crossprod(M, W %*% M), crossprod(M, W %*% cc))
+            drop(crossprod(e, W %*% e))
+        }, 0))
+    }, 0)
+    expect_true(all(o$Qs <= brute * (1 + 1e-8)))
+    expect_equal(o$Qs, brute, tolerance = 1e-4)
+})
+
 test_that("curveShift summarises sets and refuses non-Fourier bases", {
     set.seed(2)
     res <- compareCurves(simulateCurves(150), method = "test", basis = timeBasis("fourier", K = 2))
