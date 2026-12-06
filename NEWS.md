@@ -31,6 +31,13 @@
   mixture fit whose results were not used is skipped. Results do not
   change.
 
+* `compareCurves()` with several workers: for a feature whose curve has
+  one dimension, the equivalence p-value was computed by R's `pnchisq()`
+  inside an OpenMP thread. That function checks for interrupts and can
+  warn, which is only safe on R's main thread, so an interrupt at that
+  moment could crash the session. It is now computed after the threads.
+  Results do not change (#33).
+
 * DESeq2 moves from Imports to Suggests: `compareCurves(engine = "DESeq2")`
   stops with a message when the package is not installed. Results do not
   change.

@@ -415,6 +415,23 @@ test_that("the L2 equivalence test holds its size on the boundary", {
     expect_gt(mean(.equivP(Z0, array(V * 0.04, c(R, R, 2000)), 0.25^2) < 0.05), 0.5)
 })
 
+test_that("the L2 equivalence test of one dimension is the noncentral chi-square", {
+    set.seed(8)
+    J <- 500
+    z <- stats::rnorm(J, sd = 0.3)
+    v <- stats::rexp(J, 20) + 0.001
+    ref <- stats::pchisq(z^2 / v, 1, ncp = 0.25 / v)
+    for (nt in c(1L, 2L)) {
+        p <- .equivP(matrix(z), array(v, c(1, 1, J)), 0.25, nt)
+        expect_equal(p, ref, tolerance = 1e-12)
+    }
+    ## a covariance of rank one in two dimensions takes the same path
+    u <- c(3, 4) / 5
+    V <- vapply(v, function(x) x * tcrossprod(u), matrix(0, 2, 2))
+    Z <- cbind(z * u[1], z * u[2])
+    expect_equal(.equivP(Z, V, 0.25, 2L), ref, tolerance = 1e-8)
+})
+
 test_that("lfsr of curve functionals matches the mixture posterior", {
     set.seed(9)
     R <- 4
