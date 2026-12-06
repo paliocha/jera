@@ -37,6 +37,12 @@
   warn, which is only safe on R's main thread, so an interrupt at that
   moment could crash the session. It is now computed after the threads.
   Results do not change (#33).
+* `timeBasis(K = "auto")`: a harmonic that (nearly) every feature has is
+  now added. All its p-values are then small, the smoother of
+  `qvalue::qvalue()` fails, and the share of features was taken as 0, so
+  the harmonic was left out. In that case the share now comes from
+  Storey's estimate at a fixed threshold of 0.5. Choices of `K` made
+  where the smoother works do not change (#31).
 * `curveShift(scale = TRUE)`: the scale of the fit with a shift and a
   scale factor is found by minimising the residual directly. The fit
   used to stop after 10 alternating steps from a scale of 1, which left

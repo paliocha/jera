@@ -127,7 +127,13 @@ timeBasis <- function(
         r1 <- rss(X1)
         q <- 2L * ncol(inG)
         p <- stats::pf((r0 - r1) / q / (r1 / df1), q, df1, lower.tail = FALSE)
-        share[paste0("K", h)] <- 1 - attr(.qvalue(p), "pi0")
+        ## where the smoother of qvalue() fails (all p-values small), pi0
+        ## at lambda = 0.5 as in .prevalence(): the pi0 = 1 that .qvalue()
+        ## falls back on is right for q-values, not for a share
+        s <- tryCatch(1 - qvalue::qvalue(p[!is.na(p)])$pi0,
+            error = function(e) .prevalence(list(p))[[1]]
+        )
+        share[paste0("K", h)] <- if (is.na(s)) 0 else s
         if (share[[paste0("K", h)]] < basis$minShare) break
         K <- h
     }
