@@ -68,19 +68,40 @@ test_that("the shift-and-scale fit finds the least-squares scale in hard cases",
     o <- .shiftProfile(c(1, 1, 0.02, 2), diag(c(0.1, 0.001, 1e-6, 1)), list(diag(2)), TRUE)
     expect_equal(o$s, 0.02, tolerance = 0.01)
     expect_lt(o$Qs, 3.9205)
+    ## two minima of nearly the same depth, the higher one at scale 0
+    o <- .shiftProfile(
+        c(-1.934, 1.176, 1.618, 1.287),
+        diag(c(7.09537, 0.66182, 3.05478, 7.82586)), list(diag(2)), TRUE
+    )
+    expect_equal(o$s, 1.925965, tolerance = 1e-5)
+    expect_equal(o$Qs, 1.064827, tolerance = 1e-6)
     ## a flat curve in one group is the end of the range: scale 0 or Inf
     o <- .shiftProfile(c(1, 0, 1, 0, 0, 0, 0, 0), diag(1e-18, 8), list(diag(4)), TRUE)
     expect_identical(c(o$s, o$Qs), c(0, 0))
     o <- .shiftProfile(c(0, 0, 1, 0.5), diag(0.01, 4), list(diag(2)), TRUE)
     expect_identical(o$s, Inf)
     expect_lt(o$Qs, 1e-10)
-    ## the residual with the scale is never above that of the pure shift
+    ## the residual with the scale is never above that of the pure shift,
+    ## and it is the lowest over a fine grid of scales, ends included
+    ## (c_A = cos(phi) a, c_B = sin(phi) R a, scale = tan(phi))
     set.seed(9)
     V <- crossprod(matrix(stats::rnorm(64), 8)) / 50
-    o <- .shiftProfile(stats::rnorm(8), V, lapply(c(0, 3, 9, 15), function(d) {
+    cc <- stats::rnorm(8)
+    Rm <- lapply(c(0, 3, 9, 15), function(d) {
         .shiftMatrix(timeBasis("fourier", K = 2), d)
-    }), TRUE)
+    })
+    o <- .shiftProfile(cc, V, Rm, TRUE)
     expect_true(all(o$Qs <= o$Q + 1e-10))
+    W <- solve(V)
+    brute <- vapply(Rm, function(R) {
+        min(vapply(seq(0, pi / 2, length.out = 2001), function(phi) {
+            M <- rbind(cos(phi) * diag(4), sin(phi) * R)
+            e <- cc - M %*% solve(crossprod(M, W %*% M), crossprod(M, W %*% cc))
+            drop(crossprod(e, W %*% e))
+        }, 0))
+    }, 0)
+    expect_true(all(o$Qs <= brute * (1 + 1e-8)))
+    expect_equal(o$Qs, brute, tolerance = 1e-4)
 })
 
 test_that("curveShift summarises sets and refuses non-Fourier bases", {

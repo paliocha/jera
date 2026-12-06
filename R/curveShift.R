@@ -252,47 +252,81 @@ curveShift <- function(
 ## scale, c_A = cos(phi) a and c_B = sin(phi) R a with a profiled out, and
 ## Q is minimised over phi in [0, pi / 2], s = tan(phi): 0 and Inf are a
 ## flat curve in group B and in group A. Q(phi) is the residual sum of
-## squares of a least-squares fit in whitened coordinates, so it does not
-## depend on how fast alternating steps in a and s would converge, nor on
-## the difference of two large numbers. It can have several minima, and
-## its minimum can be at either end. The search therefore starts from the
-## best of: both ends; the scales the data suggest (each coefficient's
-## own ratio between the groups, the ratio of the two norms, and 1); and
-## an even grid of angles. That angle is refined between its neighbours.
+## squares of a least-squares fit in whitened coordinates.
+##
+## Q(phi) can have several minima. With X(phi) = cos(phi) XA + sin(phi) XB
+## and theta = 2 phi, X'X is a trigonometric polynomial of degree 1 in
+## theta, so the sum of squares that the fit explains is N(theta) /
+## D(theta) with D = det(X'X) and N of degree K. Both follow from 2K + 1
+## fits, and the stationary points of Q are the roots of N'D - ND', a
+## polynomial of degree 4K in exp(i theta). Q is evaluated at those in
+## [0, pi / 2] and at both ends, and the lowest is refined between its
+## neighbours.
 .shiftProfile <- function(cc, V, Rm, scale) {
     K <- length(cc) / 2
     iA <- seq_len(K)
     ## e' V^-1 e = ||U e||^2 with V = C'C, U = C^-T
     U <- backsolve(chol(V), diag(2 * K), transpose = TRUE)
     y <- drop(U %*% cc)
+    yy <- sum(y^2)
     XA <- U[, iA, drop = FALSE]
     rss <- function(X) sum(stats::.lm.fit(X, y)$residuals^2)
     qA <- rss(XA)
-    even <- seq(0, pi / 2, length.out = 9L)[2:8]
+    M <- 2L * K + 1L
+    half <- pi * (seq_len(M) - 1L) / M
+    neg <- c((K + 2L):M, seq_len(K + 1L))
+    ik <- 1i * (-K:K)
     Q <- Qs <- s <- numeric(length(Rm))
     for (g in seq_along(Rm)) {
         XB <- U[, -iA, drop = FALSE] %*% Rm[[g]]
         Q[g] <- rss(XA + XB)
         if (scale) {
             f <- function(phi) rss(cos(phi) * XA + sin(phi) * XB)
-            ## R is orthogonal: R'c_B is c_B shifted back onto c_A
-            cB <- drop(crossprod(Rm[[g]], cc[-iA]))
-            r <- c(cB / cc[iA], sqrt(sum(cB^2) / sum(cc[iA]^2)), 1)
-            ph <- atan(r[is.finite(r) & r > 0])
-            ph <- sort(unique(c(ph[ph < pi / 2], even)))
+            ## N and D at theta = 2 pi j / M, then their coefficients
+            nd <- vapply(half, function(phi) {
+                z <- stats::.lm.fit(cos(phi) * XA + sin(phi) * XB, y)
+                d <- prod(diag(z$qr)[iA]^2)
+                c((yy - sum(z$residuals^2)) * d, d)
+            }, numeric(2)) / M
+            pN <- stats::fft(nd[1L, ])[neg]
+            pD <- stats::fft(nd[2L, ])[neg]
+            ## N'D - ND' times exp(i 2K theta), by increasing power
+            p <- complex(4L * K + 1L)
+            for (k in seq_len(M)) {
+                j <- k - 1L + seq_len(M)
+                p[j] <- p[j] + ik[k] * pN[k] * pD - pN[k] * ik * pD
+            }
+            ph <- (Arg(polyroot(p)) %% (2 * pi)) / 2
+            ph <- sort(ph[ph > 0 & ph < pi / 2])
             q <- c(qA, vapply(ph, f, 0), rss(XB))
             ph <- c(0, ph, pi / 2)
+            n <- length(ph)
             i <- which.min(q)
-            o <- stats::optimize(
-                f, ph[c(max(i - 1L, 1L), min(i + 1L, length(ph)))],
-                tol = 1e-8
-            )
-            if (o$objective < q[i]) {
-                Qs[g] <- o$objective
-                s[g] <- tan(o$minimum)
-            } else {
-                Qs[g] <- q[i]
-                s[g] <- if (i == length(ph)) Inf else tan(ph[i])
+            Qs[g] <- q[i]
+            s[g] <- if (i == n) Inf else tan(ph[i])
+            if (i > 1L && i < n) {
+                ## a root is as exact as the root finder: one parabolic
+                ## step from it, or a search around it where the root
+                ## is not the lowest of three angles
+                h <- min(1e-3, ph[i] - ph[i - 1L], ph[i + 1L] - ph[i])
+                qm <- f(ph[i] - h)
+                qp <- f(ph[i] + h)
+                den <- qm - 2 * q[i] + qp
+                if (qm < q[i] || qp < q[i] || den <= 0) {
+                    o <- stats::optimize(f, c(
+                        max(ph[i] - 0.01, ph[i - 1L]),
+                        min(ph[i] + 0.01, ph[i + 1L])
+                    ), tol = 1e-8)
+                    x <- o$minimum
+                    qx <- o$objective
+                } else {
+                    x <- ph[i] + 0.5 * h * (qm - qp) / den
+                    qx <- f(x)
+                }
+                if (qx < q[i]) {
+                    Qs[g] <- qx
+                    s[g] <- tan(x)
+                }
             }
         }
     }

@@ -47,12 +47,13 @@
   scale factor is the least-squares one. The fit used to stop after 10
   alternating steps from a scale of 1, which left `scale` up to 3.6 % off
   for scales far from 1 and the residual too large, so that `pShiftScale`
-  was too small for some features. The residual is now minimised over
-  the scale directly, from the best of several starting scales, since it
-  can have more than one minimum; a flat curve in one group gives a
-  `scale` of 0 or `Inf`. `scale`, `pShiftScale` and `qShiftScale` change,
-  `deltaScale` for a few features by one grid step; `delta` and `pShift`
-  do not, beyond rounding. The run time is about 7 % longer (#32).
+  was too small for some features. The residual can have several minima
+  over the scale; all its stationary points are now found as the roots
+  of a polynomial, and the lowest of them and of the two ends is taken.
+  A flat curve in one group gives a `scale` of 0 or `Inf`. `scale`,
+  `pShiftScale` and `qShiftScale` change, `deltaScale` for a few features
+  by one grid step; `delta` and `pShift` do not, beyond rounding. The run
+  time is the same or shorter (#32).
 
 * DESeq2 moves from Imports to Suggests: `compareCurves(engine = "DESeq2")`
   stops with a message when the package is not installed. Results do not
