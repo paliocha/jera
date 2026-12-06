@@ -113,11 +113,11 @@ test_that("curveShift: with the scale, the shift and scale of one harmonic are e
     dph <- (atan2(cB[, 2], cB[, 1]) - atan2(cA[, 2], cA[, 1])) * 12 / pi
     ## on the grid of shifts: within half a step
     expect_lt(max(abs(cdiff(sh$deltaScale, dph))), 0.026)
-    ## the scale comes from a fixed number of alternating least-squares
-    ## steps from s = 1, close but not exact for scales far from 1
-    re <- abs(sh$scale / sqrt(rowSums(cB^2) / rowSums(cA^2)) - 1)
-    expect_lt(median(re), 1e-3)
-    expect_lt(max(re), 0.05)
+    ## the scale is the least-squares one at the shift on the grid, also
+    ## far from 1 (here 0.6 to 2)
+    expect_equal(sh$scale, unname(sqrt(rowSums(cB^2) / rowSums(cA^2))),
+        tolerance = 1e-3
+    )
     expect_true(all(sh$deltaLower <= sh$delta & sh$delta <= sh$deltaUpper))
     expect_equal(sum(S4Vectors::metadata(sh)$prior$weight), 1, tolerance = 1e-8)
     expect_true(all(sh$postR >= 0 & sh$postR <= 1))

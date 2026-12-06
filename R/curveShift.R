@@ -249,7 +249,7 @@ curveShift <- function(
 
 ## Profile of the shift models for one feature: Q(delta) of the pure shift
 ## and, with scale, of the shift with a scale factor (alternating least
-## squares in a and s, which decreases Q at every step) and its s.
+## squares in a and s, iterated to convergence) and its s.
 .shiftProfile <- function(cc, V, Rm, scale) {
     K <- length(cc) / 2
     W <- solve(V)
@@ -259,19 +259,39 @@ curveShift <- function(
         e <- cc - M %*% a
         list(a = a, Q = drop(crossprod(e, W %*% e)))
     }
+    ## one alternating step from the scale s: Q(s) and the next scale
+    als <- function(s, Rg) {
+        f <- gls(rbind(I, s * Rg))
+        u <- c(rep(0, K), Rg %*% f$a)
+        e0 <- cc - c(f$a, rep(0, K))
+        s1 <- max(drop(crossprod(u, W %*% e0) / crossprod(u, W %*% u)), 0)
+        c(f$Q, if (is.finite(s1)) s1 else s)
+    }
     Q <- Qs <- s <- numeric(length(Rm))
     for (g in seq_along(Rm)) {
-        f <- gls(rbind(I, Rm[[g]]))
-        Q[g] <- f$Q
+        r0 <- als(1, Rm[[g]])
+        Q[g] <- r0[1]
         if (scale) {
+            ## from 1 to convergence, with Steffensen's extrapolation of
+            ## every two steps; it is kept only where Q is no larger than
+            ## after one step, so Q never increases
             sg <- 1
-            for (it in seq_len(10L)) {
-                u <- c(rep(0, K), Rm[[g]] %*% f$a)
-                e0 <- cc - c(f$a, rep(0, K))
-                sg <- max(drop(crossprod(u, W %*% e0) / crossprod(u, W %*% u)), 0)
-                f <- gls(rbind(I, sg * Rm[[g]]))
+            for (it in seq_len(50L)) {
+                if (abs(r0[2] - sg) <= 1e-8 * max(sg, 1)) break
+                r1 <- als(r0[2], Rm[[g]])
+                d <- r1[2] - 2 * r0[2] + sg
+                s3 <- if (d != 0) sg - (r0[2] - sg)^2 / d else r1[2]
+                if (!is.finite(s3) || s3 < 0) s3 <- r1[2]
+                r3 <- als(s3, Rm[[g]])
+                if (r3[1] <= r1[1]) {
+                    sg <- s3
+                    r0 <- r3
+                } else {
+                    sg <- r0[2]
+                    r0 <- r1
+                }
             }
-            Qs[g] <- f$Q
+            Qs[g] <- r0[1]
             s[g] <- sg
         }
     }
