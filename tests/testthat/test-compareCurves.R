@@ -1101,6 +1101,26 @@ test_that("rotationSets() ranks features that fit almost exactly", {
     expect_gt(rs$score[rs$set == "tight"], rs$score[rs$set == "loose"])
 })
 
+test_that("the rotated F ratios are those of the full rotation", {
+    set.seed(4)
+    m <- 12
+    k <- 3
+    R <- qr.Q(qr(matrix(stats::rnorm(m * m), m)))
+    ## ordinary features, and five that this rotation fits almost exactly:
+    ## their residual columns after it are of size 1e-9 to 5e-9
+    A <- matrix(stats::rnorm(40 * m), 40)
+    A[1:5, -(1:k)] <- 1e-9 * (1:5) * matrix(stats::rnorm(5 * (m - k)), 5)
+    G <- A %*% t(R)
+    full <- rowMeans(A[, 1:k]^2) / rowMeans(A[, -(1:k)]^2)
+    f <- .rotatedF(G, rowSums(G^2), k, R)
+    expect_true(all(is.finite(f)))
+    expect_equal(f[6:40], full[6:40], tolerance = 1e-10)
+    expect_equal(f[1:5], full[1:5], tolerance = 1e-6)
+    expect_identical(order(f[1:5]), order(full[1:5]))
+    ## without a rotation: the observed ratios
+    expect_equal(.rotatedF(A, rowSums(A^2), k), full, tolerance = 1e-10)
+})
+
 test_that("rotationSets(test = \"rhythm\") finds rhythmic sets, with or without a difference", {
     set.seed(1)
     se <- simulateCurves(300)
