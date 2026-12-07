@@ -291,10 +291,10 @@ test_that("compiled mixture fit reproduces mashr::mash", {
         V[, , j] <- crossprod(A) + diag(R)
     }
     B <- rbind(matrix(0, 200, R), matrix(rnorm(100 * R, sd = 2), 100)) +
-        t(vapply(seq_len(J), function(j) {
+        t(vapply(seq_len(J), \(j) {
             drop(t(chol(V[, , j])) %*% rnorm(R))
         }, numeric(R)))
-    S <- t(vapply(seq_len(J), function(j) sqrt(diag(V[, , j])), numeric(R)))
+    S <- t(vapply(seq_len(J), \(j) sqrt(diag(V[, , j])), numeric(R)))
     d <- mashr::mash_set_data(B, S,
         V = array(apply(V, 3, stats::cov2cor), c(R, R, J))
     )
@@ -406,7 +406,7 @@ test_that("the L2 equivalence test holds its size on the boundary", {
     e <- eigen(V, symmetric = TRUE)
     L <- t(chol(V))
     ## worst case on the boundary ||theta|| = delta, and theta = 0
-    rate <- vapply(list(e$vectors[, 1] * 0.25, e$vectors[, R] * 0.25), function(th) {
+    rate <- vapply(list(e$vectors[, 1] * 0.25, e$vectors[, R] * 0.25), \(th) {
         Z <- t(th + L %*% matrix(stats::rnorm(R * 5000), R))
         mean(.equivP(Z, array(V, c(R, R, 5000)), 0.25^2) < 0.05)
     }, 1)
@@ -427,7 +427,7 @@ test_that("the L2 equivalence test of one dimension is the noncentral chi-square
     }
     ## a covariance of rank one in two dimensions takes the same path
     u <- c(3, 4) / 5
-    V <- vapply(v, function(x) x * tcrossprod(u), matrix(0, 2, 2))
+    V <- vapply(v, \(x) x * tcrossprod(u), matrix(0, 2, 2))
     Z <- cbind(z * u[1], z * u[2])
     expect_equal(.equivP(Z, V, 0.25, 2L), ref, tolerance = 1e-8)
 })
@@ -444,8 +444,8 @@ test_that("lfsr of curve functionals matches the mixture posterior", {
     W <- matrix(c(0.1, 0.4, 0.5), 2, 3, byrow = TRUE)
     A <- cbind(-diag(2), diag(2))[c(1, 2, 1), ]
     A[3, ] <- A[3, ] + c(0, -0.5, 0, 0.5)
-    mc <- t(vapply(1:2, function(j) {
-        d <- do.call(rbind, lapply(1:3, function(p) {
+    mc <- t(vapply(1:2, \(j) {
+        d <- do.call(rbind, lapply(1:3, \(p) {
             n <- round(2e5 * W[j, p])
             Up <- U[, , p]
             m <- Up %*% solve(Up + V[, , j], Z[j, ])
@@ -569,7 +569,7 @@ test_that("K = 'auto' keeps one harmonic for cosines and adds one for square wav
     ## 16:8 on/off waveforms with random phases (a symmetric square wave has
     ## no even harmonics at six times of day)
     ph <- sample(seq(0, 20, 4), 200, TRUE)
-    on <- outer(ph, se$time, function(p, t) as.numeric((t - p) %% 24 < 16))
+    on <- outer(ph, se$time, \(p, t) as.numeric((t - p) %% 24 < 16))
     y[1:200, ] <- rnbinom(200 * ncol(y), mu = 2^(6 + 2 * on), size = 20)
     SummarizedExperiment::assay(se) <- y
     res <- compareCurves(se, basis = timeBasis("fourier", K = "auto"), ruv = FALSE)
@@ -1059,7 +1059,7 @@ test_that("leverages of the negative binomial fit are the hat diagonal", {
     h <- .nbLeverage(X, mu, 0.2, w = w)
     expect_equal(dim(h), dim(mu))
     expect_equal(rowSums(h), rep(ncol(X), 5))
-    ref <- t(vapply(seq_len(5), function(i) {
+    ref <- t(vapply(seq_len(5), \(i) {
         W <- w[i, ] * mu[i, ] / (1 + 0.2 * mu[i, ])
         rowSums(qr.Q(qr(sqrt(W) * X))^2)
     }, numeric(12)))
@@ -1409,7 +1409,7 @@ test_that("the PIT of the mash prior is uniform when the prior is right", {
     s <- exp(stats::runif(J, log(0.3), log(1.5)))
     V <- array(rep(diag(R), J), c(R, R, J)) * rep(s^2, each = R * R)
     cl <- sample(3, J, TRUE, pi)
-    Z <- t(vapply(seq_len(J), function(j) {
+    Z <- t(vapply(seq_len(J), \(j) {
         drop(stats::rnorm(R) %*% chol(U[, , cl[j]] + V[, , j]))
     }, numeric(R)))
     p <- .mixPIT(Z, V, U, pi)

@@ -91,14 +91,14 @@ test_that("the shift-and-scale fit finds the least-squares scale in hard cases",
     set.seed(9)
     V <- crossprod(matrix(stats::rnorm(64), 8)) / 50
     cc <- stats::rnorm(8)
-    Rm <- lapply(c(0, 3, 9, 15), function(d) {
+    Rm <- lapply(c(0, 3, 9, 15), \(d) {
         .shiftMatrix(timeBasis("fourier", K = 2), d)
     })
     o <- .shiftProfile(cc, V, Rm, TRUE)
     expect_true(all(o$Qs <= o$Q + 1e-10))
     W <- solve(V)
-    brute <- vapply(Rm, function(R) {
-        min(vapply(seq(0, pi / 2, length.out = 2001), function(phi) {
+    brute <- vapply(Rm, \(R) {
+        min(vapply(seq(0, pi / 2, length.out = 2001), \(phi) {
             M <- rbind(cos(phi) * diag(4), sin(phi) * R)
             e <- cc - M %*% solve(crossprod(M, W %*% M), crossprod(M, W %*% cc))
             drop(crossprod(e, W %*% e))

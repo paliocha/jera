@@ -43,11 +43,11 @@ test_that("curveUncertainty: estimates of the table, delta-method SEs", {
     cf <- md$coef[, iA]
     a <- sqrt(rowSums(cf^2))
     tfac <- md$df / (md$df - 2)
-    seAmp <- vapply(seq_len(nrow(cf)), function(i) {
+    seAmp <- vapply(seq_len(nrow(cf)), \(i) {
         g <- cf[i, ] / a[i]
         sqrt(drop(g %*% md$vcov[i, iA, iA] %*% g) * tfac[i])
     }, 0)
-    sePeak <- vapply(seq_len(nrow(cf)), function(i) {
+    sePeak <- vapply(seq_len(nrow(cf)), \(i) {
         g <- c(-cf[i, 2], cf[i, 1]) / a[i]^2 * 24 / (2 * pi)
         sqrt(drop(g %*% md$vcov[i, iA, iA] %*% g) * tfac[i])
     }, 0)
