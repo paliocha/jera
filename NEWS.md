@@ -7,7 +7,9 @@
   as it already was with `method = "test"`. Before, such a feature could
   show hours of difference: the times are flagged within each feature,
   and only the calls control the error rate over features. Values of the
-  called features and `metadata(res)$timeDiff` are unchanged (#35).
+  called features and `metadata(res)$timeDiff` are unchanged.
+  `plotCurves()` follows: with either method it shades the times of a
+  difference only for features that are called different (#35).
 
 * `clusterCurves()` takes `BPPARAM` like the other functions; its number
   of workers is the number of threads. The argument `nthreads` is
