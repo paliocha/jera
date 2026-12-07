@@ -2,6 +2,13 @@
 
 * Initial Bioconductor submission.
 
+* `compareCurves()` says when it drops columns of `batch` that the groups
+  or the curves already span: a message names the variable, the number
+  of columns and what they are confounded with, and a warning says when
+  a whole variable is dropped, since the fit is then the same as without
+  it. Before, this happened silently. `metadata(res)$batchDropped` holds
+  the same table. Results do not change (#62).
+
 * `compareCurves(method = "mash")` and `compareResponses()`: `qDiff`,
   `qDiffAny` and `qInteraction` no longer depend on the order of the
   features. The null draws behind the bound of these q-values were dealt

@@ -42,7 +42,14 @@ optional nuisance covariates. \code{batch} may name several columns:
 a factor enters as a batch effect and may be nested in the groups,
 e.g. individuals sampled at every time (as fixed effects); a
 numeric column (e.g. genetic principal components) enters centred,
-so the curves are those of a sample at its mean.
+so the curves are those of a sample at its mean. A typical
+batch is a factor of the handling that the groups and times share,
+such as an extraction or library preparation batch (sequencing
+lanes of one library are summed instead). Batch columns that the
+groups or the curves already span cannot be estimated and are
+dropped, with a
+message that names what they are confounded with, and a warning
+when a whole variable goes (\code{metadata()$batchDropped}).
 Without \code{individual}, every column is taken to come from a
 different individual (a cross-sectional design).}
 
@@ -220,7 +227,10 @@ p-values (\code{pRhythm}, \code{pA}, \code{pB}, \code{pDiff}; Storey q-values
 of the log2 coefficients (\code{vcov}, features x p x p), used by
 \code{\link[=plotCurves]{plotCurves()}}, \code{\link[=curveUncertainty]{curveUncertainty()}} and \code{\link[=functionalPCA]{functionalPCA()}}, the
 degrees of freedom per feature (\code{df}, where the engine has them),
-and the design matrix (\code{design}). With \code{individual}: the individual
+and the design matrix (\code{design}), with the batch columns that
+were dropped as confounded (\code{batchDropped}: per variable the number
+of columns, how many were dropped and what spans them; \code{NULL} if
+none). With \code{individual}: the individual
 per column (\code{individual}), \code{random} (the shared shape \code{Sigma0}, per
 feature \code{tau2}, the noise variance \code{s2}, the degrees of freedom of
 the two strata \code{nuS} and \code{nuTau}, the prior degrees of freedom \code{d0},

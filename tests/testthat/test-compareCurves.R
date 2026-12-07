@@ -531,9 +531,46 @@ test_that("a batch nested in the groups is fitted, not rejected", {
     set.seed(17)
     se <- simulateCurves(200, nRep = 3)
     se$ind <- paste0(se$group, rep_len(1:3, ncol(se)))
-    res <- compareCurves(se, batch = "ind")
+    ## one of its five columns is the difference in level between the groups
+    expect_message(
+        res <- compareCurves(se, batch = "ind"),
+        "batch 'ind': 1 of its 5 columns cannot be estimated apart from the group levels and was dropped"
+    )
     expect_identical(ncol(S4Vectors::metadata(res)$coef), 6L + 4L)
     expect_gt(mean(res$category == SummarizedExperiment::rowData(se)$truth), 0.7)
+    expect_identical(
+        S4Vectors::metadata(res)$batchDropped,
+        data.frame(batch = "ind", columns = 5L, dropped = 1L, confounded = "the group levels")
+    )
+})
+
+test_that("confounded batch columns are reported, a crossed batch is silent", {
+    set.seed(18)
+    se <- simulateCurves(100, nRep = 2)
+    r0 <- compareCurves(se, method = "test")
+    expect_null(S4Vectors::metadata(r0)$batchDropped)
+    ## a batch that is the group: dropped whole, the fit is that without it
+    se$lane <- as.character(se$group)
+    expect_warning(
+        r1 <- compareCurves(se, batch = "lane", method = "test"),
+        "batch 'lane' cannot be estimated apart from the group levels and was dropped: the fit is the same as without it"
+    )
+    expect_identical(r1$pDiff, r0$pDiff)
+    expect_identical(S4Vectors::metadata(r1)$batchDropped$dropped, 1L)
+    ## one batch per sampling time: the columns that the curves span go
+    se$harvest <- paste0("h", se$time)
+    expect_message(
+        r2 <- compareCurves(se, batch = "harvest", method = "test"),
+        "batch 'harvest': 2 of its 11 columns cannot be estimated apart from the curves and were dropped"
+    )
+    bd <- S4Vectors::metadata(r2)$batchDropped
+    expect_identical(bd$confounded, "the curves")
+    expect_identical(ncol(S4Vectors::metadata(r2)$design), 6L + 9L)
+    ## a batch crossed with group and time: nothing is dropped, nothing said
+    se$prep <- rep_len(c("p1", "p2", "p2", "p1"), ncol(se))
+    expect_no_message(r3 <- compareCurves(se, batch = "prep", method = "test"))
+    expect_null(S4Vectors::metadata(r3)$batchDropped)
+    expect_true("batchp2" %in% colnames(S4Vectors::metadata(r3)$design))
 })
 
 test_that("numeric batch covariates are fitted centred, next to factors", {
