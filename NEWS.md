@@ -7,7 +7,11 @@
   of columns and what they are confounded with, and a warning says when
   a whole variable is dropped, since the fit is then the same as without
   it. Before, this happened silently. `metadata(res)$batchDropped` holds
-  the same table. Results do not change (#62).
+  the same table. With `timeBasis(K = "auto")` the choice of the harmonics
+  now takes its degrees of freedom from the rank of the design, so that
+  batch columns that are dropped no longer count; before, a batch that
+  was dropped whole could still change the number of harmonics. Other
+  results do not change (#62).
 
 * `compareCurves(method = "mash")` and `compareResponses()`: `qDiff`,
   `qDiffAny` and `qInteraction` no longer depend on the order of the

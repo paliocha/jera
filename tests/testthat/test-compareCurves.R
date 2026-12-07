@@ -557,6 +557,14 @@ test_that("confounded batch columns are reported, a crossed batch is silent", {
     )
     expect_identical(r1$pDiff, r0$pDiff)
     expect_identical(S4Vectors::metadata(r1)$batchDropped$dropped, 1L)
+    ## a covariate that the group and another covariate span: both are named
+    se$x <- rnorm(ncol(se))
+    se$z <- se$x + as.numeric(se$group == levels(factor(se$group))[2])
+    expect_warning(
+        r4 <- compareCurves(se, batch = c("x", "z"), method = "test"),
+        "batch 'z' cannot be estimated apart from the group levels and batch 'x' and was dropped"
+    )
+    expect_identical(S4Vectors::metadata(r4)$batchDropped$confounded, "the group levels and batch 'x'")
     ## one batch per sampling time: the columns that the curves span go
     se$harvest <- paste0("h", se$time)
     expect_message(

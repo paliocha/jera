@@ -106,7 +106,10 @@ timeBasis <- function(
 ## added while the share of features in which it varies (1 - Storey pi0
 ## of the F-test of its group-specific coefficients, least squares on the
 ## log scale L) reaches minShare and each group has 2h + 1 distinct times
-## of day. Returns K with the table of shares.
+## of day. The degrees of freedom are those of the rank of the design, so
+## that columns of Xextra which the groups or the curves span (confounded
+## batch columns, which .ccDesign() drops) do not count. Returns K with
+## the table of shares.
 .autoHarmonics <- function(basis, L, tt, g, Xextra = NULL) {
     ntod <- min(tapply(tt %% basis$period, g, \(x) length(unique(round(x, 6)))))
     kmax <- min(basis$Kmax, (ntod - 1L) %/% 2L)
@@ -117,15 +120,15 @@ timeBasis <- function(
         B <- .evalBasis(`[[<-`(basis, "K", K), tt)
         cbind(1, inG[, -1], do.call(cbind, lapply(seq_len(ncol(inG)), \(k) B * inG[, k])), Xextra)
     }
-    rss <- function(X) colSums(qr.resid(qr(X), Y)^2)
     K <- 1L
     for (h in seq_len(max(kmax - 1L, 0L)) + 1L) {
-        X1 <- design(h)
-        df1 <- nrow(X1) - ncol(X1)
-        if (df1 < 2) break
-        r0 <- rss(design(h - 1L))
-        r1 <- rss(X1)
-        q <- 2L * ncol(inG)
+        q0 <- qr(design(h - 1L))
+        q1 <- qr(design(h))
+        df1 <- length(tt) - q1$rank
+        q <- q1$rank - q0$rank
+        if (df1 < 2 || q < 1) break
+        r0 <- colSums(qr.resid(q0, Y)^2)
+        r1 <- colSums(qr.resid(q1, Y)^2)
         p <- stats::pf((r0 - r1) / q / (r1 / df1), q, df1, lower.tail = FALSE)
         ## where the smoother of qvalue() fails (all p-values small), pi0
         ## at lambda = 0.5 as in .prevalence(): the pi0 = 1 that .qvalue()

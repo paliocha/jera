@@ -98,6 +98,15 @@ test_that("K = 'auto': the share of features in which a harmonic varies", {
         1 - qvalue::qvalue(p)$pi0
     }, 0)
     expect_equal(unname(hm$share), share, tolerance = 1e-8)
+    ## a batch that is the group is dropped whole and does not count in the
+    ## degrees of freedom (the rank of the design): the shares stay the same
+    se$lane <- as.character(se$group)
+    r1 <- suppressWarnings(compareCurves(se,
+        batch = "lane", engine = "limma", method = "test",
+        basis = timeBasis(K = "auto")
+    ))
+    expect_equal(S4Vectors::metadata(r1)$harmonics, hm, tolerance = 1e-12)
+    expect_equal(r1$pDiff, res$pDiff, tolerance = 1e-12)
     expect_identical(names(hm$share)[1], "K2")
     expect_identical(hm$K, as.integer(sum(cumprod(share >= 0.05)) + 1L))
     expect_identical(hm$K, 2L)

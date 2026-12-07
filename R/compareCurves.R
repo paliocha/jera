@@ -1002,11 +1002,13 @@ compareCurves <- function(
     out <- do.call(rbind, lapply(unique(owner[dep - p0]), \(v) {
         i <- owner[dep - p0] == v
         on <- kept[rowSums(co[, i, drop = FALSE]) > 0]
+        other <- setdiff(owner[on[on > p0] - p0], v)
         with <- c(
             if (any(on %in% level)) "the group levels",
             if (any(on %in% curve)) "the curves",
-            if (!any(on %in% c(level, curve))) "other batch columns"
+            if (length(other)) paste0("batch '", other, "'")
         )
+        if (!length(with)) with <- "the other columns of the design"
         data.frame(
             batch = v, columns = unname(nv[v]), dropped = sum(i),
             confounded = paste(with, collapse = " and ")
