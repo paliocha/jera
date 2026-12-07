@@ -37,7 +37,11 @@ size is below this level, otherwise where the simultaneous band of
 the change curve (Scheffe or max-t and the degrees of freedom, as
 in the fit) at level
 \code{1 - lfsrLevel}, adjusted for the selection of the DiffR features as
-\code{hoursDiff} is, excludes \verb{[-ampCutoff, ampCutoff]}; \code{NA} for none.}
+\code{hoursDiff} is, excludes \verb{[-ampCutoff, ampCutoff]}; \code{NA} for none.
+Only features called DiffR (categories change, gain and loss) are
+shaded, as \code{hoursDiff} is 0 for the others: the times are flagged
+within a feature, and only the calls control the error rate over
+features.}
 
 \item{deriv}{Order of the derivative to plot (Ramsay and Silverman
 2005, ch. 5). For \code{deriv > 0} the data are not drawn and the shading

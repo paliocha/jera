@@ -17,6 +17,10 @@
 #'     in the fit) at level
 #'     `1 - lfsrLevel`, adjusted for the selection of the DiffR features as
 #'     `hoursDiff` is, excludes `[-ampCutoff, ampCutoff]`; `NA` for none.
+#'     Only features called DiffR (categories change, gain and loss) are
+#'     shaded, as `hoursDiff` is 0 for the others: the times are flagged
+#'     within a feature, and only the calls control the error rate over
+#'     features.
 #' @param deriv Order of the derivative to plot (Ramsay and Silverman
 #'     2005, ch. 5). For `deriv > 0` the data are not drawn and the shading
 #'     marks where the simultaneous band of the derivative of the change
@@ -81,7 +85,9 @@ plotCurves <- function(
     ## the size the change must credibly exceed (as hoursDiff; 0 for
     ## derivatives, which are on another scale)
     delta <- if (deriv) 0 else md$ampCutoff %||% 0
-    if (!is.na(lfsrLevel) && !anyNA(cf[c(3:(2 + 2 * K))])) {
+    ## only DiffR features are shaded, as only they have hours in hoursDiff
+    dr <- res$category[i] %in% c("change", "gain", "loss")
+    if (dr && !is.na(lfsrLevel) && !anyNA(cf[c(3:(2 + 2 * K))])) {
         b <- md$basis
         periodic <- .periodic(b)
         if (!is.null(ex)) {

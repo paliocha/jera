@@ -162,7 +162,8 @@
 #' whose mean probability of a smaller change is at most `compareFDR` (a
 #' Bayesian FDR over that feature's times, after Morris et al. 2008 and
 #' Newton et al. 2004); [plotCurves()] shades these times. A change that is
-#' credible in sign but small does not count.
+#' credible in sign but small does not count, and `hoursDiff` is 0 for
+#' features not called DiffR.
 #' `metadata(res)$mash$pit` checks the joint mash prior: for each
 #' feature, the randomised probability integral transform (Gneiting et
 #' al. 2007) of its marginal density under the fitted mixture, ranked
@@ -1139,8 +1140,6 @@ compareCurves <- function(
         (bd$lower > ampCutoff) - (bd$upper < -ampCutoff), r$category
     )
     r$hoursDiff <- ch$hoursDiff
-    ## the band is per feature: only DiffR features (FDR over features) count
-    r$hoursDiff[!dr] <- 0
     attr(r, "timeDiff") <- ch$timeDiff
     attr(r, "bandSelect") <- sel
     if (G > 2L) {
@@ -1234,11 +1233,16 @@ compareCurves <- function(
 
 ## From `on` (features x grid: the change credibly exceeds ampCutoff in
 ## size) and its sign there: the time over which each feature differs, and
-## at each grid time the DiffR features that are higher or lower.
+## at each grid time the DiffR features that are higher or lower. The
+## flags are per feature, and the error rate over features is that of the
+## DiffR calls: only DiffR features count, in both, and the others have
+## hoursDiff 0.
 .changeHours <- function(basis, tg, on, sign, category) {
     dr <- category %in% c("change", "gain", "loss")
+    hoursDiff <- rowSums(on) * .gridStep(basis, tg)
+    hoursDiff[!dr] <- 0
     list(
-        hoursDiff = rowSums(on) * .gridStep(basis, tg),
+        hoursDiff = hoursDiff,
         timeDiff = .timeDiff(tg, dr & on & sign > 0, dr & on & sign < 0)
     )
 }

@@ -399,7 +399,8 @@ at each time (\code{metadata(res)$mash$exceed}), the largest set of times
 whose mean probability of a smaller change is at most \code{compareFDR} (a
 Bayesian FDR over that feature's times, after Morris et al. 2008 and
 Newton et al. 2004); \code{\link[=plotCurves]{plotCurves()}} shades these times. A change that is
-credible in sign but small does not count.
+credible in sign but small does not count, and \code{hoursDiff} is 0 for
+features not called DiffR.
 \code{metadata(res)$mash$pit} checks the joint mash prior: for each
 feature, the randomised probability integral transform (Gneiting et
 al. 2007) of its marginal density under the fitted mixture, ranked

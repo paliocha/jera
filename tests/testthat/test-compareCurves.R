@@ -1011,11 +1011,38 @@ test_that("hoursDiff counts only changes larger than ampCutoff", {
     nod <- tr %in% c("arrhythmic", "same")
     expect_lt(mean(res$hoursDiff[nod] > 0, na.rm = TRUE), 0.02)
     expect_gt(mean(res$hoursDiff[tr == "change"] > 0, na.rm = TRUE), 0.8)
+    ## the flagged times of every feature, from the stored probabilities:
+    ## hoursDiff is their sum for the DiffR calls and 0 for the others,
+    ## also where times are flagged (one feature called same here)
+    md <- S4Vectors::metadata(res)
+    hd <- rowSums(t(apply(1 - ex, 1, .lfdrQ)) < 0.05) * 24 / ncol(ex)
+    dr <- res$category %in% c("change", "gain", "loss")
+    expect_gt(sum(hd[!dr] > 0), 0)
+    expect_identical(res$hoursDiff[!dr], rep(0, sum(!dr)))
+    expect_equal(res$hoursDiff[dr], hd[dr], ignore_attr = TRUE)
+    expect_equal(sum(md$timeDiff$higher + md$timeDiff$lower) * 24 / ncol(ex), sum(hd[dr]))
+    ## plotCurves() shades the hours of hoursDiff: none for a feature that
+    ## is not called, also where times are flagged
+    shaded <- function(res, i) {
+        grDevices::pdf(NULL)
+        on.exit(grDevices::dev.off())
+        grDevices::dev.control(displaylist = "enable")
+        plotCurves(res, i)
+        calls <- grDevices::recordPlot()[[1]]
+        any(vapply(calls, \(x) x[[2]][[1]]$name, "") == "C_rect")
+    }
+    expect_false(shaded(res, which(!dr & hd > 0)[1]))
+    expect_true(shaded(res, which(dr & hd > 0)[1]))
     rt <- compareCurves(se, method = "test", basis = timeBasis(K = 2), band = "maxt")
     r2 <- compareCurves(se, method = "test", basis = timeBasis(K = 2))
     expect_identical(S4Vectors::metadata(rt)$band, "maxt")
     expect_true(all(rt$hoursDiff >= r2$hoursDiff, na.rm = TRUE))
     expect_lt(mean(rt$hoursDiff[nod] > 0, na.rm = TRUE), 0.02)
+    ## the same with method "test" (a guard: there the band of a feature
+    ## that is not called hardly ever excludes the cutoff)
+    drT <- r2$category %in% c("change", "gain", "loss")
+    expect_true(shaded(r2, which(drT & r2$hoursDiff > 0)[1]))
+    expect_false(any(vapply(which(!drT), \(i) shaded(r2, i), NA)))
 })
 
 test_that("leverages of the negative binomial fit are the hat diagonal", {
