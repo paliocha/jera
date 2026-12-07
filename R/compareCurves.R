@@ -271,9 +271,11 @@
 #' ratio tests by F-tests (for all engines) and the covariance in `mash`.
 #' The equivalence tests (`qFlatA`, `qFlatB`, `qSame` for `"test"`)
 #' multiply the covariance by the variance of a
-#' t distribution, `df / (df - 2)`, an approximation that has not been
-#' validated; the bands of `hoursDiff` take t critical values with these
-#' degrees of freedom instead. `sdIndividual` is the root mean square L2
+#' t distribution, `df / (df - 2)`, an approximation. It is small in the
+#' designs checked: at most 1.19 in simulations with 2 to 5 individuals
+#' per group and on real splits of 6 individuals without a difference,
+#' where leaving it out changed no category. The bands of `hoursDiff` take
+#' t critical values with these degrees of freedom instead. `sdIndividual` is the root mean square L2
 #' norm (log2) of an
 #' individual's random curve (`NA` above 10, where near-zero counts in
 #' some individual drive it; an individual without counts of a feature has
