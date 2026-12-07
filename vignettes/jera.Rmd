@@ -13,6 +13,19 @@ vignette: >
 knitr::opts_chunk$set(collapse = TRUE, comment = "#>")
 ```
 
+# Installation
+
+jēra is on its way to Bioconductor. Once it is released there, install it
+with BiocManager; until then, the development version comes from GitHub.
+
+```{r install, eval = FALSE}
+if (!requireNamespace("BiocManager", quietly = TRUE)) {
+    install.packages("BiocManager")
+}
+BiocManager::install("jera") # the Bioconductor release
+BiocManager::install("paliocha/jera") # the development version
+```
+
 # Why not Venn diagrams?
 
 Circadian studies often call rhythmic features separately in a control and
@@ -77,7 +90,13 @@ about 0 h for dawn, -4 h for noon and -8 h for dusk.
 
 ## Fit
 
-`block` is the pair of growth chambers, which is crossed with photoperiod.
+We give no `batch` here. `batch` takes nuisance covariates: a factor of
+the handling such as an extraction or library preparation batch,
+individuals nested in the groups, or numeric covariates such as genetic
+principal components (see `?compareCurves`). `melica` has no such
+variable. Its growth chambers are nested in the photoperiods (two each),
+so a chamber cannot be separated from the photoperiod, and the pairs of
+chambers (`block`) are not a batch of the handling in this experiment.
 The period is fixed at 24 h, and `K = "auto"` adds harmonics while enough
 genes need them. The default method is `"mash"`, an empirical Bayes model
 that learns across all genes how often rhythms are shared or changed
@@ -89,7 +108,7 @@ set.seed(1) # RUV permutations draw random numbers
 caught <- character()
 res <- withCallingHandlers(
     compareCurves(melica,
-        time = "ZT", group = "photoperiod", batch = "block",
+        time = "ZT", group = "photoperiod",
         basis = timeBasis("fourier", K = "auto", period = 24)
     ),
     warning = function(w) {
@@ -136,8 +155,7 @@ the libraries or factors. If a library is flagged, drop it and refit:
 ```{r drop, eval = FALSE}
 bad <- o$library[o$flagged]
 res2 <- compareCurves(melica[, !colnames(melica) %in% bad],
-    time = "ZT",
-    group = "photoperiod", batch = "block",
+    time = "ZT", group = "photoperiod",
     basis = timeBasis("fourier", K = "auto", period = 24)
 )
 ```
@@ -248,7 +266,7 @@ replicates rarely reach. We use the first 3000 genes to save time.
 ```{r test}
 tres <- compareCurves(melica[1:3000, ],
     time = "ZT", group = "photoperiod",
-    batch = "block", method = "test", basis = timeBasis("fourier", K = 2)
+    method = "test", basis = timeBasis("fourier", K = 2)
 )
 table(tres$category)
 c(

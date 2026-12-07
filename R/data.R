@@ -34,8 +34,13 @@
 #'     is Mecil.8G180000, labelled `PRR9` with rice symbol `Hd2`; FT1
 #'     (VRN3, rice Hd3a) is Mecil.4G307800. Use `riceSymbol` and
 #'     `arabidopsis` to check candidate genes.
-#' @source Created by `inst/scripts/make-melica.R` from nf-core/rnaseq
-#'     (STAR-Salmon) output.
+#' @source Raw reads: European Nucleotide Archive, study PRJEB74024.
+#'     Reads were aligned with STAR and quantified with Salmon by
+#'     nf-core/rnaseq 3.28 against the *Melica ciliata* genome of the
+#'     Joint Genome Institute (JGI), gene annotation v1.1.
+#'     `inst/scripts/make-melica.R` builds the object from the gene-level
+#'     counts. The data are the maintainer's own and come with the package
+#'     under its licence.
 #' @examples
 #' data(melica)
 #' table(melica$photoperiod, melica$ZT)

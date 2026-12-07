@@ -15,5 +15,6 @@ and unwanted variation can be removed (opt-in). See the vignette for a
 worked example on *Melica ciliata* under long and short days.
 
 ```r
-BiocManager::install("jera")   # after acceptance; until then from source
+BiocManager::install("jera")           # the Bioconductor release, after acceptance
+BiocManager::install("paliocha/jera")  # the development version
 ```
