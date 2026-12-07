@@ -90,12 +90,13 @@ about 0 h for dawn, -4 h for noon and -8 h for dusk.
 
 ## Fit
 
-We give no `batch`. A batch term is for a factor of the handling that
-every group and time shares, such as an extraction or library preparation
-batch. `melica` has none: its growth chambers are nested in the
-photoperiods (two each), so a chamber cannot be separated from the
-photoperiod, and the pairs of chambers (`block`) are not a batch of the
-handling either.
+We give no `batch` here. `batch` takes nuisance covariates: a factor of
+the handling such as an extraction or library preparation batch,
+individuals nested in the groups, or numeric covariates such as genetic
+principal components (see `?compareCurves`). `melica` has no such
+variable. Its growth chambers are nested in the photoperiods (two each),
+so a chamber cannot be separated from the photoperiod, and the pairs of
+chambers (`block`) are not a batch of the handling in this experiment.
 The period is fixed at 24 h, and `K = "auto"` adds harmonics while enough
 genes need them. The default method is `"mash"`, an empirical Bayes model
 that learns across all genes how often rhythms are shared or changed
