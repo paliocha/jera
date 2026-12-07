@@ -1011,6 +1011,16 @@ test_that("hoursDiff counts only changes larger than ampCutoff", {
     nod <- tr %in% c("arrhythmic", "same")
     expect_lt(mean(res$hoursDiff[nod] > 0, na.rm = TRUE), 0.02)
     expect_gt(mean(res$hoursDiff[tr == "change"] > 0, na.rm = TRUE), 0.8)
+    ## the flagged times of every feature, from the stored probabilities:
+    ## hoursDiff is their sum for the DiffR calls and 0 for the others,
+    ## also where times are flagged (one feature called same here)
+    md <- S4Vectors::metadata(res)
+    hd <- rowSums(t(apply(1 - ex, 1, .lfdrQ)) < 0.05) * 24 / ncol(ex)
+    dr <- res$category %in% c("change", "gain", "loss")
+    expect_gt(sum(hd[!dr] > 0), 0)
+    expect_identical(res$hoursDiff[!dr], rep(0, sum(!dr)))
+    expect_equal(res$hoursDiff[dr], hd[dr], ignore_attr = TRUE)
+    expect_equal(sum(md$timeDiff$higher + md$timeDiff$lower) * 24 / ncol(ex), sum(hd[dr]))
     rt <- compareCurves(se, method = "test", basis = timeBasis(K = 2), band = "maxt")
     r2 <- compareCurves(se, method = "test", basis = timeBasis(K = 2))
     expect_identical(S4Vectors::metadata(rt)$band, "maxt")
