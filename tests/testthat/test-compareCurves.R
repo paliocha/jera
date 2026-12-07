@@ -704,18 +704,22 @@ test_that("mash results are those of the inline coordinate code", {
     ## reference values from before .curveCoords, .tInflate and
     ## .shiftMatrix were extracted from .mashJoint, updated when the
     ## single-coefficient classes were dropped and the grid made invariant,
-    ## and when same/differ moved to the mixture on the change alone
+    ## and when same/differ moved to the mixture on the change alone.
+    ## The values are those with edgeR 5.0.0. The tolerance leaves room for
+    ## the engine: edgeR 5.1.3 (Bioconductor devel, 2026-12-07) gives
+    ## coefficients that differ by 1e-5 and these values by up to 2e-5
+    ## (relative); a change of the mash code moves them by far more
     set.seed(1)
     res <- suppressMessages(compareCurves(simulateCurves(150), groupVariance = FALSE))
     m <- S4Vectors::metadata(res)$mash
     expect_equal(as.vector(m$pi), c(
         0.5006656733, 0.2193343267, 0.0684406766, 0.0766566135, 0.1349027100
-    ), tolerance = 1e-8)
-    expect_equal(sum(res$l2Shrunk, na.rm = TRUE), 34.3239512844, tolerance = 1e-8)
-    expect_equal(sum(m$lfsr, na.rm = TRUE), 10179.0947824954, tolerance = 1e-8)
+    ), tolerance = 1e-4)
+    expect_equal(sum(res$l2Shrunk, na.rm = TRUE), 34.3239512844, tolerance = 1e-4)
+    expect_equal(sum(m$lfsr, na.rm = TRUE), 10179.0947824954, tolerance = 1e-4)
     expect_equal(
         sum(abs(m$posteriorDiff), na.rm = TRUE), 62.0997301935,
-        tolerance = 1e-8
+        tolerance = 1e-4
     )
 })
 
