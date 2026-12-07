@@ -51,7 +51,7 @@ test_that("hoursDiff is the time the Scheffe band excludes [-ampCutoff, ampCutof
         ## level adjusted for the R of m features selected
         dr <- r$category %in% c("change", "gain", "loss")
         lev <- 1 - 0.05 * max(sum(dr), 1) / nrow(r)
-        hd <- vapply(seq_len(nrow(r)), function(i) {
+        hd <- vapply(seq_len(nrow(r)), \(i) {
             d <- drop(Bg %*% crossprod(L, md$coef[i, ]))
             Vd <- crossprod(L, md$vcov[i, , ] %*% L)
             s <- sqrt(rowSums((Bg %*% Vd) * Bg))
@@ -89,7 +89,7 @@ test_that("K = 'auto': the share of features in which a harmonic varies", {
         cbind(1, inB, B * (1 - inB), B * inB)
     }
     rss <- function(X) colSums(qr.resid(qr(X), t(y))^2)
-    share <- vapply(seq_along(hm$share) + 1L, function(h) {
+    share <- vapply(seq_along(hm$share) + 1L, \(h) {
         X1 <- des(h)
         df1 <- nrow(X1) - ncol(X1)
         p <- stats::pf((rss(des(h - 1L)) - rss(X1)) / 4 / (rss(X1) / df1), 4, df1,

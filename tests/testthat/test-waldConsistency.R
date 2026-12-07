@@ -5,7 +5,7 @@
 
 ## p-values of the contrasts L (coefficients x r) of every feature
 wald <- function(md, L, df = md$df) {
-    vapply(seq_len(nrow(md$coef)), function(i) {
+    vapply(seq_len(nrow(md$coef)), \(i) {
         b <- drop(crossprod(L, md$coef[i, ]))
         if (anyNA(b)) {
             return(NA_real_)
@@ -18,7 +18,7 @@ wald <- function(md, L, df = md$df) {
 
 ## Storey q-values, Benjamini-Hochberg where pi0 cannot be estimated
 qv <- function(p) {
-    tryCatch(qvalue::qvalue(p), error = function(e) qvalue::qvalue(p, pi0 = 1))
+    tryCatch(qvalue::qvalue(p), error = \(e) qvalue::qvalue(p, pi0 = 1))
 }
 
 ## indicator columns of the coefficients i
@@ -120,7 +120,7 @@ test_that("compareResponses: the interaction is a Wald test of both fits", {
     ## (B1 - A1) - (B2 - A2), with independent errors
     d <- (m1$coef[, iB] - m1$coef[, iA]) - (m2$coef[, iB] - m2$coef[, iA])
     L <- sel(m1, iB) - sel(m1, iA)
-    p <- vapply(seq_len(nrow(d)), function(i) {
+    p <- vapply(seq_len(nrow(d)), \(i) {
         S <- crossprod(L, m1$vcov[i, , ] %*% L) + crossprod(L, m2$vcov[i, , ] %*% L)
         W <- drop(crossprod(d[i, ], solve(S, d[i, ])))
         stats::pf(W / 2, 2, min(m1$df[i], m2$df[i]), lower.tail = FALSE)

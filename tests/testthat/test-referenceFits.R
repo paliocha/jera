@@ -22,7 +22,7 @@ simLog <- function(n = 120, times = seq(0, 22, by = 2), nRep = 2) {
 
 ## Storey q-values, Benjamini-Hochberg where pi0 cannot be estimated
 qv <- function(p) {
-    tryCatch(qvalue::qvalue(p), error = function(e) qvalue::qvalue(p, pi0 = 1))
+    tryCatch(qvalue::qvalue(p), error = \(e) qvalue::qvalue(p, pi0 = 1))
 }
 
 ## Fourier basis of K harmonics, cosines first
@@ -95,7 +95,7 @@ test_that("Fourier fits: coefficients, covariances, tests and summaries", {
         ## registration: the shift of B onto A minimising the L2 distance,
         ## by a direct search; the package refines its grid search by a
         ## parabola, hence the looser tolerance
-        reg <- t(vapply(seq_len(nrow(y)), function(i) {
+        reg <- t(vapply(seq_len(nrow(y)), \(i) {
             d <- function(tau) {
                 fb <- drop(fourier(tg + tau, K) %*% cB[i, ])
                 mean((fA[i, ] - fb)^2)
@@ -208,7 +208,7 @@ test_that("periodic B-splines are invariant to a shift by one knot spacing", {
         cos(2 * pi * (t - ph) / 24) + 0.6 * pmax(0, sin(2 * pi * (t - ph) / 12))
     }
     ph <- stats::runif(n, 0, 24)
-    yA <- t(vapply(seq_len(n), function(i) f(times, ph[i]), numeric(12)))
+    yA <- t(vapply(seq_len(n), \(i) f(times, ph[i]), numeric(12)))
     yA <- yA + matrix(stats::rnorm(length(yA), 0, 0.2), n)
     ## B at time t is A at time t - 4
     yB <- yA[, (seq_along(times) - 3L) %% 12L + 1L]

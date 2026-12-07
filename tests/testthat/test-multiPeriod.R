@@ -9,7 +9,7 @@ simTwoPeriods <- function(n = 200L, nDiff = 40L, nFlat = 0L, days = 20, nRep = 2
     ph12 <- stats::runif(n, 0, 12.42)
     shift <- c(rep(3, nDiff), rep(0, n - nDiff))
     a <- c(rep(0.8, n - nFlat), rep(0, nFlat))
-    y <- t(vapply(seq_len(n), function(i) {
+    y <- t(vapply(seq_len(n), \(i) {
         p12 <- ph12[i] + shift[i] * (g == "B")
         5 + a[i] * cos(2 * pi * (tt - ph24[i]) / 24) +
             a[i] * cos(2 * pi * (tt - p12) / 12.42) + stats::rnorm(length(tt), 0, sd)

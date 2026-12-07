@@ -78,8 +78,8 @@ test_that("a known onset shift is recovered with calibrated intervals", {
     f <- function(t, ph) cos(w * (t - ph)) + 0.5 * cos(2 * w * (t - ph) + 1)
     ph <- runif(nf, 0, 24)
     y <- cbind(
-        sapply(tt, function(t) 2 * f(t, ph) + rnorm(nf, 0, 0.3)),
-        sapply(tt, function(t) 2 * f(t, ph + 3) + rnorm(nf, 0, 0.3))
+        sapply(tt, \(t) 2 * f(t, ph) + rnorm(nf, 0, 0.3)),
+        sapply(tt, \(t) 2 * f(t, ph + 3) + rnorm(nf, 0, 0.3))
     )
     se <- SummarizedExperiment::SummarizedExperiment(list(logexpr = y),
         colData = S4Vectors::DataFrame(

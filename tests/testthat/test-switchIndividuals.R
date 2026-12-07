@@ -61,7 +61,7 @@ test_that("switchIndividuals keeps its size, finds switch features and their sta
     post <- S4Vectors::metadata(sw)$posteriorOn
     expect_equal(dim(post), c(nrow(res), 24L))
     st <- s$state[, colnames(post)]
-    acc <- vapply(which(!null), function(j) mean((post[j, ] > 0.5) == st[j, ]), 1)
+    acc <- vapply(which(!null), \(j) mean((post[j, ] > 0.5) == st[j, ]), 1)
     expect_gt(mean(acc), 0.9)
     expect_true(all(sw$levelDiff[s$type == "level"] > 1))
     expect_true(all(sw$ampOn[s$type == "amp"] > sw$ampOff[s$type == "amp"]))

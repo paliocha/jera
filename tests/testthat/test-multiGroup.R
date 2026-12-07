@@ -98,8 +98,8 @@ test_that("comparePeriods with individuals tests between individuals", {
         cols <- expand.grid(t = tt, i = seq_len(2 * n))
         g <- factor(ifelse(cols$i <= n, "A", "B"))
         P <- ifelse(g == "A", 24, 24 + dP)
-        y <- t(vapply(seq_len(J), function(j) {
-            e <- unlist(lapply(seq_len(2 * n), function(i) {
+        y <- t(vapply(seq_len(J), \(j) {
+            e <- unlist(lapply(seq_len(2 * n), \(i) {
                 stats::arima.sim(list(ar = 0.8), length(tt), sd = 0.5)
             }))
             5 + cos(2 * pi * cols$t / P + stats::rnorm(2 * n, 0, 0.3)[cols$i]) + e
