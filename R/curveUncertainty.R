@@ -61,30 +61,9 @@ curveUncertainty <- function(
         P <- rep(b$period, each = 3)
         stats::setNames(P, paste0(c("peakA", "peakB", "shift"), "_", P))
     }
-    a <- (1 - level) / 2
-    signed <- function(v, est, sim, q) {
-        pkv <- sub("amp", "peak", v)
-        if (!grepl("^amp[AB]", v) || !pkv %in% names(circ)) {
-            return(q)
-        }
-        P <- circ[[pkv]]
-        ## signed amplitude (LimoRhyde2): a draw whose peak lies more than
-        ## a quarter period from the circular mean peak counts as negative,
-        ## so the interval reaches 0 when the phase is not determined
-        pk <- sim[[pkv]]
-        th <- 2 * pi * pk / P
-        mp <- atan2(
-            mean(sim[[v]] * sin(th), na.rm = TRUE),
-            mean(sim[[v]] * cos(th), na.rm = TRUE)
-        ) * P / (2 * pi)
-        far <- abs((pk - mp + P / 2) %% P - P / 2) > P / 4
-        stats::quantile(sim[[v]] * (1 - 2 * far), c(a, 1 - a),
-            names = FALSE, na.rm = TRUE
-        )
-    }
     .mcSummary(res, features, .curveEffects, circ, nsim, level, ngrid,
         BPPARAM,
-        ci = signed
+        ci = .signedInterval
     )
 }
 
@@ -95,11 +74,14 @@ curveUncertainty <- function(
 ## one row per curve pair) at the estimate and at the draws. Returns, for
 ## every column x, x, xSE, xLower and xUpper: percentile intervals of the
 ## deviations from the estimate, wrapped to half a period for the columns
-## named in circ (their periods). ci(x, est, sim, q) may replace the interval q of a column;
-## extra(est, sim) returns further named values per feature.
+## named in circ (their periods). ci(x, est, sim, q, circ, a), with the
+## lower tail probability a, may replace the interval q of a column;
+## extra(est, sim, ...) returns further named values per feature. funArgs
+## and extraArgs are lists of further arguments of fun and extra. fun, ci
+## and extra are top-level functions: they are sent to the workers, and a
+## function made in the caller would take the caller's frame with it.
 .mcSummary <- function(res, features, fun, circ, nsim, level, ngrid, BPPARAM,
-    ci = \(v, est, sim, q) q,
-    extra = \(est, sim) NULL) {
+    ci = NULL, extra = NULL, funArgs = list(), extraArgs = list()) {
     md <- S4Vectors::metadata(res)
     b <- md$basis
     if (is.logical(features)) features <- which(rep_len(features, nrow(res)) %in% TRUE)
@@ -118,45 +100,83 @@ curveUncertainty <- function(
             df = md$df[i]
         )
     })
-    rows <- BiocParallel::bplapply(items, \(it) {
-        cf <- matrix(it$cf, 1)
-        cf[, it$na] <- NA
-        est <- fun(
-            b, cf[, seq_len(K), drop = FALSE],
-            cf[, K + seq_len(K), drop = FALSE], ngrid
-        )
-        Z <- matrix(stats::rnorm(nsim * 2 * K), nsim)
-        if (isTRUE(is.finite(it$df))) {
-            Z <- Z * sqrt(it$df / stats::rchisq(nsim, it$df))
-        }
-        ## draw only the estimable groups (their block of V is finite)
-        ix <- !it$na
-        D <- matrix(NA_real_, nsim, 2 * K)
-        if (any(ix)) {
-            D[, ix] <- sweep(
-                Z[, ix, drop = FALSE] %*% chol(it$V[ix, ix, drop = FALSE]), 2,
-                it$cf[ix], "+"
-            )
-        }
-        sim <- fun(
-            b, D[, seq_len(K), drop = FALSE],
-            D[, K + seq_len(K), drop = FALSE], ngrid
-        )
-        out <- lapply(names(est), \(v) {
-            d <- sim[[v]] - est[[v]]
-            if (v %in% names(circ)) {
-                P <- circ[[v]]
-                d <- (d + P / 2) %% P - P / 2
-            }
-            q <- est[[v]] + stats::quantile(d, c(a, 1 - a), names = FALSE, na.rm = TRUE)
-            stats::setNames(
-                c(est[[v]], stats::sd(d, na.rm = TRUE), ci(v, est, sim, q)),
-                paste0(v, c("", "SE", "Lower", "Upper"))
-            )
-        })
-        unlist(c(out, list(extra(est, sim))))
-    }, BPPARAM = BPPARAM)
+    rows <- BiocParallel::bplapply(items, .mcDraw,
+        fun = fun, basis = b, K = K, nsim = nsim, ngrid = ngrid, a = a,
+        circ = circ, ci = ci, extra = extra, funArgs = funArgs,
+        extraArgs = extraArgs, BPPARAM = BPPARAM
+    )
     S4Vectors::DataFrame(do.call(rbind, rows),
         row.names = rownames(res)[features], check.names = FALSE
+    )
+}
+
+## The worker of .mcSummary() for one feature (an item: cf, V, na, df): the
+## summaries at the estimate and their intervals from nsim draws. A
+## top-level function, so that a worker is sent its items and the named
+## arguments, and not the calling frame with the whole fit.
+.mcDraw <- function(it, fun, basis, K, nsim, ngrid, a, circ, ci, extra,
+    funArgs, extraArgs) {
+    cf <- matrix(it$cf, 1)
+    cf[, it$na] <- NA
+    est <- do.call(fun, c(list(
+        basis, cf[, seq_len(K), drop = FALSE],
+        cf[, K + seq_len(K), drop = FALSE], ngrid
+    ), funArgs))
+    Z <- matrix(stats::rnorm(nsim * 2 * K), nsim)
+    if (isTRUE(is.finite(it$df))) {
+        Z <- Z * sqrt(it$df / stats::rchisq(nsim, it$df))
+    }
+    ## draw only the estimable groups (their block of V is finite)
+    ix <- !it$na
+    D <- matrix(NA_real_, nsim, 2 * K)
+    if (any(ix)) {
+        D[, ix] <- sweep(
+            Z[, ix, drop = FALSE] %*% chol(it$V[ix, ix, drop = FALSE]), 2,
+            it$cf[ix], "+"
+        )
+    }
+    sim <- do.call(fun, c(list(
+        basis, D[, seq_len(K), drop = FALSE],
+        D[, K + seq_len(K), drop = FALSE], ngrid
+    ), funArgs))
+    out <- lapply(names(est), \(v) {
+        d <- sim[[v]] - est[[v]]
+        if (v %in% names(circ)) {
+            P <- circ[[v]]
+            d <- (d + P / 2) %% P - P / 2
+        }
+        q <- est[[v]] + stats::quantile(d, c(a, 1 - a), names = FALSE, na.rm = TRUE)
+        if (!is.null(ci)) q <- ci(v, est, sim, q, circ, a)
+        stats::setNames(
+            c(est[[v]], stats::sd(d, na.rm = TRUE), q),
+            paste0(v, c("", "SE", "Lower", "Upper"))
+        )
+    })
+    unlist(c(out, if (!is.null(extra)) {
+        list(do.call(extra, c(list(est, sim), extraArgs)))
+    }))
+}
+
+## The interval of a signed amplitude, the `ci` of .mcSummary() in
+## curveUncertainty(): circ are the periods of the circular columns, a the
+## lower tail probability; other columns keep their interval q.
+.signedInterval <- function(v, est, sim, q, circ, a) {
+    pkv <- sub("amp", "peak", v)
+    if (!grepl("^amp[AB]", v) || !pkv %in% names(circ)) {
+        return(q)
+    }
+    P <- circ[[pkv]]
+    ## signed amplitude (LimoRhyde2): a draw whose peak lies more than
+    ## a quarter period from the circular mean peak counts as negative,
+    ## so the interval reaches 0 when the phase is not determined
+    pk <- sim[[pkv]]
+    th <- 2 * pi * pk / P
+    mp <- atan2(
+        mean(sim[[v]] * sin(th), na.rm = TRUE),
+        mean(sim[[v]] * cos(th), na.rm = TRUE)
+    ) * P / (2 * pi)
+    far <- abs((pk - mp + P / 2) %% P - P / 2) > P / 4
+    stats::quantile(sim[[v]] * (1 - 2 * far), c(a, 1 - a),
+        names = FALSE, na.rm = TRUE
     )
 }

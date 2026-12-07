@@ -95,26 +95,10 @@ curveTimes <- function(
     circ <- if (.periodic(b)) {
         stats::setNames(rep(b$period, 3 * length(events)), paste0(rep(events, each = 3), c("A", "B", "Shift")))
     }
-    ## shares of draws with an event in each group; sign p-value of the shift
-    extra <- function(est, sim) {
-        unlist(lapply(events, \(e) {
-            d <- sim[[paste0(e, "Shift")]]
-            d <- d[!is.na(d)]
-            p <- if (is.na(est[[paste0(e, "Shift")]]) || !length(d)) {
-                NA_real_
-            } else {
-                min(1, 2 * (1 + min(sum(d >= 0), sum(d <= 0))) / (length(d) + 1))
-            }
-            stats::setNames(
-                c(mean(!is.na(sim[[paste0(e, "A")]])), mean(!is.na(sim[[paste0(e, "B")]])), p),
-                paste0(e, c("APDef", "BPDef", "ShiftP"))
-            )
-        }))
-    }
-    out <- .mcSummary(res, features,
-        \(basis, cA, cB, ngrid) .curveTimes(basis, cA, cB, ngrid, frac, minRange, events),
-        circ, nsim, level, ngrid, BPPARAM,
-        extra = extra
+    out <- .mcSummary(res, features, .curveTimes, circ, nsim, level, ngrid,
+        BPPARAM,
+        extra = .eventShares, funArgs = list(frac, minRange, events),
+        extraArgs = list(events)
     )
     for (e in events) {
         out[[paste0(e, "ShiftQ")]] <- as.vector(.qvalue(out[[paste0(e, "ShiftP")]]))
@@ -193,4 +177,22 @@ curveTimes <- function(
             paste0(e, c("A", "B", "Shift"))
         )
     }), recursive = FALSE))
+}
+
+## The `extra` of .mcSummary() in curveTimes(): per event the shares of
+## draws with an event in each group and the sign p-value of the shift.
+.eventShares <- function(est, sim, events) {
+    unlist(lapply(events, \(e) {
+        d <- sim[[paste0(e, "Shift")]]
+        d <- d[!is.na(d)]
+        p <- if (is.na(est[[paste0(e, "Shift")]]) || !length(d)) {
+            NA_real_
+        } else {
+            min(1, 2 * (1 + min(sum(d >= 0), sum(d <= 0))) / (length(d) + 1))
+        }
+        stats::setNames(
+            c(mean(!is.na(sim[[paste0(e, "A")]])), mean(!is.na(sim[[paste0(e, "B")]])), p),
+            paste0(e, c("APDef", "BPDef", "ShiftP"))
+        )
+    }))
 }
