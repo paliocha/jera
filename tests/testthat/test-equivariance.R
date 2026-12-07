@@ -35,6 +35,82 @@ test_that("method test: results follow the features when they are reordered", {
     expect_equal(as.data.frame(r1), as.data.frame(r0)[o, ], tolerance = 1e-6)
 })
 
+test_that("method mash: results follow the features when they are reordered", {
+    set.seed(302)
+    se <- simulateCurves(150)
+    o <- sample(nrow(se))
+    r0 <- compareCurves(se)
+    r1 <- compareCurves(se[o, ])
+    expect_identical(rownames(r1), rownames(r0)[o])
+    r0 <- as.data.frame(r0)[o, ]
+    r1 <- as.data.frame(r1)
+    ## also qDiff: the null draws of its bound are those of the feature's
+    ## name, not of its position
+    expect_gt(sum(r0$qDiff < 0.25), 10L)
+    expect_equal(r1$qDiff, r0$qDiff, tolerance = 1e-6)
+    ## qSame is a running mean over the sorted probabilities: features
+    ## tied within rounding take each other's place in it, far above any
+    ## threshold (compared where it matters, as for the order of samples)
+    k <- which(r0$qSame < 0.25 | r1$qSame < 0.25)
+    expect_gt(length(k), 10L)
+    expect_equal(r1$qSame[k], r0$qSame[k], tolerance = 1e-6)
+    v <- setdiff(names(r0), "qSame")
+    expect_equal(r1[v], r0[v], tolerance = 1e-6)
+    ## the seeds of the streams: one per name, the same for the same name
+    s <- .nameSeeds(c("f1", "f2", "f10", "f1", ""))
+    expect_identical(s[1], s[4])
+    expect_identical(anyDuplicated(s[1:3]), 0L)
+    expect_identical(s[5], 0)
+    expect_true(all(s >= 0 & s < 2^31 - 1 & s == round(s)))
+})
+
+test_that("mash: the bound of the q-values follows the features on every path", {
+    ## a basis without harmonics takes the other path through the null
+    ## draws (no rotation to the frame of the shared curve)
+    set.seed(304)
+    se <- simulateCurves(150)
+    o <- sample(nrow(se))
+    b <- timeBasis("bspline", df = 4, period = 24)
+    r0 <- compareCurves(se, basis = b)
+    r1 <- compareCurves(se[o, ], basis = b)
+    expect_gt(sum(r0$qDiff < 0.25, na.rm = TRUE), 10L)
+    expect_equal(r1$qDiff, r0$qDiff[o], tolerance = 1e-6)
+    ## qInteraction of compareResponses(), two fits
+    e2 <- simulateCurves(150)
+    fc <- timeBasis("fourier", K = 1, period = 24)
+    ri <- function(i) {
+        compareResponses(
+            compareCurves(se[i, ], basis = fc), c("A", "B", "A", "B"),
+            res2 = compareCurves(e2[i, ], basis = fc), method = "mash"
+        )
+    }
+    i0 <- ri(seq_len(nrow(se)))
+    i1 <- ri(o)
+    expect_identical(rownames(i1), rownames(i0)[o])
+    expect_gt(sum(i0$qInteraction < 0.25, na.rm = TRUE), 10L)
+    expect_equal(i1$qInteraction, i0$qInteraction[o], tolerance = 1e-6)
+    ## the draws themselves: the same set for the same features, in any
+    ## order and next to any other features (three coordinates, as the
+    ## contrasts among three groups have more than two)
+    R <- 3L
+    J <- 40L
+    V <- array(apply(matrix(rnorm(J * R * R), J), 1, \(a) crossprod(matrix(a, R)) + diag(R)), c(R, R, J))
+    m <- list(
+        idx = seq_len(J), pi = c(0.6, 0.4),
+        U = array(c(matrix(0, R, R), diag(R)), c(R, R, 2L))
+    )
+    id <- paste0("g", seq_len(J))
+    d0 <- .nullDraws(m, V, 12, id = id)
+    p <- sample(J)
+    d1 <- .nullDraws(m, V[, , p], 12, id = id[p])
+    expect_equal(sort(d1$lfdr), sort(d0$lfdr), tolerance = 1e-12)
+    m$idx <- 1:10
+    d2 <- .nullDraws(m, V, 12, id = id)
+    m$idx <- match(id[1:10], id[p])
+    d3 <- .nullDraws(m, V[, , p], 12, id = id[p])
+    expect_equal(sort(d3$lfdr), sort(d2$lfdr), tolerance = 1e-12)
+})
+
 test_that("swapping the reference group mirrors the summaries and calls", {
     set.seed(303)
     se <- simulateCurves(200)

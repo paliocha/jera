@@ -53,19 +53,22 @@
 ## k V_j, where k inflates as .tInflate does a statistic with Wald value
 ## R F(R, df) at the quantile of |u|^2 (chi-square on R): the null
 ## distribution of what the mixture is given. 5 to 25 draws per feature
-## (1e5 per fit at most from 4000 features on), from a stream of their
-## own (.unifStream), so results are reproducible and R's random numbers
-## untouched. Returns the draws and the expected
+## (1e5 per fit at most from 4000 features on), each feature from the
+## stream of its name (id: the names of the features of V; .nameSeeds,
+## .unifStream), so results are reproducible, do not depend on the order of
+## the features, and R's random numbers are untouched. Without names the
+## streams are those of the positions. Returns the draws and the expected
 ## number of features each stands for (null weight / draws per feature).
 ## The zero-centred classes cannot fit "no change or a large change":
 ## with only large differences the lfdr of moderate statistics is too
 ## small and the running mean admits them (simulateCurves: FDR 0.088 at
 ## 0.05); the null draws need the null model N(0, V_j) only.
-.nullDraws <- function(m, V, df, nthreads = 1L) {
+.nullDraws <- function(m, V, df, nthreads = 1L, id = NULL) {
     J <- length(m$idx)
     if (!J || m$pi[1] <= 0) {
         return(NULL)
     }
+    id <- as.character(if (is.null(id)) m$idx else id[m$idx])
     V <- V[, , m$idx, drop = FALSE]
     if (length(df) > 1L) df <- df[m$idx]
     R <- dim(V)[1]
@@ -74,7 +77,9 @@
     r <- m$pi[on][-1] / m$pi[1]
     U <- m$U[, , on, drop = FALSE]
     nB <- min(25L, max(5L, ceiling(1e5 / J)))
-    u <- array(stats::qnorm(.unifStream(J * R * nB, 1)), c(J, R, nB))
+    ## per feature R * nB uniforms (coordinate fastest, then draw)
+    u <- vapply(.nameSeeds(id), \(s) .unifStream(R * nB, s), numeric(R * nB))
+    u <- array(stats::qnorm(t(u)), c(J, R, nB))
     lf <- vapply(seq_len(nB), \(b) {
         ub <- matrix(u[, , b], J)
         Zs <- matrix(0, J, R)
@@ -91,6 +96,21 @@
         1 / (1 + drop(exp(ll[, -1, drop = FALSE] - ll[, 1]) %*% r))
     }, numeric(J))
     list(lfdr = as.vector(lf), n = m$pi[1] / nB)
+}
+
+## Seeds of the features' streams of null draws, from their names: a
+## polynomial hash of the characters modulo 2^31 - 1. A feature then has
+## the same draws wherever it stands among the features. Two names with
+## the same hash share their draws, which does no harm.
+.nameSeeds <- function(id) {
+    code <- lapply(id, utf8ToInt)
+    n <- lengths(code)
+    h <- numeric(length(id))
+    for (k in seq_len(max(n, 0L))) {
+        i <- which(n >= k)
+        h[i] <- (h[i] * 31 + vapply(code[i], `[`, 0L, k)) %% 2147483647
+    }
+    h
 }
 
 ## Lower Cholesky factors of all features at once: V is R x R x J, the
@@ -291,7 +311,7 @@
         list(lfdr = l[o], n = cumsum(rep(vapply(nd, `[[`, 0, "n"), lengths(lapply(nd, `[[`, "lfdr")))[o]))
     }
     if (!rotate) {
-        m$null <- pool(list(.nullDraws(m, Vd, df, nthreads)))
+        m$null <- pool(list(.nullDraws(m, Vd, df, nthreads, rownames(Z))))
         return(m)
     }
     ## same or different, decided in the frame of each feature's
@@ -347,7 +367,10 @@
         at <- match(i, rows)
         lfdr <- mi$lfdr[at]
         mi$idx <- intersect(mi$idx, at)
-        list(lfdr = lfdr, draws = .nullDraws(mi, Vr[, , rows, drop = FALSE], if (length(df) > 1L) df[rows] else df, nthreads))
+        list(lfdr = lfdr, draws = .nullDraws(
+            mi, Vr[, , rows, drop = FALSE], if (length(df) > 1L) df[rows] else df,
+            nthreads, rownames(Z)[rows]
+        ))
     }
     for (i in list(which(rh), which(!rh))) {
         if (length(i) >= 50L) {

@@ -2,6 +2,16 @@
 
 * Initial Bioconductor submission.
 
+* `compareCurves(method = "mash")` and `compareResponses()`: `qDiff`,
+  `qDiffAny` and `qInteraction` no longer depend on the order of the
+  features. The null draws behind the bound of these q-values were dealt
+  to the features by position; each feature now has the draws of its
+  name. The values change slightly, about as much as reordering the
+  features changed them before: by up to 0.01 in the package's checks,
+  with 6 of 20,000 categories changed in a simulated set and the same
+  false discovery proportion. Results stay independent of R's random
+  number state (#36).
+
 * `compareCurves(method = "mash")`: `hoursDiff` is 0 for features that
   are not called different (categories other than change, gain and loss),
   as it already was with `method = "test"`. Before, such a feature could
