@@ -16,8 +16,13 @@ since lights on; also 3, 7, ..., 23, but at other clock times),
 best Arabidopsis hit \code{arabidopsis} and \code{description}.
 }
 \source{
-Created by \code{inst/scripts/make-melica.R} from nf-core/rnaseq
-(STAR-Salmon) output.
+Raw reads: European Nucleotide Archive, study PRJEB74024.
+Reads were aligned with STAR and quantified with Salmon by
+nf-core/rnaseq 3.28 against the \emph{Melica ciliata} genome of the
+Joint Genome Institute (JGI), gene annotation v1.1.
+\code{inst/scripts/make-melica.R} builds the object from the gene-level
+counts. The data are the maintainer's own and come with the package
+under its licence.
 }
 \usage{
 data(melica)
