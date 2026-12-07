@@ -967,7 +967,10 @@ compareCurves <- function(
         dep <- q$pivot[-seq_len(q$rank)]
         dep <- dep[dep > ncol(X) - ncol(Xb)]
         if (length(dep)) {
-            dropped <- .batchDropped(X, dep, ncol(Xb), batch, cd, K, G)
+            dropped <- .batchDropped(
+                X, dep, ncol(Xb), batch, cd, K, G,
+                isTRUE(basis$auto) && basis$type == "fourier"
+            )
             X <- X[, -dep, drop = FALSE]
         }
     }
@@ -991,8 +994,11 @@ compareCurves <- function(
 ## variable; a warning for a variable that is dropped whole, since the fit
 ## is then the same as without it (the choice of the harmonics counts the
 ## rank of the design and the replicate sets of the RUV step leave such a
-## variable out). Returns the table for metadata().
-.batchDropped <- function(X, dep, nb, batch, cd, K, G) {
+## variable out). The one exception is said in the warning: harmonics
+## chosen by K = "auto" (`auto`) and a variable that the curves span,
+## which may be free of the curves with fewer harmonics and so took part
+## in the choice. Returns the table for metadata().
+.batchDropped <- function(X, dep, nb, batch, cd, K, G, auto = FALSE) {
     p0 <- ncol(X) - nb
     ## the batch variable of every batch column (.batchCols)
     nv <- vapply(batch, \(v) {
@@ -1028,8 +1034,13 @@ compareCurves <- function(
     for (r in seq_len(nrow(out))) {
         if (out$dropped[r] == out$columns[r]) {
             warning(sprintf(
-                "batch '%s' cannot be estimated apart from %s and was dropped: the fit is the same as without it",
-                out$batch[r], out$confounded[r]
+                "batch '%s' cannot be estimated apart from %s and was dropped: %s",
+                out$batch[r], out$confounded[r],
+                if (auto && grepl("the curves", out$confounded[r], fixed = TRUE)) {
+                    "with this number of harmonics the fit is the same as without it, but the batch took part in the choice of that number (K = \"auto\")"
+                } else {
+                    "the fit is the same as without it"
+                }
             ), call. = FALSE)
         } else {
             message(sprintf(

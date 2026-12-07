@@ -107,6 +107,19 @@ test_that("K = 'auto': the share of features in which a harmonic varies", {
     ))
     expect_equal(S4Vectors::metadata(r1)$harmonics, hm, tolerance = 1e-12)
     expect_equal(r1$pDiff, res$pDiff, tolerance = 1e-12)
+    ## a covariate that the curves span with two harmonics but not with one
+    ## takes part in the choice: the warning says so
+    se$wave <- cos(4 * pi * se$time / 24)
+    expect_warning(
+        r2 <- compareCurves(se,
+            batch = "wave", engine = "limma", method = "test",
+            basis = timeBasis(K = "auto")
+        ),
+        "batch 'wave' cannot be estimated apart from the curves and was dropped: with this number of harmonics the fit is the same as without it, but the batch took part in the choice"
+    )
+    expect_identical(S4Vectors::metadata(r2)$harmonics$K, 2L)
+    expect_false(isTRUE(all.equal(S4Vectors::metadata(r2)$harmonics$share, hm$share)))
+    expect_equal(r2$pDiff, res$pDiff, tolerance = 1e-12)
     expect_identical(names(hm$share)[1], "K2")
     expect_identical(hm$K, as.integer(sum(cumprod(share >= 0.05)) + 1L))
     expect_identical(hm$K, 2L)

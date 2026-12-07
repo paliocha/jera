@@ -12,7 +12,10 @@
   batch columns that are dropped no longer count; before, a batch that
   was dropped whole could still change the number of harmonics. Such a
   batch also takes no part in the replicate sets of the `ruv` step any
-  more. Other results do not change (#62).
+  more. One case is left, and the warning says so: a batch that the
+  curves span at the chosen number of harmonics may be free of them with
+  fewer, and then takes part in the choice. Other results do not change
+  (#62).
 
 * `compareCurves(method = "mash")` and `compareResponses()`: `qDiff`,
   `qDiffAny` and `qInteraction` no longer depend on the order of the
