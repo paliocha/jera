@@ -761,7 +761,12 @@ compareCurves <- function(
     attr(X, "batchDropped") <- NULL
     keep <- .ccFilter(d$y, X, g, filter, engine)
     y <- d$y[keep, , drop = FALSE]
-    W <- .ccRuv(y, X, tt, g, cd, batch, ruv, method, engine, rd$repeated)
+    ## a batch that was dropped whole takes no part in the replicate sets
+    whole <- batchDropped$batch[batchDropped$dropped == batchDropped$columns]
+    W <- .ccRuv(
+        y, X, tt, g, cd, setdiff(batch, whole), ruv, method, engine,
+        rd$repeated
+    )
     X <- cbind(X, W)
     cn <- .ccContrasts(X, K, G)
     iA <- cn$iA
@@ -984,7 +989,9 @@ compareCurves <- function(
 ## its columns are dropped and which part of the design spans them (the
 ## group levels, the curves, or other batch columns). A message per
 ## variable; a warning for a variable that is dropped whole, since the fit
-## is then the same as without it. Returns the table for metadata().
+## is then the same as without it (the choice of the harmonics counts the
+## rank of the design and the replicate sets of the RUV step leave such a
+## variable out). Returns the table for metadata().
 .batchDropped <- function(X, dep, nb, batch, cd, K, G) {
     p0 <- ncol(X) - nb
     ## the batch variable of every batch column (.batchCols)
@@ -996,9 +1003,13 @@ compareCurves <- function(
     ## the other columns before the batch are the curves
     level <- c(2L, if (G > 2L) 2L + 2L * K + (seq_len(G - 2L) - 1L) * (K + 1L) + 1L)
     curve <- setdiff(seq_len(p0)[-1L], level)
-    co <- abs(qr.coef(qr(X[, -dep, drop = FALSE]), X[, dep, drop = FALSE])) > 1e-8
-    co[is.na(co)] <- FALSE
+    ## which kept columns a dropped one is made of: the coefficients on the
+    ## scale of unit columns, so that the unit of a covariate plays no part
     kept <- seq_len(ncol(X))[-dep]
+    len <- sqrt(colSums(X^2))
+    co <- abs(qr.coef(qr(X[, kept, drop = FALSE]), X[, dep, drop = FALSE])) *
+        outer(len[kept], len[dep], "/") > 1e-8
+    co[is.na(co)] <- FALSE
     out <- do.call(rbind, lapply(unique(owner[dep - p0]), \(v) {
         i <- owner[dep - p0] == v
         on <- kept[rowSums(co[, i, drop = FALSE]) > 0]

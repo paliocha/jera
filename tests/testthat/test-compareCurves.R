@@ -565,6 +565,23 @@ test_that("confounded batch columns are reported, a crossed batch is silent", {
         "batch 'z' cannot be estimated apart from the group levels and batch 'x' and was dropped"
     )
     expect_identical(S4Vectors::metadata(r4)$batchDropped$confounded, "the group levels and batch 'x'")
+    ## the unit of a covariate plays no part in what is named
+    se$tiny <- 1e-9 * as.numeric(se$group == levels(factor(se$group))[2])
+    expect_warning(
+        compareCurves(se, batch = "tiny", method = "test"),
+        "batch 'tiny' cannot be estimated apart from the group levels and was dropped"
+    )
+    ## a factor that a covariate spans is dropped whole and does not split
+    ## the replicate sets of the RUV step either
+    se$half <- ave(seq_len(ncol(se)), se$time, se$group, FUN = seq_along) - 1
+    se$lane <- factor(se$half)
+    r5 <- compareCurves(se, batch = "half", method = "test", ruv = 1)
+    expect_warning(
+        r6 <- compareCurves(se, batch = c("half", "lane"), method = "test", ruv = 1),
+        "batch 'lane' cannot be estimated apart from batch 'half' and was dropped"
+    )
+    expect_identical(ncol(S4Vectors::metadata(r5)$ruv$W), 1L)
+    expect_identical(r6$pDiff, r5$pDiff)
     ## one batch per sampling time: the columns that the curves span go
     se$harvest <- paste0("h", se$time)
     expect_message(

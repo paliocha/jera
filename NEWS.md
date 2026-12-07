@@ -10,8 +10,9 @@
   the same table. With `timeBasis(K = "auto")` the choice of the harmonics
   now takes its degrees of freedom from the rank of the design, so that
   batch columns that are dropped no longer count; before, a batch that
-  was dropped whole could still change the number of harmonics. Other
-  results do not change (#62).
+  was dropped whole could still change the number of harmonics. Such a
+  batch also takes no part in the replicate sets of the `ruv` step any
+  more. Other results do not change (#62).
 
 * `compareCurves(method = "mash")` and `compareResponses()`: `qDiff`,
   `qDiffAny` and `qInteraction` no longer depend on the order of the
