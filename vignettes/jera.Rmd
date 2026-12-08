@@ -387,12 +387,36 @@ at all in one group counts as not expressed there, so a rhythm in the
 other group is called `loss` or `gain`. With a small panel of genes use
 `method = "test"`; `"mash"` learns its prior from many genes.
 
+The log counts of 20 simulated genes stand in for a panel here, with two
+values missing.
+
 ```{r limma}
 lse <- se[1:20, ]
-SummarizedExperiment::assay(lse) <- log2(SummarizedExperiment::assay(lse) + 1)
-lres <- compareCurves(lse, engine = "limma")
+y <- log2(SummarizedExperiment::assay(lse) + 1)
+y[1, 1:2] <- NA
+SummarizedExperiment::assay(lse) <- y
+lres <- compareCurves(lse, engine = "limma", method = "test")
 table(truth[1:20], call = lres$category)
 ```
+
+The tests are F-tests on the moderated variance of each gene. Under normal
+errors the statistic has an F distribution whose degrees of freedom are
+the residual ones of the model plus those of the prior (Smyth 2004,
+doi:10.2202/1544-6115.1027), so the test does not rest on a large number
+of samples.
+
+```{r limmaDf}
+lmd <- S4Vectors::metadata(lres)
+lmd$dfResidual
+range(lmd$df)
+```
+
+The model leaves `r lmd$dfResidual[["model"]]` residual degrees of freedom,
+and the prior adds about `r round(max(lmd$df)) - lmd$dfResidual[["model"]]`.
+The prior is estimated from the genes of the panel. With 20 genes this
+estimate is uncertain, and when the genes differ much in their variances
+it adds little: the tests then rest on the residual degrees of freedom
+alone. `compareCurves()` warns when these are fewer than 5.
 
 # Choosing a basis
 
