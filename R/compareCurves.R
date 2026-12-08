@@ -386,7 +386,12 @@
 #'     groups or the curves already span cannot be estimated and are
 #'     dropped, with a
 #'     message that names what they are confounded with, and a warning
-#'     when a whole variable goes (`metadata()$batchDropped`).
+#'     when a whole variable goes (`metadata()$batchDropped`). A batch
+#'     that is partly confounded with the groups stays in the model but
+#'     costs precision: `metadata()$batchInflation` holds the factor by
+#'     which the batch term multiplies the variance of the difference
+#'     between the groups (the pair of the contrast), with a message
+#'     from 2.
 #'     Without `individual`, every column is taken to come from a
 #'     different individual (a cross-sectional design).
 #' @param individual Optional `colData` column identifying the individual
@@ -550,7 +555,19 @@
 #'     and the design matrix (`design`), with the batch columns that
 #'     were dropped as confounded (`batchDropped`: per variable the number
 #'     of columns, how many were dropped and what spans them; `NULL` if
-#'     none). With `individual`: the individual
+#'     none), the factor by which the batch term multiplies the variance
+#'     of the difference between the groups in `level` and in the `curve`
+#'     (`batchInflation`: a generalised variance inflation factor of the
+#'     design after Fox and Monette 1992, 1 for a batch that is balanced
+#'     over groups and times; `NULL` without batch columns), and the
+#'     residual degrees of freedom of the design (`dfResidual`: `model`,
+#'     the samples minus the coefficients, and per group those from
+#'     replicates alone, the samples minus the distinct combinations of
+#'     time and batch, where times a period apart are the same time for a
+#'     periodic basis; Churchill 2002). A group without replicates gives
+#'     a message, since its residual variation is lack of fit as much as
+#'     biological variation, and fewer than 5 for the model a warning;
+#'     neither with repeated individuals. With `individual`: the individual
 #'     per column (`individual`), `random` (the shared shape `Sigma0`, per
 #'     feature `tau2`, the noise variance `s2`, the degrees of freedom of
 #'     the two strata `nuS` and `nuTau`, the prior degrees of freedom `d0`,
@@ -596,6 +613,12 @@
 #'     differential gene expression with a semiparametric hierarchical
 #'     mixture method. Biostatistics 5:155-176.
 #'     doi:10.1093/biostatistics/5.2.155
+#'
+#'     Churchill GA (2002). Fundamentals of experimental design for cDNA
+#'     microarrays. Nat Genet 32:490-495. doi:10.1038/ng1031
+#'
+#'     Fox J, Monette G (1992). Generalized collinearity diagnostics. J Am
+#'     Stat Assoc 87:178-183. doi:10.1080/01621459.1992.10475190
 #'
 #'     Ananthasubramaniam B (2026). Different, same, or arrhythmic: an
 #'     empirically informed benchmark of differential rhythmicity
@@ -767,6 +790,10 @@ compareCurves <- function(
         y, X, tt, g, cd, setdiff(batch, whole), ruv, method, engine,
         rd$repeated
     )
+    info <- .designReport(
+        X, ncol(W), B, g, cd, setdiff(batch, whole), rd$repeated
+    )
+    info$batchDropped <- batchDropped
     X <- cbind(X, W)
     cn <- .ccContrasts(X, K, G)
     iA <- cn$iA
@@ -803,7 +830,7 @@ compareCurves <- function(
     .ccAssemble(
         se, res, eff, fit, f$random, keep, basis, tt, g, id, X, W, b$harmonics,
         d$contrast, cn$gcols, rd$gr, method, engine, band, ampCutoff,
-        individualEffect, prevalence, batchDropped
+        individualEffect, prevalence, info
     )
 }
 
@@ -1083,6 +1110,75 @@ compareCurves <- function(
     keep
 }
 
+## What the design X (before the RUV factors, of which there are nW) says
+## about the comparison, for metadata() and as messages.
+## batchInflation: the factor by which the batch columns multiply the
+## variance of the difference in level and in the curves of the pair: the
+## ratio of the determinants of the contrast's covariance with and without
+## the batch columns, to the power 1/q for q coefficients (a generalised
+## variance inflation factor, Fox & Monette 1992; least squares with unit
+## weights, so a statement on the design, not on a feature). 1 for a batch
+## that is balanced over groups and times; a message from 2.
+## dfResidual: the residual degrees of freedom of the model (samples minus
+## coefficients) and per group those from replicates alone (samples minus
+## distinct combinations of basis row and batch level; Churchill 2002).
+## Without replicates the residual variation is lack of fit as much as
+## biological variation (a message); fewer than 5 for the model is a
+## warning. Neither with repeated individuals, where the individuals are
+## the replicates.
+.designReport <- function(X, nW, B, g, cd, batch, repeated) {
+    K <- ncol(B)
+    b <- grep("^batch", colnames(X))
+    inflation <- NULL
+    if (length(b)) {
+        ## batch columns of unit length: the unit of a covariate plays no
+        ## part in the variance of the other coefficients
+        Xb <- X[, b, drop = FALSE]
+        Xs <- X
+        Xs[, b] <- sweep(Xb, 2, sqrt(colSums(Xb^2)), "/")
+        i <- seq_len(2L + 2L * K)
+        V1 <- solve(crossprod(Xs))[i, i]
+        V0 <- solve(crossprod(X[, -b, drop = FALSE]))[i, i]
+        L <- rbind(0, 0, -diag(K), diag(K))
+        gv <- function(V) det(crossprod(L, V %*% L))
+        inflation <- c(
+            level = V1[2, 2] / V0[2, 2], curve = (gv(V1) / gv(V0))^(1 / K)
+        )
+        for (n in names(inflation)[inflation >= 2]) {
+            message(sprintf(
+                "with the batch term the variance of the difference in %s between the groups is %.1f times that without it (metadata()$batchInflation)",
+                c(level = "level", curve = "the curves")[[n]], inflation[[n]]
+            ))
+        }
+    }
+    fac <- batch[!vapply(batch, \(v) is.numeric(cd[[v]]), NA)]
+    cell <- do.call(paste, c(
+        as.data.frame(round(B, 8)), lapply(fac, \(v) cd[[v]])
+    ))
+    df <- c(
+        model = nrow(X) - ncol(X) - nW,
+        vapply(split(cell, g), \(x) length(x) - length(unique(x)), 0L)
+    )
+    if (!repeated) {
+        none <- names(df)[-1L][df[-1L] == 0L]
+        if (length(none)) {
+            message(sprintf(
+                "no replicates in group%s %s (one sample per time%s): the residual variation is lack of fit of the curves as much as biological variation",
+                if (length(none) > 1L) "s" else "",
+                paste0("'", none, "'", collapse = ", "),
+                if (length(fac)) " and batch" else ""
+            ))
+        }
+        if (df[["model"]] < 5L) {
+            warning(sprintf(
+                "only %d residual degrees of freedom: the conclusions rest on few samples beyond those the curves use up (metadata()$dfResidual)",
+                df[["model"]]
+            ), call. = FALSE)
+        }
+    }
+    list(batchInflation = inflation, dfResidual = df)
+}
+
 ## The RUV factors, with their attributes. With repeated individuals the
 ## replicates of a time and group are the individuals, and the factors of
 ## their differences are the individuals themselves, which the random
@@ -1267,7 +1363,7 @@ compareCurves <- function(
 ## The DataFrame with a row per feature of `se` and its metadata.
 .ccAssemble <- function(se, res, eff, fit, random, keep, basis, tt, g, id, X, W,
     harmonics, contrast, gcols, gr, method, engine, band,
-    ampCutoff, individualEffect, prevalence, batchDropped = NULL) {
+    ampCutoff, individualEffect, prevalence, info = NULL) {
     outliers <- .outlierLibraries(fit, X)
     outlierIndividuals <- NULL
     if (!is.null(random$tau2)) {
@@ -1310,7 +1406,8 @@ compareCurves <- function(
             clusters = attr(W, "clusters"), overlap = attr(W, "overlap")
         ),
         harmonics = harmonics, outliers = outliers, design = X,
-        batchDropped = batchDropped,
+        batchDropped = info$batchDropped,
+        batchInflation = info$batchInflation, dfResidual = info$dfResidual,
         contrast = contrast, gcols = gcols, band = band, ampCutoff = ampCutoff,
         bandSelect = attr(res, "bandSelect"), timeDiff = attr(res, "timeDiff"),
         df = fit$df[i], individual = id, random = random,

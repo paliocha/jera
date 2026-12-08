@@ -604,6 +604,60 @@ test_that("confounded batch columns are reported, a crossed batch is silent", {
     expect_true("batchp2" %in% colnames(S4Vectors::metadata(r3)$design))
 })
 
+test_that("the design report: variance inflation by batch, residual degrees of freedom", {
+    set.seed(18)
+    se <- simulateCurves(100, nRep = 2)
+    md <- \(r) S4Vectors::metadata(r)
+    ## no batch: no inflation; 12 times over two days are 6 times of day,
+    ## four samples each per group
+    m0 <- md(compareCurves(se, method = "test"))
+    expect_null(m0$batchInflation)
+    expect_identical(m0$dfResidual, c(model = 48L - 6L, A = 24L - 6L, B = 24L - 6L))
+    ## a balanced batch costs nothing and splits the replicate sets
+    se$prep <- rep_len(c("p1", "p2", "p2", "p1"), ncol(se))
+    m1 <- md(compareCurves(se, batch = "prep", method = "test"))
+    expect_equal(m1$batchInflation, c(level = 1, curve = 1), tolerance = 1e-10)
+    expect_identical(m1$dfResidual, c(model = 41L, A = 12L, B = 12L))
+    ## a batch that is nearly the group: estimable, at a price in the level
+    se$part <- ifelse(se$group == "B", "b2", "b1")
+    se$part[c(1, 2, ncol(se))] <- c("b2", "b2", "b1")
+    expect_message(
+        m2 <- md(compareCurves(se, batch = "part", method = "test")),
+        "with the batch term the variance of the difference in level between the groups is 4.9 times that without it"
+    )
+    expect_null(m2$batchDropped)
+    ## the same from the design, coefficient by coefficient
+    X <- m2$design
+    V1 <- solve(crossprod(X))
+    V0 <- solve(crossprod(X[, colnames(X) != "batchb2"]))
+    d <- rbind(0, -diag(2), diag(2))
+    gv <- \(V) det(t(d) %*% V[1:5 + 1, 1:5 + 1] %*% d)
+    expect_equal(m2$batchInflation[["level"]], V1[2, 2] / V0[2, 2], tolerance = 1e-10)
+    expect_equal(m2$batchInflation[["curve"]], sqrt(gv(V1) / gv(V0)), tolerance = 1e-10)
+    expect_gt(m2$batchInflation[["level"]], 4)
+    expect_lt(m2$batchInflation[["curve"]], 1.2)
+    ## the unit of a covariate plays no part
+    se$x <- rnorm(ncol(se)) + (se$group == "B")
+    se$xs <- 1e-6 * se$x
+    expect_equal(
+        md(compareCurves(se, batch = "xs", method = "test"))$batchInflation,
+        md(compareCurves(se, batch = "x", method = "test"))$batchInflation,
+        tolerance = 1e-8
+    )
+    ## one sample per time of day: no replicates, and with two harmonics few
+    ## degrees of freedom
+    s1 <- se[, se$time < 24 & !duplicated(paste(se$time, se$group))]
+    expect_message(
+        m3 <- md(compareCurves(s1, method = "test")),
+        "no replicates in groups 'A', 'B' \\(one sample per time\\)"
+    )
+    expect_identical(m3$dfResidual, c(model = 6L, A = 0L, B = 0L))
+    expect_warning(
+        suppressMessages(compareCurves(s1, method = "test", basis = timeBasis(K = 2))),
+        "only 2 residual degrees of freedom"
+    )
+})
+
 test_that("numeric batch covariates are fitted centred, next to factors", {
     set.seed(19)
     se <- simulateCurves(300, nRep = 3)
