@@ -400,11 +400,14 @@ table(truth[1:20], call = lres$category)
 ```
 
 The tests are F-tests on the moderated variance of each gene. Under normal
-errors and the null hypothesis the statistic has an F distribution. Its
-numerator degrees of freedom are the number of coefficients tested, and
-its denominator degrees of freedom are the residual ones of the gene plus
-those of the prior (Smyth 2004, doi:10.2202/1544-6115.1027). The test
-therefore does not rest on a large number of samples.
+errors and the null hypothesis the statistic is referred to an F
+distribution. Its numerator degrees of freedom are the number of
+coefficients tested, and its denominator degrees of freedom are the
+residual ones of the gene plus those of the prior (Smyth 2004,
+doi:10.2202/1544-6115.1027). The test therefore does not rest on a large
+number of samples. The distribution would be exact if the prior and the
+variance factor of each group were known. Both are estimated from the
+panel, so it is approximate.
 
 ```{r limmaDf}
 lmd <- S4Vectors::metadata(lres)
