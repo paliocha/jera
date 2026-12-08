@@ -346,6 +346,14 @@ test_that("a gene with zero counts in one group does not break any method", {
     for (m in c("test", "mash")) {
         res <- compareCurves(se, method = m)
         expect_equal(nrow(res), 200L)
+        ## no curve in group B, so no equivalence test that involves it
+        expect_true(is.na(res$ampB[1]))
+        expect_true(is.na(res$qFlatB[1]))
+        expect_false(is.na(res$qFlatA[1]))
+        if (m == "test") {
+            expect_true(is.na(res$pEquiv[1]) && is.na(res$qSame[1]))
+            expect_false(anyNA(res$pEquiv[!is.na(res$ampB)]))
+        }
     }
     expect_true(all(is.na(res$pSame) | (res$pSame >= 0 & res$pSame <= 1)))
 })

@@ -70,7 +70,9 @@
 #' A group without expression has no estimable curve, so a difference is
 #' undefined: a feature time-varying in the other group, with a different
 #' expression level (Storey q-value of the group effect below
-#' `compareFDR`), is then `loss` (or `gain`), for both methods.
+#' `compareFDR`), is then `loss` (or `gain`), for both methods. The
+#' equivalence tests are not defined for it either: `pEquiv`, `qSame` and
+#' the `qFlatA` or `qFlatB` of that group are `NA`.
 #' As in Pelikan et al., `same` means no change was detected. Evidence that the curves are the same comes from an
 #' equivalence test of H0: the L2 norm of the change curve is at least
 #' `ampCutoff / sqrt(2)` (that of a cosine of amplitude `ampCutoff`),
@@ -821,14 +823,15 @@ compareCurves <- function(
     )
     fit <- f$fit
     fitT <- f$fitT
-    eff <- .curveEffects(
-        basis, .estimable(fit$coef, fit$vcov, iA),
-        .estimable(fit$coef, fit$vcov, iB), ngrid
-    )
-    ## evidence of absence of a group's rhythm, for gain and loss
-    qFlat <- lapply(list(A = iA, B = iB), \(i) {
-        .qvalue(.flatP(fitT, basis, i, ampCutoff, nthreads))
-    })
+    cf <- lapply(list(A = iA, B = iB), \(i) .estimable(fit$coef, fit$vcov, i))
+    eff <- .curveEffects(basis, cf$A, cf$B, ngrid)
+    ## evidence of absence of a group's rhythm, for gain and loss; none for
+    ## a group whose curve is not estimable (no counts)
+    qFlat <- Map(\(i, cf) {
+        .flatP(fitT, basis, i, ampCutoff, nthreads) |>
+            replace(is.na(cf[, 1]), NA_real_) |>
+            .qvalue()
+    }, list(A = iA, B = iB), cf)
     ## the Wald tests that both methods use, and the shares they imply
     p <- lapply(cn$L, fit$test)
     prevalence <- .prevalence(p[c("rhythm", "A", "B", "diff")])
@@ -1334,10 +1337,13 @@ compareCurves <- function(
     r <- .byTest(fit, p, L, eff, rhythmFDR, compareFDR, ampCutoff, qFlat,
         ## negligible change: L2 norm below that of a cosine of amplitude
         ## ampCutoff
+        ## not where the curve of a group is not estimable (no counts):
+        ## its nominal variance is huge, and the probability of a norm as
+        ## small as the observed one says nothing about equivalence
         pEquiv = .equivP(
             dc$Z, aperm(dc$Vz, c(2, 3, 1)), ampCutoff^2 / 2,
             nthreads
-        )
+        ) |> replace(is.na(eff$ampA) | is.na(eff$ampB), NA_real_)
     )
     ## when the curves differ: the time over which the simultaneous band
     ## of the change curve excludes [-ampCutoff, ampCutoff]

@@ -53,6 +53,15 @@
   from these p-values move, a few of them across 0.05. Categories do not
   change (#40).
 
+* `compareCurves()`: a feature without counts in one group has no
+  equivalence p-value any more: `pEquiv`, `qSame` and the `qFlatA` or
+  `qFlatB` of that group are `NA`, as its amplitude already was. The
+  curve of such a group is not estimable, and its nominal variance is so
+  large that Imhof's integral failed without notice and returned 0.5;
+  the exact value is close to 0 and says nothing about equivalence. The
+  q-values of the other features change a little, since the family is
+  smaller. Categories do not change (#40).
+
 * `compareCurves(method = "mash")` and `compareResponses()`: `qDiff`,
   `qDiffAny` and `qInteraction` no longer depend on the order of the
   features. The null draws behind the bound of these q-values were dealt

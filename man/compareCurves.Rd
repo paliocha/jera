@@ -335,7 +335,9 @@ least \code{ampCutoff / sqrt(2)}, is reported as Storey q-values
 A group without expression has no estimable curve, so a difference is
 undefined: a feature time-varying in the other group, with a different
 expression level (Storey q-value of the group effect below
-\code{compareFDR}), is then \code{loss} (or \code{gain}), for both methods.
+\code{compareFDR}), is then \code{loss} (or \code{gain}), for both methods. The
+equivalence tests are not defined for it either: \code{pEquiv}, \code{qSame} and
+the \code{qFlatA} or \code{qFlatB} of that group are \code{NA}.
 As in Pelikan et al., \code{same} means no change was detected. Evidence that the curves are the same comes from an
 equivalence test of H0: the L2 norm of the change curve is at least
 \code{ampCutoff / sqrt(2)} (that of a cosine of amplitude \code{ampCutoff}),
