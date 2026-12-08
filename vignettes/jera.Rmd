@@ -496,9 +496,10 @@ belong to one curve. Calling rhythms in each group and comparing the
 calls confounds a missed rhythm with a lost one (Pelikan et al. 2022).
 
 The basis decides which curves can be fitted. For periodic designs it is
-a Fourier series with few harmonics, because its coefficients are
-amplitudes and phases, and a shift in time is a rotation of them. Splines
-serve time courses that do not repeat. The basis is not penalised, so
+a Fourier series with few harmonics. Each harmonic has a pair of
+coefficients, for its cosine and its sine, which encodes an amplitude and
+a phase, and a shift in time is a rotation of each pair. Splines serve
+time courses that do not repeat. The basis is not penalised, so
 with few sampling times its dimension is the smoothing choice.
 `K = "auto"` therefore adds a harmonic only when a share of the features
 varies in it.
@@ -508,10 +509,11 @@ varies in it.
 The count model is not rewritten. edgeR, DESeq2 or limma fit the
 coefficients and moderate the variances, and jēra works on the
 coefficients and their covariance. It departs from their defaults in one
-point. Every group has its own level of dispersion
-(`groupVariance = TRUE`), because a dispersion pooled over groups gives
-too many calls between noisy groups and too few between quiet ones (You
-et al. 2023, doi:10.1186/s13059-023-02949-2).
+point. With edgeR and limma every group has its own level of noise
+(`groupVariance = TRUE`), a dispersion with edgeR and a variance factor
+with limma, because a level pooled over groups gives too many calls
+between noisy groups and too few between quiet ones (You et al. 2023,
+doi:10.1186/s13059-023-02949-2). With DESeq2 the argument has no effect.
 
 ## Two routes to a call
 
@@ -525,8 +527,12 @@ interchangeable (Stephens 2017, doi:10.1093/biostatistics/kxw041).
 
 The category `same` only says that no change was detected. Evidence
 that two curves are the same, or that a curve is flat, is a separate
-statement. It comes from equivalence tests against `ampCutoff`, reported
-as `qSame`, `qFlatA` and `qFlatB`.
+statement. With `method = "test"`, `qSame` comes from an equivalence test
+of the two curves against `ampCutoff`. With `method = "mash"` it is the
+posterior counterpart, from the probability of the class without a
+difference, and does not refer to `ampCutoff`. `qFlatA` and `qFlatB`
+come from equivalence tests of one curve against `ampCutoff` with both
+methods.
 
 ## Repeated individuals
 
@@ -555,7 +561,7 @@ knitr::kable(data.frame(
         "Test the change curve as one function",
         "Fourier basis with few harmonics",
         "Fit by edgeR, DESeq2 or limma",
-        "A dispersion level per group",
+        "A noise level per group (edgeR, limma)",
         "Tests and mash side by side",
         "Equivalence tests for \"the same\" and \"flat\"",
         "Bioconductor classes in and out"
@@ -564,14 +570,14 @@ knitr::kable(data.frame(
         "Tests per time point; comparing rhythm calls",
         "A penalised basis for all designs",
         "A count model of its own",
-        "One pooled dispersion",
+        "One pooled level",
         "One route only",
         "No significant difference",
         "Classes of the package"
     ),
     Reason = c(
         "One curve, one test; a missed rhythm is not a lost one",
-        "Coefficients are amplitudes and phases; few sampling times",
+        "Coefficients encode amplitudes and phases; few sampling times",
         "Established moderation; less code to trust",
         "Groups differ in noise",
         "Frequentist and posterior statements serve different needs",
@@ -624,8 +630,9 @@ share of the run time, so nothing was gained end to end.
 - A replacement of the mixture solver (mixsqp). It would re-implement a
 dependency without reproducing its results.
 - An OpenMP loop over R's numerical integrator for the equivalence
-p-values. It calls R from threads. A series that calls nothing of R
-took the place of the integral.
+p-values. It calls R from threads. A series that calls nothing of R now
+runs in the threads, and the integral remains, outside them, for the
+features on which the series gives up.
 - Iterative and sampled searches for the scale in `curveShift()`, before
 the exact one.
 
