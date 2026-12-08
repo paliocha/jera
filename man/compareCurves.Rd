@@ -242,9 +242,10 @@ design after Fox and Monette 1992, 1 for a batch that is balanced
 over groups and times; \code{NULL} without batch columns), and the
 residual degrees of freedom of the design (\code{dfResidual}: \code{model},
 the samples minus the coefficients, and per group those from
-replicates alone, the samples minus the distinct combinations of
-time and batch, where times a period apart are the same time for a
-periodic basis; Churchill 2002). A group without replicates gives
+replicates alone, the samples minus the distinct rows of the
+design, that is combinations of time, batch and trend, where times
+a period apart are the same time for a periodic basis without
+\code{trend}; Churchill 2002). A group without replicates gives
 a message, since its residual variation is lack of fit as much as
 biological variation, and fewer than 5 for the model a warning;
 neither with repeated individuals. With \code{individual}: the individual

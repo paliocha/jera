@@ -644,6 +644,26 @@ test_that("the design report: variance inflation by batch, residual degrees of f
         md(compareCurves(se, batch = "x", method = "test"))$batchInflation,
         tolerance = 1e-8
     )
+    ## a covariate with its own value per sample leaves no replicates, and a
+    ## trend tells apart the samples that are a period apart
+    expect_message(
+        m4 <- md(compareCurves(se, batch = "x", method = "test")),
+        "no replicates in groups 'A', 'B' \\(one sample per time and value of the batch or trend\\)"
+    )
+    expect_identical(m4$dfResidual, c(model = 41L, A = 0L, B = 0L))
+    m5 <- md(compareCurves(se, method = "test", trend = TRUE))
+    expect_identical(m5$dfResidual, c(model = 40L, A = 12L, B = 12L))
+    ## the unit of the time plays no part either (a trend in milliseconds)
+    ms <- se
+    ms$time <- se$time * 3.6e6
+    expect_equal(
+        md(compareCurves(ms,
+            batch = "part", method = "test", trend = TRUE,
+            basis = timeBasis(period = 24 * 3.6e6)
+        ))$batchInflation,
+        md(compareCurves(se, batch = "part", method = "test", trend = TRUE))$batchInflation,
+        tolerance = 1e-6
+    )
     ## one sample per time of day: no replicates, and with two harmonics few
     ## degrees of freedom
     s1 <- se[, se$time < 24 & !duplicated(paste(se$time, se$group))]

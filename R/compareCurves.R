@@ -562,9 +562,10 @@
 #'     over groups and times; `NULL` without batch columns), and the
 #'     residual degrees of freedom of the design (`dfResidual`: `model`,
 #'     the samples minus the coefficients, and per group those from
-#'     replicates alone, the samples minus the distinct combinations of
-#'     time and batch, where times a period apart are the same time for a
-#'     periodic basis; Churchill 2002). A group without replicates gives
+#'     replicates alone, the samples minus the distinct rows of the
+#'     design, that is combinations of time, batch and trend, where times
+#'     a period apart are the same time for a periodic basis without
+#'     `trend`; Churchill 2002). A group without replicates gives
 #'     a message, since its residual variation is lack of fit as much as
 #'     biological variation, and fewer than 5 for the model a warning;
 #'     neither with repeated individuals. With `individual`: the individual
@@ -790,9 +791,7 @@ compareCurves <- function(
         y, X, tt, g, cd, setdiff(batch, whole), ruv, method, engine,
         rd$repeated
     )
-    info <- .designReport(
-        X, ncol(W), B, g, cd, setdiff(batch, whole), rd$repeated
-    )
+    info <- .designReport(X, ncol(W), K, g, rd$repeated)
     info$batchDropped <- batchDropped
     X <- cbind(X, W)
     cn <- .ccContrasts(X, K, G)
@@ -1121,24 +1120,28 @@ compareCurves <- function(
 ## that is balanced over groups and times; a message from 2.
 ## dfResidual: the residual degrees of freedom of the model (samples minus
 ## coefficients) and per group those from replicates alone (samples minus
-## distinct combinations of basis row and batch level; Churchill 2002).
+## distinct rows of the design: time, batch and trend; Churchill 2002).
 ## Without replicates the residual variation is lack of fit as much as
 ## biological variation (a message); fewer than 5 for the model is a
 ## warning. Neither with repeated individuals, where the individuals are
 ## the replicates.
-.designReport <- function(X, nW, B, g, cd, batch, repeated) {
-    K <- ncol(B)
+.designReport <- function(X, nW, K, g, repeated) {
     b <- grep("^batch", colnames(X))
     inflation <- NULL
     if (length(b)) {
-        ## batch columns of unit length: the unit of a covariate plays no
-        ## part in the variance of the other coefficients
-        Xb <- X[, b, drop = FALSE]
-        Xs <- X
-        Xs[, b] <- sweep(Xb, 2, sqrt(colSums(Xb^2)), "/")
+        ## (X'X)^-1 from the QR decomposition of the design with columns of
+        ## unit length: the unit of a covariate or of the time (a trend in
+        ## milliseconds) must not make a report fail
+        vc <- function(X) {
+            len <- sqrt(colSums(X^2))
+            q <- qr(sweep(X, 2, len, "/"))
+            V <- matrix(0, ncol(X), ncol(X))
+            V[q$pivot, q$pivot] <- chol2inv(qr.R(q))
+            V / tcrossprod(len)
+        }
         i <- seq_len(2L + 2L * K)
-        V1 <- solve(crossprod(Xs))[i, i]
-        V0 <- solve(crossprod(X[, -b, drop = FALSE]))[i, i]
+        V1 <- vc(X)[i, i]
+        V0 <- vc(X[, -b, drop = FALSE])[i, i]
         L <- rbind(0, 0, -diag(K), diag(K))
         gv <- function(V) det(crossprod(L, V %*% L))
         inflation <- c(
@@ -1151,13 +1154,14 @@ compareCurves <- function(
             ))
         }
     }
-    fac <- batch[!vapply(batch, \(v) is.numeric(cd[[v]]), NA)]
-    cell <- do.call(paste, c(
-        as.data.frame(round(B, 8)), lapply(fac, \(v) cd[[v]])
-    ))
+    ## replicates are samples with the same row of the design (columns on
+    ## the scale of their largest value, so that rounding is relative)
+    Xr <- round(sweep(X, 2, pmax(apply(abs(X), 2, max), 1e-300), "/"), 8)
     df <- c(
         model = nrow(X) - ncol(X) - nW,
-        vapply(split(cell, g), \(x) length(x) - length(unique(x)), 0L)
+        vapply(split(seq_along(g), g), \(j) {
+            length(j) - nrow(unique(Xr[j, , drop = FALSE]))
+        }, 0L)
     )
     if (!repeated) {
         none <- names(df)[-1L][df[-1L] == 0L]
@@ -1166,7 +1170,11 @@ compareCurves <- function(
                 "no replicates in group%s %s (one sample per time%s): the residual variation is lack of fit of the curves as much as biological variation",
                 if (length(none) > 1L) "s" else "",
                 paste0("'", none, "'", collapse = ", "),
-                if (length(fac)) " and batch" else ""
+                if (ncol(X) > nlevels(g) * (K + 1L)) {
+                    " and value of the batch or trend"
+                } else {
+                    ""
+                }
             ))
         }
         if (df[["model"]] < 5L) {
