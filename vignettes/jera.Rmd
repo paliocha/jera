@@ -596,17 +596,20 @@ knitr::kable(data.frame(
 *Model and prior*
 
 - Model selection among five nested models by BIC
-(`method = "select"`). It gave no bands and no `hoursDiff`, and it could
-not be combined with individuals or more than two groups. It was
-removed.
+(`method = "select"`). It gave no bands and no `hoursDiff`, it could not
+be combined with individuals or more than two groups, and the resampling
+diagnostics failed with it. It was removed.
 - An empirical null for the mash calls, also one calibrated on null
 splits. It absorbed real, widespread effects.
-- A less conservative bound for the mash q-values. Sample noise that is
-correlated makes a null split look like many small effects, and only
-the conservative bound held on real splits.
-- Latent factors by empirical Bayes matrix factorisation, and prior
-covariances learned from the data. Both fitted noise that the samples
-share, and false calls on null splits rose.
+- A less conservative bound for the mash q-values, by a correction of
+its bias or with Storey's π0 as a floor. Sample noise that is correlated
+makes a null split look like many small effects, and on real null splits
+both gave more false calls than the conservative bound.
+- Latent factors for noise that the samples share, by empirical Bayes
+matrix factorisation. They gave many false calls.
+- Prior covariances learned from the data. They gave no gain in power,
+and on a null split they fitted noise that the samples share, so that
+false calls rose.
 - A smoothing prior on the coefficients, so that the number of harmonics
 need not be chosen. With a Fourier basis it gained nothing over
 `K = "auto"`, and with splines nothing over fewer degrees of freedom.
@@ -621,8 +624,6 @@ false discovery rate on simulated counts.
 - A null centred on the genome-wide response, to call the features that
 deviate from it. It was not calibrated on real half-splits.
 `compareResponses()`, an interaction contrast, was added instead.
-- Summaries of the effect distribution that do not depend on power. They
-were unbiased in simulation and biased on real null splits.
 - A test by functional depth. It had far less power than the test on the
 model.
 
@@ -630,8 +631,6 @@ model.
 
 - A rework of the C++ kernels in spectral form. The kernels took a small
 share of the run time, so nothing was gained end to end.
-- A replacement of the mixture solver (mixsqp). It would re-implement a
-dependency without reproducing its results.
 - An OpenMP loop over R's numerical integrator for the equivalence
 p-values. It calls R from threads. A series that calls nothing of R now
 runs in the threads, and the integral remains, outside them, for the
@@ -651,6 +650,10 @@ time, with or without one factor of scale.
 are taken as known.
 - It does not smooth by a penalty. The dimension of the basis is chosen,
 by the user or by `K = "auto"`.
+- It does not summarise the whole distribution of effects, such as its
+variance or the correlation of two responses corrected for noise. A
+prototype was unbiased in simulation but did not give zero on real null
+splits, and it waits for a null that can calibrate it.
 
 # Session information
 
