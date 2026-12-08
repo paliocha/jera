@@ -97,6 +97,13 @@ principal components (see `?compareCurves`). `melica` has no such
 variable. Its growth chambers are nested in the photoperiods (two each),
 so a chamber cannot be separated from the photoperiod, and the pairs of
 chambers (`block`) are not a batch of the handling in this experiment.
+A batch should cross the groups and the times (Auer and Doerge 2010,
+doi:10.1534/genetics.110.114983; Churchill 2002, doi:10.1038/ng1031):
+`compareCurves()` says which batch columns it cannot estimate apart from
+the groups or the curves, when a batch that is partly confounded with
+the groups costs precision (`metadata(res)$batchInflation`), and when
+the design leaves few residual degrees of freedom or no replicates
+(`metadata(res)$dfResidual`).
 The period is fixed at 24 h, and `K = "auto"` adds harmonics while enough
 genes need them. The default method is `"mash"`, an empirical Bayes model
 that learns across all genes how often rhythms are shared or changed

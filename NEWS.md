@@ -17,6 +17,17 @@
   fewer, and then takes part in the choice. Other results do not change
   (#62).
 
+* `compareCurves()` reports two more properties of the design.
+  `metadata(res)$batchInflation` is the factor by which the batch term
+  multiplies the variance of the difference between the groups, in level
+  and in the curves (1 for a batch that is balanced over groups and
+  times); from 2 there is a message, since a batch that is partly
+  confounded with the groups stays estimable but costs precision.
+  `metadata(res)$dfResidual` holds the residual degrees of freedom of the
+  model and, per group, those from replicates alone; a group without
+  replicates gives a message and fewer than 5 for the model a warning.
+  Results do not change (#62).
+
 * `compareCurves(method = "mash")` and `compareResponses()`: `qDiff`,
   `qDiffAny` and `qInteraction` no longer depend on the order of the
   features. The null draws behind the bound of these q-values were dealt

@@ -49,7 +49,12 @@ lanes of one library are summed instead). Batch columns that the
 groups or the curves already span cannot be estimated and are
 dropped, with a
 message that names what they are confounded with, and a warning
-when a whole variable goes (\code{metadata()$batchDropped}).
+when a whole variable goes (\code{metadata()$batchDropped}). A batch
+that is partly confounded with the groups stays in the model but
+costs precision: \code{metadata()$batchInflation} holds the factor by
+which the batch term multiplies the variance of the difference
+between the groups (the pair of the contrast), with a message
+from 2.
 Without \code{individual}, every column is taken to come from a
 different individual (a cross-sectional design).}
 
@@ -230,7 +235,20 @@ degrees of freedom per feature (\code{df}, where the engine has them),
 and the design matrix (\code{design}), with the batch columns that
 were dropped as confounded (\code{batchDropped}: per variable the number
 of columns, how many were dropped and what spans them; \code{NULL} if
-none). With \code{individual}: the individual
+none), the factor by which the batch term multiplies the variance
+of the difference between the groups in \code{level} and in the \code{curve}
+(\code{batchInflation}: a generalised variance inflation factor of the
+design after Fox and Monette 1992, 1 for a batch that is balanced
+over groups and times; \code{NULL} without batch columns), and the
+residual degrees of freedom of the design (\code{dfResidual}: \code{model},
+the samples minus the coefficients, and per group those from
+replicates alone, the samples minus the distinct rows of the
+design, that is combinations of time, batch and trend, where times
+a period apart are the same time for a periodic basis without
+\code{trend}; Churchill 2002). A group without replicates gives
+a message, since its residual variation is lack of fit as much as
+biological variation, and fewer than 5 for the model a warning;
+neither with repeated individuals. With \code{individual}: the individual
 per column (\code{individual}), \code{random} (the shared shape \code{Sigma0}, per
 feature \code{tau2}, the noise variance \code{s2}, the degrees of freedom of
 the two strata \code{nuS} and \code{nuTau}, the prior degrees of freedom \code{d0},
@@ -652,6 +670,12 @@ Newton MA, Noueiry A, Sarkar D, Ahlquist P (2004). Detecting
 differential gene expression with a semiparametric hierarchical
 mixture method. Biostatistics 5:155-176.
 doi:10.1093/biostatistics/5.2.155
+
+Churchill GA (2002). Fundamentals of experimental design for cDNA
+microarrays. Nat Genet 32:490-495. doi:10.1038/ng1031
+
+Fox J, Monette G (1992). Generalized collinearity diagnostics. J Am
+Stat Assoc 87:178-183. doi:10.1080/01621459.1992.10475190
 
 Ananthasubramaniam B (2026). Different, same, or arrhythmic: an
 empirically informed benchmark of differential rhythmicity
