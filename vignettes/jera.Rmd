@@ -489,10 +489,11 @@ what each was weighed against, and lists what was tried and dropped.
 
 Each feature gets one model with a mean curve per group. A difference
 between two groups is then a function of time, and it is tested as one,
-by a single test on all coefficients of the change curve. Its size is
-the L2 norm of that curve, and a simultaneous band shows when the curves
-differ. Testing time point by time point ignores that neighbouring times
-belong to one curve. Calling rhythms in each group and comparing the
+by a single test on all coefficients of the change curve, which for a
+balanced periodic design comes close to a test on its L2 norm. The L2
+norm is also the size of the change, and a simultaneous band shows when
+the curves differ. Testing time point by time point ignores that
+neighbouring times belong to one curve. Calling rhythms in each group and comparing the
 calls confounds a missed rhythm with a lost one (Pelikan et al. 2022).
 
 The basis decides which curves can be fitted. For periodic designs it is
