@@ -340,8 +340,10 @@ As in Pelikan et al., \code{same} means no change was detected. Evidence that th
 equivalence test of H0: the L2 norm of the change curve is at least
 \code{ampCutoff / sqrt(2)} (that of a cosine of amplitude \code{ampCutoff}),
 after Dette et al. (2018), computed exactly for Gaussian coefficient
-estimates: \code{pEquiv}, with Storey q-values \code{qSame}; features with
-\code{qSame < compareFDR} are shown to be the same.
+estimates (by the series of Ruben 1962, with the recursion of Ruben
+1974, and by the integral of Imhof 1961 for the few features on which
+the series gives up): \code{pEquiv}, with Storey q-values \code{qSame}; features
+with \code{qSame < compareFDR} are shown to be the same.
 
 \code{method = "mash"} is the empirical Bayes counterpart of model
 selection, by multivariate adaptive shrinkage (Urbut et al. 2019) of
@@ -738,6 +740,22 @@ and outlier detection. J Comput Graph Stat 27:923-934.
 
 Dette H, Moellenhoff K, Volgushev S, Bretz F (2018).
 Equivalence of regression curves. JASA 113:711-729.
+
+Ruben H (1962). Probability content of regions under spherical
+normal distributions, IV: the distribution of homogeneous and
+non-homogeneous quadratic functions of normal variables. Ann Math
+Stat 33:542-570. doi:10.1214/aoms/1177704580
+
+Ruben H (1974). Non-central chi-square and gamma revisited. Commun
+Stat 3:607-633. doi:10.1080/03610927408827163
+
+Farebrother RW (1984). Algorithm AS 204: the distribution of a
+positive linear combination of chi-squared random variables. Appl
+Stat 33:332-339. doi:10.2307/2347721
+
+Imhof JP (1961). Computing the distribution of quadratic forms in
+normal variables. Biometrika 48:419-426.
+doi:10.1093/biomet/48.3-4.419
 
 Bourgon R, Gentleman R, Huber W (2010). Independent
 filtering increases detection power for high-throughput
