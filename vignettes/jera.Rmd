@@ -541,15 +541,21 @@ methods.
 
 When an individual is sampled more than once, it has a random curve of
 its own around that of its group. Few individuals are a weak basis for a
-variance. The fit therefore comes with diagnostics that refit the data:
-`permuteIndividuals()`, `switchIndividuals()` and `leaveOneOut()`.
+variance. The fit therefore comes with diagnostics.
+`permuteIndividuals()` and `leaveOneOut()` refit the data with
+individuals reassigned to the groups or left out, and
+`switchIndividuals()` tests whether the individuals fall into two states.
 
 ## Interfaces
 
 Input is a `SummarizedExperiment` and output a `DataFrame` with
-`metadata()`, so jēra adds no container of its own. Parallel work goes
-through `BPPARAM`. The algebra that runs once per feature is written in
-C++ with OpenMP, and everything else in R.
+`metadata()`, so jēra adds no container of its own. Parallel work is set
+by `BPPARAM`. In `compareCurves()` its number of workers is the number of
+threads of the compiled computations, which are written in C++ with
+OpenMP: the likelihoods and posteriors of the mixture, the covariances
+and the equivalence p-values. The functions that refit or profile run
+their tasks on the workers. The count models are fitted by the engines,
+and everything else is R.
 
 ## How a method earns its place
 
