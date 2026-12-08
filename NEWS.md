@@ -36,6 +36,32 @@
   defines the curves there. `xlim` sets the axis as before. Results do
   not change (#69).
 
+* The equivalence p-values (`pEquiv` with `qSame` of `method = "test"`,
+  and those behind `qFlatA` and `qFlatB`) are computed by Ruben's (1962)
+  series for a positive combination of noncentral chi-squares where they
+  are below 0.3, in place of Imhof's integral. The series is a sum of
+  positive terms, so a small p-value is accurate in relative terms (to
+  1e-8 against an independent reference, down to p-values of 1e-12). The
+  integral was asked for an absolute error of 1e-6 and its error flag was
+  not read: on real data its p-values were off by up to 13 % near 0.05
+  and by a factor of two near 0.001. The series calls nothing of R, so it
+  runs in the OpenMP threads, where the integral ran serially: for
+  20,000 to 35,000 features the equivalence p-values take 0.004 to 0.05 s
+  on one thread, against 0.4 to 3.9 s. The integral remains for features
+  on which the series gives up (a noncentrality above about 1300; none
+  in the three real data sets checked). Results change: the q-values
+  from these p-values move, a few of them across 0.05. Categories do not
+  change (#40).
+
+* `compareCurves()`: a feature without counts in one group has no
+  equivalence p-value any more: `pEquiv`, `qSame` and the `qFlatA` or
+  `qFlatB` of that group are `NA`, as its amplitude already was. The
+  curve of such a group is not estimable, and its nominal variance is so
+  large that Imhof's integral failed without notice and returned 0.5;
+  the exact value is close to 0 and says nothing about equivalence. The
+  q-values of the other features change a little, since the family is
+  smaller. Categories do not change (#40).
+
 * `compareCurves(method = "mash")` and `compareResponses()`: `qDiff`,
   `qDiffAny` and `qInteraction` no longer depend on the order of the
   features. The null draws behind the bound of these q-values were dealt

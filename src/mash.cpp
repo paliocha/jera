@@ -211,8 +211,8 @@ static void jacobiEigen(double* a, double* d, double* q, int R) {
     for (int i = 0; i < R; ++i) d[i] = a[i + i * R];
 }
 
-// P(sum_i lam_i (x_i + b_i)^2 > x), x_i iid N(0, 1), by Imhof's (1961)
-// integral with R's QUADPACK on (0, Inf).
+// P(sum_i lam_i (x_i + b_i)^2 > x), x_i iid N(0, 1), by Imhof's (1961,
+// doi:10.1093/biomet/48.3-4.419) integral with R's QUADPACK on (0, Inf).
 struct Imhof { const double *lam, *b2; int n; double x; };
 static void imhofIntegrand(double* u, int m, void* ex) {
     const Imhof* h = static_cast<const Imhof*>(ex);
@@ -284,6 +284,62 @@ static double spaCdf(const double* lam, const double* b2, int n, double x) {
     return p < 0 ? 0 : (p > 1 ? 1 : p);
 }
 
+// P(sum_i lam_i (x_i + b_i)^2 <= x), x_i iid N(0, 1), b2 = b^2, all lam > 0,
+// by Ruben's (1962, doi:10.1214/aoms/1177704580) series
+// sum_k a_k G_{n+2k}(x / beta) of central chi-square distribution
+// functions G (Farebrother 1984, AS 204, doi:10.2307/2347721), with
+// beta = min lam, for which the series is a mixture: every a_k >= 0 and
+// they sum to 1 (Ruben 1962, p. 564). By the
+// recursion G_nu(z) - G_{nu+2}(z) = exp(-z/2) (z/2)^(nu/2) / Gamma(nu/2+1)
+// (Ruben 1974, doi:10.1080/03610927408827163), G_{n+2k}(z) = sum_{m>=k} t_m,
+// t_m = exp(-z/2) (z/2)^(n/2+m) / Gamma(n/2+m+1), so that
+// the series is sum_m t_m S_m with S_m = a_0 + ... + a_m: a sum of positive
+// terms, so the lower tail is accurate in relative terms, and no
+// distribution function has to be evaluated. Calls nothing of R's API, so
+// it may run in a thread. Buffers: a, g of kmax + 1; gam, d, pw of n.
+// Returns -1 where a_0 underflows or more than kmax terms are needed (a
+// very large noncentrality or x / min lam): the caller takes the integral.
+static double rubenCdf(const double* lam, const double* b2, int n, double x,
+                       double* a, double* g, double* gam, double* d,
+                       double* pw, int kmax) {
+    if (x <= 0) return 0;
+    double beta = lam[0];
+    for (int i = 1; i < n; ++i) beta = std::min(beta, lam[i]);
+    double la0 = 0;
+    for (int i = 0; i < n; ++i) {
+        gam[i] = 1 - beta / lam[i];
+        d[i] = beta * b2[i] / lam[i];
+        pw[i] = 1;
+        la0 += 0.5 * (std::log(beta / lam[i]) - b2[i]);
+    }
+    const double z2 = x / (2 * beta), h = 0.5 * n, lz = std::log(z2);
+    if (la0 < -650 || z2 + 8 * std::sqrt(z2) + 40 > kmax) return -1;
+    // log Gamma(n / 2 + 1), n an integer
+    double lg = n % 2 ? 0.5 * std::log(M_PI) : 0;
+    for (double v = n % 2 ? 0.5 : 1; v <= h; v += 1) lg += std::log(v);
+    double lt = -z2 + h * lz - lg, S = std::exp(la0), p = std::exp(lt) * S;
+    a[0] = S;
+    for (int k = 1; k <= kmax; ++k) {
+        // g_k = sum_i gam_i^k + k sum_i d_i gam_i^(k-1)
+        double gk = 0, ak = 0;
+        for (int i = 0; i < n; ++i) {
+            gk += k * d[i] * pw[i];
+            pw[i] *= gam[i];
+            gk += pw[i];
+        }
+        g[k] = gk;
+        for (int r = 0; r < k; ++r) ak += g[k - r] * a[r];
+        a[k] = ak / (2 * k);
+        S += a[k];
+        lt += lz - std::log(h + k);
+        const double t = std::exp(lt), rho = z2 / (h + k + 1);
+        p += t * S;
+        // S_m <= 1, so what is left is below t rho / (1 - rho)
+        if (rho < 1 && t * rho <= 1e-11 * p * (1 - rho)) return p;
+    }
+    return -1;
+}
+
 // p-values for H0: ||theta_j|| >= delta given z_j ~ N(theta_j, V_j): the
 // largest P(||z||^2 <= observed) over the boundary ||theta|| = delta, a
 // generalised chi-square in the eigenbasis of V_j. Only the split of
@@ -308,10 +364,13 @@ Rcpp::NumericVector equivP(const Rcpp::NumericMatrix& Z,
     std::vector<double> eig((size_t) J * R);  // positive eigenvalues
     std::vector<int> neig(J, 0);
     std::vector<double> obs(J);
-    // the saddlepoint (in parallel) where the p-value is large anyway
+    // In parallel: the saddlepoint, which stands where the p-value is large
+    // anyway, and below 0.3 Ruben's exact series
+    const int kmax = 2000;
 #pragma omp parallel num_threads(nthreads)
     {
         std::vector<double> a(RR), lam(R), q(RR), b2(R);
+        std::vector<double> ra(kmax + 1), rg(kmax + 1), gam(R), rd(R), pw(R);
 #pragma omp for schedule(static)
         for (int j = 0; j < J; ++j) {
             double o = 0;
@@ -345,7 +404,18 @@ Rcpp::NumericVector equivP(const Rcpp::NumericMatrix& Z,
                 p = std::max(p, spaCdf(lam.data(), b2.data(), n, o));
             }
             op[j] = clampP(p);
-            if (p < 0.3) {  // refine exactly below
+            if (p >= 0.3) continue;
+            double pr = 0;
+            for (int i = 0; i < n && pr >= 0; ++i) {
+                for (int r = 0; r < n; ++r) b2[r] = r == i ? delta2 / lam[r] : 0;
+                const double v = rubenCdf(lam.data(), b2.data(), n, o, ra.data(),
+                                          rg.data(), gam.data(), rd.data(),
+                                          pw.data(), kmax);
+                pr = v < 0 ? -1 : std::max(pr, v);
+            }
+            if (pr >= 0) {
+                op[j] = clampP(pr);
+            } else {  // the series gave up: the integral, after the threads
                 neig[j] = n;
                 obs[j] = o;
                 std::copy(lam.begin(), lam.begin() + n, eig.begin() + (size_t) j * R);
@@ -354,8 +424,8 @@ Rcpp::NumericVector equivP(const Rcpp::NumericMatrix& Z,
     }
     // Serially, because both call R's API: the noncentral chi-square of a
     // feature with one eigenvalue (pnchisq checks for interrupts and may
-    // warn), and Imhof's exact integral where the p-value is small enough
-    // to matter (R's QUADPACK)
+    // warn), and Imhof's integral (R's QUADPACK) for the few features on
+    // which the series gave up
     std::vector<double> b2(R);
     for (int j = 0; j < J; ++j) {
         const int n = neig[j];

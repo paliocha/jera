@@ -346,6 +346,14 @@ test_that("a gene with zero counts in one group does not break any method", {
     for (m in c("test", "mash")) {
         res <- compareCurves(se, method = m)
         expect_equal(nrow(res), 200L)
+        ## no curve in group B, so no equivalence test that involves it
+        expect_true(is.na(res$ampB[1]))
+        expect_true(is.na(res$qFlatB[1]))
+        expect_false(is.na(res$qFlatA[1]))
+        if (m == "test") {
+            expect_true(is.na(res$pEquiv[1]) && is.na(res$qSame[1]))
+            expect_false(anyNA(res$pEquiv[!is.na(res$ampB)]))
+        }
     }
     expect_true(all(is.na(res$pSame) | (res$pSame >= 0 & res$pSame <= 1)))
 })
@@ -430,6 +438,95 @@ test_that("the L2 equivalence test of one dimension is the noncentral chi-square
     V <- vapply(v, \(x) x * tcrossprod(u), matrix(0, 2, 2))
     Z <- cbind(z * u[1], z * u[2])
     expect_equal(.equivP(Z, V, 0.25, 2L), ref, tolerance = 1e-8)
+})
+
+## References for the generalised chi-square that are accurate in relative
+## terms in the lower tail: a convolution of two (noncentral) chi-squares,
+## integrated over a positive function.
+## l1 (x1 + b1)^2 + l2 (x2 + b2)^2 <= x, with y = u^2 for the second term
+refCdf2 <- function(lam, b2, x) {
+    stats::integrate(\(u) {
+        stats::pchisq((x - u^2) / lam[1], 1, b2[1]) *
+            stats::dchisq(u^2 / lam[2], 1, b2[2]) / lam[2] * 2 * u
+    }, 0, sqrt(x), rel.tol = 1e-12, abs.tol = 0, subdivisions = 2000L)$value
+}
+## eigenvalues (l1, l1, l2, l2), the noncentrality on one direction of l1
+refCdf4 <- function(l1, l2, ncp, x) {
+    stats::integrate(\(y) {
+        stats::pchisq((x - y) / l1, 2, ncp) * stats::dchisq(y / l2, 2) / l2
+    }, 0, x, rel.tol = 1e-12, abs.tol = 0, subdivisions = 2000L)$value
+}
+
+test_that("the L2 equivalence p-values are exact in the lower tail", {
+    set.seed(11)
+    J <- 80
+    delta2 <- 0.25^2 / 2
+    l1 <- stats::rexp(J, 20) + 1e-3
+    l2 <- l1 * 10^stats::runif(J, 0, 4)
+    ## observed squared norms from far below the boundary up to it
+    x <- (delta2 + l1 + l2) * 10^stats::runif(J, -12, -0.5)
+    u <- c(3, 4) / 5
+    Q <- cbind(u, c(-u[2], u[1]))
+    ## two dimensions, in a rotated frame
+    V <- vapply(seq_len(J), \(j) Q %*% (c(l1[j], l2[j]) * t(Q)), diag(2))
+    ref <- vapply(seq_len(J), \(j) {
+        max(
+            refCdf2(c(l1[j], l2[j]), c(delta2 / l1[j], 0), x[j]),
+            refCdf2(c(l1[j], l2[j]), c(0, delta2 / l2[j]), x[j])
+        )
+    }, 0)
+    p <- .equivP(sqrt(x) %o% u, V, delta2)
+    ## where the saddlepoint is refined (p below 0.3)
+    s <- ref < 0.2
+    expect_gt(sum(s), 60)
+    expect_lt(min(ref[s]), 1e-10)
+    expect_lt(max(abs(p[s] / ref[s] - 1)), 1e-8)
+    ## four dimensions with two pairs of equal eigenvalues
+    V4 <- vapply(seq_len(J), \(j) diag(c(l1[j], l1[j], l2[j], l2[j])), diag(4))
+    x4 <- (delta2 + 2 * l1 + 2 * l2) * 10^stats::runif(J, -6, -0.5)
+    ref4 <- vapply(seq_len(J), \(j) {
+        max(
+            refCdf4(l1[j], l2[j], delta2 / l1[j], x4[j]),
+            refCdf4(l2[j], l1[j], delta2 / l2[j], x4[j])
+        )
+    }, 0)
+    p4 <- .equivP(cbind(sqrt(x4), 0, 0, 0), V4, delta2)
+    s <- ref4 < 0.2
+    expect_gt(sum(s), 60)
+    expect_lt(min(ref4[s]), 1e-10)
+    expect_lt(max(abs(p4[s] / ref4[s] - 1)), 1e-8)
+})
+
+test_that("the L2 equivalence p-values hold where the series gives up", {
+    ## a noncentrality above 1300 underflows the first coefficient of the
+    ## series; these features take Imhof's integral (absolute error 1e-6)
+    delta2 <- 0.25^2 / 2
+    lam <- c(2e-5, 3e-5)
+    x <- delta2 * c(0.9, 0.92, 0.94, 0.96)
+    ref <- vapply(x, \(x) {
+        max(
+            refCdf2(lam, c(delta2 / lam[1], 0), x),
+            refCdf2(lam, c(0, delta2 / lam[2]), x)
+        )
+    }, 0)
+    ## small enough to be refined (below 0.3) and far above the error
+    expect_true(all(ref > 1e-3 & ref < 0.28))
+    p <- .equivP(cbind(sqrt(x), 0), array(diag(lam), c(2, 2, 4)), delta2)
+    expect_equal(p, ref, tolerance = 1e-5)
+})
+
+test_that("the L2 equivalence test does not depend on the number of threads", {
+    set.seed(7)
+    R <- 4
+    J <- 2000
+    Z <- matrix(stats::rnorm(J * R, sd = 0.3), J, R)
+    V <- vapply(seq_len(J), \(j) {
+        crossprod(matrix(stats::rnorm(R * R), R) / 4) + diag(0.01, R)
+    }, matrix(0, R, R))
+    p1 <- .equivP(Z, V, 0.5, 1L)
+    ## most features take the exact series (p below 0.3)
+    expect_gt(mean(p1 < 0.3), 0.5)
+    for (nt in c(2L, 4L)) expect_identical(.equivP(Z, V, 0.5, nt), p1)
 })
 
 test_that("lfsr of curve functionals matches the mixture posterior", {
