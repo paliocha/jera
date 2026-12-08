@@ -493,8 +493,9 @@ by a single test on all coefficients of the change curve, which for a
 balanced periodic design comes close to a test on its L2 norm. The L2
 norm is also the size of the change, and a simultaneous band shows when
 the curves differ. Testing time point by time point ignores that
-neighbouring times belong to one curve. Calling rhythms in each group and comparing the
-calls confounds a missed rhythm with a lost one (Pelikan et al. 2022).
+neighbouring times belong to one curve. Calling rhythms in each group and
+comparing the calls confounds a missed rhythm with a lost one (Pelikan et
+al. 2022).
 
 The basis decides which curves can be fitted. For periodic designs it is
 a Fourier series with few harmonics. Each harmonic has a pair of
@@ -521,10 +522,11 @@ doi:10.1186/s13059-023-02949-2). With DESeq2 the argument has no effect.
 `method = "test"` makes frequentist statements: q-values and simultaneous
 bands. `method = "mash"` makes posterior ones: probabilities of the
 categories and local false sign rates, from a prior learned across the
-features. The tests need no prior and hold for a small panel. mash shares
-strength across thousands of features and says of what sign and size a
-change is. Their error measures answer different questions and are not
-interchangeable (Stephens 2017, doi:10.1093/biostatistics/kxw041).
+features. The tests put no prior on the curves, only on the variances,
+and hold for a small panel. mash shares strength across thousands of
+features and says of what sign and size a change is. Their error measures
+answer different questions and are not interchangeable (Stephens 2017,
+doi:10.1093/biostatistics/kxw041).
 
 The category `same` only says that no change was detected. Evidence
 that two curves are the same, or that a curve is flat, is a separate
