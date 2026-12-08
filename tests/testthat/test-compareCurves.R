@@ -557,6 +557,12 @@ test_that("confounded batch columns are reported, a crossed batch is silent", {
     )
     expect_identical(r1$pDiff, r0$pDiff)
     expect_identical(S4Vectors::metadata(r1)$batchDropped$dropped, 1L)
+    ## names on `batch` play no part
+    expect_warning(
+        r1n <- compareCurves(se, batch = c(b = "lane"), method = "test"),
+        "batch 'lane' cannot be estimated apart from the group levels"
+    )
+    expect_identical(S4Vectors::metadata(r1n)$batchDropped, S4Vectors::metadata(r1)$batchDropped)
     ## a covariate that the group and another covariate span: both are named
     se$x <- rnorm(ncol(se))
     se$z <- se$x + as.numeric(se$group == levels(factor(se$group))[2])

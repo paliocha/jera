@@ -1000,7 +1000,9 @@ compareCurves <- function(
 ## in the choice. Returns the table for metadata().
 .batchDropped <- function(X, dep, nb, batch, cd, K, G, auto = FALSE) {
     p0 <- ncol(X) - nb
-    ## the batch variable of every batch column (.batchCols)
+    ## the batch variable of every batch column (.batchCols); `nv` is named
+    ## by the variables, not by names that `batch` may carry
+    batch <- unname(batch)
     nv <- vapply(batch, \(v) {
         if (is.numeric(cd[[v]])) 1L else nlevels(factor(cd[[v]])) - 1L
     }, 1L)
