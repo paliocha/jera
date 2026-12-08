@@ -379,7 +379,14 @@
 #'     a factor enters as a batch effect and may be nested in the groups,
 #'     e.g. individuals sampled at every time (as fixed effects); a
 #'     numeric column (e.g. genetic principal components) enters centred,
-#'     so the curves are those of a sample at its mean.
+#'     so the curves are those of a sample at its mean. A typical
+#'     batch is a factor of the handling that the groups and times share,
+#'     such as an extraction or library preparation batch (sequencing
+#'     lanes of one library are summed instead). Batch columns that the
+#'     groups or the curves already span cannot be estimated and are
+#'     dropped, with a
+#'     message that names what they are confounded with, and a warning
+#'     when a whole variable goes (`metadata()$batchDropped`).
 #'     Without `individual`, every column is taken to come from a
 #'     different individual (a cross-sectional design).
 #' @param individual Optional `colData` column identifying the individual
@@ -540,7 +547,10 @@
 #'     of the log2 coefficients (`vcov`, features x p x p), used by
 #'     [plotCurves()], [curveUncertainty()] and [functionalPCA()], the
 #'     degrees of freedom per feature (`df`, where the engine has them),
-#'     and the design matrix (`design`). With `individual`: the individual
+#'     and the design matrix (`design`), with the batch columns that
+#'     were dropped as confounded (`batchDropped`: per variable the number
+#'     of columns, how many were dropped and what spans them; `NULL` if
+#'     none). With `individual`: the individual
 #'     per column (`individual`), `random` (the shared shape `Sigma0`, per
 #'     feature `tau2`, the noise variance `s2`, the degrees of freedom of
 #'     the two strata `nuS` and `nuTau`, the prior degrees of freedom `d0`,
@@ -747,9 +757,16 @@ compareCurves <- function(
     K <- ncol(B)
     rd <- .ccRandomDesign(id, g, tt, basis, B, individualEffect)
     X <- .ccDesign(B, g, cd, batch, trend, tt, basis)
+    batchDropped <- attr(X, "batchDropped")
+    attr(X, "batchDropped") <- NULL
     keep <- .ccFilter(d$y, X, g, filter, engine)
     y <- d$y[keep, , drop = FALSE]
-    W <- .ccRuv(y, X, tt, g, cd, batch, ruv, method, engine, rd$repeated)
+    ## a batch that was dropped whole takes no part in the replicate sets
+    whole <- batchDropped$batch[batchDropped$dropped == batchDropped$columns]
+    W <- .ccRuv(
+        y, X, tt, g, cd, setdiff(batch, whole), ruv, method, engine,
+        rd$repeated
+    )
     X <- cbind(X, W)
     cn <- .ccContrasts(X, K, G)
     iA <- cn$iA
@@ -786,7 +803,7 @@ compareCurves <- function(
     .ccAssemble(
         se, res, eff, fit, f$random, keep, basis, tt, g, id, X, W, b$harmonics,
         d$contrast, cn$gcols, rd$gr, method, engine, band, ampCutoff,
-        individualEffect, prevalence
+        individualEffect, prevalence, batchDropped
     )
 }
 
@@ -939,16 +956,23 @@ compareCurves <- function(
         ))
         X <- cbind(X, Xk)
     }
+    dropped <- NULL
     if (!is.null(batch)) {
         Xb <- .batchCols(cd, batch)
         X <- cbind(X, Xb)
         ## a batch nested in the groups (e.g. individuals sampled at every
         ## time) shares one contrast per group with the group effect: drop the
-        ## batch columns that the others already span
+        ## batch columns that the others already span, and say so
         q <- qr(X)
         dep <- q$pivot[-seq_len(q$rank)]
         dep <- dep[dep > ncol(X) - ncol(Xb)]
-        if (length(dep)) X <- X[, -dep, drop = FALSE]
+        if (length(dep)) {
+            dropped <- .batchDropped(
+                X, dep, ncol(Xb), batch, cd, K, G,
+                isTRUE(basis$auto) && basis$type == "fourier"
+            )
+            X <- X[, -dep, drop = FALSE]
+        }
     }
     ## a linear drift per group, as a nuisance: over a cycle or two in free
     ## running conditions (LL, DD) a drift otherwise reads as a rhythm
@@ -959,7 +983,76 @@ compareCurves <- function(
     if (qr(X)$rank < ncol(X)) {
         stop("design is not of full rank: lower K/df or check 'batch'")
     }
+    attr(X, "batchDropped") <- dropped
     X
+}
+
+## The batch columns `dep` of the design X (its last nb columns are those
+## of `batch`) that the other columns span: per batch variable how many of
+## its columns are dropped and which part of the design spans them (the
+## group levels, the curves, or other batch columns). A message per
+## variable; a warning for a variable that is dropped whole, since the fit
+## is then the same as without it (the choice of the harmonics counts the
+## rank of the design and the replicate sets of the RUV step leave such a
+## variable out). The one exception is said in the warning: harmonics
+## chosen by K = "auto" (`auto`) and a variable that the curves span,
+## which may be free of the curves with fewer harmonics and so took part
+## in the choice. Returns the table for metadata().
+.batchDropped <- function(X, dep, nb, batch, cd, K, G, auto = FALSE) {
+    p0 <- ncol(X) - nb
+    ## the batch variable of every batch column (.batchCols); `nv` is named
+    ## by the variables, not by names that `batch` may carry
+    batch <- unname(batch)
+    nv <- vapply(batch, \(v) {
+        if (is.numeric(cd[[v]])) 1L else nlevels(factor(cd[[v]])) - 1L
+    }, 1L)
+    owner <- rep(batch, nv)
+    ## level columns of the groups (the pair, then one per further group);
+    ## the other columns before the batch are the curves
+    level <- c(2L, if (G > 2L) 2L + 2L * K + (seq_len(G - 2L) - 1L) * (K + 1L) + 1L)
+    curve <- setdiff(seq_len(p0)[-1L], level)
+    ## which kept columns a dropped one is made of: the coefficients on the
+    ## scale of unit columns, so that the unit of a covariate plays no part
+    kept <- seq_len(ncol(X))[-dep]
+    len <- sqrt(colSums(X^2))
+    co <- abs(qr.coef(qr(X[, kept, drop = FALSE]), X[, dep, drop = FALSE])) *
+        outer(len[kept], len[dep], "/") > 1e-8
+    co[is.na(co)] <- FALSE
+    out <- do.call(rbind, lapply(unique(owner[dep - p0]), \(v) {
+        i <- owner[dep - p0] == v
+        on <- kept[rowSums(co[, i, drop = FALSE]) > 0]
+        other <- setdiff(owner[on[on > p0] - p0], v)
+        with <- c(
+            if (any(on %in% level)) "the group levels",
+            if (any(on %in% curve)) "the curves",
+            if (length(other)) paste0("batch '", other, "'")
+        )
+        if (!length(with)) with <- "the other columns of the design"
+        data.frame(
+            batch = v, columns = unname(nv[v]), dropped = sum(i),
+            confounded = paste(with, collapse = " and ")
+        )
+    }))
+    for (r in seq_len(nrow(out))) {
+        if (out$dropped[r] == out$columns[r]) {
+            warning(sprintf(
+                "batch '%s' cannot be estimated apart from %s and was dropped: %s",
+                out$batch[r], out$confounded[r],
+                if (auto && grepl("the curves", out$confounded[r], fixed = TRUE)) {
+                    "with this number of harmonics the fit is the same as without it, but the batch took part in the choice of that number (K = \"auto\")"
+                } else {
+                    "the fit is the same as without it"
+                }
+            ), call. = FALSE)
+        } else {
+            message(sprintf(
+                "batch '%s': %d of its %d columns cannot be estimated apart from %s and %s dropped",
+                out$batch[r], out$dropped[r], out$columns[r], out$confounded[r],
+                if (out$dropped[r] == 1L) "was" else "were"
+            ))
+        }
+    }
+    out
 }
 
 ## The features that are kept.
@@ -1174,7 +1267,7 @@ compareCurves <- function(
 ## The DataFrame with a row per feature of `se` and its metadata.
 .ccAssemble <- function(se, res, eff, fit, random, keep, basis, tt, g, id, X, W,
     harmonics, contrast, gcols, gr, method, engine, band,
-    ampCutoff, individualEffect, prevalence) {
+    ampCutoff, individualEffect, prevalence, batchDropped = NULL) {
     outliers <- .outlierLibraries(fit, X)
     outlierIndividuals <- NULL
     if (!is.null(random$tau2)) {
@@ -1217,6 +1310,7 @@ compareCurves <- function(
             clusters = attr(W, "clusters"), overlap = attr(W, "overlap")
         ),
         harmonics = harmonics, outliers = outliers, design = X,
+        batchDropped = batchDropped,
         contrast = contrast, gcols = gcols, band = band, ampCutoff = ampCutoff,
         bandSelect = attr(res, "bandSelect"), timeDiff = attr(res, "timeDiff"),
         df = fit$df[i], individual = id, random = random,

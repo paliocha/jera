@@ -531,9 +531,77 @@ test_that("a batch nested in the groups is fitted, not rejected", {
     set.seed(17)
     se <- simulateCurves(200, nRep = 3)
     se$ind <- paste0(se$group, rep_len(1:3, ncol(se)))
-    res <- compareCurves(se, batch = "ind")
+    ## one of its five columns is the difference in level between the groups
+    expect_message(
+        res <- compareCurves(se, batch = "ind"),
+        "batch 'ind': 1 of its 5 columns cannot be estimated apart from the group levels and was dropped"
+    )
     expect_identical(ncol(S4Vectors::metadata(res)$coef), 6L + 4L)
     expect_gt(mean(res$category == SummarizedExperiment::rowData(se)$truth), 0.7)
+    expect_identical(
+        S4Vectors::metadata(res)$batchDropped,
+        data.frame(batch = "ind", columns = 5L, dropped = 1L, confounded = "the group levels")
+    )
+})
+
+test_that("confounded batch columns are reported, a crossed batch is silent", {
+    set.seed(18)
+    se <- simulateCurves(100, nRep = 2)
+    r0 <- compareCurves(se, method = "test")
+    expect_null(S4Vectors::metadata(r0)$batchDropped)
+    ## a batch that is the group: dropped whole, the fit is that without it
+    se$lane <- as.character(se$group)
+    expect_warning(
+        r1 <- compareCurves(se, batch = "lane", method = "test"),
+        "batch 'lane' cannot be estimated apart from the group levels and was dropped: the fit is the same as without it"
+    )
+    expect_identical(r1$pDiff, r0$pDiff)
+    expect_identical(S4Vectors::metadata(r1)$batchDropped$dropped, 1L)
+    ## names on `batch` play no part
+    expect_warning(
+        r1n <- compareCurves(se, batch = c(b = "lane"), method = "test"),
+        "batch 'lane' cannot be estimated apart from the group levels"
+    )
+    expect_identical(S4Vectors::metadata(r1n)$batchDropped, S4Vectors::metadata(r1)$batchDropped)
+    ## a covariate that the group and another covariate span: both are named
+    se$x <- rnorm(ncol(se))
+    se$z <- se$x + as.numeric(se$group == levels(factor(se$group))[2])
+    expect_warning(
+        r4 <- compareCurves(se, batch = c("x", "z"), method = "test"),
+        "batch 'z' cannot be estimated apart from the group levels and batch 'x' and was dropped"
+    )
+    expect_identical(S4Vectors::metadata(r4)$batchDropped$confounded, "the group levels and batch 'x'")
+    ## the unit of a covariate plays no part in what is named
+    se$tiny <- 1e-9 * as.numeric(se$group == levels(factor(se$group))[2])
+    expect_warning(
+        compareCurves(se, batch = "tiny", method = "test"),
+        "batch 'tiny' cannot be estimated apart from the group levels and was dropped"
+    )
+    ## a factor that a covariate spans is dropped whole and does not split
+    ## the replicate sets of the RUV step either
+    se$half <- ave(seq_len(ncol(se)), se$time, se$group, FUN = seq_along) - 1
+    se$lane <- factor(se$half)
+    r5 <- compareCurves(se, batch = "half", method = "test", ruv = 1)
+    expect_warning(
+        r6 <- compareCurves(se, batch = c("half", "lane"), method = "test", ruv = 1),
+        "batch 'lane' cannot be estimated apart from batch 'half' and was dropped"
+    )
+    expect_identical(ncol(S4Vectors::metadata(r5)$ruv$W), 1L)
+    expect_identical(r6$pDiff, r5$pDiff)
+    ## one batch per sampling time: the columns that the curves span go
+    se$harvest <- paste0("h", se$time)
+    expect_message(
+        r2 <- compareCurves(se, batch = "harvest", method = "test"),
+        "batch 'harvest': 2 of its 11 columns cannot be estimated apart from the curves and were dropped"
+    )
+    bd <- S4Vectors::metadata(r2)$batchDropped
+    expect_identical(bd$confounded, "the curves")
+    expect_identical(ncol(S4Vectors::metadata(r2)$design), 6L + 9L)
+    ## a batch crossed with group and time: nothing is dropped, nothing said
+    se$prep <- rep_len(c("p1", "p2", "p2", "p1"), ncol(se))
+    expect_no_message(r3 <- compareCurves(se, batch = "prep", method = "test"))
+    expect_null(S4Vectors::metadata(r3)$batchDropped)
+    expect_true("batchp2" %in% colnames(S4Vectors::metadata(r3)$design))
 })
 
 test_that("numeric batch covariates are fitted centred, next to factors", {

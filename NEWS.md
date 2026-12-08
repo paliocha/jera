@@ -2,6 +2,21 @@
 
 * Initial Bioconductor submission.
 
+* `compareCurves()` says when it drops columns of `batch` that the groups
+  or the curves already span: a message names the variable, the number
+  of columns and what they are confounded with, and a warning says when
+  a whole variable is dropped, since the fit is then the same as without
+  it. Before, this happened silently. `metadata(res)$batchDropped` holds
+  the same table. With `timeBasis(K = "auto")` the choice of the harmonics
+  now takes its degrees of freedom from the rank of the design, so that
+  batch columns that are dropped no longer count; before, a batch that
+  was dropped whole could still change the number of harmonics. Such a
+  batch also takes no part in the replicate sets of the `ruv` step any
+  more. One case is left, and the warning says so: a batch that the
+  curves span at the chosen number of harmonics may be free of them with
+  fewer, and then takes part in the choice. Other results do not change
+  (#62).
+
 * `compareCurves(method = "mash")` and `compareResponses()`: `qDiff`,
   `qDiffAny` and `qInteraction` no longer depend on the order of the
   features. The null draws behind the bound of these q-values were dealt
