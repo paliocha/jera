@@ -400,10 +400,11 @@ table(truth[1:20], call = lres$category)
 ```
 
 The tests are F-tests on the moderated variance of each gene. Under normal
-errors the statistic has an F distribution whose degrees of freedom are
-the residual ones of the model plus those of the prior (Smyth 2004,
-doi:10.2202/1544-6115.1027), so the test does not rest on a large number
-of samples.
+errors and the null hypothesis the statistic has an F distribution. Its
+numerator degrees of freedom are the number of coefficients tested, and
+its denominator degrees of freedom are the residual ones of the gene plus
+those of the prior (Smyth 2004, doi:10.2202/1544-6115.1027). The test
+therefore does not rest on a large number of samples.
 
 ```{r limmaDf}
 lmd <- S4Vectors::metadata(lres)
@@ -411,12 +412,16 @@ lmd$dfResidual
 range(lmd$df)
 ```
 
-The model leaves `r lmd$dfResidual[["model"]]` residual degrees of freedom,
-and the prior adds about `r round(max(lmd$df)) - lmd$dfResidual[["model"]]`.
+The design leaves `r lmd$dfResidual[["model"]]` residual degrees of freedom
+for a gene without missing values, and the prior adds about
+`r round(max(lmd$df)) - lmd$dfResidual[["model"]]`. The gene with two
+missing values has two fewer, which is the lower end of the range above.
 The prior is estimated from the genes of the panel. With 20 genes this
 estimate is uncertain, and when the genes differ much in their variances
 it adds little: the tests then rest on the residual degrees of freedom
-alone. `compareCurves()` warns when these are fewer than 5.
+alone. `compareCurves()` warns when the design leaves fewer than 5. The
+warning is about the design, so a gene with many missing values can have
+fewer without it.
 
 # Choosing a basis
 
