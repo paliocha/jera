@@ -967,6 +967,39 @@ test_that("plotCurves draws pointwise bands with t quantiles on the df of the fi
     expect_gt(diff(usr(rep(4, 50))), diff(usr(NULL)))
 })
 
+test_that("plotCurves draws whole cycles for a periodic basis", {
+    set.seed(1)
+    se <- simulateCurves(50, times = seq(0, 20, by = 4))
+    b <- timeBasis("fourier", K = 1, period = 24)
+    res <- compareCurves(se, basis = b, method = "test")
+    pdf(NULL)
+    on.exit(dev.off())
+    ## the limits of the axes as they are drawn
+    usr <- function(res, ...) {
+        plotCurves(res, 1, level = NA, lfsrLevel = NA, xaxs = "i", yaxs = "i", ...)
+        graphics::par("usr")
+    }
+    ## samples at 0 to 20 h: the axis reaches 24 h
+    expect_equal(usr(res)[1:2], c(0, 24))
+    ## xlim from the user decides
+    expect_equal(usr(res, xlim = c(0, 20))[1:2], c(0, 20))
+    ## and so do the curves: a curve of height 1 with its peak at 22 h,
+    ## where there are no samples (0.87 at 20 h), sets the y-axis
+    md <- S4Vectors::metadata(res)
+    B22 <- .evalBasis(b, 22)
+    md$logNorm[] <- NA
+    md$coef[1, ] <- 0
+    md$coef[1, 2 + seq_len(ncol(B22))] <- B22
+    S4Vectors::metadata(res) <- md
+    expect_gt(usr(res)[4], 0.99)
+    ## days sampled in part are drawn whole
+    S4Vectors::metadata(res)$time <- md$time + 28
+    expect_equal(usr(res)[1:2], c(24, 48))
+    ## a basis that is not periodic is drawn between the samples
+    rs <- compareCurves(se, basis = timeBasis("bspline", df = 4), method = "test")
+    expect_equal(usr(rs)[1:2], c(0, 20))
+})
+
 test_that("trend = TRUE estimates a drift apart from the curves", {
     set.seed(9)
     tt <- rep(seq(36, 72, by = 4), each = 3)

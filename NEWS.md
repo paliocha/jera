@@ -28,6 +28,14 @@
   replicates gives a message and fewer than 5 for the model a warning.
   Results do not change (#62).
 
+* `plotCurves()` draws the curves and bands over whole cycles when the
+  basis is periodic with one period: from the start of the cycle of the
+  first sample to the end of that of the last. Before, they stopped at
+  the first and the last sample, so that a series sampled at 0 to 20 h
+  was drawn without the stretch from 20 to 24 h, although the basis
+  defines the curves there. `xlim` sets the axis as before. Results do
+  not change (#69).
+
 * `compareCurves(method = "mash")` and `compareResponses()`: `qDiff`,
   `qDiffAny` and `qInteraction` no longer depend on the order of the
   features. The null draws behind the bound of these q-values were dealt
