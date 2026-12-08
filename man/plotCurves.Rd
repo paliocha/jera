@@ -57,6 +57,14 @@ curves are drawn for the reference batch.
 \description{
 Plot a feature's data and fitted curves
 }
+\details{
+With a periodic basis of one period the curves and bands are
+drawn over whole cycles, from the start of the cycle of the first
+sample to the end of that of the last. The basis defines the curves
+there too, and the bands show how well the samples determine them.
+With another basis they are drawn between the first and the last
+sample. \code{xlim} in \code{...} sets the axis.
+}
 \examples{
 set.seed(1)
 res <- compareCurves(simulateCurves(100))

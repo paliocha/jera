@@ -27,6 +27,13 @@
 #'     curve excludes zero (the mash probabilities are of the curve itself).
 #' @param ... Passed to [graphics::plot()].
 #'
+#' @details With a periodic basis of one period the curves and bands are
+#'     drawn over whole cycles, from the start of the cycle of the first
+#'     sample to the end of that of the last. The basis defines the curves
+#'     there too, and the bands show how well the samples determine them.
+#'     With another basis they are drawn between the first and the last
+#'     sample. `xlim` in `...` sets the axis.
+#'
 #' @return `NULL`, invisibly; called for the plot. With a batch term the
 #'     curves are drawn for the reference batch.
 #'
@@ -47,7 +54,13 @@ plotCurves <- function(
     }
     ## several periods: enough points to draw the shortest cycle
     if (.multiPeriod(md$basis)) ngrid <- max(ngrid, ceiling(16 * diff(range(md$time)) / min(md$basis$period)))
-    tg <- seq(min(md$time), max(md$time), length.out = ngrid)
+    ## a periodic basis defines the curves over whole cycles
+    rng <- range(md$time)
+    if (.periodic(md$basis)) {
+        P <- md$basis$period
+        rng <- P * c(floor(rng[1] / P), ceiling(rng[2] / P))
+    }
+    tg <- seq(rng[1], rng[2], length.out = ngrid)
     Bg <- .evalBasis(md$basis, tg, deriv)
     K <- ncol(Bg)
     p <- ncol(md$coef)
@@ -74,7 +87,7 @@ plotCurves <- function(
     y[!pair] <- NA
     ## defaults that ... may override (main, xlab, ...)
     do.call(graphics::plot, utils::modifyList(list(
-        x = md$time, y = y, col = col[md$group], pch = 16,
+        x = md$time, y = y, col = col[md$group], pch = 16, xlim = rng,
         ylim = range(y, fA, fB, na.rm = TRUE), xlab = "time",
         ylab = if (deriv) paste("derivative of order", deriv) else "log2 normalized expression",
         main = paste(c(rownames(res)[i], as.character(res$category[i])),
