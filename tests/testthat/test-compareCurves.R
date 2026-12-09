@@ -1782,3 +1782,12 @@ test_that("mash: qDiff does not depend on the order of the samples", {
     expect_lt(max(abs(r1$qSame - r0$qSame), na.rm = TRUE), 1e-8)
     expect_identical(r1$category, r0$category)
 })
+
+test_that("a feature found in one group of the pair only is flagged, whatever a third group has", {
+    g <- factor(rep(c("A", "B", "C"), each = 2L))
+    X <- cbind(1, g == "B", g == "C")
+    n <- rbind(c(1, 2, 0, 0, 5, 5), c(0, 0, 3, 1, 0, 0), c(0, 0, 0, 0, 4, 4), c(1, 0, 0, 2, 0, 0))
+    expect_identical(.absentGroup(n, X, g), c(TRUE, TRUE, FALSE, FALSE))
+    ## observed or not, as for log-scale data
+    expect_identical(.absentGroup(n > 0, X, g), c(TRUE, TRUE, FALSE, FALSE))
+})
