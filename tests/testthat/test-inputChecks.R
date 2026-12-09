@@ -71,3 +71,23 @@ test_that("the category is `unchanged`, and `same` in `prop` is an error", {
         expect_false("same" %in% res$category)
     }
 })
+
+test_that("the contrast is checked in the same way wherever it is given", {
+    set.seed(1)
+    se <- simulateCurves(30, nRep = 3, individualSD = 0.1)
+    msg <- "'contrast' must name two different levels of 'group'"
+    for (f in list(compareCurves, comparePeriods)) {
+        expect_error(f(se, contrast = c("A", "A")), msg, fixed = TRUE)
+        expect_error(f(se, contrast = c("A", "Z")), msg, fixed = TRUE)
+    }
+    ## permuteIndividuals() and leaveOneOut() said "two levels" and let a
+    ## level named twice pass the check
+    for (f in list(permuteIndividuals, leaveOneOut)) {
+        expect_error(f(se, "individual", contrast = c("A", "A")), msg, fixed = TRUE)
+        expect_error(f(se, "individual", contrast = c("A", "Z")), msg, fixed = TRUE)
+        expect_error(f(se, "individual", contrast = "A"), msg, fixed = TRUE)
+    }
+    ## by default the first two levels
+    expect_identical(.contrastPair(NULL, factor(c("b", "a", "c")), "group"), c("a", "b"))
+    expect_identical(.contrastPair(c("c", "a"), factor(c("b", "a", "c")), "group"), c("c", "a"))
+})

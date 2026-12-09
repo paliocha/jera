@@ -65,10 +65,7 @@
     if (any(rowSums(table(ind, g) > 0) > 1)) {
         stop("individuals must be nested in the groups")
     }
-    contrast <- contrast %||% levels(g)[1:2]
-    if (length(contrast) != 2L || !all(contrast %in% levels(g))) {
-        stop("'contrast' must name two levels of '", group, "'")
-    }
+    contrast <- .contrastPair(contrast, g, group)
     ug <- g[match(levels(ind), ind)]
     list(ind = ind, unitGroup = ug, contrast = contrast, pair = ug %in% contrast)
 }
