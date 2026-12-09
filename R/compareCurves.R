@@ -879,7 +879,7 @@ compareCurves <- function(
 
 ## The assay, time and groups, checked; the contrast pair first.
 .ccData <- function(se, time, group, batch, contrast, engine, assay) {
-    if (!methods::is(se, "SummarizedExperiment")) {
+    if (!inherits(se, "SummarizedExperiment")) {
         stop("'se' must be a SummarizedExperiment")
     }
     cd <- SummarizedExperiment::colData(se)

@@ -19,6 +19,13 @@ test_that("compareCurves names the column or argument that is wrong", {
     set.seed(501)
     se <- simulateCurves(30)
     expect_error(compareCurves(SummarizedExperiment::assay(se)), "SummarizedExperiment")
+    ## a class that extends SummarizedExperiment is accepted
+    rse <- as(se, "RangedSummarizedExperiment")
+    expect_s4_class(rse, "RangedSummarizedExperiment")
+    expect_identical(
+        as.data.frame(compareCurves(rse, method = "test")),
+        as.data.frame(compareCurves(se, method = "test"))
+    )
     one <- se
     one$group <- "A"
     expect_error(compareCurves(one), "two or more levels")
