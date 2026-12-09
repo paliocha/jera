@@ -22,6 +22,9 @@
         B[, rep(seq_len(ncol(B)), each = ncol(A)), drop = FALSE]
 }
 
+## Row-wise quadratic forms x_j' A_j x_j (X: n x r; A: r x r x n)
+.rowQuad <- function(X, A) rowSums(.rowKron(X) * t(matrix(A, ncol(X)^2)))
+
 ## Batched product A_j B_j of two features x p x p arrays.
 .bmm <- function(A, B) {
     J <- dim(A)[1]
@@ -41,8 +44,7 @@
     r <- ncol(L)
     b <- coef %*% L
     Vi <- .cholInverse(aperm(.sandwich(V, t(L)), c(2, 3, 1)), nthreads)
-    W <- rowSums(b[, rep(seq_len(r), r), drop = FALSE] *
-        b[, rep(seq_len(r), each = r), drop = FALSE] * t(matrix(Vi, r * r)))
+    W <- .rowQuad(b, Vi)
     stats::pf(W / r, r, df, lower.tail = FALSE)
 }
 

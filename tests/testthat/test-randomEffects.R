@@ -378,3 +378,11 @@ test_that("the shape of the random curves is the regularised trimmed mean of the
     ok[, c(2:3, 5:6)] <- FALSE
     expect_null(.shapeSigma0(coef, A, ok, gi, 2L, s2))
 })
+
+test_that("row-wise quadratic forms equal x' A x, also for A that is not symmetric", {
+    set.seed(1)
+    X <- matrix(rnorm(12), 4L)
+    A <- array(rnorm(36), c(3L, 3L, 4L))
+    expect_equal(.rowQuad(X, A), vapply(1:4, \(j) drop(X[j, ] %*% A[, , j] %*% X[j, ]), 1))
+    expect_equal(.rowQuad(X[1, , drop = FALSE], A[, , 1]), drop(X[1, ] %*% A[, , 1] %*% X[1, ]))
+})

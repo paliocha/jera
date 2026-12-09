@@ -147,3 +147,8 @@ test_that("the set variance adds correlated noise with the sign of the phases", 
     expect_lt(s2$inflation, s1$inflation)
     expect_true(s2$inflation < s0$inflation + 0.5)
 })
+
+test_that("circular values are reported within half a period of the centre", {
+    expect_equal(.wrapPeriod(c(-13, -12, 0, 11.5, 12, 25), 0, 24), c(11, -12, 0, 11.5, -12, 1))
+    expect_equal(.wrapPeriod(c(-13, 5.9, 6, 11), -6, 24), c(-13, 5.9, -18, -13))
+})

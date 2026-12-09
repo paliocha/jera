@@ -294,8 +294,7 @@ clusterCurves <- function(
         D <- sweep(Z[i, , drop = FALSE], 2, if (flatC) rep(0, R) else fit$mu[, cc])
         A <- V[, , i, drop = FALSE] + if (flatC) 0 else as.vector(fit$Tc[, , cc])
         Ai <- .cholInverse(A, nthreads)
-        d2[i] <- rowSums(D[, rep(seq_len(R), R), drop = FALSE] *
-            D[, rep(seq_len(R), each = R), drop = FALSE] * t(matrix(Ai, R * R)))
+        d2[i] <- .rowQuad(D, Ai)
     }
     d2
 }

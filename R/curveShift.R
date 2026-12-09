@@ -147,8 +147,6 @@ curveShift <- function(
     ok <- ok & apply(md$vcov[, j, j, drop = FALSE], 1, \(v) all(is.finite(v)))
     use <- features[ok[features]]
     grid <- center + seq(-P / 2, P / 2 - step, by = step)
-    ## circular values reported within half a period of center
-    rw <- function(x) (x - center + P / 2) %% P - P / 2 + center
     Rm <- lapply(grid, \(t) .shiftMatrix(b, t))
     df <- md$df
     ## a worker is sent the coefficients and covariances of its features
@@ -216,9 +214,9 @@ curveShift <- function(
         ang <- 2 * pi * grid / P
         cx <- drop(Pm %*% cos(ang))
         sx <- drop(Pm %*% sin(ang))
-        out$postDelta[r] <- rw(atan2(sx, cx) * P / (2 * pi))
+        out$postDelta[r] <- .wrapPeriod(atan2(sx, cx) * P / (2 * pi), center, P)
         out$postR[r] <- sqrt(cx^2 + sx^2)
-        cm <- function(i) c(rw(atan2(mean(sx[i]), mean(cx[i])) * P / (2 * pi)), sqrt(mean(sx[i])^2 + mean(cx[i])^2))
+        cm <- function(i) c(.wrapPeriod(atan2(mean(sx[i]), mean(cx[i])) * P / (2 * pi), center, P), sqrt(mean(sx[i])^2 + mean(cx[i])^2))
         g0 <- cm(seq_along(use))
         S4Vectors::metadata(out) <- list(
             prior = data.frame(delta = grid, weight = w),
@@ -379,6 +377,9 @@ curveShift <- function(
     J %*% ev$vectors %*% (sqrt(pmax(ev$values, 0)) * t(ev$vectors))
 }
 
+## Circular values x reported within half a period P of center
+.wrapPeriod <- function(x, center, P) (x - center + P / 2) %% P - P / 2 + center
+
 ## Set summaries of the posterior vectors v (features x 2): mean vector,
 ## its angle with a delta-method interval, and a competitive test against
 ## the mean of all features whose null variance adds the covariance of
@@ -392,7 +393,6 @@ curveShift <- function(
     if (!length(idx)) {
         return(NULL)
     }
-    rw <- function(x) (x - center + P / 2) %% P - P / 2 + center
     mu <- colMeans(v)
     Vall <- stats::cov(v)
     K2 <- dim(A)[3]
@@ -416,7 +416,7 @@ curveShift <- function(
         Vs <- (if (m > 2) stats::cov(v[i, , drop = FALSE]) else Vall) / m + off
         g <- c(-vb[2], vb[1]) / sum(vb^2)
         se <- sqrt(max(drop(crossprod(g, Vs %*% g)), 0)) * P / (2 * pi)
-        th <- rw(atan2(vb[2], vb[1]) * P / (2 * pi))
+        th <- .wrapPeriod(atan2(vb[2], vb[1]) * P / (2 * pi), center, P)
         c(
             m, th, th - z * se, th + z * se, sqrt(sum(vb^2)),
             sum(diag(V0)) / sum(diag(Vall / m)), stat, stats::pchisq(stat, 2, lower.tail = FALSE)
