@@ -480,6 +480,187 @@ S4Vectors::metadata(per)$groupPeriod
 summary(per$shift)
 ```
 
+# Design
+
+jēra rests on a small number of choices. This section names them, says
+what each was weighed against, and lists what was tried and dropped.
+
+## What is estimated
+
+Each feature gets one model with a mean curve per group. A difference
+between two groups is then a function of time, and it is tested as one,
+by a single test on all coefficients of the change curve, which for a
+balanced periodic design comes close to a test on its L2 norm. The L2
+norm is also the size of the change, and a simultaneous band shows when
+the curves differ. Testing time point by time point ignores that
+neighbouring times belong to one curve. Calling rhythms in each group and
+comparing the calls confounds a missed rhythm with a lost one (Pelikan et
+al. 2022).
+
+The basis decides which curves can be fitted. For periodic designs it is
+a Fourier series with few harmonics. Each harmonic has a pair of
+coefficients, for its cosine and its sine, which encodes an amplitude and
+a phase, and a shift in time is a rotation of each pair. Splines serve
+time courses that do not repeat. The basis is not penalised, so
+with few sampling times its dimension is the smoothing choice.
+`K = "auto"` therefore adds a harmonic only when a share of the features
+varies in it.
+
+## What is left to others
+
+The count model is not rewritten. edgeR, DESeq2 or limma fit the
+coefficients and moderate the variances, and jēra works on the
+coefficients and their covariance. It departs from their defaults in one
+point. With edgeR and limma every group has its own level of noise
+(`groupVariance = TRUE`), a dispersion with edgeR and a variance factor
+with limma, because a level pooled over groups gives too many calls
+between noisy groups and too few between quiet ones (You et al. 2023,
+doi:10.1186/s13059-023-02949-2). With DESeq2 the argument has no effect.
+
+## Two routes to a call
+
+`method = "test"` makes frequentist statements: q-values and simultaneous
+bands. `method = "mash"` makes posterior ones: probabilities of the
+categories and local false sign rates, from a prior learned across the
+features. The tests put no prior on the curves, only on the variances,
+and hold for a small panel. mash shares strength across thousands of
+features and says of what sign and size a change is. Their error measures
+answer different questions and are not interchangeable (Stephens 2017,
+doi:10.1093/biostatistics/kxw041).
+
+The category `same` only says that no change was detected. Evidence
+that two curves are the same, or that a curve is flat, is a separate
+statement. With `method = "test"`, `qSame` comes from an equivalence test
+of the two curves against `ampCutoff`. With `method = "mash"` it is the
+posterior counterpart, from the probability of the class without a
+difference, and does not refer to `ampCutoff`. `qFlatA` and `qFlatB`
+come from equivalence tests of one curve against `ampCutoff` with both
+methods.
+
+## Repeated individuals
+
+When an individual is sampled more than once, it has a random curve of
+its own around that of its group. Few individuals are a weak basis for a
+variance. The fit therefore comes with diagnostics.
+`permuteIndividuals()` and `leaveOneOut()` refit the data with
+individuals reassigned to the groups or left out, and
+`switchIndividuals()` tests whether the individuals fall into two states.
+
+## Interfaces
+
+Input is a `SummarizedExperiment` and output a `DataFrame` with
+`metadata()`, so jēra adds no container of its own. Parallel work is set
+by `BPPARAM`. In `compareCurves()` its number of workers is the number of
+threads of the compiled computations, which are written in C++ with
+OpenMP: the likelihoods and posteriors of the mixture, the covariances
+and the equivalence p-values. The functions that refit or profile run
+their tasks on the workers. The count models are fitted by the engines,
+and everything else is R.
+
+## How a method earns its place
+
+A method enters jēra when it is calibrated on real null splits, where the
+samples of one condition are divided into two pretend groups and every
+call is false. Simulated data alone do not decide. Several of the
+attempts below were calibrated in simulation and failed on real splits.
+
+```{r design, echo = FALSE}
+knitr::kable(data.frame(
+    Choice = c(
+        "Test the change curve as one function",
+        "Fourier basis with few harmonics",
+        "Fit by edgeR, DESeq2 or limma",
+        "A noise level per group (edgeR, limma)",
+        "Tests and mash side by side",
+        "Equivalence tests for \"the same\" and \"flat\"",
+        "Bioconductor classes in and out"
+    ),
+    `Weighed against` = c(
+        "Tests per time point; comparing rhythm calls",
+        "A penalised basis for all designs",
+        "A count model of its own",
+        "One pooled level",
+        "One route only",
+        "No significant difference",
+        "Classes of the package"
+    ),
+    Reason = c(
+        "One curve, one test; a missed rhythm is not a lost one",
+        "Coefficients encode amplitudes and phases; few sampling times",
+        "Established moderation; less code to trust",
+        "Groups differ in noise",
+        "Frequentist and posterior statements serve different needs",
+        "Absence of evidence is not evidence of absence",
+        "Works with what users already have"
+    ),
+    check.names = FALSE
+))
+```
+
+## Tried and dropped
+
+*Model and prior*
+
+- Model selection among five nested models by BIC
+(`method = "select"`). It gave no bands and no `hoursDiff`, it could not
+be combined with individuals or more than two groups, and the resampling
+diagnostics failed with it. It was removed.
+- An empirical null for the mash calls, also one calibrated on null
+splits. It absorbed real, widespread effects.
+- A less conservative bound for the mash q-values, by a correction of
+its bias or with Storey's π0 as a floor. Sample noise that is correlated
+makes a null split look like many small effects, and on real null splits
+both gave more false calls than the conservative bound.
+- Latent factors for noise that the samples share, by empirical Bayes
+matrix factorisation. They gave many false calls.
+- Prior covariances learned from the data. They gave no gain in power,
+and on a null split they fitted noise that the samples share, so that
+false calls rose.
+- A smoothing prior on the coefficients, so that the number of harmonics
+need not be chosen. With a Fourier basis it gained nothing over
+`K = "auto"`, and with splines nothing over fewer degrees of freedom.
+
+*Tests and summaries*
+
+- Learned waveforms for the comparison of periods. The shape learned
+across features was a sine, and a dictionary of shapes was liberal on
+replicate splits.
+- A rotation null to calibrate the mash calls. It underestimated the
+false discovery rate on simulated counts.
+- A null centred on the genome-wide response, to call the features that
+deviate from it. It was not calibrated on real half-splits.
+`compareResponses()`, an interaction contrast, was added instead.
+- A test by functional depth. It had far less power than the test on the
+model.
+
+*Implementation*
+
+- A rework of the C++ kernels in spectral form. The kernels took a small
+share of the run time, so nothing was gained end to end.
+- An OpenMP loop over R's numerical integrator for the equivalence
+p-values. It calls R from threads. A series that calls nothing of R now
+runs in the threads, and the integral remains, outside them, for the
+features on which the series gives up.
+- Iterative and sampled searches for the scale in `curveShift()`, before
+the exact one.
+
+## What jēra does not do
+
+- It does not quantify or normalise reads beyond what the engines do.
+- It does not search for an unknown period in the main fit. The periods
+are given to `timeBasis()`, and `comparePeriods()` is a separate test
+for free-running series.
+- It does not warp the time axis. `curveShift()` tests one shift in
+time, with or without one factor of scale.
+- It does not order cells or samples in pseudotime. The sampling times
+are taken as known.
+- It does not smooth by a penalty. The dimension of the basis is chosen,
+by the user or by `K = "auto"`.
+- It does not summarise the whole distribution of effects, such as its
+variance or the correlation of two responses corrected for noise. A
+prototype was unbiased in simulation but did not give zero on real null
+splits, and it waits for a null that can calibrate it.
+
 # Session information
 
 ```{r session}
