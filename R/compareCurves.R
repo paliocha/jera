@@ -1506,7 +1506,12 @@ compareCurves <- function(
     hoursDiff[!dr] <- 0
     list(
         hoursDiff = hoursDiff,
-        timeDiff = .timeDiff(tg, dr & on & sign > 0, dr & on & sign < 0)
+        ## higher: the second curve of the pair above the first
+        timeDiff = data.frame(
+            time = tg,
+            higher = colSums(dr & on & sign > 0, na.rm = TRUE),
+            lower = colSums(dr & on & sign < 0, na.rm = TRUE)
+        )
     )
 }
 
@@ -1527,17 +1532,6 @@ compareCurves <- function(
         call, eff, rhyA, rhyB, q$level < compareFDR | (absent %||% FALSE)
     )
     factor(call, .categories)
-}
-
-## When the groups differ, over all features: at each grid time the
-## number of DiffR features whose change credibly exceeds ampCutoff, by
-## sign (higher: the second curve of the pair above the first).
-.timeDiff <- function(tg, higher, lower) {
-    data.frame(
-        time = tg,
-        higher = colSums(higher, na.rm = TRUE),
-        lower = colSums(lower, na.rm = TRUE)
-    )
 }
 
 ## Individuals sampled over the whole time course: their largest gap
@@ -2019,8 +2013,12 @@ compareCurves <- function(
         cp <- .components(basis)
         for (k in seq_along(cp)) {
             e <- .curveEffects(
-                .component(basis, k), cA[, cp[[k]], drop = FALSE],
-                cB[, cp[[k]], drop = FALSE], ngrid
+                timeBasis(
+                    "fourier",
+                    K = basis$K[k], period = basis$period[k],
+                    range = basis$range
+                ),
+                cA[, cp[[k]], drop = FALSE], cB[, cp[[k]], drop = FALSE], ngrid
             )
             out[paste0(names(e), "_", names(cp)[k])] <- e
         }
