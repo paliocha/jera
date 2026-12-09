@@ -252,26 +252,9 @@ switchIndividuals <- function(res, B = 20L, minIndividuals = 8L, ngrid = 48L,
 ## curves) instead of around the group curves. pass: the first pass over
 ## the features test, with the shape L L'.
 .switchShape <- function(rd, test, pass, flag) {
-    J <- dim(rd$coef)[1]
     I <- dim(rd$coef)[2]
     m <- dim(rd$coef)[3]
     G <- max(rd$group)
-    ## the moment of the fit around the group curves (Jackson et al. 2010)
-    Q <- Cn <- 0
-    nG <- matrix(0, J, G)
-    for (k in seq_len(G)) {
-        ik <- which(rd$group == k)
-        nG[, k] <- rowSums(rd$ok[, ik, drop = FALSE])
-        cs <- Reduce(`+`, lapply(ik, \(i) matrix(rd$coef[, i, ], J)))
-        css <- Reduce(`+`, lapply(ik, \(i) .rowKron(matrix(rd$coef[, i, ], J))))
-        cn <- Reduce(`+`, lapply(ik, \(i) matrix(rd$cov[, i, , ], J)))
-        n1 <- pmax(nG[, k], 1)
-        Q <- Q + css - .rowKron(matrix(cs, J)) / n1
-        Cn <- Cn + (1 - 1 / n1) * cn
-    }
-    dfB <- rowSums(pmax(nG - 1, 0))
-    dfB[dfB < 1 | is.na(rd$s2)] <- NA
-    M <- (Q - rd$s2 * Cn) / dfB / rd$s2
     ## within the states, whitened: (1 - r) e1 e1' + r e2 e2' less the
     ## noise, on n - G - 1 degrees of freedom
     L <- pass$L
@@ -295,12 +278,11 @@ switchIndividuals <- function(res, B = 20L, minIndividuals = 8L, ngrid = 48L,
     Sw <- (1 - r) * .rowKron(e1) + r * .rowKron(e2) - (1 - (G + 1) / n[d$jN]) * Vw
     Sw[d$w == 0, ] <- 0
     M1 <- rowsum(Sw, d$jN, reorder = TRUE) / (n - G - 1)
-    M[flag, ] <- M1 %*% t(L %x% L) / rd$s2[flag]
-    S0 <- matrix(apply(M, 2, mean, trim = 0.1, na.rm = TRUE), m)
-    e <- eigen((S0 + t(S0)) / 2, symmetric = TRUE)
-    ev <- if (max(e$values) > 0) pmax(e$values, 0.05 * max(e$values)) else rep(1, m)
-    ev <- ev * m / sum(ev)
-    e$vectors %*% (ev * t(e$vectors))
+    ## the other features keep the moment of the fit, around the group curves
+    .shapeSigma0(
+        rd$coef, rd$cov, rd$ok, rd$group, G, rd$s2,
+        flag, M1 %*% t(L %x% L) / rd$s2[flag]
+    )$S0
 }
 
 ## The data of features j, whitened by Sigma0 = L L' and rotated per
