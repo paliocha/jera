@@ -739,10 +739,15 @@
         ## conservative null weight from Bayes factors (Zhang, Carbonetto and
         ## Stephens 2026): under the null a Bayes factor has mean 1 whatever
         ## the prior, so the largest share of features whose sorted Bayes
-        ## factors average below 1 bounds the null weight from below. It
-        ## guards against noise shared across features (a few samples'
-        ## deviations), which pooling over features would otherwise read as
-        ## an effect in many of them.
+        ## factors average below 1 bounds the null weight from below.
+        ## Their Theorem 1: the bound is conservative for independent null
+        ## features, as their number grows, whatever the prior on the
+        ## alternative, with a buffer above zero; the buffer (their
+        ## epsilon) is zero here. The theorem does not cover noise shared
+        ## across features (a few samples' deviations), which pooling over
+        ## features reads as an effect in many of them. That the bound
+        ## holds the false calls down there is an empirical finding, on
+        ## real null splits (vignette, "How strict is `compareFDR`?").
         p0 <- sum(pi[isNull])
         bf <- sort(drop(lik[, !isNull, drop = FALSE] %*% pi[!isNull]) /
             drop(lik[, isNull, drop = FALSE] %*% pi[isNull]) * p0 / (1 - p0))
