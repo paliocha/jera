@@ -36,7 +36,8 @@
 #' involved is at least `ampCutoff`. Where a curve of the contrast is not
 #' estimable (a group without counts), `"mash"` makes no statement:
 #' `lfdr`, `qInteraction` and `l2Interaction` are `NA`, as the posterior
-#' columns of [compareCurves()].
+#' columns of [compareCurves()]. A shared reference, as A in
+#' `c("A", "B", "A", "C")`, cancels and is not a curve of the contrast.
 #'
 #' @param res Output of [compareCurves()].
 #' @param contrast Four group levels `c(A, B, C, D)`: the interaction
@@ -159,8 +160,9 @@ compareResponses <- function(res, contrast, res2 = NULL, method = c("test", "mas
         m <- .mashContrast(cc$Z, cc$V, L, Ul, df, nthreads, harm)
         ## no posterior statement where a curve of the contrast is not
         ## estimable (no counts in a group): its input has a huge variance
-        ## and the posterior is the prior (as in compareCurves())
-        ne <- is.na(.estimable(coef, V, seq_len(ncol(coef)))[, 1])
+        ## and the posterior is the prior (as in compareCurves()). A group
+        ## with weight zero (a shared reference) is not in the contrast
+        ne <- is.na(.estimable(coef, V, which(rep(w != 0, each = K)))[, 1])
         out$lfdr <- replace(m$lfdr, ne, NA_real_)
         out$qInteraction <- .lfdrQ(out$lfdr, m$null)
         dcoef[] <- m$posteriorMean %*% gr$Ghi
