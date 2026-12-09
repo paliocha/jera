@@ -23,7 +23,8 @@ defaults to DiffR features.}
 \item{curves}{Which curve per feature: \code{"difference"} (group B minus
 group A, the change itself), \code{"A"}, \code{"B"}, or \code{"mash"} (posterior
 mean change curves from \code{compareCurves(method = "mash")}, already
-shrunk, so no further denoising is applied).}
+shrunk, so no further denoising is applied; features without one,
+as with a group without counts, are left out).}
 
 \item{nComp}{Number of components to return.}
 

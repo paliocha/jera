@@ -65,3 +65,36 @@ test_that("compareResponses works within one fit and with a shared reference", {
     expect_error(compareResponses(r, c("A1", "B1", "A1", "B1")), "zero")
     expect_error(compareResponses(r, c("A1", "B1", "A1", "X")), "not in the fit")
 })
+
+test_that("mash: a shared reference without counts does not hide the contrast", {
+    set.seed(3)
+    tm <- seq(0, 20, by = 4)
+    s <- simulateCurves(150, times = tm, nRep = 4)
+    sC <- simulateCurves(150, times = tm, nRep = 4)
+    sC <- sC[, sC$group == "B"]
+    y <- cbind(
+        SummarizedExperiment::assay(s), SummarizedExperiment::assay(sC)
+    )
+    colnames(y) <- paste0("s", seq_len(ncol(y)))
+    g <- c(as.character(s$group), rep("C", ncol(sC)))
+    y[1:3, g == "A"] <- 0L
+    y[4:6, g == "B"] <- 0L
+    y[7:9, g == "C"] <- 0L
+    se <- SummarizedExperiment::SummarizedExperiment(list(counts = y),
+        colData = S4Vectors::DataFrame(time = c(s$time, sC$time), group = g)
+    )
+    res <- compareCurves(se, method = "test")
+    int <- c("lfdr", "qInteraction", "l2Interaction")
+    ## (B - A) - (C - A) is B - C: A has weight zero
+    cr <- compareResponses(res, c("A", "B", "A", "C"), method = "mash")
+    expect_identical(unname(S4Vectors::metadata(cr)$weights), c(0, 1, -1))
+    tab <- as.matrix(as.data.frame(cr[, int]))
+    expect_false(anyNA(tab[-(4:9), ]))
+    expect_true(all(is.na(tab[4:9, ])))
+    expect_false(any(cr$differs[4:9]))
+    ## (B - A) - (B - C) is C - A: now B cancels
+    cr <- compareResponses(res, c("A", "B", "C", "B"), method = "mash")
+    tab <- as.matrix(as.data.frame(cr[, int]))
+    expect_false(anyNA(tab[-c(1:3, 7:9), ]))
+    expect_true(all(is.na(tab[c(1:3, 7:9), ])))
+})

@@ -407,6 +407,65 @@ test_that("a group without counts gets NA curve summaries, not numbers", {
     expect_true(all(is.finite(unlist(u[2, ]))))
 })
 
+test_that("mash makes no posterior statement without counts in a group", {
+    set.seed(6)
+    se <- simulateCurves(300, times = seq(0, 20, by = 4), nRep = 4)
+    y <- SummarizedExperiment::assay(se)
+    y[1:5, se$group == "B"] <- 0L
+    y[6:10, se$group == "A"] <- 0L
+    SummarizedExperiment::assay(se) <- y
+    ne <- 1:10
+    res <- compareCurves(se)
+    post <- c(
+        "pArrhythmic", "pSame", "pGain", "pLoss", "pChange", "qDiff",
+        "qSame", "lfsrMin", "hoursDiff", "l2Shrunk"
+    )
+    tab <- as.matrix(as.data.frame(res[, post]))
+    expect_true(all(is.na(tab[ne, ])))
+    expect_false(anyNA(tab[-ne, ]))
+    md <- S4Vectors::metadata(res)$mash
+    for (k in c("lfsr", "exceed", "posteriorDiff")) {
+        expect_true(all(is.na(md[[k]][ne, ])))
+        expect_false(anyNA(md[[k]][-ne, ]))
+    }
+    ## the category stays, by the rhythm tests and the level as in "test"
+    rt <- compareCurves(se, method = "test")
+    expect_identical(res$category[ne], rt$category[ne])
+    expect_identical(
+        as.character(res$category[c(1, 5, 6, 7)]),
+        c("loss", "loss", "gain", "gain")
+    )
+    expect_true(all(res$category[ne] %in% c("arrhythmic", "gain", "loss")))
+    ## these features are out of the family: qSame is the running mean of
+    ## the sorted probabilities of the others, and qDiff is not below its own
+    run <- function(lfdr) {
+        o <- order(lfdr, na.last = NA)
+        list(o = o, q = cumsum(lfdr[o]) / seq_along(o))
+    }
+    rs <- run(1 - res$pSame)
+    expect_length(rs$o, nrow(res) - length(ne))
+    expect_equal(res$qSame[rs$o], rs$q, tolerance = 1e-12)
+    rd <- run(res$pArrhythmic + res$pSame)
+    expect_true(all(res$qDiff[rd$o] >= rd$q - 1e-12))
+    ## functions of the fit: no statement either, and no error
+    set.seed(9)
+    s2 <- simulateCurves(300, times = seq(0, 20, by = 4), nRep = 4)
+    r2 <- compareCurves(s2)
+    cr <- compareResponses(
+        res, c("A", "B", "A", "B"),
+        res2 = r2, method = "mash"
+    )
+    int <- c("lfdr", "qInteraction", "l2Interaction")
+    int <- as.matrix(as.data.frame(cr[, int]))
+    expect_true(all(is.na(int[ne, ])))
+    expect_false(anyNA(int[-ne, ]))
+    expect_false(any(cr$differs[ne]))
+    dr <- which(res$category %in% c("change", "gain", "loss"))
+    fp <- functionalPCA(res, curves = "mash")
+    expect_identical(nrow(fp$scores), length(setdiff(dr, ne)))
+    expect_false(anyNA(fp$scores))
+})
+
 test_that("the L2 equivalence test holds its size on the boundary", {
     set.seed(6)
     R <- 4
