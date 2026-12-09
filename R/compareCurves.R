@@ -124,9 +124,15 @@
 #' variation matches the exact test (as mashr does with
 #' `Shat = Bhat / qnorm(p / 2)`). The weight of no difference
 #' (`arrhythmic` or `same`) is raised to a conservative Bayes-factor bound
-#' (Zhang, Carbonetto and Stephens 2026), which guards against noise
-#' shared across features through a few samples' deviations. `qDiff` and
-#' `qSame` are
+#' (Zhang, Carbonetto and Stephens 2026). Their Theorem 1 shows that the
+#' bound is conservative when the features without a difference are
+#' independent and many, whatever the prior on the differences, and with
+#' a small buffer added, which jēra leaves at zero. The theorem does not
+#' cover noise that features share through a few samples' deviations.
+#' That the bound protects there is an empirical finding: on real null
+#' splits, where samples share such noise, it held the false calls down
+#' in jēra's checks (vignette, section "How strict is `compareFDR`?").
+#' `qDiff` and `qSame` are
 #' Bayesian FDRs (running means of the sorted posterior probabilities of
 #' the complement) for a difference and for the same curves.
 #' `qDiff` (and `qDiffAny`) is also not below the plug-in FDR of null
@@ -714,6 +720,10 @@
 #'     Yang Y, Carbonetto P, Gerard D, Stephens M (2024). Improved methods
 #'     for empirical Bayes multivariate multiple testing and effect size
 #'     estimation. arXiv:2406.08784. doi:10.48550/arXiv.2406.08784
+#'
+#'     Zhang Z, Carbonetto P, Stephens M (2026). Empirical Bayes shrinkage
+#'     of functional effects, with application to analysis of dynamic
+#'     eQTLs. arXiv:2602.03077. doi:10.48550/arXiv.2602.03077
 #'
 #'     Ignatiadis N, Klaus B, Zaugg JB, Huber W (2016). Data-driven
 #'     hypothesis weighting increases detection power in genome-scale
