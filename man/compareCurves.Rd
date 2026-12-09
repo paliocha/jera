@@ -267,7 +267,8 @@ columns \code{qDiffAny} (and \code{pDiffAny} for \code{"test"}) and, for
 Models each feature's log expression as \code{group + group:basis(time)},
 with a negative binomial GLM fitted by edgeR or DESeq2 (counts) or a
 linear model fitted by limma (log-scale data such as qPCR), and classifies
-features as \code{arrhythmic}, \code{same}, \code{change}, \code{gain} (time-varying only
+features as \code{arrhythmic}, \code{unchanged}, \code{change}, \code{gain} (time-varying
+only
 in the second group) or \code{loss} (time-varying only in the first group).
 }
 \details{
@@ -327,8 +328,8 @@ the other is not, and the data favour a flat curve in the other group
 over a curve: by the Schwarz criterion (the likelihood ratio statistic
 of that group's curve below its degrees of freedom times log n). A
 rhythm that is missed but supported (e.g. a weak but large curve)
-leaves the call \code{change}; the others are \code{same} if time-varying in
-either group, else \code{arrhythmic}. Strict evidence of absence, an
+leaves the call \code{change}; the others are \code{unchanged} if time-varying
+in either group, else \code{arrhythmic}. Strict evidence of absence, an
 equivalence test of H0: the L2 norm of a group's centred curve is at
 least \code{ampCutoff / sqrt(2)}, is reported as Storey q-values
 \code{qFlatA}/\code{qFlatB}; with few replicates it is rarely reached.
@@ -338,7 +339,10 @@ expression level (Storey q-value of the group effect below
 \code{compareFDR}), is then \code{loss} (or \code{gain}), for both methods. The
 equivalence tests are not defined for it either: \code{pEquiv}, \code{qSame} and
 the \code{qFlatA} or \code{qFlatB} of that group are \code{NA}.
-As in Pelikan et al., \code{same} means no change was detected. Evidence that the curves are the same comes from an
+\code{unchanged} (the \code{same} of Pelikan et al. and of compareRhythms) means
+that no change was detected, and \code{arrhythmic} that no variation over
+time was detected; the evidence that a curve is flat is in \code{qFlatA}
+and \code{qFlatB}. Evidence that the curves are the same comes from an
 equivalence test of H0: the L2 norm of the change curve is at least
 \code{ampCutoff / sqrt(2)} (that of a cosine of amplitude \code{ampCutoff}),
 after Dette et al. (2018), computed exactly for Gaussian coefficient
@@ -352,7 +356,8 @@ selection, by multivariate adaptive shrinkage (Urbut et al. 2019) of
 both group curves jointly. Each feature's pair of curves is expressed
 in L2-orthonormal coordinates with its own error covariance, and the
 prior is a mixture whose covariance classes are the five categories:
-a point mass (\code{arrhythmic}), equal curves (\code{same}), a curve in one
+a point mass (\code{arrhythmic}), equal curves (the class \code{same}, behind the
+category \code{unchanged}), a curve in one
 group only (\code{gain}, \code{loss}), and changes (\code{change}): independent curves
 and changes of a shared curve (partly shared, rescaled, phase-shifted
 by 3 or 6 h), each on a grid of scales. No class singles out a basis
@@ -492,10 +497,10 @@ posteriors with feature-specific error covariances run in compiled
 code.
 
 Calls are not prevalences (Ananthasubramaniam 2026, rules 4 and 6).
-The numbers of features called \code{same}, \code{change}, \code{gain} or \code{loss}
+The numbers of features called \code{unchanged}, \code{change}, \code{gain} or \code{loss}
 reflect the power of each call as much as the biology: DiffR calls
 at \code{compareFDR = 0.05} miss changes that are small or rest on few
-replicates, and those features end up \code{same} or, in one group only,
+replicates, and those features end up \code{unchanged} or, in one group only,
 \code{gain} or \code{loss}. To compare the extent of rhythmicity or of
 differences between conditions, datasets or groups, use
 \code{metadata(res)$prevalence} (\code{"mash"} and \code{"test"}): the shares of the
@@ -507,7 +512,7 @@ fauxseq datasets (Ananthasubramaniam's simulator, true DiffR share
 0.05-0.17) the share from the calls was off by 0.04 on average and
 always too low, at worst by half; \code{prevalence["diff"]} was off by
 0.01 (at most 0.02, mostly slightly too low). The share of the same rhythm as a difference of
-two such estimates is noisier than the count of \code{same} calls. The
+two such estimates is noisier than the count of \code{unchanged} calls. The
 mash posterior probabilities summed over features also do worse (the
 null weight is bounded from below, and flat and shared curves are hard
 to tell apart with small amplitudes). The estimates assume calibrated

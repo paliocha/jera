@@ -145,7 +145,7 @@ test_that("the categories of method test follow the documented rule", {
             ifelse(rhyB & !rhyA & flat(res$pA), "gain",
                 ifelse(rhyA & !rhyB & flat(res$pB), "loss", "change")
             ),
-            ifelse(rhy, "same", "arrhythmic")
+            ifelse(rhy, "unchanged", "arrhythmic")
         )
         expect_identical(as.character(res$category), ref)
         expect_gte(length(unique(ref)), 3L)

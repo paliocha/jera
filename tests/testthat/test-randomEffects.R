@@ -76,7 +76,9 @@ test_that("tests with an individual x basis effect are calibrated, the plain fit
     sdTrue <- 0.15 * sqrt(8 / stats::rchisq(nf, 8))
     se <- simulateCurves(nf,
         nRep = 3, individualSD = sdTrue,
-        prop = c(arrhythmic = 0.5, same = 0.5, change = 0, gain = 0, loss = 0)
+        prop = c(
+            arrhythmic = 0.5, unchanged = 0.5, change = 0, gain = 0, loss = 0
+        )
     )
     arr <- SummarizedExperiment::rowData(se)$truth == "arrhythmic"
     r1 <- compareCurves(se, individual = "individual", method = "test", ruv = FALSE)
@@ -116,7 +118,9 @@ test_that("a planted atypical individual is the only one flagged", {
     set.seed(21)
     se <- simulateCurves(300,
         nRep = 4, individualSD = 0.05,
-        prop = c(arrhythmic = 0.5, same = 0.5, change = 0, gain = 0, loss = 0)
+        prop = c(
+            arrhythmic = 0.5, unchanged = 0.5, change = 0, gain = 0, loss = 0
+        )
     )
     expect_no_warning(
         r <- compareCurves(se, individual = "individual", method = "test", ruv = FALSE)

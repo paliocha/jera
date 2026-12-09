@@ -9,7 +9,7 @@ simulateCurves(
   times = seq(0, 44, by = 4),
   nRep = 2L,
   period = 24,
-  prop = c(arrhythmic = 0.5, same = 0.2, change = 0.1, gain = 0.1, loss = 0.1),
+  prop = c(arrhythmic = 0.5, unchanged = 0.2, change = 0.1, gain = 0.1, loss = 0.1),
   dispersion = 0.05,
   individualSD = 0,
   gaps = NULL,
@@ -26,7 +26,8 @@ simulateCurves(
 
 \item{period}{Rhythm period.}
 
-\item{prop}{Proportions of the five categories.}
+\item{prop}{Proportions of the five categories, named \code{arrhythmic},
+\code{unchanged}, \code{change}, \code{gain} and \code{loss}.}
 
 \item{dispersion}{Negative binomial dispersion; two values for groups A
 and B.}
@@ -65,8 +66,9 @@ A \code{SummarizedExperiment} with assay \code{counts}, \code{colData} columns
 }
 \description{
 Negative binomial counts whose log2 means follow cosine rhythms, with a
-known category per feature: \code{arrhythmic}, \code{same}, \code{change} (phase
-shifted by 3-8 h and amplitude scaled by 0.5-2), \code{gain} or \code{loss}.
+known category per feature: \code{arrhythmic}, \code{unchanged} (the same curve
+in both groups), \code{change} (phase shifted by 3-8 h and amplitude scaled
+by 0.5-2), \code{gain} or \code{loss}.
 }
 \examples{
 set.seed(1)

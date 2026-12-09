@@ -285,7 +285,8 @@
     ## changes in one harmonic only (harm: harmonics per curve, coordinates
     ## cos1..cosH, sin1..sinH): the projector on (cos h, sin h), invariant to
     ## the origin of time. A change confined to one harmonic was otherwise
-    ## spread over full-rank classes and often called same (7-11% more calls
+    ## spread over full-rank classes and often called unchanged (7-11% more
+    ## calls
     ## on the Stipeae and Melica LD vs SD fits, 35 -> 38 false calls on their
     ## 36 null splits)
     if (harm > 1L) {

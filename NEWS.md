@@ -2,6 +2,17 @@
 
 * Initial Bioconductor submission.
 
+* The category `same` of `compareCurves()` is now `unchanged`: `arrhythmic`,
+  `unchanged`, `change`, `gain`, `loss`. It means that a feature varies
+  over time and that no change between the groups was detected (the
+  `same` of Pelikan et al. and of compareRhythms). The evidence that two
+  curves are the same is `qSame`, `pSame` and `pEquiv`, which keep their
+  names. Only the label changes, no result. A script that compares
+  `category == "same"` gets `FALSE` without a message and must be changed
+  by hand; `simulateCurves(prop = c(same = ...))` stops with an error that
+  names `unchanged`, and its `truth` uses the new label. The defaults of
+  `curveShift()` and `curveTimes()` select `unchanged` and `change` (#74).
+
 * `compareCurves()` says when it drops columns of `batch` that the groups
   or the curves already span: a message names the variable, the number
   of columns and what they are confounded with, and a warning says when
@@ -316,7 +327,7 @@
   `filter` also takes a logical vector, one value per feature, to fit the
   caller's own selection (e.g. the looser `edgeR::filterByExpr()` alone).
   On `melica` (LD vs SD, no batch) 4% of mash categories and 6% of
-  `"test"` categories change, mostly between `same` and `gain` for genes
+  `"test"` categories change, mostly between `unchanged` and `gain` for genes
   without counts in one photoperiod, and 724 sparse features are now
   filtered.
 
@@ -426,13 +437,13 @@
 
 * A feature whose information matrix is singular (count engines: fitted
   means near zero over much of a group, e.g. a few spikes among zeros) has
-  NA covariances. Before, it could still be called `"same"` when its
+  NA covariances. Before, it could still be called `"unchanged"` when its
   rhythm test passed, because its difference test was NA, and
   `curveTimes()`/`curveUncertainty()` stopped with a Cholesky error on it.
-  Now an untestable difference is never called `"same"`, a group with a
+  Now an untestable difference is never called `"unchanged"`, a group with a
   non-finite variance has no curve (NA summaries), and the Monte Carlo
   summaries draw only the estimable groups. On Melica one gene changed
-  category (`"same"` to `"arrhythmic"`).
+  category (`"unchanged"` to `"arrhythmic"`).
 
 * More than two conditions: `compareCurves()` fits all groups together and
   compares the `contrast` pair (default: the first two levels). With

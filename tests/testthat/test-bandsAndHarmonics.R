@@ -154,7 +154,7 @@ test_that("mash: swapping the reference group swaps gain and loss", {
     m0 <- compareCurves(se)
     m1 <- compareCurves(se, contrast = c("B", "A"))
     mirror <- c(
-        arrhythmic = "arrhythmic", same = "same", change = "change",
+        arrhythmic = "arrhythmic", unchanged = "unchanged", change = "change",
         gain = "loss", loss = "gain"
     )
     expect_identical(

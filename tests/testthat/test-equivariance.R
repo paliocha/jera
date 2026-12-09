@@ -126,7 +126,7 @@ test_that("swapping the reference group mirrors the summaries and calls", {
     ok <- abs(abs(r0$shift) - 12) > 0.01
     expect_equal(r1$shift[ok], -r0$shift[ok], tolerance = 1e-6)
     mirror <- c(
-        arrhythmic = "arrhythmic", same = "same", change = "change",
+        arrhythmic = "arrhythmic", unchanged = "unchanged", change = "change",
         gain = "loss", loss = "gain"
     )
     expect_identical(

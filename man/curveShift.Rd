@@ -6,7 +6,7 @@
 \usage{
 curveShift(
   res,
-  features = res$category \%in\% c("same", "change"),
+  features = res$category \%in\% c("unchanged", "change"),
   scale = TRUE,
   step = 0.25,
   center = 0,

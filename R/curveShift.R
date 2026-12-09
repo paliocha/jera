@@ -127,7 +127,7 @@
 #'
 #' @export
 curveShift <- function(
-      res, features = res$category %in% c("same", "change"), scale = TRUE,
+      res, features = res$category %in% c("unchanged", "change"), scale = TRUE,
       step = 0.25, center = 0, level = 0.95, sets = NULL, minSize = 10L,
       BPPARAM = BiocParallel::SerialParam()
 ) {

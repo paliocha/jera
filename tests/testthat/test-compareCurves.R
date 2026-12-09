@@ -40,12 +40,12 @@ test_that("both count engines find true DiffR with few false hits", {
 test_that("no DiffR is called when both groups share rhythms", {
     set.seed(7)
     se <- simulateCurves(300, prop = c(
-        arrhythmic = 0.5, same = 0.5,
+        arrhythmic = 0.5, unchanged = 0.5,
         change = 0, gain = 0, loss = 0
     ))
     res <- compareCurves(se)
     rhythmic <- res$category != "arrhythmic"
-    expect_lt(mean(res$category[rhythmic] != "same"), 0.05)
+    expect_lt(mean(res$category[rhythmic] != "unchanged"), 0.05)
 })
 
 test_that("inputs are validated", {
@@ -148,7 +148,7 @@ test_that("propagated intervals cover the true values", {
     ## coefficients alike
     set.seed(11)
     se <- simulateCurves(1000, prop = c(
-        arrhythmic = 0.6, same = 0.2,
+        arrhythmic = 0.6, unchanged = 0.2,
         change = 0.2, gain = 0, loss = 0
     ))
     rd <- SummarizedExperiment::rowData(se)
@@ -208,7 +208,7 @@ test_that("mash finds true DiffR and gives shrunk change curves", {
     pr <- S4Vectors::metadata(res)$prevalence
     expect_named(pr, c("rhythm", "A", "B", "diff"))
     expect_lt(abs(pr[["diff"]] - mean(trueDiff)), 0.08)
-    expect_lt(abs(pr[["A"]] - mean(truth %in% c("same", "change", "loss"))), 0.08)
+    expect_lt(abs(pr[["A"]] - mean(truth %in% c("unchanged", "change", "loss"))), 0.08)
     te <- compareCurves(se, method = "test")
     expect_equal(S4Vectors::metadata(te)$prevalence, pr)
     ## when the groups differ: counts of credible changes over the grid
@@ -273,7 +273,7 @@ test_that("mash qDiff holds the FDR when every true difference is large", {
     expect_true(all(res$qDiff >= .lfdrQ(res$pArrhythmic + res$pSame), na.rm = TRUE))
     ## no differences: no calls
     set.seed(2)
-    se <- simulateCurves(1000, prop = c(arrhythmic = 0.6, same = 0.4, change = 0, gain = 0, loss = 0))
+    se <- simulateCurves(1000, prop = c(arrhythmic = 0.6, unchanged = 0.4, change = 0, gain = 0, loss = 0))
     for (K in 1:2) {
         res <- suppressWarnings(compareCurves(se, basis = timeBasis("fourier", K = K, period = 24)))
         expect_identical(sum(res$category %in% dr), 0L)
@@ -565,7 +565,7 @@ test_that("lfsr of curve functionals matches the mixture posterior", {
 test_that("a rhythm in one group only is loss even without reads in the other", {
     set.seed(13)
     se <- simulateCurves(400, prop = c(
-        arrhythmic = 0.5, same = 0.2, change = 0.1, gain = 0, loss = 0.2
+        arrhythmic = 0.5, unchanged = 0.2, change = 0.1, gain = 0, loss = 0.2
     ))
     rd <- SummarizedExperiment::rowData(se)
     y <- SummarizedExperiment::assay(se)
@@ -867,7 +867,9 @@ test_that("RUV removes a harvest factor that shifts the cell means", {
     set.seed(3)
     se <- simulateCurves(2000,
         times = seq(0, 20, 4), nRep = 3,
-        prop = c(arrhythmic = 0.6, same = 0.4, change = 0, gain = 0, loss = 0)
+        prop = c(
+            arrhythmic = 0.6, unchanged = 0.4, change = 0, gain = 0, loss = 0
+        )
     )
     y <- SummarizedExperiment::assay(se)
     cell <- factor(paste(se$time, se$group))
@@ -983,7 +985,7 @@ test_that("mash decides same or different on the change, not on the group blocks
         basis = timeBasis("fourier", K = 2, period = 24)
     ))
     expect_lte(sum(r$category %in% c("change", "gain", "loss")), 3)
-    expect_gt(sum(r$category == "same"), 500)
+    expect_gt(sum(r$category == "unchanged"), 500)
 })
 
 test_that("mash calls a change confined to one harmonic", {
@@ -1284,7 +1286,7 @@ test_that("hoursDiff counts only changes larger than ampCutoff", {
     lf <- S4Vectors::metadata(res)$mash$lfsr
     ## P(|change| > ampCutoff) is below P(the sign is credible)
     expect_true(all(ex <= 1 - lf + 1e-8, na.rm = TRUE))
-    nod <- tr %in% c("arrhythmic", "same")
+    nod <- tr %in% c("arrhythmic", "unchanged")
     expect_lt(mean(res$hoursDiff[nod] > 0, na.rm = TRUE), 0.02)
     expect_gt(mean(res$hoursDiff[tr == "change"] > 0, na.rm = TRUE), 0.8)
     ## the flagged times of every feature, from the stored probabilities:
@@ -1344,7 +1346,7 @@ test_that("leverages of the negative binomial fit are the hat diagonal", {
 test_that("groupVariance recovers group dispersions and calibrates rhythm tests", {
     set.seed(2)
     se <- simulateCurves(1500, dispersion = c(0.05, 0.9), prop = c(
-        arrhythmic = 1, same = 0, change = 0, gain = 0, loss = 0
+        arrhythmic = 1, unchanged = 0, change = 0, gain = 0, loss = 0
     ))
     res <- compareCurves(se, method = "test")
     gf <- S4Vectors::metadata(res)$groupFactors
@@ -1396,7 +1398,7 @@ test_that("rotation set test finds DiffR sets and keeps its level", {
     res <- compareCurves(se, method = "test")
     rs <- rotationSets(res, split(rownames(se), truth), nrot = 199)
     expect_true(all(rs$p[rs$set %in% c("change", "gain", "loss")] < 0.05))
-    expect_true(all(rs$p[rs$set %in% c("arrhythmic", "same")] > 0.5))
+    expect_true(all(rs$p[rs$set %in% c("arrhythmic", "unchanged")] > 0.5))
     ## random sets under the null: p-values roughly uniform
     null <- split(sample(rownames(se)), rep(1:30, 10))
     expect_lt(mean(rotationSets(res, null, nrot = 99)$p < 0.05), 0.2)
@@ -1455,16 +1457,16 @@ test_that("rotationSets(test = \"rhythm\") finds rhythmic sets, with or without 
     p <- stats::setNames(rs$p, rs$set)
     prev <- stats::setNames(rs$prevalence, rs$set)
     ## a rhythm in one group or both: every feature of the set varies
-    expect_gt(min(prev[c("same", "change", "gain", "loss")]), 0.8)
+    expect_gt(min(prev[c("unchanged", "change", "gain", "loss")]), 0.8)
     expect_lt(prev[["arrhythmic"]], 0.3)
     ## competitive: the sets rhythmic in both groups rank above the others
     expect_lt(p[["change"]], 0.05)
-    expect_lt(p[["same"]], 0.1)
+    expect_lt(p[["unchanged"]], 0.1)
     expect_gt(p[["arrhythmic"]], 0.5)
     ## the shared rhythm is no difference
     rd <- rotationSets(res, sets, nrot = 199)
-    expect_gt(rd$p[rd$set == "same"], 0.5)
-    expect_lt(rd$prevalence[rd$set == "same"], 0.3)
+    expect_gt(rd$p[rd$set == "unchanged"], 0.5)
+    expect_lt(rd$prevalence[rd$set == "unchanged"], 0.3)
     ## random sets under the null: p-values roughly uniform
     null <- split(sample(rownames(se)), rep(1:30, 10))
     expect_lt(mean(rotationSets(res, null, test = "rhythm", nrot = 99)$p < 0.05), 0.2)
@@ -1588,7 +1590,10 @@ test_that("filter takes the caller's own selection of features", {
 test_that("simulateCurves: dispersionSD and minDiff are off by default", {
     ## the recipe before the two arguments
     old <- function(n, times = seq(0, 44, by = 4), nRep = 2L, period = 24, dispersion = 0.05) {
-        prop <- c(arrhythmic = 0.5, same = 0.2, change = 0.1, gain = 0.1, loss = 0.1)
+        prop <- c(
+            arrhythmic = 0.5, unchanged = 0.2, change = 0.1,
+            gain = 0.1, loss = 0.1
+        )
         tt <- rep(rep(times, each = nRep), 2)
         g <- factor(rep(c("A", "B"), each = length(times) * nRep))
         truth <- sample(names(prop), n, replace = TRUE, prob = prop)

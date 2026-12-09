@@ -58,12 +58,12 @@ test_that("three groups: omnibus difference, patterns and pair marginals", {
     expect_gt(mean(res$pattern[tr == "112"] == "A=B, C"), 0.7)
     expect_gt(mean(res$pattern[tr == "121"] == "A=C, B"), 0.7)
     ## the pair A, B: 112 is the same curve, 121 a change
-    expect_gt(mean(res$category[tr == "112"] == "same"), 0.7)
+    expect_gt(mean(res$category[tr == "112"] == "unchanged"), 0.7)
     expect_gt(mean(res$category[tr == "121"] == "change"), 0.7)
     ## another contrast: A, C
     r2 <- compareCurves(se, contrast = c("A", "C"), method = "test")
     expect_identical(levels(S4Vectors::metadata(r2)$group), c("A", "C", "B"))
-    expect_gt(mean(r2$category[tr == "121"] == "same"), 0.7)
+    expect_gt(mean(r2$category[tr == "121"] == "unchanged"), 0.7)
     expect_gt(mean(r2$category[tr == "112"] == "change"), 0.7)
     expect_lt(mean(r2$qDiffAny[tr %in% c("000", "111")] < 0.05), 0.05)
     expect_error(compareCurves(se, contrast = c("A", "A")), "contrast")
