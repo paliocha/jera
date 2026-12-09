@@ -877,6 +877,17 @@ compareCurves <- function(
 
 ## The steps of compareCurves(), in the order they run.
 
+## The pair of the contrast: two different levels of the group factor g
+## (the colData column `group`), by default the first two.
+.contrastPair <- function(contrast, g, group) {
+    contrast <- contrast %||% levels(g)[1:2]
+    if (length(contrast) != 2L || !all(contrast %in% levels(g)) ||
+        contrast[1] == contrast[2]) {
+        stop("'contrast' must name two different levels of '", group, "'")
+    }
+    contrast
+}
+
 ## The assay, time and groups, checked; the contrast pair first.
 .ccData <- function(se, time, group, batch, contrast, engine, assay) {
     if (!inherits(se, "SummarizedExperiment")) {
@@ -897,11 +908,7 @@ compareCurves <- function(
             stop("colData column '", v, "' must exist without NAs")
         }
     }
-    contrast <- contrast %||% levels(g)[1:2]
-    if (length(contrast) != 2L || !all(contrast %in% levels(g)) ||
-        contrast[1] == contrast[2]) {
-        stop("'contrast' must name two different levels of '", group, "'")
-    }
+    contrast <- .contrastPair(contrast, g, group)
     ## the contrast pair first: its columns keep the two-group layout
     g <- factor(g, c(contrast, setdiff(levels(g), contrast)))
     if (engine == "limma") {

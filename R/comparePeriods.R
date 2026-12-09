@@ -113,11 +113,7 @@ comparePeriods <- function(
     tt <- cd[[time]]
     g <- factor(cd[[group]])
     if (nlevels(g) < 2L) stop("colData column '", group, "' must have two or more levels")
-    contrast <- contrast %||% levels(g)[1:2]
-    if (length(contrast) != 2L || !all(contrast %in% levels(g)) ||
-        contrast[1] == contrast[2]) {
-        stop("'contrast' must name two different levels of '", group, "'")
-    }
+    contrast <- .contrastPair(contrast, g, group)
     K <- as.integer(K)
     if (length(K) != 1L || is.na(K) || K < 1L) stop("'K' must be a positive integer")
     y <- as.matrix(SummarizedExperiment::assay(se, assay))

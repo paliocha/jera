@@ -2,6 +2,14 @@
 
 * Initial Bioconductor submission.
 
+* `permuteIndividuals()` and `leaveOneOut()` check `contrast` as
+  `compareCurves()` and `comparePeriods()` do, with the same message:
+  `'contrast' must name two different levels of '<group>'` (it said "two
+  levels"). A contrast that names one level twice now stops at this check.
+  Before, `permuteIndividuals()` stopped with "the design has no other
+  split of the individuals", and `leaveOneOut()` stopped only when it
+  fitted the curves. The check is one internal function for all four (#8).
+
 * `compareCurves(method = "mash")` makes no posterior statement for a
   feature whose curve is not estimable in one group of the pair (no
   counts): `pArrhythmic`, `pSame`, `pGain`, `pLoss`, `pChange`, `qDiff`,
