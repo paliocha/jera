@@ -9,7 +9,7 @@ curveTimes(
   events = c("on", "off"),
   frac = 0.5,
   minRange = 0.5,
-  features = res$category \%in\% c("same", "change"),
+  features = res$category \%in\% c("unchanged", "change"),
   posterior = FALSE,
   nsim = 1000L,
   level = 0.95,

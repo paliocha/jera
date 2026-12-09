@@ -48,3 +48,19 @@ test_that("compareCurves names the column or argument that is wrong", {
     expect_error(compareCurves(se, method = "nope"))
     expect_error(compareCurves(se, band = "nope"))
 })
+
+test_that("the category is `unchanged`, and `same` in `prop` is an error", {
+    lev <- c("arrhythmic", "unchanged", "change", "gain", "loss")
+    expect_error(
+        simulateCurves(20, prop = c(arrhythmic = 0.5, same = 0.5)),
+        "`same` is now `unchanged`"
+    )
+    set.seed(1)
+    se <- simulateCurves(60)
+    expect_setequal(SummarizedExperiment::rowData(se)$truth, lev)
+    for (m in c("test", "mash")) {
+        res <- compareCurves(se, method = m)
+        expect_identical(levels(res$category), lev)
+        expect_false("same" %in% res$category)
+    }
+})

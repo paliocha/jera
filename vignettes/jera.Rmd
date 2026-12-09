@@ -38,8 +38,9 @@ rhythms that change in amplitude or phase.
 jēra compares the two groups' curves directly. Each feature's log
 mean expression is modelled as `group + group:basis(time)` in a negative
 binomial GLM (edgeR or DESeq2), or, for log-scale data such as qPCR, in a
-linear model (limma). Features are classified as `arrhythmic`, `same`,
-`change`, `gain` or `loss`. With a one-harmonic Fourier basis this is the
+linear model (limma). Features are classified as `arrhythmic`,
+`unchanged`, `change`, `gain` or `loss`. With a one-harmonic Fourier
+basis this is the
 cosinor model of compareRhythms; more harmonics or periodic B-splines
 handle other waveforms.
 
@@ -61,7 +62,7 @@ table(truth, vda) # Venn-style calls
 table(truth, call = sim$category) # jēra
 ```
 
-VDA never reports `change`, and it calls `same` rhythms gains or losses
+VDA never reports `change`, and it calls `unchanged` rhythms gains or losses
 whenever one group's rhythm is missed. jēra calls a `gain` only if the
 data favour a flat curve in the first group over a curve (by the Schwarz
 criterion; for mash, `pGain` above `pChange`). A missed but supported
@@ -127,7 +128,8 @@ table(res$category)
 ```
 
 - `arrhythmic`: no time variation in either photoperiod.
-- `same`: one curve fits both.
+- `unchanged`: time variation, and no change between the photoperiods
+  was detected.
 - `change`: both vary, and the curves differ in phase, amplitude or shape.
 - `gain` / `loss`: the curve varies only in SD (gain) or only in LD (loss),
   and the data favour a flat curve in the other group.
@@ -528,7 +530,8 @@ features and says of what sign and size a change is. Their error measures
 answer different questions and are not interchangeable (Stephens 2017,
 doi:10.1093/biostatistics/kxw041).
 
-The category `same` only says that no change was detected. Evidence
+The category `unchanged` only says that no change was detected (it is
+the `same` of Pelikan et al. and of compareRhythms). Evidence
 that two curves are the same, or that a curve is flat, is a separate
 statement. With `method = "test"`, `qSame` comes from an equivalence test
 of the two curves against `ampCutoff`. With `method = "mash"` it is the

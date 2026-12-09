@@ -3,7 +3,8 @@
 #' Models each feature's log expression as `group + group:basis(time)`,
 #' with a negative binomial GLM fitted by edgeR or DESeq2 (counts) or a
 #' linear model fitted by limma (log-scale data such as qPCR), and classifies
-#' features as `arrhythmic`, `same`, `change`, `gain` (time-varying only
+#' features as `arrhythmic`, `unchanged`, `change`, `gain` (time-varying
+#' only
 #' in the second group) or `loss` (time-varying only in the first group).
 #'
 #' In the terms of functional data analysis this is a generalized
@@ -62,8 +63,8 @@
 #' over a curve: by the Schwarz criterion (the likelihood ratio statistic
 #' of that group's curve below its degrees of freedom times log n). A
 #' rhythm that is missed but supported (e.g. a weak but large curve)
-#' leaves the call `change`; the others are `same` if time-varying in
-#' either group, else `arrhythmic`. Strict evidence of absence, an
+#' leaves the call `change`; the others are `unchanged` if time-varying
+#' in either group, else `arrhythmic`. Strict evidence of absence, an
 #' equivalence test of H0: the L2 norm of a group's centred curve is at
 #' least `ampCutoff / sqrt(2)`, is reported as Storey q-values
 #' `qFlatA`/`qFlatB`; with few replicates it is rarely reached.
@@ -73,7 +74,10 @@
 #' `compareFDR`), is then `loss` (or `gain`), for both methods. The
 #' equivalence tests are not defined for it either: `pEquiv`, `qSame` and
 #' the `qFlatA` or `qFlatB` of that group are `NA`.
-#' As in Pelikan et al., `same` means no change was detected. Evidence that the curves are the same comes from an
+#' `unchanged` (the `same` of Pelikan et al. and of compareRhythms) means
+#' that no change was detected, and `arrhythmic` that no variation over
+#' time was detected; the evidence that a curve is flat is in `qFlatA`
+#' and `qFlatB`. Evidence that the curves are the same comes from an
 #' equivalence test of H0: the L2 norm of the change curve is at least
 #' `ampCutoff / sqrt(2)` (that of a cosine of amplitude `ampCutoff`),
 #' after Dette et al. (2018), computed exactly for Gaussian coefficient
@@ -87,7 +91,8 @@
 #' both group curves jointly. Each feature's pair of curves is expressed
 #' in L2-orthonormal coordinates with its own error covariance, and the
 #' prior is a mixture whose covariance classes are the five categories:
-#' a point mass (`arrhythmic`), equal curves (`same`), a curve in one
+#' a point mass (`arrhythmic`), equal curves (the class `same`, behind the
+#' category `unchanged`), a curve in one
 #' group only (`gain`, `loss`), and changes (`change`): independent curves
 #' and changes of a shared curve (partly shared, rescaled, phase-shifted
 #' by 3 or 6 h), each on a grid of scales. No class singles out a basis
@@ -227,10 +232,10 @@
 #' code.
 #'
 #' Calls are not prevalences (Ananthasubramaniam 2026, rules 4 and 6).
-#' The numbers of features called `same`, `change`, `gain` or `loss`
+#' The numbers of features called `unchanged`, `change`, `gain` or `loss`
 #' reflect the power of each call as much as the biology: DiffR calls
 #' at `compareFDR = 0.05` miss changes that are small or rest on few
-#' replicates, and those features end up `same` or, in one group only,
+#' replicates, and those features end up `unchanged` or, in one group only,
 #' `gain` or `loss`. To compare the extent of rhythmicity or of
 #' differences between conditions, datasets or groups, use
 #' `metadata(res)$prevalence` (`"mash"` and `"test"`): the shares of the
@@ -242,7 +247,7 @@
 #' 0.05-0.17) the share from the calls was off by 0.04 on average and
 #' always too low, at worst by half; `prevalence["diff"]` was off by
 #' 0.01 (at most 0.02, mostly slightly too low). The share of the same rhythm as a difference of
-#' two such estimates is noisier than the count of `same` calls. The
+#' two such estimates is noisier than the count of `unchanged` calls. The
 #' mash posterior probabilities summed over features also do worse (the
 #' null weight is bounded from below, and flat and shared curves are hard
 #' to tell apart with small amplitudes). The estimates assume calibrated
@@ -1459,7 +1464,7 @@ compareCurves <- function(
     out
 }
 
-.categories <- c("arrhythmic", "same", "change", "gain", "loss")
+.categories <- c("arrhythmic", "unchanged", "change", "gain", "loss")
 
 ## The width of a step of the grid `tg` of a basis.
 .gridStep <- function(basis, tg) {
@@ -1494,7 +1499,7 @@ compareCurves <- function(
     rhyB <- (q$B < rhythmFDR & eff$ampB >= ampCutoff) %in% TRUE
     call <- .classify(diff, rhy, rhyA, rhyB, flatA, flatB)
     ## an untestable difference (NA) is not evidence of the same rhythm
-    call[call == "same" & is.na(q$diff)] <- NA
+    call[call == "unchanged" & is.na(q$diff)] <- NA
     call <- .oneGroup(
         call, eff, rhyA, rhyB, q$level < compareFDR | (absent %||% FALSE)
     )
@@ -1542,8 +1547,9 @@ compareCurves <- function(
     out
 }
 
-## Categories follow Pelikan et al. (same: time-varying without a
-## detected change); qSame, Storey q-values of the equivalence p-values
+## Categories follow Pelikan et al. (unchanged, their same: time-varying
+## without a detected change); qSame, Storey q-values of the equivalence
+## p-values
 ## pEquiv, says which of them are shown to be the same.
 .byTest <- function(fit, p, L, eff, rhythmFDR, compareFDR, ampCutoff, qFlat,
     pEquiv) {
@@ -1628,7 +1634,7 @@ compareCurves <- function(
         ifelse(rhyB & !rhyA & flatA, "gain",
             ifelse(rhyA & !rhyB & flatB, "loss", "change")
         ),
-        ifelse(rhy, "same", "arrhythmic")
+        ifelse(rhy, "unchanged", "arrhythmic")
     )
 }
 

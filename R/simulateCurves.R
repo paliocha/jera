@@ -1,14 +1,16 @@
 #' Simulate two-condition rhythmic count data
 #'
 #' Negative binomial counts whose log2 means follow cosine rhythms, with a
-#' known category per feature: `arrhythmic`, `same`, `change` (phase
-#' shifted by 3-8 h and amplitude scaled by 0.5-2), `gain` or `loss`.
+#' known category per feature: `arrhythmic`, `unchanged` (the same curve
+#' in both groups), `change` (phase shifted by 3-8 h and amplitude scaled
+#' by 0.5-2), `gain` or `loss`.
 #'
 #' @param nFeatures Number of features.
 #' @param times Sampling times per group.
 #' @param nRep Replicates per time point and group.
 #' @param period Rhythm period.
-#' @param prop Proportions of the five categories.
+#' @param prop Proportions of the five categories, named `arrhythmic`,
+#'     `unchanged`, `change`, `gain` and `loss`.
 #' @param dispersion Negative binomial dispersion; two values for groups A
 #'     and B.
 #' @param dispersionSD Standard deviation of the log dispersion across
@@ -55,7 +57,7 @@ simulateCurves <- function(
       nFeatures = 1000L, times = seq(0, 44, by = 4),
       nRep = 2L, period = 24,
       prop = c(
-          arrhythmic = 0.5, same = 0.2, change = 0.1, gain = 0.1,
+          arrhythmic = 0.5, unchanged = 0.2, change = 0.1, gain = 0.1,
           loss = 0.1
       ),
       dispersion = 0.05, individualSD = 0, gaps = NULL, dispersionSD = 0,
@@ -65,6 +67,9 @@ simulateCurves <- function(
         length(dispersionSD) == 1L, dispersionSD >= 0, length(minDiff) == 2L,
         minDiff >= 0, minDiff <= c(1.5, 8)
     )
+    if ("same" %in% names(prop)) {
+        stop("the category `same` is now `unchanged`: rename it in `prop`")
+    }
     n <- nFeatures
     tt <- rep(rep(times, each = nRep), 2)
     g <- factor(rep(c("A", "B"), each = length(times) * nRep))

@@ -111,7 +111,7 @@ test_that("the shift-and-scale fit finds the least-squares scale in hard cases",
 test_that("curveShift summarises sets and refuses non-Fourier bases", {
     set.seed(2)
     res <- compareCurves(simulateCurves(150), method = "test", basis = timeBasis("fourier", K = 2))
-    f <- which(res$category %in% c("same", "change"))
+    f <- which(res$category %in% c("unchanged", "change"))
     sets <- list(a = rownames(res)[f[1:20]], b = f[21:40], tiny = rownames(res)[f[1:3]])
     sh <- curveShift(res, features = f, sets = sets)
     st <- S4Vectors::metadata(sh)$sets

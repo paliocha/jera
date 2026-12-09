@@ -32,14 +32,17 @@ test_that("leaveOneOut finds a planted atypical individual", {
     set.seed(7)
     se <- simulateCurves(300,
         nRep = 4, individualSD = 0.1,
-        prop = c(arrhythmic = 0.4, same = 0.3, change = 0.1, gain = 0.1, loss = 0.1)
+        prop = c(
+            arrhythmic = 0.4, unchanged = 0.3, change = 0.1,
+            gain = 0.1, loss = 0.1
+        )
     )
     truth <- SummarizedExperiment::rowData(se)$truth
     ## one individual of group A has its own curve in 15 of the arrhythmic
     ## and same genes
     y <- SummarizedExperiment::assay(se)
     i <- which(se$individual == "A1")
-    planted <- sample(which(truth %in% c("arrhythmic", "same")), 15)
+    planted <- sample(which(truth %in% c("arrhythmic", "unchanged")), 15)
     w <- 2 * pi * se$time[i] / 24
     y[planted, i] <- round(y[planted, i] * 2^(2 * rep(cos(w), each = length(planted))))
     SummarizedExperiment::assay(se) <- y
