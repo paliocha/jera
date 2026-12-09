@@ -54,7 +54,8 @@
 #' @param curves Which curve per feature: `"difference"` (group B minus
 #'     group A, the change itself), `"A"`, `"B"`, or `"mash"` (posterior
 #'     mean change curves from `compareCurves(method = "mash")`, already
-#'     shrunk, so no further denoising is applied).
+#'     shrunk, so no further denoising is applied; features without one,
+#'     as with a group without counts, are left out).
 #' @param nComp Number of components to return.
 #' @param scale If `TRUE`, scale each centred curve to unit L2 norm so the
 #'     components describe waveform shape regardless of amplitude.
@@ -108,6 +109,11 @@ functionalPCA <- function(
     md <- S4Vectors::metadata(res)
     b <- md$basis
     if (is.logical(features)) features <- which(rep_len(features, nrow(res)) %in% TRUE)
+    if (curves == "mash" && !is.null(md$mash)) {
+        ## a feature without a posterior change curve (no counts in a group)
+        ## takes no part
+        features <- features[!is.na(md$mash$posteriorDiff[features, 1])]
+    }
     n <- length(features)
     if (n < 2L) stop("need at least two features")
     K <- ncol(.evalBasis(b, .grid(b, 2L)))

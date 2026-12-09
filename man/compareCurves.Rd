@@ -338,7 +338,13 @@ undefined: a feature time-varying in the other group, with a different
 expression level (Storey q-value of the group effect below
 \code{compareFDR}), is then \code{loss} (or \code{gain}), for both methods. The
 equivalence tests are not defined for it either: \code{pEquiv}, \code{qSame} and
-the \code{qFlatA} or \code{qFlatB} of that group are \code{NA}.
+the \code{qFlatA} or \code{qFlatB} of that group are \code{NA}. With \code{method = "mash"}
+the posterior of such a feature would be the prior, so it gets no
+posterior statement: \code{pArrhythmic}, \code{pSame}, \code{pGain}, \code{pLoss},
+\code{pChange}, \code{qDiff}, \code{qSame}, \code{lfsrMin}, \code{hoursDiff} and \code{l2Shrunk} are
+\code{NA}, with its rows of \code{metadata(res)$mash}, and it is not in the family
+of the Bayesian FDRs. With more than two groups \code{qDiffAny} and \code{pattern}
+are \code{NA} where any group has no estimable curve.
 \code{unchanged} (the \code{same} of Pelikan et al. and of compareRhythms) means
 that no change was detected, and \code{arrhythmic} that no variation over
 time was detected; the evidence that a curve is flat is in \code{qFlatA}

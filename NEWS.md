@@ -2,6 +2,23 @@
 
 * Initial Bioconductor submission.
 
+* `compareCurves(method = "mash")` makes no posterior statement for a
+  feature whose curve is not estimable in one group of the pair (no
+  counts): `pArrhythmic`, `pSame`, `pGain`, `pLoss`, `pChange`, `qDiff`,
+  `qSame`, `lfsrMin`, `hoursDiff`, `l2Shrunk` and its rows of
+  `metadata(res)$mash` are `NA`. The mash input of such a feature has a
+  huge variance, so these values were the prior, and `qDiff` could fall
+  below `compareFDR` for a difference that the help page calls undefined.
+  The category is called as before (`loss` or `gain` by the rule on the
+  level, or `arrhythmic`). With more than two groups `qDiffAny` and
+  `pattern` are `NA` where any group has no estimable curve.
+  `compareResponses(method = "mash")` follows the same rule for `lfdr`,
+  `qInteraction` and `l2Interaction`, and `functionalPCA(curves = "mash")`
+  leaves such features out. These features leave the family of the
+  Bayesian FDRs, so `qDiff` and `qSame` of the others move a little; the
+  fit of the mixture is unchanged. This is the rule of the equivalence
+  tests (#40) for the posterior columns (#79).
+
 * The category `same` of `compareCurves()` is now `unchanged`: `arrhythmic`,
   `unchanged`, `change`, `gain`, `loss`. It means that a feature varies
   over time and that no change between the groups was detected (the

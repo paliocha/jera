@@ -77,7 +77,10 @@ draws (as \code{qDiff} of \code{\link[=compareCurves]{compareCurves()}}; in simu
 interaction is large the true FDR at 0.05 was 0.073 without that bound
 and is 0.048 with it). A feature \code{differs} when
 \code{qInteraction < compareFDR} and the largest amplitude of the curves
-involved is at least \code{ampCutoff}.
+involved is at least \code{ampCutoff}. Where a curve of the contrast is not
+estimable (a group without counts), \code{"mash"} makes no statement:
+\code{lfdr}, \code{qInteraction} and \code{l2Interaction} are \code{NA}, as the posterior
+columns of \code{\link[=compareCurves]{compareCurves()}}.
 }
 \examples{
 set.seed(1)

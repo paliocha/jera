@@ -73,7 +73,13 @@
 #' expression level (Storey q-value of the group effect below
 #' `compareFDR`), is then `loss` (or `gain`), for both methods. The
 #' equivalence tests are not defined for it either: `pEquiv`, `qSame` and
-#' the `qFlatA` or `qFlatB` of that group are `NA`.
+#' the `qFlatA` or `qFlatB` of that group are `NA`. With `method = "mash"`
+#' the posterior of such a feature would be the prior, so it gets no
+#' posterior statement: `pArrhythmic`, `pSame`, `pGain`, `pLoss`,
+#' `pChange`, `qDiff`, `qSame`, `lfsrMin`, `hoursDiff` and `l2Shrunk` are
+#' `NA`, with its rows of `metadata(res)$mash`, and it is not in the family
+#' of the Bayesian FDRs. With more than two groups `qDiffAny` and `pattern`
+#' are `NA` where any group has no estimable curve.
 #' `unchanged` (the `same` of Pelikan et al. and of compareRhythms) means
 #' that no change was detected, and `arrhythmic` that no variation over
 #' time was detected; the evidence that a curve is flat is in `qFlatA`
@@ -1318,12 +1324,29 @@ compareCurves <- function(
     compareFDR, ampCutoff, nthreads) {
     G <- nlevels(g)
     ms <- .mashJoint(fit, basis, gcols$basis, ngrid, nthreads, levels(g), ampCutoff)
+    ## no posterior statement where the curve of a group is not estimable
+    ## (no counts): the mash input of that group has a huge variance, so
+    ## the posterior is the prior and says nothing about the feature (as
+    ## for the equivalence tests in .ccTest). Such a feature also leaves
+    ## the family of the Bayesian FDRs; its category comes from the rhythm
+    ## tests and the level (.oneGroup). ne: the pair; neAny: any group
+    ne <- is.na(eff$ampA) | is.na(eff$ampB)
+    ms$prob[ne, ] <- NA
+    ms$l2Shrunk[ne] <- NA
+    ms$lfsr[ne, ] <- NA
+    for (k in c("lfsr", "exceed", "posteriorDiff")) ms$mash[[k]][ne, ] <- NA
     r <- .byMash(
         ms$prob, p, eff, rhythmFDR, compareFDR, ampCutoff,
         qFlat, fit$absent, ms$null
     )
     if (G > 2L) {
         ## any difference among all groups, and the most probable pattern
+        neAny <- rowSums(vapply(
+            gcols$basis, \(i) is.na(.estimable(fit$coef, fit$vcov, i)[, 1]),
+            logical(nrow(fit$coef))
+        )) > 0
+        ms$any$lfdr[neAny] <- NA
+        ms$mash$patterns[neAny, ] <- NA
         r$qDiffAny <- .lfdrQ(ms$any$lfdr, ms$any$null)
         pat <- ms$mash$patterns
         r$pattern <- factor(colnames(pat)[max.col(pat, ties.method = "first")], colnames(pat))
@@ -1337,7 +1360,7 @@ compareCurves <- function(
     ## Morris et al. 2008)
     cred <- t(apply(1 - ms$mash$exceed, 1, .lfdrQ)) < compareFDR
     ch <- .changeHours(basis, ms$tg, cred, ms$dGrid, r$category)
-    r$hoursDiff <- ch$hoursDiff
+    r$hoursDiff <- replace(ch$hoursDiff, ne, NA_real_)
     attr(r, "timeDiff") <- ch$timeDiff
     attr(r, "mash") <- ms$mash
     r
