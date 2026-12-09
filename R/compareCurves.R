@@ -879,7 +879,7 @@ compareCurves <- function(
 
 ## The assay, time and groups, checked; the contrast pair first.
 .ccData <- function(se, time, group, batch, contrast, engine, assay) {
-    if (!methods::is(se, "SummarizedExperiment")) {
+    if (!inherits(se, "SummarizedExperiment")) {
         stop("'se' must be a SummarizedExperiment")
     }
     cd <- SummarizedExperiment::colData(se)
@@ -1506,7 +1506,12 @@ compareCurves <- function(
     hoursDiff[!dr] <- 0
     list(
         hoursDiff = hoursDiff,
-        timeDiff = .timeDiff(tg, dr & on & sign > 0, dr & on & sign < 0)
+        ## higher: the second curve of the pair above the first
+        timeDiff = data.frame(
+            time = tg,
+            higher = colSums(dr & on & sign > 0, na.rm = TRUE),
+            lower = colSums(dr & on & sign < 0, na.rm = TRUE)
+        )
     )
 }
 
@@ -1527,17 +1532,6 @@ compareCurves <- function(
         call, eff, rhyA, rhyB, q$level < compareFDR | (absent %||% FALSE)
     )
     factor(call, .categories)
-}
-
-## When the groups differ, over all features: at each grid time the
-## number of DiffR features whose change credibly exceeds ampCutoff, by
-## sign (higher: the second curve of the pair above the first).
-.timeDiff <- function(tg, higher, lower) {
-    data.frame(
-        time = tg,
-        higher = colSums(higher, na.rm = TRUE),
-        lower = colSums(lower, na.rm = TRUE)
-    )
 }
 
 ## Individuals sampled over the whole time course: their largest gap
@@ -1762,6 +1756,14 @@ compareCurves <- function(
     stats::uniroot(f, c(1e-6, 100), extendInt = "downX")$root
 }
 
+## Features found in one group of the contrast pair only (the reference
+## and the group of column 2 of X): a group without counts, or without
+## observations, is not expressed there. n: features x samples.
+.absentGroup <- function(n, X, g) {
+    none <- function(i) rowSums(n[, i, drop = FALSE]) == 0
+    xor(none(g == levels(g)[1]), none(X[, 2] == 1))
+}
+
 .engine <- function(engine, y, X, nthreads = 1L, g = NULL, groupVariance = FALSE) {
     if (engine == "limma") {
         return(.limmaEngine(y, X, nthreads, g, groupVariance))
@@ -1809,16 +1811,10 @@ compareCurves <- function(
         ## residual + prior df of the quasi-likelihood variances
         df <- edgeR::glmQLFTest(qf, coef = 2)$df.total
         V <- .nbVcov(X, qf$fitted.values, disp, qf$s2.post, nthreads, pw)
-        ## the contrast pair: a group without counts is not expressed there
-        inB <- X[, 2] == 1
-        inA <- if (is.null(g)) !inB else g == levels(g)[1]
         return(list(
             coef = coef, logNorm = edgeR::cpm(d, log = TRUE), groupFactors = gf,
             df = df, vcov = V, work = .nbWork(y, qf$fitted.values, disp, pw),
-            absent = xor(
-                rowSums(y[, inA, drop = FALSE]) == 0,
-                rowSums(y[, inB, drop = FALSE]) == 0
-            ),
+            absent = .absentGroup(y, X, g),
             ## Wald F-tests on the coefficients and V with the quasi-likelihood
             ## df, as for random individuals and the mash inputs. edgeR's QL F
             ## test (a deviance ratio) was anti-conservative on sparse features:
@@ -1877,9 +1873,7 @@ compareCurves <- function(
     lf <- .muffle(limma::lmFit(y, X, weights = aw), "Partial NA coefficients")
     ow <- obs * rep(aw, each = nrow(y))
     eb <- limma::eBayes(lf)
-    Q <- X[, rep(seq_len(p), p), drop = FALSE] *
-        X[, rep(seq_len(p), each = p), drop = FALSE]
-    info <- array(t(ow %*% Q), c(p, p, nrow(y)))
+    info <- array(t(ow %*% .rowKron(X)), c(p, p, nrow(y)))
     none <- t(apply(info, 3, diag) == 0)
     dim(none) <- c(nrow(y), p)
     for (j in which(rowSums(none) > 0)) {
@@ -1892,18 +1886,12 @@ compareCurves <- function(
     ## for contrasts: zeros in place of NAs, which then stay out of them
     coef0 <- replace(coef, is.na(coef), 0)
     V0 <- replace(V, is.na(V), 0)
-    ## the contrast pair: the reference and the group of column 2
-    inB <- X[, 2] == 1
-    inA <- if (is.null(g)) !inB else g == levels(g)[1]
     list(
         coef = coef, logNorm = y, df = eb$df.total, vcov = V,
         groupFactors = if (groupVariance) {
             stats::setNames(1 / aw[match(levels(g), g)], levels(g))
         },
-        absent = xor(
-            rowSums(obs[, inA, drop = FALSE]) == 0,
-            rowSums(obs[, inB, drop = FALSE]) == 0
-        ),
+        absent = .absentGroup(obs, X, g),
         work = list(r = replace(y - coef0 %*% t(X), !obs, 0), w = ow),
         test = \(L) {
             p <- .waldTest(coef0, V0, eb$df.total, L, nthreads)
@@ -2019,8 +2007,12 @@ compareCurves <- function(
         cp <- .components(basis)
         for (k in seq_along(cp)) {
             e <- .curveEffects(
-                .component(basis, k), cA[, cp[[k]], drop = FALSE],
-                cB[, cp[[k]], drop = FALSE], ngrid
+                timeBasis(
+                    "fourier",
+                    K = basis$K[k], period = basis$period[k],
+                    range = basis$range
+                ),
+                cA[, cp[[k]], drop = FALSE], cB[, cp[[k]], drop = FALSE], ngrid
             )
             out[paste0(names(e), "_", names(cp)[k])] <- e
         }

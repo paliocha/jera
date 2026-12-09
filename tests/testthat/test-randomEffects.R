@@ -337,3 +337,52 @@ test_that("a random level per individual: plants sampled at a few times each", {
     expect_gt(mean(r$category[truth == "change"] %in% c("change", "gain", "loss")), 0.6)
     expect_error(switchIndividuals(r), "random level")
 })
+
+test_that("the shape of the random curves is the regularised trimmed mean of the moments", {
+    set.seed(3)
+    J <- 40L
+    gi <- rep(1:2, each = 3L)
+    m <- 2L
+    coef <- array(rnorm(J * 6L * m), c(J, 6L, m))
+    A <- array(0, c(J, 6L, m, m))
+    A[, , 1, 1] <- runif(J * 6L, 0.1, 0.3)
+    A[, , 2, 2] <- runif(J * 6L, 0.1, 0.3)
+    ok <- matrix(TRUE, J, 6L)
+    s2 <- runif(J, 0.5, 1)
+    ## by hand: deviations from the group means, less the noise, on 4 df
+    M <- t(vapply(seq_len(J), \(j) {
+        Q <- Cn <- 0
+        for (k in 1:2) {
+            cj <- matrix(coef[j, gi == k, ], 3L)
+            Q <- Q + crossprod(sweep(cj, 2, colMeans(cj)))
+            Cn <- Cn + (1 - 1 / 3) * apply(A[j, gi == k, , ], 2:3, sum)
+        }
+        c((Q - s2[j] * Cn) / 4 / s2[j])
+    }, numeric(m * m)))
+    shape <- function(M) {
+        S <- matrix(apply(M, 2, mean, trim = 0.1), m)
+        e <- eigen((S + t(S)) / 2, symmetric = TRUE)
+        ev <- pmax(e$values, 0.05 * max(e$values))
+        e$vectors %*% (ev * m / sum(ev) * t(e$vectors))
+    }
+    sh <- .shapeSigma0(coef, A, ok, gi, 2L, s2)
+    expect_equal(sh$S0, shape(M), tolerance = 1e-12)
+    expect_equal(sh$L %*% t(sh$L), sh$S0, tolerance = 1e-12)
+    expect_equal(sum(diag(sh$S0)), m)
+    ## moments given for some features replace those of the fit
+    M1 <- matrix(rep(c(2, 0.5, 0.5, 1), each = 5L), 5L)
+    M2 <- M
+    M2[1:5, ] <- M1
+    expect_equal(.shapeSigma0(coef, A, ok, gi, 2L, s2, 1:5, M1)$S0, shape(M2), tolerance = 1e-12)
+    ## no group with two individuals with their own curve: no shape
+    ok[, c(2:3, 5:6)] <- FALSE
+    expect_null(.shapeSigma0(coef, A, ok, gi, 2L, s2))
+})
+
+test_that("row-wise quadratic forms equal x' A x, also for A that is not symmetric", {
+    set.seed(1)
+    X <- matrix(rnorm(12), 4L)
+    A <- array(rnorm(36), c(3L, 3L, 4L))
+    expect_equal(.rowQuad(X, A), vapply(1:4, \(j) drop(X[j, ] %*% A[, , j] %*% X[j, ]), 1))
+    expect_equal(.rowQuad(X[1, , drop = FALSE], A[, , 1]), drop(X[1, ] %*% A[, , 1] %*% X[1, ]))
+})

@@ -29,7 +29,6 @@ Imports:
     graphics,
     grDevices,
     limma,
-    methods,
     mixsqp,
     qvalue,
     Rcpp,

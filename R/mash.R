@@ -204,9 +204,7 @@
         Vw <- aperm(.sandwich(aperm(V, c(3, 1, 2)), t(D)), c(2, 3, 1))
     }
     R <- ncol(Zw)
-    W <- rowSums(Zw[, rep(seq_len(R), R), drop = FALSE] *
-        Zw[, rep(seq_len(R), each = R), drop = FALSE] *
-        t(matrix(.cholInverse(Vw, nthreads), R * R)))
+    W <- .rowQuad(Zw, .cholInverse(Vw, nthreads))
     k <- W / stats::qchisq(
         stats::pf(W / R, R, df, lower.tail = FALSE, log.p = TRUE),
         R,

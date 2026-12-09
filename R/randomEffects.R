@@ -22,6 +22,9 @@
         B[, rep(seq_len(ncol(B)), each = ncol(A)), drop = FALSE]
 }
 
+## Row-wise quadratic forms x_j' A_j x_j (X: n x r; A: r x r x n)
+.rowQuad <- function(X, A) rowSums(.rowKron(X) * t(matrix(A, ncol(X)^2)))
+
 ## Batched product A_j B_j of two features x p x p arrays.
 .bmm <- function(A, B) {
     J <- dim(A)[1]
@@ -41,8 +44,7 @@
     r <- ncol(L)
     b <- coef %*% L
     Vi <- .cholInverse(aperm(.sandwich(V, t(L)), c(2, 3, 1)), nthreads)
-    W <- rowSums(b[, rep(seq_len(r), r), drop = FALSE] *
-        b[, rep(seq_len(r), each = r), drop = FALSE] * t(matrix(Vi, r * r)))
+    W <- .rowQuad(b, Vi)
     stats::pf(W / r, r, df, lower.tail = FALSE)
 }
 
@@ -211,36 +213,12 @@
     s2[!(s2 < 1e6 * stats::median(s2, na.rm = TRUE))] <- NA
     ## the shape Sigma0: moments of the curves of the individuals sampled over
     ## the whole course, per group
-    nG <- matrix(vapply(seq_len(nlevels(g)), \(k) rowSums(ok[, gi == k, drop = FALSE]), numeric(J)), J)
-    Q <- Cn <- 0
-    for (k in seq_len(nlevels(g))) {
-        ik <- which(gi == k)
-        cs <- Reduce(`+`, lapply(ik, \(i) matrix(ic$coef[, i, ], J)))
-        css <- Reduce(`+`, lapply(ik, \(i) .rowKron(matrix(ic$coef[, i, ], J))))
-        ## sum of the individuals' A^-1 (0 where not estimable)
-        cn <- Reduce(`+`, lapply(ik, \(i) matrix(ic$cov[, i, , ], J)))
-        n1 <- pmax(nG[, k], 1)
-        Q <- Q + css - .rowKron(matrix(cs, J)) / n1
-        Cn <- Cn + (1 - 1 / n1) * cn
-    }
-    dfB <- rowSums(pmax(nG - 1, 0))
-    dfB[dfB < 1 | is.na(s2)] <- NA
-    if (all(is.na(dfB))) {
+    sh <- .shapeSigma0(ic$coef, ic$cov, ok, gi, nlevels(g), s2)
+    if (is.null(sh)) {
         stop("fewer than three individuals with enough distinct times for random individual curves")
     }
-    tm <- function(A) {
-        matrix(apply(A, 2, mean, trim = 0.1, na.rm = TRUE), m)
-    }
-    S0 <- tm((Q - s2 * Cn) / dfB / s2)
-    e <- eigen((S0 + t(S0)) / 2, symmetric = TRUE)
-    ev <- if (max(e$values) > 0) {
-        pmax(e$values, 0.05 * max(e$values))
-    } else {
-        rep(1, m)
-    }
-    ev <- ev * m / sum(ev)
-    S0 <- e$vectors %*% (ev * t(e$vectors))
-    L <- e$vectors * rep(sqrt(ev), each = m)
+    S0 <- sh$S0
+    L <- sh$L
     ## the scale tau2_j by the analysis of variance of Henderson's method 3
     ## (Searle, Casella and McCulloch 1992, 5.5) over all individuals, also
     ## those sampled over part of the course (as PACE pools the time pairs
@@ -363,6 +341,45 @@
         })
     )
     fit
+}
+
+## The shape Sigma0: per feature the moment of the individuals' curves
+## around their group curves, less the noise and in units of it (Jackson
+## et al. 2010), then the 10% trimmed mean over the features, made positive
+## definite and of trace m. gi: the group, of G, of each individual. Mrows
+## replaces the moments of the features `rows` (.switchShape()). Returns
+## Sigma0 and L with Sigma0 = L L', or NULL when no feature has a group
+## with two individuals with their own curve.
+.shapeSigma0 <- function(coef, cov, ok, gi, G, s2, rows = NULL, Mrows = NULL) {
+    J <- nrow(ok)
+    m <- dim(coef)[3]
+    nG <- matrix(vapply(seq_len(G), \(k) rowSums(ok[, gi == k, drop = FALSE]), numeric(J)), J)
+    Q <- Cn <- 0
+    for (k in seq_len(G)) {
+        ik <- which(gi == k)
+        cs <- Reduce(`+`, lapply(ik, \(i) matrix(coef[, i, ], J)))
+        css <- Reduce(`+`, lapply(ik, \(i) .rowKron(matrix(coef[, i, ], J))))
+        ## sum of the individuals' A^-1 (0 where not estimable)
+        cn <- Reduce(`+`, lapply(ik, \(i) matrix(cov[, i, , ], J)))
+        n1 <- pmax(nG[, k], 1)
+        Q <- Q + css - .rowKron(matrix(cs, J)) / n1
+        Cn <- Cn + (1 - 1 / n1) * cn
+    }
+    dfB <- rowSums(pmax(nG - 1, 0))
+    dfB[dfB < 1 | is.na(s2)] <- NA
+    if (all(is.na(dfB))) {
+        return(NULL)
+    }
+    M <- (Q - s2 * Cn) / dfB / s2
+    if (length(rows)) M[rows, ] <- Mrows
+    S0 <- matrix(apply(M, 2, mean, trim = 0.1, na.rm = TRUE), m)
+    e <- eigen((S0 + t(S0)) / 2, symmetric = TRUE)
+    ev <- if (max(e$values) > 0) pmax(e$values, 0.05 * max(e$values)) else rep(1, m)
+    ev <- ev * m / sum(ev)
+    list(
+        S0 = e$vectors %*% (ev * t(e$vectors)),
+        L = e$vectors * rep(sqrt(ev), each = m)
+    )
 }
 
 ## Individuals whose curves stand out from those of the others, by the

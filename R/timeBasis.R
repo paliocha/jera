@@ -97,11 +97,6 @@ timeBasis <- function(
     )
 }
 
-## The single-period basis of component k
-.component <- function(basis, k) {
-    timeBasis("fourier", K = basis$K[k], period = basis$period[k], range = basis$range)
-}
-
 ## Number of harmonics for a Fourier basis with K = "auto": harmonic h is
 ## added while the share of features in which it varies (1 - Storey pi0
 ## of the F-test of its group-specific coefficients, least squares on the
