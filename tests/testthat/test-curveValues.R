@@ -1,0 +1,143 @@
+## The curves and band limits that plotCurves() draws for one feature,
+## read from the display list: the two lines and their band polygons.
+.drawnCurves <- function(res, feature, ...) {
+    grDevices::pdf(NULL)
+    on.exit(grDevices::dev.off())
+    grDevices::dev.control("enable")
+    plotCurves(res, feature, lfsrLevel = NA, ...)
+    dl <- grDevices::recordPlot()[[1]]
+    nm <- vapply(dl, \(e) e[[2]][[1]]$name %||% "", "")
+    xy <- lapply(dl[nm == "C_plotXY"], \(e) e[[2]])
+    ln <- Filter(\(a) identical(a[[3]], "l"), xy)
+    pg <- lapply(dl[nm == "C_polygon"], \(e) e[[2]][[3]])
+    n <- length(ln[[1]][[2]]$x)
+    list(
+        t = ln[[1]][[2]]$x,
+        curve = vapply(ln, \(a) a[[2]]$y, numeric(n)),
+        upper = vapply(pg, \(y) rev(y)[seq_len(n)], numeric(n))
+    )
+}
+
+## Three groups, log-scale data for limma; C has a curve of its own, and
+## the first feature has no observations in C.
+.threeGroups <- function() {
+    tt <- rep(rep(seq(0, 20, by = 4), each = 3), 3)
+    g <- factor(rep(c("A", "B", "C"), each = 18))
+    y <- matrix(
+        8 + 0.5 * rep(cos(2 * pi * tt / 24), each = 40) +
+            rep(0.6 * sin(2 * pi * tt / 24) * (g == "C"), each = 40) +
+            stats::rnorm(40 * 54, 0, 0.3), 40,
+        dimnames = list(paste0("f", 1:40), paste0("s", 1:54))
+    )
+    y[1, g == "C"] <- NA
+    SummarizedExperiment::SummarizedExperiment(list(y = y),
+        colData = S4Vectors::DataFrame(time = tt, group = g)
+    )
+}
+
+test_that("curveValues() gives the curves and bands that plotCurves() draws", {
+    set.seed(11)
+    se <- simulateCurves(40)
+    for (b in list(timeBasis(), timeBasis("bspline", df = 6))) {
+        res <- compareCurves(se, basis = b, method = "test")
+        z <- stats::qt(0.975, S4Vectors::metadata(res)$df[3])
+        for (d in 0:1) {
+            dr <- .drawnCurves(res, 3L, deriv = d)
+            cv <- curveValues(res, dr$t, features = 3L, deriv = d)
+            expect_identical(dim(cv$curve), c(length(dr$t), 2L))
+            expect_equal(unname(cv$curve), dr$curve, tolerance = 1e-10)
+            expect_equal(unname(cv$curveSE), (dr$upper - dr$curve) / z,
+                tolerance = 1e-8
+            )
+        }
+    }
+})
+
+test_that("the derivatives agree with finite differences", {
+    set.seed(12)
+    se <- simulateCurves(30)
+    for (b in list(timeBasis(K = 2L), timeBasis("bspline", df = 6))) {
+        res <- compareCurves(se, basis = b, method = "test")
+        t0 <- c(5.3, 13.7, 30.1)
+        h <- 1e-4
+        f <- \(t, d) curveValues(res, t, ref = "A", deriv = d)
+        for (d in 1:2) {
+            up <- f(t0 + h, d - 1L)
+            dn <- f(t0 - h, d - 1L)
+            at <- f(t0, d)
+            expect_equal(at$curve, (up$curve - dn$curve) / (2 * h),
+                tolerance = 1e-5
+            )
+            expect_equal(at$diff, (up$diff - dn$diff) / (2 * h),
+                tolerance = 1e-5
+            )
+        }
+    }
+})
+
+test_that("curveValues() gives every group and both kinds of differences", {
+    set.seed(13)
+    se3 <- .threeGroups()
+    r1 <- compareCurves(se3, engine = "limma", method = "test")
+    r2 <- compareCurves(se3,
+        engine = "limma", method = "test",
+        contrast = c("C", "B")
+    )
+    t0 <- seq(0, 24, by = 3)
+    v1 <- curveValues(r1, t0, features = -1)
+    v2 <- curveValues(r2, t0, features = -1)
+    expect_identical(colnames(v1$curve), c("A", "B", "C"))
+    expect_identical(v1$feature[1:10], rep(c("f2", "f3"), each = 9)[1:10])
+    expect_identical(v1$time[1:10], c(t0, 0))
+    ## the curves do not depend on the pair put first in the design, and
+    ## the third group of one fit is what plotCurves() draws in the other
+    expect_equal(v1$curve, v2$curve[, c("A", "B", "C")], tolerance = 1e-8)
+    expect_equal(v1$curveSE, v2$curveSE[, c("A", "B", "C")],
+        tolerance = 1e-8
+    )
+    dr <- .drawnCurves(r2, 2L)
+    expect_equal(
+        unname(curveValues(r1, dr$t, features = 2L)$curve[, c("C", "B")]),
+        dr$curve,
+        tolerance = 1e-8
+    )
+    ## sum to zero by default; a reference level when one is given
+    expect_identical(colnames(v1$diff), c("A", "B", "C"))
+    expect_equal(unname(rowSums(v1$diff)), rep(0, nrow(v1)),
+        tolerance = 1e-10
+    )
+    expect_equal(v1$diff, v1$curve - rowMeans(v1$curve))
+    w1 <- curveValues(r1, t0, features = -1, ref = "B")
+    w2 <- curveValues(r2, t0, features = -1, ref = "B")
+    expect_identical(colnames(w1$diff), c("A", "C"))
+    expect_equal(w1$diff[, "C"], v1$curve[, "C"] - v1$curve[, "B"])
+    expect_equal(w1$diffSE, w2$diffSE[, c("A", "C")], tolerance = 1e-8)
+    ## two groups: B minus the mean curve is half of B minus A
+    set.seed(14)
+    r <- compareCurves(simulateCurves(30))
+    a <- curveValues(r, t0)
+    b <- curveValues(r, t0, ref = "A")
+    expect_identical(colnames(b$diff), "B")
+    expect_equal(a$diff[, "B"], b$diff[, "B"] / 2)
+    expect_equal(a$diff[, "A"], -a$diff[, "B"])
+    expect_equal(a$diffSE[, "B"], b$diffSE[, "B"] / 2)
+    ## a group without observations: its curve is NA, and the differences
+    ## that need it
+    v <- curveValues(r1, t0, features = "f1")
+    expect_true(all(is.na(v$curve[, "C"])) && all(is.finite(v$curve[, 1:2])))
+    expect_true(all(is.na(v$diff)))
+    w <- curveValues(r1, t0, features = "f1", ref = "A")
+    expect_true(all(is.finite(w$diff[, "B"])) && all(is.na(w$diff[, "C"])))
+})
+
+test_that("curveValues() rejects wrong references, features and times", {
+    set.seed(15)
+    se <- simulateCurves(20)
+    res <- compareCurves(se, basis = timeBasis("bspline", df = 6))
+    expect_error(curveValues(res, 1, ref = "D"), "one level")
+    expect_error(curveValues(res, 1, features = "nope"), "identify rows")
+    expect_error(curveValues(res, 1, features = 21), "identify rows")
+    expect_error(curveValues(res, 50), "range of the basis")
+    expect_error(curveValues(res, NA_real_))
+    expect_error(curveValues(res, 1, deriv = 0.5))
+})

@@ -390,6 +390,18 @@ table(truthLab, anyDiff = res3$qDiffAny < 0.05)
 The categories in `res3$category` are those of A against B. For another
 pair, refit with `contrast = c("A", "C")`.
 
+`curveValues()` gives the fitted curves of all groups at any times, with
+pointwise standard errors, and the differences between them: by default
+each group's curve minus the mean curve of all groups, so that they sum
+to zero, or with `ref` each other group's curve minus that of the
+reference. For a gene in which C keeps A's curve and B has its own:
+
+```{r curveValues}
+j <- which(truthLab == "A=C, B")[1]
+cv <- curveValues(res3, times = seq(0, 18, by = 6), features = j, ref = "A")
+round(as.data.frame(cv[, c("time", "curve", "diff", "diffSE")]), 2)
+```
+
 # Log-scale data: qPCR and microarrays
 
 `engine = "limma"` fits the same model to data on a log scale, such as
