@@ -233,6 +233,34 @@
     full = TRUE) {
     Zd <- Z %*% D
     Vd <- aperm(.sandwich(aperm(V, c(3, 1, 2)), t(D)), c(2, 3, 1))
+    Ud <- .mcClasses(D, Ul, harm)
+    K <- 2L * harm
+    rotate <- harm >= 1L && nrow(D) %% K == 0L && ncol(D) %% K == 0L
+    ## full = FALSE: only lfdr and null are wanted, which the rotated fits
+    ## below give alone; the unrotated fit is then skipped
+    m <- if (full || !rotate) {
+        .mixFit(Zd, .tInflate(Zd, Vd, df, nthreads), Ud, nthreads = nthreads)
+    } else {
+        list()
+    }
+    if (!rotate) {
+        m$null <- .mcPool(list(.nullDraws(m, Vd, df, nthreads, rownames(Z))))
+        return(m)
+    }
+    r <- .mcRotate(Z, V, Zd, Vd, D, harm)
+    dec <- .mcDecide(Z, r$Zr, r$Vr, r$Wm, Ud, D, df, harm, nthreads)
+    ## a singular joint covariance (no shared-curve estimate) leaves the
+    ## difference undecided, as for any untestable difference
+    m$lfdr <- dec$lfdr
+    m$null <- dec$null
+    m
+}
+
+## The steps of .mashContrast(), in the order they run.
+
+## The prior classes of the changes: the joint covariances Ul projected on
+## the contrasts D, and one class per harmonic.
+.mcClasses <- function(D, Ul, harm) {
     Ud <- lapply(Ul, \(u) crossprod(D, u %*% D))
     Ud <- lapply(Ud[vapply(Ud, \(u) max(diag(u)) > 1e-8, TRUE)], \(u) u / max(diag(u)))
     ## changes in one harmonic only (harm: harmonics per curve, coordinates
@@ -248,26 +276,21 @@
         }))
     }
     Ud <- Ud[!duplicated(lapply(Ud, round, 8))]
+    Ud
+}
+
+## the null draws of every fit that decides, pooled and sorted: m$null
+.mcPool <- function(nd) {
+    nd <- Filter(length, nd)
+    l <- unlist(lapply(nd, `[[`, "lfdr"))
+    o <- order(l, na.last = NA)
+    list(lfdr = l[o], n = cumsum(rep(vapply(nd, `[[`, 0, "n"), lengths(lapply(nd, `[[`, "lfdr")))[o]))
+}
+
+## The changes in the frame of each feature's shared curve (Zr, Vr), and
+## the Wald statistic Wm of that curve.
+.mcRotate <- function(Z, V, Zd, Vd, D, harm) {
     K <- 2L * harm
-    rotate <- harm >= 1L && nrow(D) %% K == 0L && ncol(D) %% K == 0L
-    ## full = FALSE: only lfdr and null are wanted, which the rotated fits
-    ## below give alone; the unrotated fit is then skipped
-    m <- if (full || !rotate) {
-        .mixFit(Zd, .tInflate(Zd, Vd, df, nthreads), Ud, nthreads = nthreads)
-    } else {
-        list()
-    }
-    ## the null draws of every fit that decides, pooled and sorted: m$null
-    pool <- function(nd) {
-        nd <- Filter(length, nd)
-        l <- unlist(lapply(nd, `[[`, "lfdr"))
-        o <- order(l, na.last = NA)
-        list(lfdr = l[o], n = cumsum(rep(vapply(nd, `[[`, 0, "n"), lengths(lapply(nd, `[[`, "lfdr")))[o]))
-    }
-    if (!rotate) {
-        m$null <- pool(list(.nullDraws(m, Vd, df, nthreads, rownames(Z))))
-        return(m)
-    }
     ## same or different, decided in the frame of each feature's
     ## shared curve. Its estimate under "same curve" (generalised least
     ## squares) is uncorrelated with every error contrast (Patterson and
@@ -306,6 +329,15 @@
         Zr[j, ] <- Rm %*% Zd[j, ]
         Vr[, , j] <- Rm %*% Vd[, , j] %*% t(Rm)
     }
+    list(Zr = Zr, Vr = Vr, Wm = Wm)
+}
+
+## The decision in the rotated frame, with mixture weights per stratum
+## (a shared rhythm, or none): the lfdr of every feature and the pooled
+## null draws.
+.mcDecide <- function(Z, Zr, Vr, Wm, Ud, D, df, harm, nthreads) {
+    K <- 2L * harm
+    B <- ncol(D) %/% K
     e <- function(i) kronecker(diag(B), diag(as.numeric(seq_len(K) %in% i), K))
     Ur <- c(Ud, list(e(seq_len(harm)), e(harm + seq_len(harm))), if (harm > 1L) lapply(seq_len(K), e))
     Ur <- Ur[!duplicated(lapply(Ur, round, 8))]
@@ -340,11 +372,7 @@
         lf[i] <- d$lfdr
         nd <- c(nd, list(d$draws))
     }
-    ## a singular joint covariance (no shared-curve estimate) leaves the
-    ## difference undecided, as for any untestable difference
-    m$lfdr <- lf
-    m$null <- pool(nd)
-    m
+    list(lfdr = lf, null = .mcPool(nd))
 }
 
 ## Joint multivariate adaptive shrinkage of all group curves. Each
