@@ -252,7 +252,8 @@ biological variation, and fewer than 5 for the model a warning;
 neither with repeated individuals. With \code{individual}: the individual
 per column (\code{individual}), \code{random} (the shared shape \code{Sigma0}, per
 feature \code{tau2}, the noise variance \code{s2}, the degrees of freedom of
-the two strata \code{nuS} and \code{nuTau}, the prior degrees of freedom \code{d0},
+the two strata \code{nuS} and \code{nuTau}, those of the test of \code{levelDiff}
+\code{dfLevel} (Satterthwaite), the prior degrees of freedom \code{d0},
 or \code{why} if nothing was estimated, and \code{coef}, features x
 individuals x (1 + K) coefficients of each individual's curve in
 L2-orthonormal coordinates, \code{cov}, their covariance up to the factor
@@ -634,17 +635,18 @@ later) with \code{l2Registered}, the distance left after that shift.
 \code{l2Registered} close to \code{l2} means a change in shape or amplitude
 rather than phase.
 
-\code{levelDiff} is the difference in mean level between the groups of the
-pair (B minus A, log2): the time mean of curve B minus that of curve A,
-over the period, or over the range of a \code{"bspline"} basis. With a
-Fourier basis it is the group coefficient of the design; spline basis
-functions do not have mean zero, so their time means enter as well.
-\code{pLevel} is its Wald test and \code{qLevel} its Storey q-value, the same for
-both methods. \code{levelDiff} is \code{NA} where the curve of a group is not
-estimable. With \code{trend = TRUE} the drifts are left out (they are zero
-at the mean sampling time). The categories do not use these columns:
-the call of a feature without counts in a group (below) tests the group
-coefficient of the design.
+\code{levelDiff} is the difference in mean level between the groups of the pair
+(B minus A, log2): the time mean of curve B minus that of curve A, over
+the period, or over the range of a \code{"bspline"} basis. With a Fourier basis
+it is the group coefficient of the design; spline basis functions do not
+have mean zero, so their time means enter as well. \code{pLevel} is its test,
+as for \code{pDiff} (a Wald test, or with \code{engine = "DESeq2"} a likelihood
+ratio test), and \code{qLevel} its Storey q-value, the same for both methods.
+\code{levelDiff} is \code{NA} where the curve of a group is not estimable. With
+\code{trend = TRUE} the drifts are left out (they are zero at the mean sampling
+time). The categories do not use these columns: the call of a feature
+without counts in a group (below) tests the group coefficient of the
+design.
 
 With several periods in the basis (e.g. \code{timeBasis("fourier", K = c(2, 1), period = c(24, 12.42))}) the tests, categories, \code{l2}, the bands and
 \code{hoursDiff} are of the whole curve. The curve repeats with no single

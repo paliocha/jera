@@ -21,8 +21,8 @@
 #' intervals reach 0 when the phase is not determined.
 #' The difference in mean level, `levelDiff`, is linear in the
 #' coefficients, so it needs no draws: its interval is the estimate plus
-#' the quantiles of the t distribution on the stored degrees of freedom
-#' (normal without them) times its standard error.
+#' the quantiles of the t distribution on the degrees of freedom of its
+#' test `pLevel` (normal without them) times its standard error.
 #'
 #' @param res Output of [compareCurves()].
 #' @param features Logical or integer index of rows of `res`; defaults to
@@ -85,11 +85,14 @@ curveUncertainty <- function(
     iA <- 2 + seq_len(K)
     L <- .levelContrast(md$basis, ncol(md$coef), iA, iA + K)
     est <- res$levelDiff[features]
-    ## L' V L for every feature: V flattened against the outer product of L
-    V <- matrix(md$vcov[features, , , drop = FALSE], length(features))
-    se <- sqrt(drop(V %*% (L %x% L)))
+    ## L' V L for every feature: V flattened against the outer product of
+    ## L, on the columns of the pair (a third group may be NA, limma)
+    nz <- L[, 1] != 0
+    V <- md$vcov[features, nz, nz, drop = FALSE]
+    se <- sqrt(drop(matrix(V, length(features)) %*% (L[nz, ] %x% L[nz, ])))
     se[is.na(est)] <- NA_real_
-    df <- md$df[features] %||% Inf
+    ## the df of pLevel: its own with random individuals (Satterthwaite)
+    df <- (md$random$dfLevel %||% md$df)[features] %||% Inf
     df[!is.finite(df)] <- Inf
     h <- stats::qt(1 - (1 - level) / 2, df) * se
     u$levelDiff <- est

@@ -368,17 +368,18 @@
 #' `l2Registered` close to `l2` means a change in shape or amplitude
 #' rather than phase.
 #'
-#' `levelDiff` is the difference in mean level between the groups of the
-#' pair (B minus A, log2): the time mean of curve B minus that of curve A,
-#' over the period, or over the range of a `"bspline"` basis. With a
-#' Fourier basis it is the group coefficient of the design; spline basis
-#' functions do not have mean zero, so their time means enter as well.
-#' `pLevel` is its Wald test and `qLevel` its Storey q-value, the same for
-#' both methods. `levelDiff` is `NA` where the curve of a group is not
-#' estimable. With `trend = TRUE` the drifts are left out (they are zero
-#' at the mean sampling time). The categories do not use these columns:
-#' the call of a feature without counts in a group (below) tests the group
-#' coefficient of the design.
+#' `levelDiff` is the difference in mean level between the groups of the pair
+#' (B minus A, log2): the time mean of curve B minus that of curve A, over
+#' the period, or over the range of a `"bspline"` basis. With a Fourier basis
+#' it is the group coefficient of the design; spline basis functions do not
+#' have mean zero, so their time means enter as well. `pLevel` is its test,
+#' as for `pDiff` (a Wald test, or with `engine = "DESeq2"` a likelihood
+#' ratio test), and `qLevel` its Storey q-value, the same for both methods.
+#' `levelDiff` is `NA` where the curve of a group is not estimable. With
+#' `trend = TRUE` the drifts are left out (they are zero at the mean sampling
+#' time). The categories do not use these columns: the call of a feature
+#' without counts in a group (below) tests the group coefficient of the
+#' design.
 #'
 #' With several periods in the basis (e.g. `timeBasis("fourier", K = c(2,
 #' 1), period = c(24, 12.42))`) the tests, categories, `l2`, the bands and
@@ -598,7 +599,8 @@
 #'     neither with repeated individuals. With `individual`: the individual
 #'     per column (`individual`), `random` (the shared shape `Sigma0`, per
 #'     feature `tau2`, the noise variance `s2`, the degrees of freedom of
-#'     the two strata `nuS` and `nuTau`, the prior degrees of freedom `d0`,
+#'     the two strata `nuS` and `nuTau`, those of the test of `levelDiff`
+#'     `dfLevel` (Satterthwaite), the prior degrees of freedom `d0`,
 #'     or `why` if nothing was estimated, and `coef`, features x
 #'     individuals x (1 + K) coefficients of each individual's curve in
 #'     L2-orthonormal coordinates, `cov`, their covariance up to the factor
@@ -872,12 +874,18 @@ compareCurves <- function(
         )
     }
     ## the difference in mean level (B minus A) and its test, the same for
-    ## both methods; NA where the curve of a group is not estimable
+    ## both methods; NA where the curve of a group is not estimable. Only
+    ## the columns of the pair: a third group without observations (limma)
+    ## has NA coefficients
     Lm <- .levelContrast(basis, ncol(X), iA, iB)
-    res$levelDiff <- drop(fit$coef %*% Lm) |>
+    nz <- Lm[, 1] != 0
+    res$levelDiff <- drop(fit$coef[, nz, drop = FALSE] %*% Lm[nz, ]) |>
         replace(is.na(cf$A[, 1]) | is.na(cf$B[, 1]), NA_real_)
     res$pLevel <- fit$test(Lm)
     res$qLevel <- as.vector(.qvalue(res$pLevel))
+    ## random individuals: the Satterthwaite df of this contrast, for the
+    ## interval of curveUncertainty()
+    if (!is.null(fit$satt)) f$random$dfLevel <- fit$satt(Lm)
     res <- .ccComponents(res, fit, basis, iA, iB, cn$I)
     .ccAssemble(
         se, res, eff, fit, f$random, keep, basis, tt, g, id, X, W, b$harmonics,
@@ -1506,7 +1514,8 @@ compareCurves <- function(
         if (!is.null(mash$patterns)) mash$patterns <- mash$patterns[i, , drop = FALSE]
     }
     if (!is.null(random$tau2)) {
-        v <- c("tau2", "s2", "nuTau", "nuS")
+        v <- c("tau2", "s2", "nuTau", "nuS", "dfLevel") |>
+            intersect(names(random))
         random[v] <- lapply(random[v], `[`, i)
         random$coef <- random$coef[i, , , drop = FALSE]
         random$cov <- random$cov[i, , , , drop = FALSE]

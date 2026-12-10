@@ -1833,3 +1833,44 @@ test_that("the test of levelDiff holds its size under a null", {
         expect_lt(mean(res$pLevel < 0.05), 0.08)
     }
 })
+
+test_that("the interval of levelDiff agrees with pLevel, a third group aside", {
+    set.seed(12)
+    ## edgeR, and random individuals with the Satterthwaite df of the level
+    se <- simulateCurves(200, individualSD = 0.2)
+    for (ind in list(NULL, "individual")) {
+        res <- compareCurves(se, individual = ind, method = "test")
+        md <- S4Vectors::metadata(res)
+        u <- curveUncertainty(res, features = 1:40, nsim = 20)
+        df <- (md$random$dfLevel %||% md$df)[1:40]
+        ok <- !is.na(u$levelDiff)
+        expect_equal(2 * pt(-abs(u$levelDiff / u$levelDiffSE), df)[ok],
+            res$pLevel[1:40][ok],
+            tolerance = 1e-8
+        )
+        expect_equal(
+            (u$levelDiffUpper - u$levelDiff)[ok],
+            (qt(0.975, df) * u$levelDiffSE)[ok]
+        )
+    }
+    expect_false(isTRUE(all.equal(md$random$dfLevel, md$df)))
+    ## limma: a third group without observations of a feature leaves the
+    ## difference of the pair estimable
+    tt <- rep(rep(seq(0, 20, by = 4), each = 3), 3)
+    g <- factor(rep(c("A", "B", "C"), each = 18))
+    y <- matrix(
+        8 + 0.5 * rep(cos(2 * pi * tt / 24), each = 60) +
+            rnorm(60 * 54, 0, 0.3), 60,
+        dimnames = list(paste0("f", 1:60), paste0("s", 1:54))
+    )
+    y[1:20, g == "B"] <- y[1:20, g == "B"] + 1
+    y[1, g == "C"] <- NA
+    se3 <- SummarizedExperiment::SummarizedExperiment(list(y = y),
+        colData = S4Vectors::DataFrame(time = tt, group = g)
+    )
+    res <- compareCurves(se3, engine = "limma", method = "test")
+    expect_lt(abs(res$levelDiff[1] - 1), 0.4)
+    expect_true(is.finite(res$pLevel[1]))
+    u <- curveUncertainty(res, features = 1, nsim = 20)
+    expect_true(is.finite(u$levelDiffSE))
+})

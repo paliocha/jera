@@ -58,8 +58,8 @@ intervals of unsigned draws exclude 0 even for flat curves; signed
 intervals reach 0 when the phase is not determined.
 The difference in mean level, \code{levelDiff}, is linear in the
 coefficients, so it needs no draws: its interval is the estimate plus
-the quantiles of the t distribution on the stored degrees of freedom
-(normal without them) times its standard error.
+the quantiles of the t distribution on the degrees of freedom of its
+test \code{pLevel} (normal without them) times its standard error.
 }
 \examples{
 set.seed(1)
