@@ -14,7 +14,10 @@ simulateCurves(
   individualSD = 0,
   gaps = NULL,
   dispersionSD = 0,
-  minDiff = c(0.5, 3)
+  minDiff = c(0.5, 3),
+  levelRange = c(5, 10),
+  waveform = cos,
+  individualAmpSD = 0
 )
 }
 \arguments{
@@ -24,7 +27,10 @@ simulateCurves(
 
 \item{nRep}{Replicates per time point and group.}
 
-\item{period}{Rhythm period.}
+\item{period}{Rhythm period; two values for groups A and B, whose
+curves then repeat with periods of their own (as
+\code{\link[=comparePeriods]{comparePeriods()}} estimates them). The phase of each group lies
+in its own period.}
 
 \item{prop}{Proportions of the five categories, named \code{arrhythmic},
 \code{unchanged}, \code{change}, \code{gain} and \code{loss}.}
@@ -42,7 +48,8 @@ feature, for
 \item{gaps}{Samples left out, as a named list of time intervals
 \code{c(from, to)} per individual (labels \code{A1}, \code{A2}, ..., \code{B1}, ...):
 that individual is not sampled at times in the interval, as a tree
-missed for part of a season. Needs \code{individualSD > 0}.}
+missed for part of a season. Needs individuals (\code{individualSD > 0}
+or \code{individualAmpSD > 0}).}
 
 \item{dispersionSD}{Standard deviation of the log dispersion across
 features: each feature's dispersion is \code{dispersion} times a
@@ -58,17 +65,45 @@ change curve has an amplitude between 0 and about 0.4 log2, the
 hardest case for \code{compareCurves(method = "mash")}; \code{c(0, 0)} gives
 differences of every size down to zero, as real data are expected
 to have.}
+
+\item{levelRange}{The range (log2) from which the level of each feature,
+the midpoint between the peak and the trough of its curves, is
+drawn uniformly. For a waveform that is symmetric about its
+midpoint, such as the cosine, it is the mean level. A low range
+such as \code{c(0, 2)} gives sparse features with many zeros.}
+
+\item{waveform}{The shape of the rhythm: a function of the phase angle
+with period \eqn{2\pi}, scaled to the range -1 to 1 (on 1024 points
+of a period), so that an amplitude is half the peak-to-trough range
+whatever the shape, as \code{ampA} and \code{ampB} of \code{\link[=compareCurves]{compareCurves()}}. A
+feature's phase is the time at which the angle is 0, the peak of
+the cosine.}
+
+\item{individualAmpSD}{If positive, the replicates are individuals (as
+for \code{individualSD}), and each multiplies the rhythm of every feature
+by its own factor 1 + u, with u normal with mean 0 and standard
+deviation \code{individualAmpSD}: a factor shared by all features, such as
+Saint-Antoine and Anafi (2026) describe for the amplitudes of human
+subjects. Its mean is 1, so the expected curves of the groups do not
+change. A factor below 0 inverts the rhythm of an individual; keep
+\code{individualAmpSD} below about 0.3.}
 }
 \value{
 A \code{SummarizedExperiment} with assay \code{counts}, \code{colData} columns
-\code{time}, \code{group} (and \code{individual} if \code{individualSD > 0}), and \code{rowData} with \code{truth}, \code{ampA}, \code{ampB},
-\code{phaseA}, \code{phaseB}.
+\code{time}, \code{group} (and \code{individual} with individuals), and \code{rowData}
+with \code{truth}, \code{ampA}, \code{ampB}, \code{phaseA}, \code{phaseB} and the expected
+curves \code{curveA} and \code{curveB}: the log2 mean of each group at
+\code{times} (features x times, matrix columns), the level plus the
+scaled waveform, without the deviations of individuals.
 }
 \description{
-Negative binomial counts whose log2 means follow cosine rhythms, with a
-known category per feature: \code{arrhythmic}, \code{unchanged} (the same curve
-in both groups), \code{change} (phase shifted by 3-8 h and amplitude scaled
-by 0.5-2), \code{gain} or \code{loss}.
+Negative binomial counts whose log2 means follow periodic rhythms
+(cosines by default), with a known category per feature: \code{arrhythmic},
+\code{unchanged} (the same curve in both groups), \code{change} (phase shifted by
+3-8 h and amplitude scaled by 0.5-2), \code{gain} or \code{loss}. With two
+different periods the curves of a feature rhythmic in both groups
+always differ, so those drawn as \code{unchanged} (same amplitude and phase)
+are labelled \code{change}.
 }
 \examples{
 set.seed(1)
@@ -80,5 +115,17 @@ se <- simulateCurves(100, dispersionSD = 0.5, minDiff = c(0, 0))
 range(SummarizedExperiment::rowData(se)$ampB[
     SummarizedExperiment::rowData(se)$truth == "gain"
 ])
+## a flattened wave with a period of 20 h in group B, and sparse
+## features: the expected curve of group B of the first feature
+se <- simulateCurves(100,
+    period = c(24, 20), levelRange = c(0, 3),
+    waveform = \(x) tanh(3 * cos(x))
+)
+round(SummarizedExperiment::rowData(se)$curveB[1, ], 2)
 
+}
+\references{
+Saint-Antoine MM, Anafi RC (2026). Defining and detecting
+global transcriptional amplitude in circadian gene expression. J
+Biol Rhythms 41:689-703. doi:10.1177/07487304261456976
 }

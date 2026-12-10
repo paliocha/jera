@@ -2,6 +2,21 @@
 
 * Initial Bioconductor submission.
 
+* `simulateCurves()` has four new arguments, each with the earlier
+  behaviour as its default, so that the same seed gives the same counts
+  and truth as before: `levelRange`, the range of the levels (log2; a low
+  range gives sparse features); `waveform`, the shape of the rhythm, a
+  function of the phase angle scaled to the range -1 to 1, so that an
+  amplitude stays half the peak-to-trough range; `period` with two
+  values, one per group; and `individualAmpSD`, an amplitude factor per
+  individual shared by all features (Saint-Antoine and Anafi 2026).
+  With two different periods the features drawn as `unchanged` are
+  labelled `change`, since their curves differ.
+  `rowData()` holds the expected curves of the groups at the sampling
+  times, `curveA` and `curveB`, since `ampA`, `ampB` and the phases do
+  not describe a curve of any shape. The example of `comparePeriods()`
+  in the vignette uses it (#87).
+
 * `compareCurves()` reports the difference in mean level between the
   groups of the pair: `levelDiff` (B minus A, log2; the time mean over
   the period, or over the range of a `"bspline"` basis), with its Wald

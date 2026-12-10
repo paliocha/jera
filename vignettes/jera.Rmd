@@ -476,17 +476,18 @@ gives each group's period as a whole. Periods need several cycles: about
 five for a precision of half an hour, three at least (Zielinski et al.
 2014); fewer are warned about. `K = 2` or more harmonics fit peaked or
 skewed waveforms (as mFourfit does), and `contrast` picks the pair to test
-when there are more groups.
+when there are more groups. `simulateCurves()` draws such data with one
+period per group (`period = c(24, 26)` below); `waveform` gives curves
+of other shapes, `levelRange` sparse features, and `individualAmpSD` an
+amplitude factor per individual shared by all features. The expected
+curves are stored in `rowData()` (`curveA`, `curveB`).
 
 ```{r periods}
 set.seed(2)
-tt <- rep(seq(0, 94, by = 2), 2)
-g <- factor(rep(c("A", "B"), each = 48))
-P <- matrix(ifelse(g == "B", 26, 24), 300, 96, byrow = TRUE)
-mu <- 6 + cos(2 * pi * outer(rep(1, 300), tt) / P + runif(300, 0, 2 * pi))
-fr <- SummarizedExperiment::SummarizedExperiment(
-    list(counts = matrix(rnbinom(length(mu), mu = 2^mu, size = 50), 300)),
-    colData = S4Vectors::DataFrame(time = tt, group = g)
+fr <- simulateCurves(300,
+    times = seq(0, 94, by = 2), nRep = 1, period = c(24, 26),
+    dispersion = 0.02,
+    prop = c(arrhythmic = 0, unchanged = 1, change = 0, gain = 0, loss = 0)
 )
 per <- comparePeriods(fr)
 S4Vectors::metadata(per)$groupPeriod
