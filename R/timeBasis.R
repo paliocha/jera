@@ -153,8 +153,10 @@ timeBasis <- function(
             nb <- basis$df + 1L
             B <- splines::splineDesign(seq(-3, nb + 3) * P / nb, t %% P, derivs = deriv)
             ## splines j and j + nb are the same periodic function
-            B <- B[, seq_len(nb)] +
-                cbind(B[, nb + seq_len(3)], matrix(0, length(t), nb - 3))
+            B <- B[, seq_len(nb), drop = FALSE] + cbind(
+                B[, nb + seq_len(3), drop = FALSE],
+                matrix(0, length(t), nb - 3)
+            )
             B[, -nb, drop = FALSE]
         },
         bspline = {

@@ -130,6 +130,19 @@ test_that("curveValues() gives every group and both kinds of differences", {
     expect_true(all(is.finite(w$diff[, "B"])) && all(is.na(w$diff[, "C"])))
 })
 
+test_that("curveValues() takes a single time with every basis", {
+    set.seed(16)
+    se <- simulateCurves(20)
+    for (b in list(timeBasis(), timeBasis("pbspline"), timeBasis("bspline"))) {
+        res <- compareCurves(se, basis = b, method = "test")
+        one <- curveValues(res, 6, features = 1:3)
+        two <- curveValues(res, c(6, 7), features = 1:3)
+        expect_identical(dim(one$curve), c(3L, 2L))
+        expect_equal(one$curve, two$curve[two$time == 6, ])
+        expect_equal(one$diffSE, two$diffSE[two$time == 6, ])
+    }
+})
+
 test_that("curveValues() rejects wrong references, features and times", {
     set.seed(15)
     se <- simulateCurves(20)
