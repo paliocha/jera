@@ -94,43 +94,10 @@ plotCurves <- function(
             collapse = ": "
         )
     ), list(...)))
-    ex <- if (!deriv) md$mash$exceed
-    ## the size the change must credibly exceed (as hoursDiff; 0 for
-    ## derivatives, which are on another scale)
-    delta <- if (deriv) 0 else md$ampCutoff %||% 0
     ## only DiffR features are shaded, as only they have hours in hoursDiff
     dr <- res$category[i] %in% c("change", "gain", "loss")
     if (dr && !is.na(lfsrLevel) && !anyNA(cf[c(3:(2 + 2 * K))])) {
-        b <- md$basis
-        periodic <- .periodic(b)
-        if (!is.null(ex)) {
-            tl <- md$mash$lfsrTime
-            on <- which(.lfdrQ(1 - ex[i, ]) < lfsrLevel)
-        } else {
-            tl <- .grid(b, ngrid)
-            iA <- 2 + seq_len(K)
-            iB <- iA + K
-            Vd <- V[iB, iB] + V[iA, iA] - V[iA, iB] - V[iB, iA]
-            bd <- .changeBand(b, matrix(cf[iB] - cf[iA], 1), array(Vd, c(1, K, K)), tl,
-                1 - lfsrLevel * (md$bandSelect %||% 1), deriv,
-                type = md$band %||% "scheffe", df = md$df[i] %||% Inf
-            )
-            on <- which(bd$lower > delta | bd$upper < -delta)
-        }
-        step <- .gridStep(b, tl)
-        off <- if (!length(on)) {
-            numeric(0)
-        } else if (periodic) {
-            b$period * seq(floor(min(md$time) / b$period), ceiling(max(md$time) / b$period))
-        } else {
-            0
-        }
-        u <- graphics::par("usr")
-        for (o in off) {
-            graphics::rect(tl[on] + o, u[3], tl[on] + o + step, u[4],
-                col = grDevices::adjustcolor("grey50", 0.15), border = NA
-            )
-        }
+        .plotShading(md, i, cf, V, K, ngrid, lfsrLevel, deriv)
     }
     for (k in seq_len(2)) {
         f <- list(fA, fB)[[k]]
@@ -144,4 +111,43 @@ plotCurves <- function(
         lwd = 2, bty = "n"
     )
     invisible(NULL)
+}
+
+## The shading of plotCurves(): the times at which the curves of feature
+## i differ, as grey bands in the open plot.
+.plotShading <- function(md, i, cf, V, K, ngrid, lfsrLevel, deriv) {
+    ex <- if (!deriv) md$mash$exceed
+    ## the size the change must credibly exceed (as hoursDiff; 0 for
+    ## derivatives, which are on another scale)
+    delta <- if (deriv) 0 else md$ampCutoff %||% 0
+    b <- md$basis
+    periodic <- .periodic(b)
+    if (!is.null(ex)) {
+        tl <- md$mash$lfsrTime
+        on <- which(.lfdrQ(1 - ex[i, ]) < lfsrLevel)
+    } else {
+        tl <- .grid(b, ngrid)
+        iA <- 2 + seq_len(K)
+        iB <- iA + K
+        Vd <- V[iB, iB] + V[iA, iA] - V[iA, iB] - V[iB, iA]
+        bd <- .changeBand(b, matrix(cf[iB] - cf[iA], 1), array(Vd, c(1, K, K)), tl,
+            1 - lfsrLevel * (md$bandSelect %||% 1), deriv,
+            type = md$band %||% "scheffe", df = md$df[i] %||% Inf
+        )
+        on <- which(bd$lower > delta | bd$upper < -delta)
+    }
+    step <- .gridStep(b, tl)
+    off <- if (!length(on)) {
+        numeric(0)
+    } else if (periodic) {
+        b$period * seq(floor(min(md$time) / b$period), ceiling(max(md$time) / b$period))
+    } else {
+        0
+    }
+    u <- graphics::par("usr")
+    for (o in off) {
+        graphics::rect(tl[on] + o, u[3], tl[on] + o + step, u[4],
+            col = grDevices::adjustcolor("grey50", 0.15), border = NA
+        )
+    }
 }
