@@ -3,7 +3,10 @@
 #' Negative binomial counts whose log2 means follow periodic rhythms
 #' (cosines by default), with a known category per feature: `arrhythmic`,
 #' `unchanged` (the same curve in both groups), `change` (phase shifted by
-#' 3-8 h and amplitude scaled by 0.5-2), `gain` or `loss`.
+#' 3-8 h and amplitude scaled by 0.5-2), `gain` or `loss`. With two
+#' different periods the curves of a feature rhythmic in both groups
+#' always differ, so those drawn as `unchanged` (same amplitude and phase)
+#' are labelled `change`.
 #'
 #' @param nFeatures Number of features.
 #' @param times Sampling times per group.
@@ -129,6 +132,8 @@ simulateCurves <- function(
     ampA[gl] <- ampB[gl] <- minDiff[1] + (ampA[gl] - 0.5) * (1.5 - minDiff[1])
     ampA[truth %in% c("arrhythmic", "gain")] <- 0
     ampB[truth %in% c("arrhythmic", "loss")] <- 0
+    ## two periods: the curves differ even with the same amplitude and phase
+    if (P[1] != P[2]) truth[truth == "unchanged"] <- "change"
     a <- cbind(ampA, ampB)[, as.integer(g)]
     ph <- cbind(phA, phB)[, as.integer(g)]
     Pg <- rep(P[as.integer(g)], each = n)
@@ -186,11 +191,21 @@ simulateCurves <- function(
 
 ## The waveform, a function of the phase angle, scaled to the range -1 to
 ## 1 on 1024 points of its period, so that an amplitude is half the
-## peak-to-trough range. The cosine stays the cosine, bit for bit.
+## peak-to-trough range. The values keep the shape of the angles (a matrix
+## stays a matrix, whatever the waveform returns). The cosine stays the
+## cosine, bit for bit.
 .scaleWaveform <- function(waveform) {
-    r <- range(waveform(seq(0, 2 * pi, length.out = 1025L)[-1025L]))
+    x <- seq(0, 2 * pi, length.out = 1025L)[-1025L]
+    v <- waveform(x)
+    if (!is.numeric(v) || length(v) != length(x)) {
+        stop("'waveform' must return one number for each phase angle")
+    }
+    r <- range(v)
     if (!all(is.finite(r)) || r[2] <= r[1]) {
         stop("'waveform' must be a non-constant function of the phase angle")
     }
-    \(x) (waveform(x) - (r[1] + r[2]) / 2) / ((r[2] - r[1]) / 2)
+    \(x) {
+        x[] <- (waveform(x) - (r[1] + r[2]) / 2) / ((r[2] - r[1]) / 2)
+        x
+    }
 }

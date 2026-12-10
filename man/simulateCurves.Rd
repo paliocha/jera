@@ -100,7 +100,10 @@ scaled waveform, without the deviations of individuals.
 Negative binomial counts whose log2 means follow periodic rhythms
 (cosines by default), with a known category per feature: \code{arrhythmic},
 \code{unchanged} (the same curve in both groups), \code{change} (phase shifted by
-3-8 h and amplitude scaled by 0.5-2), \code{gain} or \code{loss}.
+3-8 h and amplitude scaled by 0.5-2), \code{gain} or \code{loss}. With two
+different periods the curves of a feature rhythmic in both groups
+always differ, so those drawn as \code{unchanged} (same amplitude and phase)
+are labelled \code{change}.
 }
 \examples{
 set.seed(1)

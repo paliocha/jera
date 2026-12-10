@@ -10,6 +10,8 @@
   amplitude stays half the peak-to-trough range; `period` with two
   values, one per group; and `individualAmpSD`, an amplitude factor per
   individual shared by all features (Saint-Antoine and Anafi 2026).
+  With two different periods the features drawn as `unchanged` are
+  labelled `change`, since their curves differ.
   `rowData()` holds the expected curves of the groups at the sampling
   times, `curveA` and `curveB`, since `ampA`, `ampB` and the phases do
   not describe a curve of any shape. The example of `comparePeriods()`

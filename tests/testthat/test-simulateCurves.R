@@ -93,6 +93,21 @@ test_that("the expected curves and the counts follow the arguments", {
     expect_true(all(rd$phaseB < 20))
     mo <- .cellMoments(se)
     expect_lt(abs(mean(mo$mean / mo$mu) - 1), 0.02)
+    ## with two periods no rhythmic feature keeps the same curve
+    expect_false("unchanged" %in% rd$truth)
+    expect_true(all(rd$truth[rd$ampA > 0 & rd$ampB > 0] == "change"))
+    ## a waveform that drops the shape of its argument (pmax)
+    se <- simulateCurves(20, times = c(0, 6, 12), waveform = \(x) {
+        pmax(0, cos(x))
+    })
+    rd <- SummarizedExperiment::rowData(se)
+    expect_identical(dim(rd$curveA), c(20L, 3L))
+    ## pmax(0, cos) spans 0 to 1: the scaled wave is 2 pmax(0, cos) - 1
+    h <- \(t) pmax(0, cos(2 * pi * (t - rd$phaseA) / 24))
+    expect_equal(
+        unname(rd$curveA[, "0"] - rd$curveA[, "12"]),
+        2 * rd$ampA * (h(0) - h(12))
+    )
 })
 
 test_that("individualAmpSD gives one amplitude factor per individual", {
@@ -132,7 +147,8 @@ test_that("individualAmpSD gives one amplitude factor per individual", {
 })
 
 test_that("simulateCurves() rejects wrong waveforms, periods and levels", {
-    expect_error(simulateCurves(10, waveform = \(x) 1), "non-constant")
+    expect_error(simulateCurves(10, waveform = \(x) 1), "one number")
+    expect_error(simulateCurves(10, waveform = \(x) 0 * x), "non-constant")
     expect_error(simulateCurves(10, period = c(24, 20, 12)))
     expect_error(simulateCurves(10, levelRange = c(5, 2)))
     expect_error(simulateCurves(10, individualAmpSD = -1))
