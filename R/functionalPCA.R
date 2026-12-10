@@ -116,6 +116,53 @@ functionalPCA <- function(
     }
     n <- length(features)
     if (n < 2L) stop("need at least two features")
+    cv <- .fpcaCurves(md, features, curves)
+    C <- cv$C
+    V <- cv$V
+    K <- cv$K
+
+    gr <- .centredGram(b)
+    G <- gr$G
+    m <- gr$m
+    if (scale) {
+        # ponytail: V is rescaled by the estimated norm, ignoring the norm's
+        # own uncertainty; fine unless curves are close to flat.
+        nrm <- sqrt(rowSums((C %*% G) * C))
+        nrm <- ifelse(nrm > 0, nrm, 1)
+        C <- C / nrm
+        V <- V / nrm^2
+    }
+    mu <- colMeans(C)
+    Cc <- sweep(C, 2, mu)
+    S <- crossprod(Cc) / (n - 1)
+    if (denoise) S <- S - matrix(colMeans(matrix(V, n), na.rm = TRUE), K)
+
+    Gh <- gr$Gh
+    Ghi <- gr$Ghi
+    ev <- eigen(Gh %*% S %*% Gh, symmetric = TRUE)
+    values <- pmax(ev$values, 0)
+    k <- seq_len(min(nComp, K))
+    H <- Ghi %*% ev$vectors[, k, drop = FALSE]
+    sc <- .fpcaScores(Cc, V, H, gr, ev, values, k, denoise)
+    scores <- sc$scores
+    scoreSE <- sc$scoreSE
+    dn <- list(rownames(res)[features], paste0("PC", k))
+    scores <- matrix(scores, n, length(k), dimnames = dn)
+    scoreSE <- matrix(scoreSE, n, length(k), dimnames = dn)
+    tg <- .grid(b, ngrid)
+    Pg <- sweep(.evalBasis(b, tg), 2, m)
+    list(
+        values = values[k], varExplained = values[k] / sum(values),
+        scores = scores, scoreSE = scoreSE, grid = tg,
+        harmonics = `colnames<-`(Pg %*% H, paste0("PC", k)),
+        meanCurve = drop(Pg %*% mu)
+    )
+}
+
+## The curves of functionalPCA(): the coefficients C of the chosen curve
+## of every feature, their covariance V and the number K of coefficients.
+.fpcaCurves <- function(md, features, curves) {
+    b <- md$basis
     K <- ncol(.evalBasis(b, .grid(b, 2L)))
     iA <- 2 + seq_len(K)
     iB <- iA + K
@@ -140,29 +187,17 @@ functionalPCA <- function(
         A = V[, iA, iA, drop = FALSE],
         B = V[, iB, iB, drop = FALSE]
     )
+    list(C = C, V = V, K = K)
+}
 
-    gr <- .centredGram(b)
+## The scores of the components H and their standard errors, with
+## denoising (the conditional expectation given the noise of each curve)
+## or without (the projection).
+.fpcaScores <- function(Cc, V, H, gr, ev, values, k, denoise) {
+    n <- nrow(Cc)
+    K <- ncol(Cc)
     G <- gr$G
-    m <- gr$m
-    if (scale) {
-        # ponytail: V is rescaled by the estimated norm, ignoring the norm's
-        # own uncertainty; fine unless curves are close to flat.
-        nrm <- sqrt(rowSums((C %*% G) * C))
-        nrm <- ifelse(nrm > 0, nrm, 1)
-        C <- C / nrm
-        V <- V / nrm^2
-    }
-    mu <- colMeans(C)
-    Cc <- sweep(C, 2, mu)
-    S <- crossprod(Cc) / (n - 1)
-    if (denoise) S <- S - matrix(colMeans(matrix(V, n), na.rm = TRUE), K)
-
-    Gh <- gr$Gh
     Ghi <- gr$Ghi
-    ev <- eigen(Gh %*% S %*% Gh, symmetric = TRUE)
-    values <- pmax(ev$values, 0)
-    k <- seq_len(min(nComp, K))
-    H <- Ghi %*% ev$vectors[, k, drop = FALSE]
     if (denoise) {
         Sd <- Ghi %*% ev$vectors %*% (values * t(ev$vectors)) %*% Ghi
         lam <- rep(values[k], each = n)
@@ -179,17 +214,7 @@ functionalPCA <- function(
         scores <- Cc %*% GH
         scoreSE <- sqrt(pmax(matrix(V, n) %*% .outerCols(GH), 0))
     }
-    dn <- list(rownames(res)[features], paste0("PC", k))
-    scores <- matrix(scores, n, length(k), dimnames = dn)
-    scoreSE <- matrix(scoreSE, n, length(k), dimnames = dn)
-    tg <- .grid(b, ngrid)
-    Pg <- sweep(.evalBasis(b, tg), 2, m)
-    list(
-        values = values[k], varExplained = values[k] / sum(values),
-        scores = scores, scoreSE = scoreSE, grid = tg,
-        harmonics = `colnames<-`(Pg %*% H, paste0("PC", k)),
-        meanCurve = drop(Pg %*% mu)
-    )
+    list(scores = scores, scoreSE = scoreSE)
 }
 
 ## vec(h h') for each column h of H, as the columns of a K^2 x k matrix
