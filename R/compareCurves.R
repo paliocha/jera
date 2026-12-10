@@ -1063,6 +1063,32 @@ compareCurves <- function(
 ## which may be free of the curves with fewer harmonics and so took part
 ## in the choice. Returns the table for metadata().
 .batchDropped <- function(X, dep, nb, batch, cd, K, G, auto = FALSE) {
+    out <- .batchDroppedTable(X, dep, nb, batch, cd, K, G)
+    for (r in seq_len(nrow(out))) {
+        if (out$dropped[r] == out$columns[r]) {
+            warning(sprintf(
+                "batch '%s' cannot be estimated apart from %s and was dropped: %s",
+                out$batch[r], out$confounded[r],
+                if (auto && grepl("the curves", out$confounded[r], fixed = TRUE)) {
+                    "with this number of harmonics the fit is the same as without it, but the batch took part in the choice of that number (K = \"auto\")"
+                } else {
+                    "the fit is the same as without it"
+                }
+            ), call. = FALSE)
+        } else {
+            message(sprintf(
+                "batch '%s': %d of its %d columns cannot be estimated apart from %s and %s dropped",
+                out$batch[r], out$dropped[r], out$columns[r], out$confounded[r],
+                if (out$dropped[r] == 1L) "was" else "were"
+            ))
+        }
+    }
+    out
+}
+
+## The table of .batchDropped(): per batch variable its columns, how many
+## of them are dropped and what spans those.
+.batchDroppedTable <- function(X, dep, nb, batch, cd, K, G) {
     p0 <- ncol(X) - nb
     ## the batch variable of every batch column (.batchCols); `nv` is named
     ## by the variables, not by names that `batch` may carry
@@ -1097,25 +1123,6 @@ compareCurves <- function(
             confounded = paste(with, collapse = " and ")
         )
     }))
-    for (r in seq_len(nrow(out))) {
-        if (out$dropped[r] == out$columns[r]) {
-            warning(sprintf(
-                "batch '%s' cannot be estimated apart from %s and was dropped: %s",
-                out$batch[r], out$confounded[r],
-                if (auto && grepl("the curves", out$confounded[r], fixed = TRUE)) {
-                    "with this number of harmonics the fit is the same as without it, but the batch took part in the choice of that number (K = \"auto\")"
-                } else {
-                    "the fit is the same as without it"
-                }
-            ), call. = FALSE)
-        } else {
-            message(sprintf(
-                "batch '%s': %d of its %d columns cannot be estimated apart from %s and %s dropped",
-                out$batch[r], out$dropped[r], out$columns[r], out$confounded[r],
-                if (out$dropped[r] == 1L) "was" else "were"
-            ))
-        }
-    }
     out
 }
 
