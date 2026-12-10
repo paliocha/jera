@@ -126,6 +126,46 @@ comparePeriods <- function(
     if (!is.null(id) && any(tapply(g, id, \(x) length(unique(x))) > 1L)) {
         stop("individuals must be nested in groups (one group per individual)")
     }
+    .checkCycles(tt, id, period)
+    fits <- lapply(levels(g), \(l) {
+        .periodFit(L[, g == l, drop = FALSE], tt[g == l], periods, trend, period, K)
+    })
+    names(fits) <- levels(g)
+    ok <- function(f) (.qvalue(f$pRhythm) < rhythmFDR & f$amp >= ampCutoff) %in% TRUE
+    fA <- fits[[contrast[1]]]
+    fB <- fits[[contrast[2]]]
+    both <- ok(fA) & ok(fB)
+    d <- fB$period - fA$period
+    p <- .periodF(fA, fB, both, g, contrast, trend, K)
+    na <- function(f, x) ifelse(ok(f), x, NA_real_)
+    out <- S4Vectors::DataFrame(
+        periodA = na(fA, fA$period), periodB = na(fB, fB$period),
+        sePeriodA = na(fA, fA$se), sePeriodB = na(fB, fB$se),
+        ampA = fA$amp, ampB = fB$amp,
+        shift = ifelse(both, d, NA_real_), pPeriod = p, qPeriod = .qvalue(p),
+        row.names = rownames(se)
+    )
+    ind <- NULL
+    if (!is.null(id)) {
+        ind <- .periodIndividuals(se, L, tt, id, periods, trend, period, K)
+        out <- .periodBetween(out, ind, id, g, contrast, both)
+    }
+    S4Vectors::metadata(out) <- list(
+        groupPeriod = vapply(fits, \(f) {
+            k <- ok(f)
+            ## a group period needs rhythmic features (none: arrhythmic group)
+            if (sum(k) < 10) NA_real_ else .refine(colSums(f$rss[k, , drop = FALSE]), periods)
+        }, numeric(1)),
+        periods = periods, contrast = contrast, individualPeriod = ind
+    )
+    out
+}
+
+## The steps of comparePeriods(), in the order they run.
+
+## A warning when the sampling covers fewer than three cycles (of the
+## individual with the shortest series, with individuals).
+.checkCycles <- function(tt, id, period) {
     cycles <- if (is.null(id)) {
         diff(range(tt)) / period
     } else {
@@ -137,15 +177,11 @@ comparePeriods <- function(
             cycles
         ), call. = FALSE)
     }
-    fits <- lapply(levels(g), \(l) {
-        .periodFit(L[, g == l, drop = FALSE], tt[g == l], periods, trend, period, K)
-    })
-    names(fits) <- levels(g)
-    ok <- function(f) (.qvalue(f$pRhythm) < rhythmFDR & f$amp >= ampCutoff) %in% TRUE
-    fA <- fits[[contrast[1]]]
-    fB <- fits[[contrast[2]]]
-    both <- ok(fA) & ok(fB)
-    d <- fB$period - fA$period
+}
+
+## The p-values of the difference of the period between the groups of the
+## pair, for the features rhythmic in both. fA, fB: their .periodFit().
+.periodF <- function(fA, fB, both, g, contrast, trend, K) {
     ## F-test of one period shared by the pair against one per group, from
     ## the residual sums of squares over the grid (the Wald test on the
     ## linearised standard errors is too liberal for K > 1)
@@ -155,51 +191,43 @@ comparePeriods <- function(
     p <- ifelse(both, stats::pf(pmax(rssCommon - rssSep, 0) / (rssSep / df), 1, df,
         lower.tail = FALSE
     ), NA_real_)
-    na <- function(f, x) ifelse(ok(f), x, NA_real_)
-    out <- S4Vectors::DataFrame(
-        periodA = na(fA, fA$period), periodB = na(fB, fB$period),
-        sePeriodA = na(fA, fA$se), sePeriodB = na(fB, fB$se),
-        ampA = fA$amp, ampB = fB$amp,
-        shift = ifelse(both, d, NA_real_), pPeriod = p, qPeriod = .qvalue(p),
-        row.names = rownames(se)
-    )
-    ind <- NULL
-    if (!is.null(id)) {
-        ## one period per individual and feature, compared between the groups
-        ## with the individuals as replicates (moderated t): the residuals
-        ## within an individual's long series are autocorrelated, the
-        ## individuals are independent
-        ind <- vapply(levels(id), \(i) {
-            s <- id == i
-            P <- .periodFit(L[, s, drop = FALSE], tt[s], periods, trend, period, K)$period
-            ## a period at the end of the grid is no estimate
-            replace(P, P %in% range(periods), NA_real_)
-        }, numeric(nrow(L)))
-        ind <- matrix(ind, nrow(L), dimnames = list(rownames(se), levels(id)))
-        gi <- g[match(levels(id), as.character(id))]
-        a <- ind[, gi == contrast[1], drop = FALSE]
-        b <- ind[, gi == contrast[2], drop = FALSE]
-        n <- function(x) rowSums(!is.na(x))
-        est <- both & n(a) >= 2 & n(b) >= 2
-        pI <- .periodT(cbind(a, b), rep(0:1, c(ncol(a), ncol(b))))
-        pI[!est] <- NA_real_
-        se2 <- function(x) apply(x, 1, stats::sd, na.rm = TRUE) / sqrt(n(x))
-        out$periodA <- ifelse(est, rowMeans(a, na.rm = TRUE), NA_real_)
-        out$periodB <- ifelse(est, rowMeans(b, na.rm = TRUE), NA_real_)
-        out$sePeriodA <- ifelse(est, se2(a), NA_real_)
-        out$sePeriodB <- ifelse(est, se2(b), NA_real_)
-        out$shift <- out$periodB - out$periodA
-        out$pPeriod <- pI
-        out$qPeriod <- .qvalue(pI)
-    }
-    S4Vectors::metadata(out) <- list(
-        groupPeriod = vapply(fits, \(f) {
-            k <- ok(f)
-            ## a group period needs rhythmic features (none: arrhythmic group)
-            if (sum(k) < 10) NA_real_ else .refine(colSums(f$rss[k, , drop = FALSE]), periods)
-        }, numeric(1)),
-        periods = periods, contrast = contrast, individualPeriod = ind
-    )
+    p
+}
+
+## The period of every individual per feature (features x individuals).
+.periodIndividuals <- function(se, L, tt, id, periods, trend, period, K) {
+    ## one period per individual and feature, compared between the groups
+    ## with the individuals as replicates (moderated t): the residuals
+    ## within an individual's long series are autocorrelated, the
+    ## individuals are independent
+    ind <- vapply(levels(id), \(i) {
+        s <- id == i
+        P <- .periodFit(L[, s, drop = FALSE], tt[s], periods, trend, period, K)$period
+        ## a period at the end of the grid is no estimate
+        replace(P, P %in% range(periods), NA_real_)
+    }, numeric(nrow(L)))
+    ind <- matrix(ind, nrow(L), dimnames = list(rownames(se), levels(id)))
+    ind
+}
+
+## The table `out` with the periods, their difference and its test
+## between the individuals of the pair. ind: .periodIndividuals().
+.periodBetween <- function(out, ind, id, g, contrast, both) {
+    gi <- g[match(levels(id), as.character(id))]
+    a <- ind[, gi == contrast[1], drop = FALSE]
+    b <- ind[, gi == contrast[2], drop = FALSE]
+    n <- function(x) rowSums(!is.na(x))
+    est <- both & n(a) >= 2 & n(b) >= 2
+    pI <- .periodT(cbind(a, b), rep(0:1, c(ncol(a), ncol(b))))
+    pI[!est] <- NA_real_
+    se2 <- function(x) apply(x, 1, stats::sd, na.rm = TRUE) / sqrt(n(x))
+    out$periodA <- ifelse(est, rowMeans(a, na.rm = TRUE), NA_real_)
+    out$periodB <- ifelse(est, rowMeans(b, na.rm = TRUE), NA_real_)
+    out$sePeriodA <- ifelse(est, se2(a), NA_real_)
+    out$sePeriodB <- ifelse(est, se2(b), NA_real_)
+    out$shift <- out$periodB - out$periodA
+    out$pPeriod <- pI
+    out$qPeriod <- .qvalue(pI)
     out
 }
 
