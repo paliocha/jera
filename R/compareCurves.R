@@ -1164,43 +1164,14 @@ compareCurves <- function(
 ## warning. Neither with repeated individuals, where the individuals are
 ## the replicates.
 .designReport <- function(X, nW, K, g, repeated) {
-    b <- grep("^batch", colnames(X))
-    inflation <- NULL
-    if (length(b)) {
-        ## (X'X)^-1 from the QR decomposition of the design with columns of
-        ## unit length: the unit of a covariate or of the time (a trend in
-        ## milliseconds) must not make a report fail
-        vc <- function(X) {
-            len <- sqrt(colSums(X^2))
-            q <- qr(sweep(X, 2, len, "/"))
-            V <- matrix(0, ncol(X), ncol(X))
-            V[q$pivot, q$pivot] <- chol2inv(qr.R(q))
-            V / tcrossprod(len)
-        }
-        i <- seq_len(2L + 2L * K)
-        V1 <- vc(X)[i, i]
-        V0 <- vc(X[, -b, drop = FALSE])[i, i]
-        L <- rbind(0, 0, -diag(K), diag(K))
-        gv <- function(V) det(crossprod(L, V %*% L))
-        inflation <- c(
-            level = V1[2, 2] / V0[2, 2], curve = (gv(V1) / gv(V0))^(1 / K)
-        )
-        for (n in names(inflation)[inflation >= 2]) {
-            message(sprintf(
-                "with the batch term the variance of the difference in %s between the groups is %.1f times that without it (metadata()$batchInflation)",
-                c(level = "level", curve = "the curves")[[n]], inflation[[n]]
-            ))
-        }
+    inflation <- .batchInflation(X, K)
+    for (n in names(inflation)[inflation >= 2]) {
+        message(sprintf(
+            "with the batch term the variance of the difference in %s between the groups is %.1f times that without it (metadata()$batchInflation)",
+            c(level = "level", curve = "the curves")[[n]], inflation[[n]]
+        ))
     }
-    ## replicates are samples with the same row of the design (columns on
-    ## the scale of their largest value, so that rounding is relative)
-    Xr <- round(sweep(X, 2, pmax(apply(abs(X), 2, max), 1e-300), "/"), 8)
-    df <- c(
-        model = nrow(X) - ncol(X) - nW,
-        vapply(split(seq_along(g), g), \(j) {
-            length(j) - nrow(unique(Xr[j, , drop = FALSE]))
-        }, 0L)
-    )
+    df <- .replicateDf(X, nW, g)
     if (!repeated) {
         none <- names(df)[-1L][df[-1L] == 0L]
         if (length(none)) {
@@ -1223,6 +1194,48 @@ compareCurves <- function(
         }
     }
     list(batchInflation = inflation, dfResidual = df)
+}
+
+## The variance inflation of .designReport(); NULL without batch columns.
+.batchInflation <- function(X, K) {
+    b <- grep("^batch", colnames(X))
+    inflation <- NULL
+    if (length(b)) {
+        ## (X'X)^-1 from the QR decomposition of the design with columns of
+        ## unit length: the unit of a covariate or of the time (a trend in
+        ## milliseconds) must not make a report fail
+        vc <- function(X) {
+            len <- sqrt(colSums(X^2))
+            q <- qr(sweep(X, 2, len, "/"))
+            V <- matrix(0, ncol(X), ncol(X))
+            V[q$pivot, q$pivot] <- chol2inv(qr.R(q))
+            V / tcrossprod(len)
+        }
+        i <- seq_len(2L + 2L * K)
+        V1 <- vc(X)[i, i]
+        V0 <- vc(X[, -b, drop = FALSE])[i, i]
+        L <- rbind(0, 0, -diag(K), diag(K))
+        gv <- function(V) det(crossprod(L, V %*% L))
+        inflation <- c(
+            level = V1[2, 2] / V0[2, 2], curve = (gv(V1) / gv(V0))^(1 / K)
+        )
+    }
+    inflation
+}
+
+## The residual degrees of freedom of .designReport(): of the model, and
+## per group from replicates alone.
+.replicateDf <- function(X, nW, g) {
+    ## replicates are samples with the same row of the design (columns on
+    ## the scale of their largest value, so that rounding is relative)
+    Xr <- round(sweep(X, 2, pmax(apply(abs(X), 2, max), 1e-300), "/"), 8)
+    df <- c(
+        model = nrow(X) - ncol(X) - nW,
+        vapply(split(seq_along(g), g), \(j) {
+            length(j) - nrow(unique(Xr[j, , drop = FALSE]))
+        }, 0L)
+    )
+    df
 }
 
 ## The RUV factors, with their attributes. With repeated individuals the
