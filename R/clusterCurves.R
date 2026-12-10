@@ -86,8 +86,6 @@
 #'     change in the mean log-likelihood per feature.
 #' @param BPPARAM A [BiocParallel::BiocParallelParam]; its number of
 #'     workers is the number of OpenMP threads, as in [compareCurves()].
-#' @param nthreads Deprecated: give the number of threads as the number
-#'     of workers of `BPPARAM`.
 #'
 #' @return A `DataFrame` with a row per feature in `features`: `cluster`
 #'     (factor; `0` is the flat component; `NA` below `minProb` and for
@@ -135,18 +133,11 @@ clusterCurves <- function(
       features = res$category %in% c("change", "gain", "loss"), flat = TRUE,
       shape = FALSE, gate = 4, criterion = c("ICL", "BIC"), nstart = 3L, nfit = 5000L, minProb = 0.8,
       level = 0.95, ngrid = 96L, maxit = 100L, tol = 1e-5,
-      BPPARAM = BiocParallel::SerialParam(), nthreads = NULL
+      BPPARAM = BiocParallel::SerialParam()
 ) {
     curves <- match.arg(curves)
     criterion <- match.arg(criterion)
-    if (is.null(nthreads)) {
-        nthreads <- BiocParallel::bpnworkers(BPPARAM)
-    } else {
-        .Deprecated(msg = paste(
-            "clusterCurves(): 'nthreads' is deprecated; give the number of",
-            "threads as the number of workers of 'BPPARAM'"
-        ))
-    }
+    nthreads <- BiocParallel::bpnworkers(BPPARAM)
     md <- S4Vectors::metadata(res)
     b <- md$basis
     if (is.logical(features)) features <- which(features %in% TRUE)

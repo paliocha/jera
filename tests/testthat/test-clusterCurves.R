@@ -79,9 +79,6 @@ test_that("results are reproducible and do not depend on the number of threads",
     expect_identical(
         S4Vectors::metadata(a)$centers, S4Vectors::metadata(b)$centers
     )
-    ## the deprecated nthreads still works, and gives the same as BPPARAM
-    expect_warning(d <- run(nthreads = 2L), "deprecated", class = "deprecatedWarning")
-    expect_identical(d, b)
 })
 
 test_that("a single cloud is one cluster and zero curves go to cluster 0", {

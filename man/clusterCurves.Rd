@@ -20,8 +20,7 @@ clusterCurves(
   ngrid = 96L,
   maxit = 100L,
   tol = 1e-05,
-  BPPARAM = BiocParallel::SerialParam(),
-  nthreads = NULL
+  BPPARAM = BiocParallel::SerialParam()
 )
 }
 \arguments{
@@ -70,9 +69,6 @@ change in the mean log-likelihood per feature.}
 
 \item{BPPARAM}{A \link[BiocParallel:BiocParallelParam]{BiocParallel::BiocParallelParam}; its number of
 workers is the number of OpenMP threads, as in \code{\link[=compareCurves]{compareCurves()}}.}
-
-\item{nthreads}{Deprecated: give the number of threads as the number
-of workers of \code{BPPARAM}.}
 }
 \value{
 A \code{DataFrame} with a row per feature in \code{features}: \code{cluster}

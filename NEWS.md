@@ -2,6 +2,12 @@
 
 * Initial Bioconductor submission.
 
+* `clusterCurves()` no longer has the argument `nthreads`, which was
+  deprecated in favour of `BPPARAM` and never released. Give the number
+  of threads as the number of workers of `BPPARAM`, for example
+  `BPPARAM = BiocParallel::MulticoreParam(4)`; no cluster is started,
+  only the number is read (#8).
+
 * `permuteIndividuals()` and `leaveOneOut()` check `contrast` as
   `compareCurves()` and `comparePeriods()` do, with the same message:
   `'contrast' must name two different levels of '<group>'` (it said "two
@@ -118,8 +124,7 @@
   difference only for features that are called different (#35).
 
 * `clusterCurves()` takes `BPPARAM` like the other functions; its number
-  of workers is the number of threads. The argument `nthreads` is
-  deprecated: it still works, with a warning, and will be removed (#39).
+  of workers is the number of threads (#39).
 
 * The functions that run in parallel (`curveShift()`, `curveUncertainty()`,
   `curveTimes()`, `switchIndividuals()`, `permuteIndividuals()`,
