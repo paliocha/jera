@@ -27,7 +27,7 @@
 #' The number of clusters is chosen from `K` by the integrated completed
 #' likelihood (Biernacki et al. 2000), which adds the entropy of the
 #' assignments to the BIC and so prefers well separated clusters; the BIC
-#' is reported too. The choice is made on a random subsample of `nfit`
+#' is reported too. The choice is made on a random subsample of 5000
 #' features (use [set.seed()] for reproducibility), followed by one refit
 #' on all features. Clusters are numbered by the time of the peak of their
 #' mean curve. Results do not depend on the number of threads.
@@ -75,14 +75,11 @@
 #'     normalised (`shape = TRUE`).
 #' @param criterion `"ICL"` or `"BIC"`, the criterion that picks `K`.
 #' @param nstart Number of k-means starts for the initial clusters.
-#' @param nfit Number of features used to choose `K`.
 #' @param minProb Smallest posterior probability for a feature to be
 #'     given a cluster; below it `cluster` is `NA`.
 #' @param level Level of the pointwise bands of the mean curves (normal
 #'     quantiles: the standard errors come from the information of the
 #'     mixture fit over the features, which has no degrees of freedom).
-#' @param maxit,tol Maximum number of EM iterations and the smallest
-#'     change in the mean log-likelihood per feature.
 #' @param BPPARAM A [BiocParallel::BiocParallelParam]; its number of
 #'     workers is the number of OpenMP threads, as in [compareCurves()].
 #'
@@ -96,7 +93,7 @@
 #'     `pi`, `grid`, `meanCurve`, `lower` and `upper` (grid x clusters),
 #'     `spread` (pointwise standard deviation of the true curves in the
 #'     cluster), `criteria` (log-likelihood, BIC and ICL per `K`, on the
-#'     `nfit` features), `members` (IDs with probability of at least
+#'     subsample), `members` (IDs with probability of at least
 #'     `minProb` per cluster) and `universe` (all clustered IDs). For GO
 #'     enrichment use `members` against `universe`, not the genome.
 #'
@@ -130,9 +127,8 @@
 clusterCurves <- function(
       res, K = 2:8, curves = c("difference", "A", "B"),
       features = res$category %in% c("change", "gain", "loss"), flat = TRUE,
-      shape = FALSE, gate = 4, criterion = c("ICL", "BIC"), nstart = 3L, nfit = 5000L, minProb = 0.8,
-      level = 0.95, maxit = 100L, tol = 1e-5,
-      BPPARAM = BiocParallel::SerialParam()
+      shape = FALSE, gate = 4, criterion = c("ICL", "BIC"), nstart = 3L, minProb = 0.8,
+      level = 0.95, BPPARAM = BiocParallel::SerialParam()
 ) {
     curves <- match.arg(curves)
     criterion <- match.arg(criterion)
@@ -181,11 +177,11 @@ clusterCurves <- function(
     K <- sort(unique(as.integer(K[K >= 1 & K * (R + 2) <= J])))
     if (!length(K)) stop("'K' is too large for the number of features")
 
-    sub <- if (J > nfit) sort(sample.int(J, nfit)) else seq_len(J)
+    sub <- if (J > 5000L) sort(sample.int(J, 5000L)) else seq_len(J)
     fits <- lapply(K, \(k) {
         Zs <- Zo[sub, , drop = FALSE]
         Vs <- Vo[, , sub, drop = FALSE]
-        .xdFit(Zs, Vs, .xdInit(Zs, Vs, k, flat, tau2, nstart), flat, tau2, maxit, tol, nthreads)
+        .xdFit(Zs, Vs, .xdInit(Zs, Vs, k, flat, tau2, nstart), flat, tau2, nthreads)
     })
     crit <- do.call(rbind, lapply(seq_along(fits), \(i) {
         f <- fits[[i]]
@@ -201,7 +197,7 @@ clusterCurves <- function(
     top <- which(cr <= min(cr) + 0.01)
     fit <- fits[[top[which.min(crit$Keff[top])]]]
     if (length(sub) < J) {
-        fit <- .xdFit(Zo, Vo, fit, flat, tau2, maxit, tol, nthreads)
+        fit <- .xdFit(Zo, Vo, fit, flat, tau2, nthreads)
     }
 
     ## clusters in order of the peak time of their mean curve
@@ -326,7 +322,9 @@ clusterCurves <- function(
 ## 2024 with lambda = R + 2). Components with fewer than R + 2 effective
 ## members are dropped. Returns the final parameters, the responsibilities
 ## and information of the last E-step, and its log-likelihood.
-.xdFit <- function(Z, V, p, flat, tau2, maxit, tol, nthreads) {
+.xdFit <- function(Z, V, p, flat, tau2, nthreads) {
+    maxit <- 100L
+    tol <- 1e-5 # smallest change in the mean log-likelihood per feature
     R <- ncol(Z)
     J <- nrow(Z)
     nu <- R + 2

@@ -2,6 +2,13 @@
 
 * Initial Bioconductor submission.
 
+* `clusterCurves()` no longer has the arguments `maxit`, `tol` and
+  `nfit`. The EM fit stops after 100 iterations or when the mean
+  log-likelihood per feature changes by less than 1e-5, and the number
+  of clusters is chosen on a random subsample of 5000 features when
+  there are more: the values that were the defaults, so no result
+  changes (#8).
+
 * `clusterCurves()`, `curveTimes()`, `curveUncertainty()`,
   `switchIndividuals()` and `plotCurves()` no longer have the argument
   `ngrid`. Each uses the number of grid points that was its default (96,
