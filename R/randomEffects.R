@@ -193,8 +193,6 @@
 .randomCurves <- function(fit, X, D, id, g, nuis = integer(0), nthreads = 1L,
     covered = TRUE, curveCols = 2 + seq_len(2L * (ncol(D) - 1L))) {
     m <- ncol(D)
-    p <- ncol(X)
-    J <- nrow(fit$coef)
     ic <- .individualCurves(fit, X, id, D, nuis, nthreads, covered)
     ok <- ic$ok
     gi <- as.integer(g)[match(levels(id), as.character(id))]
@@ -203,6 +201,49 @@
         return(fit)
     }
     avg <- rowMeans(fit$logNorm, na.rm = TRUE)
+    nz <- .rcNoise(ic, nuis, avg)
+    s2 <- nz$s2
+    ## the shape Sigma0: moments of the curves of the individuals sampled over
+    ## the whole course, per group
+    sh <- .shapeSigma0(ic$coef, ic$cov, ok, gi, nlevels(g), s2)
+    if (is.null(sh)) {
+        stop("fewer than three individuals with enough distinct times for random individual curves")
+    }
+    S0 <- sh$S0
+    sc <- .rcScale(ic, gi, g, S0, s2, avg, nthreads)
+    tau2 <- sc$tau2
+    vc <- .rcVcov(fit, X, D, id, sh$L, s2, tau2, nthreads)
+    V <- vc$V
+    if (m == 1L) {
+        lv <- .rcLevel(fit, X, id, V, s2, tau2, nthreads)
+        fit <- lv$fit
+        V <- lv$V
+    }
+    nuS <- nz$dfW + nz$d0
+    nuT <- sc$dfM + sc$d0
+    fit <- .rcTests(fit, V, vc$Vs, vc$Vt, nuS, nuT, curveCols, nthreads)
+    ## cov: the covariance of each curve up to the factor s2
+    fit$random <- list(
+        Sigma0 = S0, tau2 = tau2, s2 = s2, nuTau = nuT, nuS = nuS,
+        d0 = c(s2 = stats::median(nz$d0), tau2 = stats::median(sc$d0)),
+        coef = ic$coef, cov = ic$cov, ok = ok, group = gi,
+        ## beyond 10 (a 1000-fold spread on log2) the variance comes from
+        ## near-zero counts in some individual, not from curves: NA
+        ## (a random level: the SD of the level)
+        sdIndividual = local({
+            sd <- sqrt(tau2 * if (m > 1L) sum(diag(S0)[-1]) else S0[1, 1])
+            replace(sd, sd > 10, NA)
+        })
+    )
+    fit
+}
+
+## The steps of .randomCurves(), in the order they run; the shape Sigma0
+## (.shapeSigma0(), below) comes after the first.
+
+## The noise variance s2 per feature, moderated, with its degrees of
+## freedom dfW and their prior d0. ic: the curves of .individualCurves().
+.rcNoise <- function(ic, nuis, avg) {
     ## within stratum: noise, from every individual's own curve at its rank
     dfW <- rowSums(ic$n * (ic$rank > 0)) - rowSums(ic$rank) - length(nuis)
     dfW[dfW < 1] <- NA
@@ -211,14 +252,14 @@
     ## a fit that has diverged (a fitted mean near 0 for a positive count)
     ## has no usable noise variance: not estimable
     s2[!(s2 < 1e6 * stats::median(s2, na.rm = TRUE))] <- NA
-    ## the shape Sigma0: moments of the curves of the individuals sampled over
-    ## the whole course, per group
-    sh <- .shapeSigma0(ic$coef, ic$cov, ok, gi, nlevels(g), s2)
-    if (is.null(sh)) {
-        stop("fewer than three individuals with enough distinct times for random individual curves")
-    }
-    S0 <- sh$S0
-    L <- sh$L
+    list(s2 = s2, dfW = dfW, d0 = sq$df.prior)
+}
+
+## The scale tau2 per feature, moderated, with the degrees of freedom dfM
+## of its moment and their prior d0. gi: the group of each individual.
+.rcScale <- function(ic, gi, g, S0, s2, avg, nthreads) {
+    J <- nrow(ic$ok)
+    m <- ncol(S0)
     ## the scale tau2_j by the analysis of variance of Henderson's method 3
     ## (Searle, Casella and McCulloch 1992, 5.5) over all individuals, also
     ## those sampled over part of the course (as PACE pools the time pairs
@@ -270,6 +311,15 @@
     sq2$var.post <- (d0 * sq2$var.prior + dfM * M) / (d0 + dfM)
     sq2$df.prior <- d0
     tau2 <- pmax(sq2$var.post - v, 0)
+    list(tau2 = tau2, dfM = dfM, d0 = sq2$df.prior)
+}
+
+## The covariance V of the coefficients and its two shares, of the noise
+## (Vs) and of the individuals (Vt). L: Sigma0 = L L'.
+.rcVcov <- function(fit, X, D, id, L, s2, tau2, nthreads) {
+    m <- ncol(D)
+    p <- ncol(X)
+    J <- nrow(fit$coef)
     ## covariance of the coefficients: noise plus the individuals' share
     w <- fit$work$w
     Ainv <- .infoInverse(X, w, nthreads)
@@ -285,36 +335,48 @@
     ## a nearly separated fit (A nearly singular) times a large tau2 breaks
     ## down numerically (negative variances): such features are not estimable
     V[rowSums(matrix(V, J)[, (seq_len(p) - 1) * (p + 1) + 1, drop = FALSE] < 0, na.rm = TRUE) > 0, , ] <- NA
-    if (m == 1L) {
-        ## a random level: generalised least squares on the working response,
-        ## which recovers the information between individuals as well as
-        ## within (Patterson and Thompson 1971); the fixed-weight fit with the
-        ## sandwich lost a sixth of the power of plant fixed effects in
-        ## simulations with plants sampled at half the times. Per individual
-        ## V_i = s2 W_i^-1 + tau2 1 1', whose inverse (Sherman-Morrison) is
-        ## (W_i - a_i w_i w_i') / s2 with a_i = tau2 / (s2 + tau2 sum(w_i)).
-        use <- is.finite(s2) & is.finite(tau2) & rowSums(is.finite(fit$coef)) == p
-        cf0 <- replace(fit$coef, is.na(fit$coef), 0)
-        z <- fit$work$r + cf0 %*% t(X)
-        G <- w %*% .rowKron(X)
-        h <- (w * z) %*% X
-        for (i in levels(id)) {
-            s <- which(id == i)
-            ti <- w[, s, drop = FALSE] %*% X[s, , drop = FALSE]
-            a <- tau2 / (s2 + tau2 * rowSums(w[, s, drop = FALSE]))
-            a[!use] <- 0
-            G <- G - a * .rowKron(ti)
-            h <- h - a * ti * rowSums(w[, s, drop = FALSE] * z[, s, drop = FALSE])
-        }
-        Gi <- aperm(.cholInverse(array(t(G), c(p, p, J)), nthreads), c(3, 1, 2))
-        b <- vapply(seq_len(p), \(a) rowSums(matrix(Gi[, a, ], J) * h), numeric(J))
-        ok1 <- use & is.finite(rowSums(b))
-        fit$coef[ok1, ] <- b[ok1, ]
-        V[ok1, , ] <- Gi[ok1, , , drop = FALSE] * s2[ok1]
-        fit$work$r[ok1, ] <- (z - b %*% t(X))[ok1, ]
+    list(V = V, Vs = Vs, Vt = Vt)
+}
+
+## A random level per individual: the fit with the coefficients and
+## working residuals of generalised least squares, and their covariance V.
+.rcLevel <- function(fit, X, id, V, s2, tau2, nthreads) {
+    p <- ncol(X)
+    J <- nrow(fit$coef)
+    w <- fit$work$w
+    ## a random level: generalised least squares on the working response,
+    ## which recovers the information between individuals as well as
+    ## within (Patterson and Thompson 1971); the fixed-weight fit with the
+    ## sandwich lost a sixth of the power of plant fixed effects in
+    ## simulations with plants sampled at half the times. Per individual
+    ## V_i = s2 W_i^-1 + tau2 1 1', whose inverse (Sherman-Morrison) is
+    ## (W_i - a_i w_i w_i') / s2 with a_i = tau2 / (s2 + tau2 sum(w_i)).
+    use <- is.finite(s2) & is.finite(tau2) & rowSums(is.finite(fit$coef)) == p
+    cf0 <- replace(fit$coef, is.na(fit$coef), 0)
+    z <- fit$work$r + cf0 %*% t(X)
+    G <- w %*% .rowKron(X)
+    h <- (w * z) %*% X
+    for (i in levels(id)) {
+        s <- which(id == i)
+        ti <- w[, s, drop = FALSE] %*% X[s, , drop = FALSE]
+        a <- tau2 / (s2 + tau2 * rowSums(w[, s, drop = FALSE]))
+        a[!use] <- 0
+        G <- G - a * .rowKron(ti)
+        h <- h - a * ti * rowSums(w[, s, drop = FALSE] * z[, s, drop = FALSE])
     }
-    nuS <- dfW + sq$df.prior
-    nuT <- dfM + sq2$df.prior
+    Gi <- aperm(.cholInverse(array(t(G), c(p, p, J)), nthreads), c(3, 1, 2))
+    b <- vapply(seq_len(p), \(a) rowSums(matrix(Gi[, a, ], J) * h), numeric(J))
+    ok1 <- use & is.finite(rowSums(b))
+    fit$coef[ok1, ] <- b[ok1, ]
+    V[ok1, , ] <- Gi[ok1, , , drop = FALSE] * s2[ok1]
+    fit$work$r[ok1, ] <- (z - b %*% t(X))[ok1, ]
+    list(fit = fit, V = V)
+}
+
+## The fit with the covariance V, the Satterthwaite degrees of freedom of
+## the curve columns and the tests of contrasts.
+.rcTests <- function(fit, V, Vs, Vt, nuS, nuT, curveCols, nthreads) {
+    p <- ncol(fit$coef)
     ## Satterthwaite: the strata's shares of the contrast's variance
     satt <- function(L) {
         a <- aperm(.sandwich(Vs, t(L)), c(2, 3, 1))
@@ -327,19 +389,6 @@
     fit$vcov <- V
     fit$df <- satt(diag(p)[, curveCols, drop = FALSE])
     fit$test <- function(L) .waldTest(cf, V, satt(L), L, nthreads)
-    ## cov: the covariance of each curve up to the factor s2
-    fit$random <- list(
-        Sigma0 = S0, tau2 = tau2, s2 = s2, nuTau = nuT, nuS = nuS,
-        d0 = c(s2 = stats::median(sq$df.prior), tau2 = stats::median(sq2$df.prior)),
-        coef = ic$coef, cov = ic$cov, ok = ok, group = gi,
-        ## beyond 10 (a 1000-fold spread on log2) the variance comes from
-        ## near-zero counts in some individual, not from curves: NA
-        ## (a random level: the SD of the level)
-        sdIndividual = local({
-            sd <- sqrt(tau2 * if (m > 1L) sum(diag(S0)[-1]) else S0[1, 1])
-            replace(sd, sd > 10, NA)
-        })
-    )
     fit
 }
 
