@@ -2,6 +2,14 @@
 
 * Initial Bioconductor submission.
 
+* `curveValues()` returns the fitted curves of every group at times of
+  the user's choice, one row per feature and time, with pointwise
+  standard errors, and the differences between the groups: by default
+  each group's curve minus the mean curve of all groups (they sum to
+  zero), with `ref` each other group's curve minus that of the
+  reference. `deriv` gives their derivatives. The curves are those that
+  `plotCurves()` draws; the basis matrix stays internal (#89).
+
 * `simulateCurves()` has four new arguments, each with the earlier
   behaviour as its default, so that the same seed gives the same counts
   and truth as before: `levelRange`, the range of the levels (log2; a low
