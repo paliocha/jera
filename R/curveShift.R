@@ -201,19 +201,11 @@ curveShift <- function(
             out$pShiftScale[r] <- pval(Qs[cbind(seq_along(gs), gs)], K - 2L, use)
             if (K > 2L) out$qShiftScale[r] <- as.vector(.qvalue(out$pShiftScale[r]))
         }
-        ## distribution of the shifts (NPMLE on the grid) and posteriors
-        L <- exp(-(Q - Qmin) / 2)
-        w <- rep(1 / length(grid), length(grid))
-        for (it in seq_len(1000L)) {
-            Pm <- L * rep(w, each = nrow(L))
-            Pm <- Pm / rowSums(Pm)
-            w1 <- colMeans(Pm)
-            if (max(abs(w1 - w)) < 1e-8) break
-            w <- w1
-        }
-        ang <- 2 * pi * grid / P
-        cx <- drop(Pm %*% cos(ang))
-        sx <- drop(Pm %*% sin(ang))
+        ds <- .shiftDistribution(Q, Qmin, grid, P)
+        w <- ds$w
+        ang <- ds$ang
+        cx <- ds$cx
+        sx <- ds$sx
         out$postDelta[r] <- .wrapPeriod(atan2(sx, cx) * P / (2 * pi), center, P)
         out$postR[r] <- sqrt(cx^2 + sx^2)
         cm <- function(i) c(.wrapPeriod(atan2(mean(sx[i]), mean(cx[i])) * P / (2 * pi), center, P), sqrt(mean(sx[i])^2 + mean(cx[i])^2))
@@ -228,23 +220,50 @@ curveShift <- function(
                 Rm = Rm, w = w, ang = ang, BPPARAM = BPPARAM
             )
             A <- aperm(simplify2array(A), c(3, 1, 2))
-            ## unit residual vectors of the analysed features
-            y <- md$logNorm[match(rownames(res)[use], rownames(md$logNorm)), , drop = FALSE]
-            ## pure-error residuals (after the group x time cell means too, as
-            ## CAMERA removes the full treatment model): lack of fit of the
-            ## basis is shared by features of similar phase and is not noise
-            X0 <- md$design
-            cellf <- interaction(md$group, md$time, drop = TRUE)
-            X1 <- cbind(X0, stats::model.matrix(~ 0 + cellf))
-            q1 <- qr(X1)
-            E <- t(qr.resid(if (nrow(X1) - q1$rank >= 3) q1 else qr(X0), t(y)))
-            E <- E / sqrt(rowSums(E^2))
+            E <- .shiftResiduals(md, res, use)
             S4Vectors::metadata(out)$sets <- .shiftSets(
                 sets, rownames(res)[use], use, cbind(cx, sx), A, E, P, center, minSize, level
             )
         }
     }
     out
+}
+
+## The distribution of the shifts of curveShift(): its weights w on the
+## grid, the angles of the grid and the posterior mean vector (cx, sx) of
+## every feature.
+.shiftDistribution <- function(Q, Qmin, grid, P) {
+    ## distribution of the shifts (NPMLE on the grid) and posteriors
+    L <- exp(-(Q - Qmin) / 2)
+    w <- rep(1 / length(grid), length(grid))
+    for (it in seq_len(1000L)) {
+        Pm <- L * rep(w, each = nrow(L))
+        Pm <- Pm / rowSums(Pm)
+        w1 <- colMeans(Pm)
+        if (max(abs(w1 - w)) < 1e-8) break
+        w <- w1
+    }
+    ang <- 2 * pi * grid / P
+    cx <- drop(Pm %*% cos(ang))
+    sx <- drop(Pm %*% sin(ang))
+    list(w = w, ang = ang, cx = cx, sx = sx)
+}
+
+## The unit residual vectors of the features `use` of a fit, for the set
+## summaries of curveShift().
+.shiftResiduals <- function(md, res, use) {
+    ## unit residual vectors of the analysed features
+    y <- md$logNorm[match(rownames(res)[use], rownames(md$logNorm)), , drop = FALSE]
+    ## pure-error residuals (after the group x time cell means too, as
+    ## CAMERA removes the full treatment model): lack of fit of the
+    ## basis is shared by features of similar phase and is not noise
+    X0 <- md$design
+    cellf <- interaction(md$group, md$time, drop = TRUE)
+    X1 <- cbind(X0, stats::model.matrix(~ 0 + cellf))
+    q1 <- qr(X1)
+    E <- t(qr.resid(if (nrow(X1) - q1$rank >= 3) q1 else qr(X0), t(y)))
+    E <- E / sqrt(rowSums(E^2))
+    E
 }
 
 ## The workers of curveShift() for one feature (an item: cc, V). They are
