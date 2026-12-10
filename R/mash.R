@@ -446,6 +446,67 @@
     Ul <- jc$Ul
     pat <- jc$pat
     pats <- jc$pats
+    pr <- .mjPair(Z, V, Ul, pat, pats, nthreads)
+    m <- pr$m
+    lev <- pr$lev
+    comp <- pr$comp
+    prob <- pr$prob
+    ## whether the pair's curves differ is decided on their change z_B - z_A
+    ## alone. The joint fit weighs each group's covariance against the
+    ## other's: where a group's curve is noisier than its covariance says and
+    ## the other's quieter (few replicates per time, unequal individuals,
+    ## nuisance covariates), it read the excess as a rescaled curve and called
+    ## thousands of features in null splits whose own change was unremarkable.
+    ## The covariance of the change stays right then (as a pooled variance
+    ## does for a balanced comparison). The joint fit splits each side:
+    ## arrhythmic or same, and gain, loss or change.
+    md <- .mashContrast(
+        Z, cc$V, rbind(-S, S, matrix(0, (G - 2L) * K, K)), Ul, fit$df, nthreads, if (basis$type == "fourier") K %/% 2L else 0L
+    )
+    share <- function(p, total) {
+        w <- p / rowSums(p)
+        w[is.nan(w)] <- 1 / ncol(p)
+        w * total
+    }
+    prob[] <- cbind(share(prob[, 1:2], md$lfdr), share(prob[, 3:5], 1 - md$lfdr))
+    dpost <- md$posteriorMean
+    gd <- .mjGrid(Z, md, basis, gr, ngrid, delta, nthreads)
+    tg <- gd$tg
+    lfsr <- gd$lfsr
+    exceed <- gd$exceed
+    dGrid <- gd$dGrid
+    out <- list(
+        prob = prob, l2Shrunk = sqrt(rowSums(dpost^2)), lfsr = lfsr, tg = tg,
+        dGrid = dGrid, null = md$null,
+        mash = list(
+            pi = tapply(m$pi, factor(comp, lev), sum),
+            lfsr = lfsr, exceed = exceed,
+            lfsrTime = tg,
+            posteriorDiff = `dimnames<-`(
+                dpost %*% gr$Ghi, list(rownames(Z), colnames(fit$coef)[cols[[2]]])
+            )
+        )
+    )
+    if (G > 2L) {
+        out <- .mjPatterns(out, m, pat, pats, glev, Z)
+        ## no difference among the groups: no change of any curve against the
+        ## first
+        out$any <- .mashContrast(
+            Z, cc$V, kronecker(rbind(-1, diag(G - 1L)), S), Ul, fit$df, nthreads, if (basis$type == "fourier") K %/% 2L else 0L,
+            full = FALSE
+        )[c("lfdr", "null")]
+    }
+    if (G > 5L) {
+        warning(sprintf("%d groups give %d patterns of shared curves: the mixture is large and slow", G, length(pats) + 1L), call. = FALSE)
+    }
+    out
+}
+
+## The steps of .mashJoint(), in the order they run.
+
+## The joint fit m and the posterior probabilities of the five categories
+## of the pair (levels lev; comp: the category of each component).
+.mjPair <- function(Z, V, Ul, pat, pats, nthreads) {
     ## the five categories of the pair (groups 1 and 2) for each pattern
     pairCat <- vapply(pats, \(p) {
         if (p[1] == 0 && p[2] == 0) {
@@ -469,24 +530,13 @@
     prob[m$idx, ] <- vapply(lev, \(l) {
         rowSums(m$W[, comp == l, drop = FALSE])
     }, numeric(length(m$idx)))
-    ## whether the pair's curves differ is decided on their change z_B - z_A
-    ## alone. The joint fit weighs each group's covariance against the
-    ## other's: where a group's curve is noisier than its covariance says and
-    ## the other's quieter (few replicates per time, unequal individuals,
-    ## nuisance covariates), it read the excess as a rescaled curve and called
-    ## thousands of features in null splits whose own change was unremarkable.
-    ## The covariance of the change stays right then (as a pooled variance
-    ## does for a balanced comparison). The joint fit splits each side:
-    ## arrhythmic or same, and gain, loss or change.
-    md <- .mashContrast(
-        Z, cc$V, rbind(-S, S, matrix(0, (G - 2L) * K, K)), Ul, fit$df, nthreads, if (basis$type == "fourier") K %/% 2L else 0L
-    )
-    share <- function(p, total) {
-        w <- p / rowSums(p)
-        w[is.nan(w)] <- 1 / ncol(p)
-        w * total
-    }
-    prob[] <- cbind(share(prob[, 1:2], md$lfdr), share(prob[, 3:5], 1 - md$lfdr))
+    list(m = m, lev = lev, comp = comp, prob = prob)
+}
+
+## The change curve of the pair on the grid tg: its posterior mean, local
+## false sign rate and probability of exceeding delta. md: the fit of
+## .mashContrast().
+.mjGrid <- function(Z, md, basis, gr, ngrid, delta, nthreads) {
     dpost <- md$posteriorMean
     ## local false sign rate of the centred change curve of the pair over
     ## the grid: d(t) = h(t)' d, h(t) = (phi(t) - mean phi) G^(-1/2)
@@ -500,38 +550,21 @@
     lfsr[md$idx, ] <- lf$lfsr
     exceed[md$idx, ] <- lf$exceed
     dGrid <- dpost %*% t(H)
-    out <- list(
-        prob = prob, l2Shrunk = sqrt(rowSums(dpost^2)), lfsr = lfsr, tg = tg,
-        dGrid = dGrid, null = md$null,
-        mash = list(
-            pi = tapply(m$pi, factor(comp, lev), sum),
-            lfsr = lfsr, exceed = exceed,
-            lfsrTime = tg,
-            posteriorDiff = `dimnames<-`(
-                dpost %*% gr$Ghi, list(rownames(Z), colnames(fit$coef)[cols[[2]]])
-            )
-        )
-    )
-    if (G > 2L) {
-        ## posterior probabilities of the patterns (all flat: the point mass)
-        po <- c(0L, pat)[m$comp + 1L]
-        plab <- c("all flat", vapply(pats, .patternLabel, "", glev = glev))
-        pp <- matrix(NA_real_, nrow(Z), length(plab), dimnames = list(rownames(Z), plab))
-        pp[m$idx, ] <- vapply(seq_along(plab) - 1L, \(k) {
-            rowSums(m$W[, po == k, drop = FALSE])
-        }, numeric(length(m$idx)))
-        out$mash$patterns <- pp
-        out$mash$patternPi <- tapply(m$pi, factor(po, seq_along(plab) - 1L, plab), sum)
-        ## no difference among the groups: no change of any curve against the
-        ## first
-        out$any <- .mashContrast(
-            Z, cc$V, kronecker(rbind(-1, diag(G - 1L)), S), Ul, fit$df, nthreads, if (basis$type == "fourier") K %/% 2L else 0L,
-            full = FALSE
-        )[c("lfdr", "null")]
-    }
-    if (G > 5L) {
-        warning(sprintf("%d groups give %d patterns of shared curves: the mixture is large and slow", G, length(pats) + 1L), call. = FALSE)
-    }
+    list(tg = tg, lfsr = lfsr, exceed = exceed, dGrid = dGrid)
+}
+
+## More than two groups: the posterior probabilities of the patterns, in
+## out$mash.
+.mjPatterns <- function(out, m, pat, pats, glev, Z) {
+    ## posterior probabilities of the patterns (all flat: the point mass)
+    po <- c(0L, pat)[m$comp + 1L]
+    plab <- c("all flat", vapply(pats, .patternLabel, "", glev = glev))
+    pp <- matrix(NA_real_, nrow(Z), length(plab), dimnames = list(rownames(Z), plab))
+    pp[m$idx, ] <- vapply(seq_along(plab) - 1L, \(k) {
+        rowSums(m$W[, po == k, drop = FALSE])
+    }, numeric(length(m$idx)))
+    out$mash$patterns <- pp
+    out$mash$patternPi <- tapply(m$pi, factor(po, seq_along(plab) - 1L, plab), sum)
     out
 }
 
