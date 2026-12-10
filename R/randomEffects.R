@@ -456,6 +456,40 @@
         return(NULL)
     }
     I <- dim(rd$coef)[2]
+    stat <- .outlierStats(fit, Gh, glev, gcols, minFeatures)
+    vs <- function(x) {
+        if (sum(!is.na(x)) < 3) {
+            return(rep(NA_real_, I))
+        }
+        vapply(seq_len(I), \(i) x[i] / stats::median(x[-i], na.rm = TRUE), numeric(1))
+    }
+    out <- data.frame(
+        individual = levels(id), group = glev[rd$group], nLib = tabulate(id),
+        level = stat[1, ], shape = stat[2, ],
+        levelRatio = vs(stat[1, ]), shapeRatio = vs(stat[2, ])
+    )
+    out$flagged <- (pmax(out$levelRatio, out$shapeRatio, na.rm = TRUE) >= ratio) %in% TRUE
+    if (sum(out$flagged) > I / 2) {
+        warning(sprintf(
+            "%d of %d individuals stand out together: a shared factor rather than single atypical individuals; see metadata(res)$outlierIndividuals",
+            sum(out$flagged), I
+        ), call. = FALSE)
+    } else if (any(out$flagged)) {
+        warning(sprintf(
+            "individuals %s stand out from the other individuals (squared deviation of the curve at least %g times theirs); see metadata(res)$outlierIndividuals",
+            paste(out$individual[out$flagged], collapse = ", "), ratio
+        ), call. = FALSE)
+    }
+    out
+}
+
+## The statistics of .outlierIndividuals(): per individual (columns) the
+## level and the shape statistic (rows), NA where too few features have
+## both.
+.outlierStats <- function(fit, Gh, glev, gcols, minFeatures) {
+    rd <- fit$random
+    J <- dim(rd$coef)[1]
+    I <- dim(rd$coef)[2]
     m <- dim(rd$coef)[3]
     K <- m - 1L
     ## each group's curve: intercept (plus its level) and basis coordinates
@@ -484,28 +518,5 @@
                 stats::qchisq(0.5, K)
         )
     }, numeric(2))
-    vs <- function(x) {
-        if (sum(!is.na(x)) < 3) {
-            return(rep(NA_real_, I))
-        }
-        vapply(seq_len(I), \(i) x[i] / stats::median(x[-i], na.rm = TRUE), numeric(1))
-    }
-    out <- data.frame(
-        individual = levels(id), group = glev[rd$group], nLib = tabulate(id),
-        level = stat[1, ], shape = stat[2, ],
-        levelRatio = vs(stat[1, ]), shapeRatio = vs(stat[2, ])
-    )
-    out$flagged <- (pmax(out$levelRatio, out$shapeRatio, na.rm = TRUE) >= ratio) %in% TRUE
-    if (sum(out$flagged) > I / 2) {
-        warning(sprintf(
-            "%d of %d individuals stand out together: a shared factor rather than single atypical individuals; see metadata(res)$outlierIndividuals",
-            sum(out$flagged), I
-        ), call. = FALSE)
-    } else if (any(out$flagged)) {
-        warning(sprintf(
-            "individuals %s stand out from the other individuals (squared deviation of the curve at least %g times theirs); see metadata(res)$outlierIndividuals",
-            paste(out$individual[out$flagged], collapse = ", "), ratio
-        ), call. = FALSE)
-    }
-    out
+    stat
 }
