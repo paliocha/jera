@@ -94,8 +94,7 @@
 #'
 #' @export
 simulateCurves <- function(
-      nFeatures = 1000L, times = seq(0, 44, by = 4),
-      nRep = 2L, period = 24,
+      nFeatures = 1000L, times = seq(0, 44, by = 4), nRep = 2L, period = 24,
       prop = c(
           arrhythmic = 0.5, unchanged = 0.2, change = 0.1, gain = 0.1,
           loss = 0.1
