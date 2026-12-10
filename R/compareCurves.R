@@ -1063,6 +1063,32 @@ compareCurves <- function(
 ## which may be free of the curves with fewer harmonics and so took part
 ## in the choice. Returns the table for metadata().
 .batchDropped <- function(X, dep, nb, batch, cd, K, G, auto = FALSE) {
+    out <- .batchDroppedTable(X, dep, nb, batch, cd, K, G)
+    for (r in seq_len(nrow(out))) {
+        if (out$dropped[r] == out$columns[r]) {
+            warning(sprintf(
+                "batch '%s' cannot be estimated apart from %s and was dropped: %s",
+                out$batch[r], out$confounded[r],
+                if (auto && grepl("the curves", out$confounded[r], fixed = TRUE)) {
+                    "with this number of harmonics the fit is the same as without it, but the batch took part in the choice of that number (K = \"auto\")"
+                } else {
+                    "the fit is the same as without it"
+                }
+            ), call. = FALSE)
+        } else {
+            message(sprintf(
+                "batch '%s': %d of its %d columns cannot be estimated apart from %s and %s dropped",
+                out$batch[r], out$dropped[r], out$columns[r], out$confounded[r],
+                if (out$dropped[r] == 1L) "was" else "were"
+            ))
+        }
+    }
+    out
+}
+
+## The table of .batchDropped(): per batch variable its columns, how many
+## of them are dropped and what spans those.
+.batchDroppedTable <- function(X, dep, nb, batch, cd, K, G) {
     p0 <- ncol(X) - nb
     ## the batch variable of every batch column (.batchCols); `nv` is named
     ## by the variables, not by names that `batch` may carry
@@ -1097,25 +1123,6 @@ compareCurves <- function(
             confounded = paste(with, collapse = " and ")
         )
     }))
-    for (r in seq_len(nrow(out))) {
-        if (out$dropped[r] == out$columns[r]) {
-            warning(sprintf(
-                "batch '%s' cannot be estimated apart from %s and was dropped: %s",
-                out$batch[r], out$confounded[r],
-                if (auto && grepl("the curves", out$confounded[r], fixed = TRUE)) {
-                    "with this number of harmonics the fit is the same as without it, but the batch took part in the choice of that number (K = \"auto\")"
-                } else {
-                    "the fit is the same as without it"
-                }
-            ), call. = FALSE)
-        } else {
-            message(sprintf(
-                "batch '%s': %d of its %d columns cannot be estimated apart from %s and %s dropped",
-                out$batch[r], out$dropped[r], out$columns[r], out$confounded[r],
-                if (out$dropped[r] == 1L) "was" else "were"
-            ))
-        }
-    }
     out
 }
 
@@ -1164,43 +1171,14 @@ compareCurves <- function(
 ## warning. Neither with repeated individuals, where the individuals are
 ## the replicates.
 .designReport <- function(X, nW, K, g, repeated) {
-    b <- grep("^batch", colnames(X))
-    inflation <- NULL
-    if (length(b)) {
-        ## (X'X)^-1 from the QR decomposition of the design with columns of
-        ## unit length: the unit of a covariate or of the time (a trend in
-        ## milliseconds) must not make a report fail
-        vc <- function(X) {
-            len <- sqrt(colSums(X^2))
-            q <- qr(sweep(X, 2, len, "/"))
-            V <- matrix(0, ncol(X), ncol(X))
-            V[q$pivot, q$pivot] <- chol2inv(qr.R(q))
-            V / tcrossprod(len)
-        }
-        i <- seq_len(2L + 2L * K)
-        V1 <- vc(X)[i, i]
-        V0 <- vc(X[, -b, drop = FALSE])[i, i]
-        L <- rbind(0, 0, -diag(K), diag(K))
-        gv <- function(V) det(crossprod(L, V %*% L))
-        inflation <- c(
-            level = V1[2, 2] / V0[2, 2], curve = (gv(V1) / gv(V0))^(1 / K)
-        )
-        for (n in names(inflation)[inflation >= 2]) {
-            message(sprintf(
-                "with the batch term the variance of the difference in %s between the groups is %.1f times that without it (metadata()$batchInflation)",
-                c(level = "level", curve = "the curves")[[n]], inflation[[n]]
-            ))
-        }
+    inflation <- .batchInflation(X, K)
+    for (n in names(inflation)[inflation >= 2]) {
+        message(sprintf(
+            "with the batch term the variance of the difference in %s between the groups is %.1f times that without it (metadata()$batchInflation)",
+            c(level = "level", curve = "the curves")[[n]], inflation[[n]]
+        ))
     }
-    ## replicates are samples with the same row of the design (columns on
-    ## the scale of their largest value, so that rounding is relative)
-    Xr <- round(sweep(X, 2, pmax(apply(abs(X), 2, max), 1e-300), "/"), 8)
-    df <- c(
-        model = nrow(X) - ncol(X) - nW,
-        vapply(split(seq_along(g), g), \(j) {
-            length(j) - nrow(unique(Xr[j, , drop = FALSE]))
-        }, 0L)
-    )
+    df <- .replicateDf(X, nW, g)
     if (!repeated) {
         none <- names(df)[-1L][df[-1L] == 0L]
         if (length(none)) {
@@ -1223,6 +1201,48 @@ compareCurves <- function(
         }
     }
     list(batchInflation = inflation, dfResidual = df)
+}
+
+## The variance inflation of .designReport(); NULL without batch columns.
+.batchInflation <- function(X, K) {
+    b <- grep("^batch", colnames(X))
+    inflation <- NULL
+    if (length(b)) {
+        ## (X'X)^-1 from the QR decomposition of the design with columns of
+        ## unit length: the unit of a covariate or of the time (a trend in
+        ## milliseconds) must not make a report fail
+        vc <- function(X) {
+            len <- sqrt(colSums(X^2))
+            q <- qr(sweep(X, 2, len, "/"))
+            V <- matrix(0, ncol(X), ncol(X))
+            V[q$pivot, q$pivot] <- chol2inv(qr.R(q))
+            V / tcrossprod(len)
+        }
+        i <- seq_len(2L + 2L * K)
+        V1 <- vc(X)[i, i]
+        V0 <- vc(X[, -b, drop = FALSE])[i, i]
+        L <- rbind(0, 0, -diag(K), diag(K))
+        gv <- function(V) det(crossprod(L, V %*% L))
+        inflation <- c(
+            level = V1[2, 2] / V0[2, 2], curve = (gv(V1) / gv(V0))^(1 / K)
+        )
+    }
+    inflation
+}
+
+## The residual degrees of freedom of .designReport(): of the model, and
+## per group from replicates alone.
+.replicateDf <- function(X, nW, g) {
+    ## replicates are samples with the same row of the design (columns on
+    ## the scale of their largest value, so that rounding is relative)
+    Xr <- round(sweep(X, 2, pmax(apply(abs(X), 2, max), 1e-300), "/"), 8)
+    df <- c(
+        model = nrow(X) - ncol(X) - nW,
+        vapply(split(seq_along(g), g), \(j) {
+            length(j) - nrow(unique(Xr[j, , drop = FALSE]))
+        }, 0L)
+    )
+    df
 }
 
 ## The RUV factors, with their attributes. With repeated individuals the
@@ -1764,60 +1784,71 @@ compareCurves <- function(
         return(.limmaEngine(y, X, nthreads, g, groupVariance))
     }
     if (engine == "edgeR") {
-        d <- edgeR::normLibSizes(edgeR::DGEList(y))
-        ## edgeR >= 4 estimates the quasi-likelihood dispersion itself
-        qf <- edgeR::glmQLFit(d, X)
-        gf <- NULL
-        if (groupVariance) {
-            ## one NB dispersion per group, shared by all features: edgeR's pooled
-            ## dispersion times group ratios from the
-            ## squared Pearson residuals against their expectation 1 - leverage,
-            ## refitted until they change by less than 1%. Equal groups give the
-            ## pooled fit. edgeR caps dispersions at 4: the excess of a larger one
-            ## goes into prior weights, which give the same variance at the
-            ## fitted means.
-            base <- qf$dispersion
-            rho <- NULL
-            for (it in seq_len(10)) {
-                mu <- qf$fitted.values
-                ## at the dispersion edgeR fits with (see `disp` below)
-                h <- .nbLeverage(
-                    X, mu, qf$dispersion / (qf$average.ql.dispersion %||% 1),
-                    nthreads, d$weights %||% 1
-                )
-                r2 <- (y - mu)^2 / pmax(1 - h, 1e-3)
-                f <- vapply(levels(g), \(l) .groupDispersion(r2[, g == l], mu[, g == l]), 1)
-                f <- f / exp(mean(log(f[g])))
-                if (!is.null(rho) && max(abs(log(f / rho))) < 0.01) break
-                rho <- f
-                D <- matrix(base, nrow(y), ncol(y)) * rep(rho[g], each = nrow(y))
-                Dc <- pmin(D, 4)
-                d$weights <- ifelse(D > 4 & mu > 0, (mu + Dc * mu^2) / (mu + D * mu^2), 1)
-                qf <- edgeR::glmQLFit(d, X, dispersion = Dc)
-            }
-            gf <- stats::setNames(stats::median(base) * rho, levels(g))
-        }
-        pw <- d$weights %||% 1
-        coef <- qf$coefficients / log(2)
-        coef[, 1] <- coef[, 1] + log2(1e6)
-        ## edgeR >= 4 fits with dispersion / average.ql.dispersion, which
-        ## s2.post is relative to, but reports the unscaled dispersion
-        disp <- qf$dispersion / (qf$average.ql.dispersion %||% 1)
-        ## residual + prior df of the quasi-likelihood variances
-        df <- edgeR::glmQLFTest(qf, coef = 2)$df.total
-        V <- .nbVcov(X, qf$fitted.values, disp, qf$s2.post, nthreads, pw)
-        return(list(
-            coef = coef, logNorm = edgeR::cpm(d, log = TRUE), groupFactors = gf,
-            df = df, vcov = V, work = .nbWork(y, qf$fitted.values, disp, pw),
-            absent = .absentGroup(y, X, g),
-            ## Wald F-tests on the coefficients and V with the quasi-likelihood
-            ## df, as for random individuals and the mash inputs. edgeR's QL F
-            ## test (a deviance ratio) was anti-conservative on sparse features:
-            ## near-separated coefficients (SE up to 1e9) gave 34% of null
-            ## p-values below 0.01 among features with more than 75% zeros
-            test = \(L) .waldTest(coef, V, df, L, nthreads)
-        ))
+        return(.edgeREngine(y, X, nthreads, g, groupVariance))
     }
+    .deseq2Engine(y, X)
+}
+
+## The fit of .engine() for counts with edgeR (quasi-likelihood), with one
+## negative binomial dispersion per group when `groupVariance`.
+.edgeREngine <- function(y, X, nthreads = 1L, g = NULL, groupVariance = FALSE) {
+    d <- edgeR::normLibSizes(edgeR::DGEList(y))
+    ## edgeR >= 4 estimates the quasi-likelihood dispersion itself
+    qf <- edgeR::glmQLFit(d, X)
+    gf <- NULL
+    if (groupVariance) {
+        ## one NB dispersion per group, shared by all features: edgeR's pooled
+        ## dispersion times group ratios from the
+        ## squared Pearson residuals against their expectation 1 - leverage,
+        ## refitted until they change by less than 1%. Equal groups give the
+        ## pooled fit. edgeR caps dispersions at 4: the excess of a larger one
+        ## goes into prior weights, which give the same variance at the
+        ## fitted means.
+        base <- qf$dispersion
+        rho <- NULL
+        for (it in seq_len(10)) {
+            mu <- qf$fitted.values
+            ## at the dispersion edgeR fits with (see `disp` below)
+            h <- .nbLeverage(
+                X, mu, qf$dispersion / (qf$average.ql.dispersion %||% 1),
+                nthreads, d$weights %||% 1
+            )
+            r2 <- (y - mu)^2 / pmax(1 - h, 1e-3)
+            f <- vapply(levels(g), \(l) .groupDispersion(r2[, g == l], mu[, g == l]), 1)
+            f <- f / exp(mean(log(f[g])))
+            if (!is.null(rho) && max(abs(log(f / rho))) < 0.01) break
+            rho <- f
+            D <- matrix(base, nrow(y), ncol(y)) * rep(rho[g], each = nrow(y))
+            Dc <- pmin(D, 4)
+            d$weights <- ifelse(D > 4 & mu > 0, (mu + Dc * mu^2) / (mu + D * mu^2), 1)
+            qf <- edgeR::glmQLFit(d, X, dispersion = Dc)
+        }
+        gf <- stats::setNames(stats::median(base) * rho, levels(g))
+    }
+    pw <- d$weights %||% 1
+    coef <- qf$coefficients / log(2)
+    coef[, 1] <- coef[, 1] + log2(1e6)
+    ## edgeR >= 4 fits with dispersion / average.ql.dispersion, which
+    ## s2.post is relative to, but reports the unscaled dispersion
+    disp <- qf$dispersion / (qf$average.ql.dispersion %||% 1)
+    ## residual + prior df of the quasi-likelihood variances
+    df <- edgeR::glmQLFTest(qf, coef = 2)$df.total
+    V <- .nbVcov(X, qf$fitted.values, disp, qf$s2.post, nthreads, pw)
+    return(list(
+        coef = coef, logNorm = edgeR::cpm(d, log = TRUE), groupFactors = gf,
+        df = df, vcov = V, work = .nbWork(y, qf$fitted.values, disp, pw),
+        absent = .absentGroup(y, X, g),
+        ## Wald F-tests on the coefficients and V with the quasi-likelihood
+        ## df, as for random individuals and the mash inputs. edgeR's QL F
+        ## test (a deviance ratio) was anti-conservative on sparse features:
+        ## near-separated coefficients (SE up to 1e9) gave 34% of null
+        ## p-values below 0.01 among features with more than 75% zeros
+        test = \(L) .waldTest(coef, V, df, L, nthreads)
+    ))
+}
+
+## The fit of .engine() for counts with DESeq2.
+.deseq2Engine <- function(y, X) {
     storage.mode(y) <- "integer"
     dds <- DESeq2::DESeqDataSetFromMatrix(
         y,

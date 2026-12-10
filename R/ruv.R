@@ -43,31 +43,7 @@
     ok <- s > 0
     R <- R[ok, , drop = FALSE]
     if (identical(k, "auto")) {
-        Z <- R / s[ok]
-        ev <- eigen(crossprod(Z), symmetric = TRUE, only.values = TRUE)$values
-        J <- nrow(Z)
-        cols <- split(seq_len(ncol(Z)), cr)
-        ## all orders of small cells, drawn per feature (fast); larger cells by
-        ## sorting random keys within each feature
-        perms <- lapply(lengths(cols), \(r) if (r <= 5) .allPerms(r))
-        null <- vapply(seq_len(nperm), \(b) {
-            for (i in seq_along(cols)) {
-                idx <- cols[[i]]
-                r <- length(idx)
-                o <- if (!is.null(perms[[i]])) {
-                    perms[[i]][sample.int(nrow(perms[[i]]), J, TRUE), , drop = FALSE]
-                } else {
-                    matrix(rep(seq_len(r), each = J)[order(rep(seq_len(J), r), stats::runif(J * r))],
-                        J,
-                        byrow = TRUE
-                    )
-                }
-                Z[, idx] <- matrix(Z[, idx][cbind(rep(seq_len(J), r), as.vector(o))], J)
-            }
-            eigen(crossprod(Z), symmetric = TRUE, only.values = TRUE)$values[seq_len(kmax)]
-        }, numeric(kmax))
-        above <- ev[seq_len(kmax)] > apply(matrix(null, kmax), 1, stats::quantile, 0.95)
-        k <- if (all(above)) kmax else which(!above)[1] - 1L
+        k <- .ruvNumber(R, s, ok, cr, kmax, nperm)
     }
     k <- min(as.integer(k), kmax)
     if (k < 1) {
@@ -79,6 +55,46 @@
     A <- R %*% e$vectors[, seq_len(k), drop = FALSE]
     W <- scale(crossprod(Lc, A) %*% solve(crossprod(A)))
     attributes(W) <- list(dim = dim(W), dimnames = list(NULL, paste0("ruvW", seq_len(k))))
+    overlap <- .ruvOverlap(W, X)
+    clusters <- .ruvClusters(W)
+    structure(W, k = k, clusters = clusters, overlap = overlap)
+}
+
+## The number of factors of .ruvFactors() by parallel analysis. R: the
+## within-cell residuals of the features `ok`, s: the residual scale of
+## every feature, cr: the cell of each sample of R.
+.ruvNumber <- function(R, s, ok, cr, kmax, nperm) {
+    Z <- R / s[ok]
+    ev <- eigen(crossprod(Z), symmetric = TRUE, only.values = TRUE)$values
+    J <- nrow(Z)
+    cols <- split(seq_len(ncol(Z)), cr)
+    ## all orders of small cells, drawn per feature (fast); larger cells by
+    ## sorting random keys within each feature
+    perms <- lapply(lengths(cols), \(r) if (r <= 5) .allPerms(r))
+    null <- vapply(seq_len(nperm), \(b) {
+        for (i in seq_along(cols)) {
+            idx <- cols[[i]]
+            r <- length(idx)
+            o <- if (!is.null(perms[[i]])) {
+                perms[[i]][sample.int(nrow(perms[[i]]), J, TRUE), , drop = FALSE]
+            } else {
+                matrix(rep(seq_len(r), each = J)[order(rep(seq_len(J), r), stats::runif(J * r))],
+                    J,
+                    byrow = TRUE
+                )
+            }
+            Z[, idx] <- matrix(Z[, idx][cbind(rep(seq_len(J), r), as.vector(o))], J)
+        }
+        eigen(crossprod(Z), symmetric = TRUE, only.values = TRUE)$values[seq_len(kmax)]
+    }, numeric(kmax))
+    above <- ev[seq_len(kmax)] > apply(matrix(null, kmax), 1, stats::quantile, 0.95)
+    k <- if (all(above)) kmax else which(!above)[1] - 1L
+    k
+}
+
+## The overlap of the factor scores W with the design X, with a warning
+## for a factor that lines up with it.
+.ruvOverlap <- function(W, X) {
     ## overlap with the design: R^2 of each factor's scores on X and its
     ## F-test; by chance R^2 is about (ncol(X) - 1) / (n - 1)
     q <- qr(X)
@@ -93,6 +109,12 @@
             colnames(W)[j], r2[j], d1 / (nrow(W) - 1), p[j]
         ), call. = FALSE)
     }
+    overlap
+}
+
+## The number of discrete sample groups in each factor of W, with a
+## warning for a factor that has more than one.
+.ruvClusters <- function(W) {
     ## discrete sample groups in each factor (a continuous factor next to a
     ## batch would hide it in a joint clustering)
     n <- nrow(W)
@@ -109,7 +131,7 @@
             colnames(W)[j], clusters[j]
         ), call. = FALSE)
     }
-    structure(W, k = k, clusters = clusters, overlap = overlap)
+    clusters
 }
 
 ## All orders of 1..r (r! x r)
