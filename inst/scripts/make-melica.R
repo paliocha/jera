@@ -1,12 +1,15 @@
 ## Builds data/melica.rda from the nf-core/rnaseq (STAR-Salmon) output of
 ## the Melica ciliata long-day/short-day diel experiment. Run from the
-## package root with the raw files in Melica/ (not distributed).
+## package root with the raw files in Melica/ (not distributed). The counts
+## take every sequencing lane of a library: ENA (PRJEB74024) registers part
+## of the Melica runs as Oloptum miliaceum, so the runs were assigned to
+## libraries by the library ID in the submitted file names.
 library(SummarizedExperiment)
 d <- "Melica"
-cnt <- read.delim(file.path(d, "counts/star_salmon/salmon.merged.gene_counts.tsv"),
+cnt <- read.delim(file.path(d, "counts/all_lanes/salmon.merged.gene_counts.tsv"),
     row.names = 1, check.names = FALSE
 )[, -1]
-colnames(cnt) <- sub("^MCIL_(M[0-9]+)_.*", "\\1", colnames(cnt))
+colnames(cnt) <- sub("_.*", "", colnames(cnt))
 rownames(cnt) <- sub("[.]v[0-9.]+$", "", rownames(cnt))
 
 m <- read.delim(file.path(d, "counts/sample_metadata_full.tsv"))

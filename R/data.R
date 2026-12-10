@@ -18,7 +18,7 @@
 #' same, dusk 4 h earlier). Two LD outlier libraries were removed, leaving
 #' 3-4 biological replicates per photoperiod and time point.
 #'
-#' @format A `SummarizedExperiment` with 20,714 genes (expressed by
+#' @format A `SummarizedExperiment` with 21,561 genes (expressed by
 #'     `edgeR::filterByExpr()` over photoperiod x time) and 46 libraries.
 #'     Assay `counts`: Salmon gene-level estimated counts, rounded.
 #'     `colData`: `photoperiod` (factor, LD reference), `clock` (sampling
@@ -37,7 +37,10 @@
 #' @source Raw reads: European Nucleotide Archive, study PRJEB74024.
 #'     Reads were aligned with STAR and quantified with Salmon by
 #'     nf-core/rnaseq 3.28 against the *Melica ciliata* genome of the
-#'     Joint Genome Institute (JGI), gene annotation v1.1.
+#'     Joint Genome Institute (JGI), gene annotation v1.1. The counts
+#'     take every sequencing lane of a library: ENA registers part of the
+#'     *Melica* runs as *Oloptum miliaceum*, so runs were assigned to
+#'     libraries by the library ID in their file names.
 #'     `inst/scripts/make-melica.R` builds the object from the gene-level
 #'     counts. The data are the maintainer's own and come with the package
 #'     under its licence.
