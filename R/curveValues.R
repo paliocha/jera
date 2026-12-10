@@ -56,18 +56,7 @@ curveValues <- function(res, times, features = NULL, ref = NULL, deriv = 0L) {
             b$range[1], " to ", b$range[2]
         )
     }
-    i <- if (is.null(features)) {
-        seq_len(nrow(res))
-    } else if (is.character(features)) {
-        match(features, rownames(res))
-    } else if (is.logical(features)) {
-        which(rep_len(features, nrow(res)) %in% TRUE)
-    } else {
-        seq_len(nrow(res))[features]
-    }
-    if (anyNA(i) || any(i < 1L | i > nrow(res))) {
-        stop("'features' must identify rows of 'res'")
-    }
+    i <- .featureRows(features, res)
     lv <- levels(md$group)
     if (!is.null(ref) && !(length(ref) == 1L && ref %in% lv)) {
         stop("'ref' must be one level of the groups: ", toString(lv))
@@ -100,6 +89,24 @@ curveValues <- function(res, times, features = NULL, ref = NULL, deriv = 0L) {
     out$diff <- dv$value
     out$diffSE <- dv$se
     out
+}
+
+## The rows of res that features names: NULL for all, row names, a logical
+## or an integer index (negative too).
+.featureRows <- function(features, res) {
+    i <- if (is.null(features)) {
+        seq_len(nrow(res))
+    } else if (is.character(features)) {
+        match(features, rownames(res))
+    } else if (is.logical(features)) {
+        which(rep_len(features, nrow(res)) %in% TRUE)
+    } else {
+        seq_len(nrow(res))[features]
+    }
+    if (anyNA(i) || any(i < 1L | i > nrow(res))) {
+        stop("'features' must identify rows of 'res'")
+    }
+    i
 }
 
 ## Values and standard errors of the design rows L[[k]] (times x
