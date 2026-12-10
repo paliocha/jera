@@ -85,44 +85,12 @@ compareResponses <- function(res, contrast, res2 = NULL, method = c("test", "mas
     basis <- md$basis
     ampCutoff <- ampCutoff %||% md$ampCutoff %||% 0.25
     nthreads <- BiocParallel::bpnworkers(BPPARAM)
-    w4 <- c(-1, 1, 1, -1)
-    cols <- function(m, lev) {
-        k <- match(lev, levels(m$group))
-        if (anyNA(k)) {
-            stop(sprintf("group levels not in the fit: %s", paste(lev[is.na(k)], collapse = ", ")))
-        }
-        m$gcols$basis[k]
-    }
-    if (is.null(res2)) {
-        ## repeated levels (a shared reference) are one curve
-        u <- unique(contrast)
-        w <- vapply(u, \(l) sum(w4[contrast == l]), 0)
-        cl <- cols(md, u)
-        ids <- rownames(res)
-        coef <- md$coef[, unlist(cl), drop = FALSE]
-        V <- md$vcov[, unlist(cl), unlist(cl), drop = FALSE]
-        df <- md$df
-    } else {
-        m2 <- S4Vectors::metadata(res2)
-        if (!isTRUE(all.equal(basis, m2$basis))) stop("res and res2 need the same basis")
-        if (contrast[1] == contrast[2] || contrast[3] == contrast[4]) {
-            stop("with res2, A and B (and C and D) must differ")
-        }
-        ids <- intersect(rownames(res), rownames(res2))
-        if (!length(ids)) stop("res and res2 share no row names")
-        i1 <- match(ids, rownames(res))
-        i2 <- match(ids, rownames(res2))
-        c1 <- unlist(cols(md, contrast[1:2]))
-        c2 <- unlist(cols(m2, contrast[3:4]))
-        w <- w4
-        coef <- cbind(md$coef[i1, c1, drop = FALSE], m2$coef[i2, c2, drop = FALSE])
-        p1 <- length(c1)
-        p <- p1 + length(c2)
-        V <- array(0, c(length(ids), p, p))
-        V[, seq_len(p1), seq_len(p1)] <- md$vcov[i1, c1, c1, drop = FALSE]
-        V[, p1 + seq_along(c2), p1 + seq_along(c2)] <- m2$vcov[i2, c2, c2, drop = FALSE]
-        df <- if (is.null(md$df) && is.null(m2$df)) NULL else pmin(md$df[i1] %||% Inf, m2$df[i2] %||% Inf)
-    }
+    inp <- .crInputs(res, res2, contrast)
+    w <- inp$w
+    ids <- inp$ids
+    coef <- inp$coef
+    V <- inp$V
+    df <- inp$df
     if (all(w == 0)) stop("the contrast is zero: (B - A) equals (D - C) by construction")
     K <- length(md$gcols$basis[[1]])
     G <- length(w)
@@ -174,4 +142,51 @@ compareResponses <- function(res, contrast, res2 = NULL, method = c("test", "mas
     meta$coef <- dcoef
     S4Vectors::metadata(out) <- meta
     out
+}
+
+## The inputs of compareResponses() from one fit or two: the weight w of
+## each curve of the contrast, the features ids, and the coefficients
+## coef of the curves with their covariance V and degrees of freedom df.
+.crInputs <- function(res, res2, contrast) {
+    md <- S4Vectors::metadata(res)
+    basis <- md$basis
+    w4 <- c(-1, 1, 1, -1)
+    cols <- function(m, lev) {
+        k <- match(lev, levels(m$group))
+        if (anyNA(k)) {
+            stop(sprintf("group levels not in the fit: %s", paste(lev[is.na(k)], collapse = ", ")))
+        }
+        m$gcols$basis[k]
+    }
+    if (is.null(res2)) {
+        ## repeated levels (a shared reference) are one curve
+        u <- unique(contrast)
+        w <- vapply(u, \(l) sum(w4[contrast == l]), 0)
+        cl <- cols(md, u)
+        ids <- rownames(res)
+        coef <- md$coef[, unlist(cl), drop = FALSE]
+        V <- md$vcov[, unlist(cl), unlist(cl), drop = FALSE]
+        df <- md$df
+    } else {
+        m2 <- S4Vectors::metadata(res2)
+        if (!isTRUE(all.equal(basis, m2$basis))) stop("res and res2 need the same basis")
+        if (contrast[1] == contrast[2] || contrast[3] == contrast[4]) {
+            stop("with res2, A and B (and C and D) must differ")
+        }
+        ids <- intersect(rownames(res), rownames(res2))
+        if (!length(ids)) stop("res and res2 share no row names")
+        i1 <- match(ids, rownames(res))
+        i2 <- match(ids, rownames(res2))
+        c1 <- unlist(cols(md, contrast[1:2]))
+        c2 <- unlist(cols(m2, contrast[3:4]))
+        w <- w4
+        coef <- cbind(md$coef[i1, c1, drop = FALSE], m2$coef[i2, c2, drop = FALSE])
+        p1 <- length(c1)
+        p <- p1 + length(c2)
+        V <- array(0, c(length(ids), p, p))
+        V[, seq_len(p1), seq_len(p1)] <- md$vcov[i1, c1, c1, drop = FALSE]
+        V[, p1 + seq_along(c2), p1 + seq_along(c2)] <- m2$vcov[i2, c2, c2, drop = FALSE]
+        df <- if (is.null(md$df) && is.null(m2$df)) NULL else pmin(md$df[i1] %||% Inf, m2$df[i2] %||% Inf)
+    }
+    list(w = w, ids = ids, coef = coef, V = V, df = df)
 }

@@ -177,28 +177,9 @@ clusterCurves <- function(
     K <- sort(unique(as.integer(K[K >= 1 & K * (R + 2) <= J])))
     if (!length(K)) stop("'K' is too large for the number of features")
 
-    sub <- if (J > 5000L) sort(sample.int(J, 5000L)) else seq_len(J)
-    fits <- lapply(K, \(k) {
-        Zs <- Zo[sub, , drop = FALSE]
-        Vs <- Vo[, , sub, drop = FALSE]
-        .xdFit(Zs, Vs, .xdInit(Zs, Vs, k, flat, tau2, nstart), flat, tau2, nthreads)
-    })
-    crit <- do.call(rbind, lapply(seq_along(fits), \(i) {
-        f <- fits[[i]]
-        k <- ncol(f$mu)
-        npar <- k * (R + R * (R + 1) / 2) + k + flat - 1
-        bic <- -2 * f$ll + npar * log(length(sub))
-        ent <- -sum(f$resp * log(pmax(f$resp, 1e-300)))
-        data.frame(K = K[i], Keff = k, logLik = f$ll, BIC = bic, ICL = bic + 2 * ent)
-    }))
-    ## the best criterion; among ties (a larger K that lost components) the
-    ## fewest clusters
-    cr <- crit[[criterion]]
-    top <- which(cr <= min(cr) + 0.01)
-    fit <- fits[[top[which.min(crit$Keff[top])]]]
-    if (length(sub) < J) {
-        fit <- .xdFit(Zo, Vo, fit, flat, tau2, nthreads)
-    }
+    ch <- .clChooseK(Zo, Vo, K, flat, tau2, criterion, nstart, nthreads)
+    fit <- ch$fit
+    crit <- ch$crit
 
     ## clusters in order of the peak time of their mean curve
     k <- ncol(fit$mu)
@@ -265,6 +246,38 @@ clusterCurves <- function(
         members = split(ids, cl), universe = ids[ok | gated]
     )
     out
+}
+
+## The number of clusters of clusterCurves(): the mixture is fitted for
+## every K (on a sample of 5000 features when there are more), and the
+## fit with the best criterion is kept and refitted on all features.
+## Returns the fit and the table of the criteria.
+.clChooseK <- function(Zo, Vo, K, flat, tau2, criterion, nstart, nthreads) {
+    R <- ncol(Zo)
+    J <- nrow(Zo)
+    sub <- if (J > 5000L) sort(sample.int(J, 5000L)) else seq_len(J)
+    fits <- lapply(K, \(k) {
+        Zs <- Zo[sub, , drop = FALSE]
+        Vs <- Vo[, , sub, drop = FALSE]
+        .xdFit(Zs, Vs, .xdInit(Zs, Vs, k, flat, tau2, nstart), flat, tau2, nthreads)
+    })
+    crit <- do.call(rbind, lapply(seq_along(fits), \(i) {
+        f <- fits[[i]]
+        k <- ncol(f$mu)
+        npar <- k * (R + R * (R + 1) / 2) + k + flat - 1
+        bic <- -2 * f$ll + npar * log(length(sub))
+        ent <- -sum(f$resp * log(pmax(f$resp, 1e-300)))
+        data.frame(K = K[i], Keff = k, logLik = f$ll, BIC = bic, ICL = bic + 2 * ent)
+    }))
+    ## the best criterion; among ties (a larger K that lost components) the
+    ## fewest clusters
+    cr <- crit[[criterion]]
+    top <- which(cr <= min(cr) + 0.01)
+    fit <- fits[[top[which.min(crit$Keff[top])]]]
+    if (length(sub) < J) {
+        fit <- .xdFit(Zo, Vo, fit, flat, tau2, nthreads)
+    }
+    list(fit = fit, crit = crit)
 }
 
 ## Squared Mahalanobis distance of each curve z_j (rows of Z) from the

@@ -139,6 +139,50 @@ rotationSets <- function(res, sets, test = c("diff", "rhythm"), nrot = 999L,
     iB <- md$gcols$basis[[2]]
     C <- diag(ncol(X))
     C <- if (test == "diff") C[, iB, drop = FALSE] - C[, iA, drop = FALSE] else C[, c(iA, iB)]
+    Wh <- .rsWhiten(md, y, X)
+    y <- y %*% Wh
+    X <- Wh %*% X
+    rb <- .rsBases(X, C)
+    Q <- rb$Q
+    pN <- rb$pN
+    k <- rb$k
+    dfE <- rb$dfE
+    if (dfE < 1L) stop("no residual degrees of freedom")
+    G <- y %*% Q[, -seq_len(pN), drop = FALSE]
+    ## sets as row indices among the analysed features
+    idx <- lapply(sets, \(s) {
+        i <- if (is.character(s)) match(s, rownames(res)) else s
+        match(intersect(i, which(ok)), which(ok))
+    })
+    size <- lengths(idx)
+    keep <- size >= minSize & size <= maxSize
+    if (!any(keep)) stop("no set with between minSize and maxSize analysed features")
+    idx <- idx[keep]
+    st <- .rsStatistic(G, k, idx, nrot)
+    obs <- st$obs
+    null <- st$null
+    z <- st$z
+    p <- st$p
+    ## share of changing features per set (Storey pi0 at lambda = 0.5 on
+    ## the features' F p-values), an effect size next to p
+    pg <- stats::pf(rowMeans(G[, seq_len(k), drop = FALSE]^2) /
+        rowMeans(G[, -seq_len(k), drop = FALSE]^2), k, dfE, lower.tail = FALSE)
+    out <- data.frame(
+        set = names(idx), size = size[keep],
+        prevalence = 1 - pmin(1, vapply(idx, \(i) mean(pg[i] > 0.5), 1) / 0.5),
+        score = obs, z = z, p = p,
+        fdr = stats::p.adjust(p, "BH"),
+        pRotation = (rowSums(null >= obs) + 1) / (nrot + 1), row.names = NULL
+    )
+    out[order(out$p), , drop = FALSE]
+}
+
+## The steps of rotationSets(), in the order they run.
+
+## The matrix that decorrelates the samples of a fit (metadata md): the
+## inverse square root of their covariance from the group variance factors
+## and the random curves of the individuals.
+.rsWhiten <- function(md, y, X) {
     ## decorrelate the samples: group variance factors, random curves
     g <- md$group
     aw <- if (nlevels(droplevels(g)) > 1L) {
@@ -163,8 +207,13 @@ rotationSets <- function(res, sets, test = c("diff", "rhythm"), nrot = 999L,
     V <- V / sqrt(tcrossprod(aw))
     e <- eigen(V, symmetric = TRUE)
     Wh <- e$vectors %*% (t(e$vectors) / sqrt(e$values))
-    y <- y %*% Wh
-    X <- Wh %*% X
+    Wh
+}
+
+## Orthonormal bases of the nuisance, tested and error spaces (Q, whose
+## first pN columns span the nuisance and the next k the tested space), with
+## the error degrees of freedom dfE.
+.rsBases <- function(X, C) {
     ## Langsrud: orthonormal bases of the nuisance, tested and error spaces
     N <- X %*% .nullSpace(t(C))
     B <- qr.resid(qr(N), X %*% C %*% solve(crossprod(C)))
@@ -172,17 +221,12 @@ rotationSets <- function(res, sets, test = c("diff", "rhythm"), nrot = 999L,
     k <- ncol(C)
     pN <- qr(N)$rank
     dfE <- nrow(Q) - pN - k
-    if (dfE < 1L) stop("no residual degrees of freedom")
-    G <- y %*% Q[, -seq_len(pN), drop = FALSE]
-    ## sets as row indices among the analysed features
-    idx <- lapply(sets, \(s) {
-        i <- if (is.character(s)) match(s, rownames(res)) else s
-        match(intersect(i, which(ok)), which(ok))
-    })
-    size <- lengths(idx)
-    keep <- size >= minSize & size <= maxSize
-    if (!any(keep)) stop("no set with between minSize and maxSize analysed features")
-    idx <- idx[keep]
+    list(Q = Q, pN = pN, k = k, dfE = dfE)
+}
+
+## The statistic of every set (obs), its values under nrot rotations
+## (null), and the z-score and p-value from them.
+.rsStatistic <- function(G, k, idx, nrot) {
     ## set statistic: the mean of the top half of the set's normal scores
     ## (mean50 of Wu et al. 2010), in one pass over all memberships
     gi <- unlist(idx, use.names = FALSE)
@@ -216,18 +260,7 @@ rotationSets <- function(res, sets, test = c("diff", "rhythm"), nrot = 999L,
     z <- (obs - mu) / sdv
     g1 <- rowMeans(((null - mu) / sdv)^3)
     p <- stats::pnorm(z - g1 / 6 * (z^2 - 1), lower.tail = FALSE)
-    ## share of changing features per set (Storey pi0 at lambda = 0.5 on
-    ## the features' F p-values), an effect size next to p
-    pg <- stats::pf(rowMeans(G[, seq_len(k), drop = FALSE]^2) /
-        rowMeans(G[, -seq_len(k), drop = FALSE]^2), k, dfE, lower.tail = FALSE)
-    out <- data.frame(
-        set = names(idx), size = size[keep],
-        prevalence = 1 - pmin(1, vapply(idx, \(i) mean(pg[i] > 0.5), 1) / 0.5),
-        score = obs, z = z, p = p,
-        fdr = stats::p.adjust(p, "BH"),
-        pRotation = (rowSums(null >= obs) + 1) / (nrot + 1), row.names = NULL
-    )
-    out[order(out$p), , drop = FALSE]
+    list(obs = obs, null = null, z = z, p = p)
 }
 
 ## Orthonormal basis of the null space of A (columns).
