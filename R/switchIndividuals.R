@@ -71,7 +71,6 @@
 #' @param B Number of bootstrap data sets per feature.
 #' @param minIndividuals Minimum number of individuals with their own
 #'     curve.
-#' @param ngrid Number of grid points for the curve summaries.
 #' @param BPPARAM A [BiocParallel::BiocParallelParam]; blocks of features
 #'     are processed in parallel. The bootstrap draws from BiocParallel's
 #'     random number streams, which [set.seed()] does not reach: for
@@ -84,7 +83,8 @@
 #'     mean posterior probability of the "on" state), and summaries of the
 #'     two state curves at the mean of the group curves: `levelDiff` (time
 #'     mean, on minus off), `ampOn`, `ampOff`, `peakOn`, `peakOff` and
-#'     `l2` (L2 norm of the difference in shape). `metadata()` holds
+#'     `l2` (L2 norm of the difference in shape), on 48 grid points (laid
+#'     out as `ngrid` of [compareCurves()]). `metadata()` holds
 #'     `posteriorOn`, the posterior probability that each individual is
 #'     "on" (features x individuals), `bin`, the reliability bin of each
 #'     feature, `B`, `Sigma0`, the shape used, and `flagged`, the
@@ -115,7 +115,7 @@
 #' head(sw)
 #'
 #' @export
-switchIndividuals <- function(res, B = 20L, minIndividuals = 8L, ngrid = 48L,
+switchIndividuals <- function(res, B = 20L, minIndividuals = 8L,
     BPPARAM = BiocParallel::SerialParam()) {
     md <- S4Vectors::metadata(res)
     rd <- md$random
@@ -167,7 +167,7 @@ switchIndividuals <- function(res, B = 20L, minIndividuals = 8L, ngrid = 48L,
     c2 <- c1 + dd
     gr <- .centredGram(md$basis)
     lev <- function(cc) cc[, 1] + drop(cc[, -1, drop = FALSE] %*% gr$Ghi %*% gr$m)
-    e <- .curveEffects(md$basis, c1[, -1, drop = FALSE] %*% gr$Ghi, c2[, -1, drop = FALSE] %*% gr$Ghi, ngrid)
+    e <- .curveEffects(md$basis, c1[, -1, drop = FALSE] %*% gr$Ghi, c2[, -1, drop = FALSE] %*% gr$Ghi, 48L)
     dL <- lev(c2) - lev(c1)
     on2 <- ifelse(abs(dL) >= sqrt(rowSums(dd[, -1, drop = FALSE]^2)), dL > 0, e$ampB > e$ampA)
     on2[is.na(on2)] <- TRUE

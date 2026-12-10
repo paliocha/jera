@@ -81,7 +81,6 @@
 #' @param level Level of the pointwise bands of the mean curves (normal
 #'     quantiles: the standard errors come from the information of the
 #'     mixture fit over the features, which has no degrees of freedom).
-#' @param ngrid Number of time points of the returned curves.
 #' @param maxit,tol Maximum number of EM iterations and the smallest
 #'     change in the mean log-likelihood per feature.
 #' @param BPPARAM A [BiocParallel::BiocParallelParam]; its number of
@@ -132,7 +131,7 @@ clusterCurves <- function(
       res, K = 2:8, curves = c("difference", "A", "B"),
       features = res$category %in% c("change", "gain", "loss"), flat = TRUE,
       shape = FALSE, gate = 4, criterion = c("ICL", "BIC"), nstart = 3L, nfit = 5000L, minProb = 0.8,
-      level = 0.95, ngrid = 96L, maxit = 100L, tol = 1e-5,
+      level = 0.95, maxit = 100L, tol = 1e-5,
       BPPARAM = BiocParallel::SerialParam()
 ) {
     curves <- match.arg(curves)
@@ -207,7 +206,7 @@ clusterCurves <- function(
 
     ## clusters in order of the peak time of their mean curve
     k <- ncol(fit$mu)
-    tg <- .grid(b, ngrid)
+    tg <- .grid(b, 96L)
     H <- sweep(.evalBasis(b, tg), 2, gr$m) %*% gr$Ghi %*% E
     meanCurve <- H %*% fit$mu
     o <- order(tg[max.col(t(meanCurve), ties.method = "first")])

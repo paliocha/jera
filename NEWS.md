@@ -2,6 +2,12 @@
 
 * Initial Bioconductor submission.
 
+* `clusterCurves()`, `curveTimes()`, `curveUncertainty()`,
+  `switchIndividuals()` and `plotCurves()` no longer have the argument
+  `ngrid`. Each uses the number of grid points that was its default (96,
+  96, 96, 48 and 200), so no result changes. `compareCurves()` and
+  `functionalPCA()` keep `ngrid` (#8).
+
 * `curveTimes()` no longer has the argument `posterior`. It was reserved
   for draws from the posterior of the mash fit, which are not
   implemented: `TRUE` was an error, so there is nothing to use instead.

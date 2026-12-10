@@ -17,7 +17,6 @@ clusterCurves(
   nfit = 5000L,
   minProb = 0.8,
   level = 0.95,
-  ngrid = 96L,
   maxit = 100L,
   tol = 1e-05,
   BPPARAM = BiocParallel::SerialParam()
@@ -61,8 +60,6 @@ given a cluster; below it \code{cluster} is \code{NA}.}
 \item{level}{Level of the pointwise bands of the mean curves (normal
 quantiles: the standard errors come from the information of the
 mixture fit over the features, which has no degrees of freedom).}
-
-\item{ngrid}{Number of time points of the returned curves.}
 
 \item{maxit, tol}{Maximum number of EM iterations and the smallest
 change in the mean log-likelihood per feature.}

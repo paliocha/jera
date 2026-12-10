@@ -2,7 +2,6 @@
 #'
 #' @param res Output of [compareCurves()].
 #' @param feature Row name or index.
-#' @param ngrid Number of points for the fitted curves.
 #' @param col Colours for the two groups.
 #' @param level Coverage of the pointwise confidence bands, from the
 #'     coefficient covariance of the fit with t quantiles on its degrees
@@ -44,7 +43,7 @@
 #'
 #' @export
 plotCurves <- function(
-      res, feature, ngrid = 200L,
+      res, feature,
       col = c("#1b6ca8", "#d1495b"), level = 0.95, lfsrLevel = 0.05, deriv = 0L, ...
 ) {
     md <- S4Vectors::metadata(res)
@@ -52,6 +51,7 @@ plotCurves <- function(
     if (length(i) != 1L || is.na(i)) {
         stop("'feature' must identify one row of 'res'")
     }
+    ngrid <- 200L
     ## several periods: enough points to draw the shortest cycle
     if (.multiPeriod(md$basis)) ngrid <- max(ngrid, ceiling(16 * diff(range(md$time)) / min(md$basis$period)))
     ## a periodic basis defines the curves over whole cycles
