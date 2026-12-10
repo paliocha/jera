@@ -2,6 +2,12 @@
 
 * Initial Bioconductor submission.
 
+* `curveTimes()` no longer has the argument `posterior`. It was reserved
+  for draws from the posterior of the mash fit, which are not
+  implemented: `TRUE` was an error, so there is nothing to use instead.
+  The draws are from the fitted coefficients, as in `curveUncertainty()`
+  and as before (#8).
+
 * `clusterCurves()` no longer has the argument `nthreads`, which was
   deprecated in favour of `BPPARAM` and never released. Give the number
   of threads as the number of workers of `BPPARAM`, for example

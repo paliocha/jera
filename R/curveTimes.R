@@ -47,9 +47,6 @@
 #'     the default is twice the default `ampCutoff` of [compareCurves()].
 #' @param features Logical or integer index of rows of `res`; defaults to
 #'     features with a curve in both groups.
-#' @param posterior Reserved for draws from the posterior of the mash
-#'     fit, which is not implemented: `TRUE` is an error. Draws are from
-#'     the fitted coefficients, as in [curveUncertainty()].
 #' @param nsim,level,ngrid,BPPARAM As in [curveUncertainty()].
 #'
 #' @return A `DataFrame` with one row per selected feature and, for each
@@ -77,17 +74,11 @@
 #' @export
 curveTimes <- function(
       res, events = c("on", "off"), frac = 0.5, minRange = 0.5,
-      features = res$category %in% c("unchanged", "change"), posterior = FALSE,
+      features = res$category %in% c("unchanged", "change"),
       nsim = 1000L, level = 0.95, ngrid = 96L,
       BPPARAM = BiocParallel::SerialParam()
 ) {
     events <- match.arg(events, c("on", "off", "rise", "fall"), several.ok = TRUE)
-    if (posterior) {
-        stop(
-            "draws from the mash posterior are not implemented: use ",
-            "posterior = FALSE (draws from the fitted coefficients)"
-        )
-    }
     b <- S4Vectors::metadata(res)$basis
     if (b$type == "fourier" && identical(b$K, 1L)) {
         message("with one harmonic every event is the peak time plus a constant")

@@ -10,7 +10,6 @@ curveTimes(
   frac = 0.5,
   minRange = 0.5,
   features = res$category \%in\% c("unchanged", "change"),
-  posterior = FALSE,
   nsim = 1000L,
   level = 0.95,
   ngrid = 96L,
@@ -30,10 +29,6 @@ the default is twice the default \code{ampCutoff} of \code{\link[=compareCurves]
 
 \item{features}{Logical or integer index of rows of \code{res}; defaults to
 features with a curve in both groups.}
-
-\item{posterior}{Reserved for draws from the posterior of the mash
-fit, which is not implemented: \code{TRUE} is an error. Draws are from
-the fitted coefficients, as in \code{\link[=curveUncertainty]{curveUncertainty()}}.}
 
 \item{nsim, level, ngrid, BPPARAM}{As in \code{\link[=curveUncertainty]{curveUncertainty()}}.}
 }
