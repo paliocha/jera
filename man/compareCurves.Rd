@@ -450,13 +450,6 @@ Bayesian FDR over that feature's times, after Morris et al. 2008 and
 Newton et al. 2004); \code{\link[=plotCurves]{plotCurves()}} shades these times. A change that is
 credible in sign but small does not count, and \code{hoursDiff} is 0 for
 features not called DiffR.
-\code{metadata(res)$mash$pit} checks the joint mash prior: for each
-feature, the randomised probability integral transform (Gneiting et
-al. 2007) of its marginal density under the fitted mixture, ranked
-among draws from the same mixture with the feature's own covariance.
-If the classes describe the features, the values are uniform (look at
-\code{hist(metadata(res)$mash$pit)}); an excess near 0 marks curves whose
-shape or size the prior misses.
 \code{metadata(res)$timeDiff} sums these flags over the DiffR features: at
 each grid time, the number whose change credibly exceeds \code{ampCutoff}
 with the second curve of the contrast pair above (\code{higher}) or below
@@ -814,10 +807,6 @@ Giordano A, Conesa A, Balzano-Nogueira L (2026). TensorPLS: an R
 package for exploring molecular and temporal patterns in
 longitudinal omics data using PLS-DA. bioRxiv.
 doi:10.64898/2026.11.03.763745
-
-Gneiting T, Balabdaoui F, Raftery AE (2007). Probabilistic
-forecasts, calibration and sharpness. J R Stat Soc B 69:243-268.
-doi:10.1111/j.1467-9868.2007.00587.x
 
 Storey JD (2002). A direct approach to false discovery rates. J R
 Stat Soc B 64:479-498. doi:10.1111/1467-9868.00346
