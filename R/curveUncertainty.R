@@ -19,6 +19,10 @@
 #' counts as negative. An amplitude is biased upwards near zero, so
 #' intervals of unsigned draws exclude 0 even for flat curves; signed
 #' intervals reach 0 when the phase is not determined.
+#' The difference in mean level, `levelDiff`, is linear in the
+#' coefficients, so it needs no draws: its interval is the estimate plus
+#' the quantiles of the t distribution on the degrees of freedom of its
+#' test `pLevel` (normal without them) times its standard error.
 #'
 #' @param res Output of [compareCurves()].
 #' @param features Logical or integer index of rows of `res`; defaults to
@@ -32,7 +36,8 @@
 #'
 #' @return A `DataFrame` with one row per selected feature and, for each
 #'     summary `x` (`ampA`, `ampB`, `peakA`, `peakB`, `l2`, and `shift`,
-#'     `l2Registered` unless the search is off), columns `x` (the
+#'     `l2Registered` unless the search is off, then `levelDiff`), columns
+#'     `x` (the
 #'     estimate), `xSE`, `xLower` and `xUpper`. Intervals for `l2` and
 #'     `l2Registered` are bounded below by 0 and are not centred on the
 #'     estimate; amplitude intervals of periodic bases can be negative.
@@ -61,10 +66,40 @@ curveUncertainty <- function(
         P <- rep(b$period, each = 3)
         stats::setNames(P, paste0(c("peakA", "peakB", "shift"), "_", P))
     }
-    .mcSummary(res, features, .curveEffects, circ, nsim, level, 96L,
+    u <- .mcSummary(res, features, .curveEffects, circ, nsim, level, 96L,
         BPPARAM,
         ci = .signedInterval
     )
+    .levelInterval(u, res, features, level)
+}
+
+## The difference in mean level with its standard error and exact
+## interval, added to the table u of curveUncertainty(): linear in the
+## coefficients, so t (or normal) quantiles on the stored df.
+.levelInterval <- function(u, res, features, level) {
+    md <- S4Vectors::metadata(res)
+    if (is.logical(features)) {
+        features <- which(rep_len(features, nrow(res)) %in% TRUE)
+    }
+    K <- ncol(.evalBasis(md$basis, .grid(md$basis, 2L)))
+    iA <- 2 + seq_len(K)
+    L <- .levelContrast(md$basis, ncol(md$coef), iA, iA + K)
+    est <- res$levelDiff[features]
+    ## L' V L for every feature: V flattened against the outer product of
+    ## L, on the columns of the pair (a third group may be NA, limma)
+    nz <- L[, 1] != 0
+    V <- md$vcov[features, nz, nz, drop = FALSE]
+    se <- sqrt(drop(matrix(V, length(features)) %*% (L[nz, ] %x% L[nz, ])))
+    se[is.na(est)] <- NA_real_
+    ## the df of pLevel: its own with random individuals (Satterthwaite)
+    df <- (md$random$dfLevel %||% md$df)[features] %||% Inf
+    df[!is.finite(df)] <- Inf
+    h <- stats::qt(1 - (1 - level) / 2, df) * se
+    u$levelDiff <- est
+    u$levelDiffSE <- se
+    u$levelDiffLower <- est - h
+    u$levelDiffUpper <- est + h
+    u
 }
 
 ## Monte Carlo summaries of the fitted curves of the features (rows of

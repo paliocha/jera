@@ -188,6 +188,17 @@ as.data.frame(res[top, c(
 )])
 ```
 
+`levelDiff` is the difference in mean level between the photoperiods (SD
+minus LD, log2), apart from the rhythm, with its test (`pLevel`) and
+Storey q-value (`qLevel`); limorhyde and LimoRhyde2 report the same
+difference of the mesor. It does not enter the categories. Among the
+genes with a level difference, how many are higher in SD:
+
+```{r level}
+lv <- (res$qLevel < 0.05) %in% TRUE
+table(res$category[lv], higherInSD = res$levelDiff[lv] > 0)
+```
+
 `plotCurves()` draws the data and fitted curves with 95% bands (LD blue,
 SD red). Shading marks the hours counted in `hoursDiff`. We pick genes by symbol. Symbols come
 from automated annotation, so check `rowData(melica)` (rice and

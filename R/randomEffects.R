@@ -389,6 +389,7 @@
     fit$vcov <- V
     fit$df <- satt(diag(p)[, curveCols, drop = FALSE])
     fit$test <- function(L) .waldTest(cf, V, satt(L), L, nthreads)
+    fit$satt <- satt
     fit
 }
 
