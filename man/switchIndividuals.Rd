@@ -8,7 +8,6 @@ switchIndividuals(
   res,
   B = 20L,
   minIndividuals = 8L,
-  ngrid = 48L,
   BPPARAM = BiocParallel::SerialParam()
 )
 }
@@ -19,8 +18,6 @@ switchIndividuals(
 
 \item{minIndividuals}{Minimum number of individuals with their own
 curve.}
-
-\item{ngrid}{Number of grid points for the curve summaries.}
 
 \item{BPPARAM}{A \link[BiocParallel:BiocParallelParam]{BiocParallel::BiocParallelParam}; blocks of features
 are processed in parallel. The bootstrap draws from BiocParallel's
@@ -35,7 +32,8 @@ A \code{DataFrame} with a row per feature of \code{res}: \code{pSwitch},
 mean posterior probability of the "on" state), and summaries of the
 two state curves at the mean of the group curves: \code{levelDiff} (time
 mean, on minus off), \code{ampOn}, \code{ampOff}, \code{peakOn}, \code{peakOff} and
-\code{l2} (L2 norm of the difference in shape). \code{metadata()} holds
+\code{l2} (L2 norm of the difference in shape), on 48 grid points (laid
+out as \code{ngrid} of \code{\link[=compareCurves]{compareCurves()}}). \code{metadata()} holds
 \code{posteriorOn}, the posterior probability that each individual is
 "on" (features x individuals), \code{bin}, the reliability bin of each
 feature, \code{B}, \code{Sigma0}, the shape used, and \code{flagged}, the

@@ -14,14 +14,9 @@ clusterCurves(
   gate = 4,
   criterion = c("ICL", "BIC"),
   nstart = 3L,
-  nfit = 5000L,
   minProb = 0.8,
   level = 0.95,
-  ngrid = 96L,
-  maxit = 100L,
-  tol = 1e-05,
-  BPPARAM = BiocParallel::SerialParam(),
-  nthreads = NULL
+  BPPARAM = BiocParallel::SerialParam()
 )
 }
 \arguments{
@@ -54,8 +49,6 @@ normalised (\code{shape = TRUE}).}
 
 \item{nstart}{Number of k-means starts for the initial clusters.}
 
-\item{nfit}{Number of features used to choose \code{K}.}
-
 \item{minProb}{Smallest posterior probability for a feature to be
 given a cluster; below it \code{cluster} is \code{NA}.}
 
@@ -63,16 +56,8 @@ given a cluster; below it \code{cluster} is \code{NA}.}
 quantiles: the standard errors come from the information of the
 mixture fit over the features, which has no degrees of freedom).}
 
-\item{ngrid}{Number of time points of the returned curves.}
-
-\item{maxit, tol}{Maximum number of EM iterations and the smallest
-change in the mean log-likelihood per feature.}
-
 \item{BPPARAM}{A \link[BiocParallel:BiocParallelParam]{BiocParallel::BiocParallelParam}; its number of
 workers is the number of OpenMP threads, as in \code{\link[=compareCurves]{compareCurves()}}.}
-
-\item{nthreads}{Deprecated: give the number of threads as the number
-of workers of \code{BPPARAM}.}
 }
 \value{
 A \code{DataFrame} with a row per feature in \code{features}: \code{cluster}
@@ -85,7 +70,7 @@ coefficients), \code{cov} (the covariance \eqn{T_k} of the true curves),
 \code{pi}, \code{grid}, \code{meanCurve}, \code{lower} and \code{upper} (grid x clusters),
 \code{spread} (pointwise standard deviation of the true curves in the
 cluster), \code{criteria} (log-likelihood, BIC and ICL per \code{K}, on the
-\code{nfit} features), \code{members} (IDs with probability of at least
+subsample), \code{members} (IDs with probability of at least
 \code{minProb} per cluster) and \code{universe} (all clustered IDs). For GO
 enrichment use \code{members} against \code{universe}, not the genome.
 }
@@ -118,7 +103,7 @@ non-varying features.
 The number of clusters is chosen from \code{K} by the integrated completed
 likelihood (Biernacki et al. 2000), which adds the entropy of the
 assignments to the BIC and so prefers well separated clusters; the BIC
-is reported too. The choice is made on a random subsample of \code{nfit}
+is reported too. The choice is made on a random subsample of 5000
 features (use \code{\link[=set.seed]{set.seed()}} for reproducibility), followed by one refit
 on all features. Clusters are numbered by the time of the peak of their
 mean curve. Results do not depend on the number of threads.

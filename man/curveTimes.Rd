@@ -10,10 +10,8 @@ curveTimes(
   frac = 0.5,
   minRange = 0.5,
   features = res$category \%in\% c("unchanged", "change"),
-  posterior = FALSE,
   nsim = 1000L,
   level = 0.95,
-  ngrid = 96L,
   BPPARAM = BiocParallel::SerialParam()
 )
 }
@@ -31,11 +29,7 @@ the default is twice the default \code{ampCutoff} of \code{\link[=compareCurves]
 \item{features}{Logical or integer index of rows of \code{res}; defaults to
 features with a curve in both groups.}
 
-\item{posterior}{Reserved for draws from the posterior of the mash
-fit, which is not implemented: \code{TRUE} is an error. Draws are from
-the fitted coefficients, as in \code{\link[=curveUncertainty]{curveUncertainty()}}.}
-
-\item{nsim, level, ngrid, BPPARAM}{As in \code{\link[=curveUncertainty]{curveUncertainty()}}.}
+\item{nsim, level, BPPARAM}{As in \code{\link[=curveUncertainty]{curveUncertainty()}}.}
 }
 \value{
 A \code{DataFrame} with one row per selected feature and, for each
@@ -72,7 +66,8 @@ both. \code{xShiftP} is a two-sided sign p-value of the draws,
 \eqn{2(1 + \min(\#\{d \ge 0\}, \#\{d \le 0\}))/(n + 1)}, a confidence
 distribution p-value rather than an exact test, with resolution
 \eqn{1/(n+1)}, so use \code{nsim} of at least 1000 for the Storey q-values
-\code{xShiftQ} of the selected features.
+\code{xShiftQ} of the selected features. The curves are evaluated on 96
+grid points (laid out as \code{ngrid} of \code{\link[=compareCurves]{compareCurves()}}).
 
 Which events are well determined from 6-10 time points? A level (\code{on},
 \code{off}) is best; the steepest slope is noisier because differentiation

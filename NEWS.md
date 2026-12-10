@@ -2,6 +2,31 @@
 
 * Initial Bioconductor submission.
 
+* `clusterCurves()` no longer has the arguments `maxit`, `tol` and
+  `nfit`. The EM fit stops after 100 iterations or when the mean
+  log-likelihood per feature changes by less than 1e-5, and the number
+  of clusters is chosen on a random subsample of 5000 features when
+  there are more: the values that were the defaults, so no result
+  changes (#8).
+
+* `clusterCurves()`, `curveTimes()`, `curveUncertainty()`,
+  `switchIndividuals()` and `plotCurves()` no longer have the argument
+  `ngrid`. Each uses the number of grid points that was its default (96,
+  96, 96, 48 and 200), so no result changes. `compareCurves()` and
+  `functionalPCA()` keep `ngrid` (#8).
+
+* `curveTimes()` no longer has the argument `posterior`. It was reserved
+  for draws from the posterior of the mash fit, which are not
+  implemented: `TRUE` was an error, so there is nothing to use instead.
+  The draws are from the fitted coefficients, as in `curveUncertainty()`
+  and as before (#8).
+
+* `clusterCurves()` no longer has the argument `nthreads`, which was
+  deprecated in favour of `BPPARAM` and never released. Give the number
+  of threads as the number of workers of `BPPARAM`, for example
+  `BPPARAM = BiocParallel::MulticoreParam(4)`; no cluster is started,
+  only the number is read (#8).
+
 * `permuteIndividuals()` and `leaveOneOut()` check `contrast` as
   `compareCurves()` and `comparePeriods()` do, with the same message:
   `'contrast' must name two different levels of '<group>'` (it said "two
@@ -118,8 +143,7 @@
   difference only for features that are called different (#35).
 
 * `clusterCurves()` takes `BPPARAM` like the other functions; its number
-  of workers is the number of threads. The argument `nthreads` is
-  deprecated: it still works, with a warning, and will be removed (#39).
+  of workers is the number of threads (#39).
 
 * The functions that run in parallel (`curveShift()`, `curveUncertainty()`,
   `curveTimes()`, `switchIndividuals()`, `permuteIndividuals()`,

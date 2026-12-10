@@ -6,7 +6,8 @@
 #' Coefficients are drawn from their approximate sampling distribution
 #' \eqn{N(\hat\beta, \hat V)} (a multivariate t on the residual degrees of
 #' freedom when the fit stored them, because the covariance is itself
-#' estimated) and the summaries recomputed for each draw.
+#' estimated) and the summaries recomputed for each draw, on 96 grid
+#' points (laid out as `ngrid` of [compareCurves()]).
 #' This handles summaries that are not smooth in the coefficients
 #' (amplitude and peak time are a max/argmax) where the delta method
 #' would not. Peak times and shifts of periodic bases are treated as
@@ -24,7 +25,6 @@
 #'     DiffR features.
 #' @param nsim Number of Monte Carlo draws per feature.
 #' @param level Coverage of the percentile intervals.
-#' @param ngrid Number of grid points for the summaries.
 #' @param BPPARAM A [BiocParallel::BiocParallelParam] giving the parallel
 #'     backend; features are processed in parallel. For results that do
 #'     not depend on the backend or the number of workers, set its
@@ -50,7 +50,7 @@
 #' @export
 curveUncertainty <- function(
       res, features = res$category %in% c("change", "gain", "loss"),
-      nsim = 500L, level = 0.95, ngrid = 96L,
+      nsim = 500L, level = 0.95,
       BPPARAM = BiocParallel::SerialParam()
 ) {
     b <- S4Vectors::metadata(res)$basis
@@ -61,7 +61,7 @@ curveUncertainty <- function(
         P <- rep(b$period, each = 3)
         stats::setNames(P, paste0(c("peakA", "peakB", "shift"), "_", P))
     }
-    .mcSummary(res, features, .curveEffects, circ, nsim, level, ngrid,
+    .mcSummary(res, features, .curveEffects, circ, nsim, level, 96L,
         BPPARAM,
         ci = .signedInterval
     )

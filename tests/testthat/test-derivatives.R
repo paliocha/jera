@@ -96,7 +96,6 @@ test_that("a known onset shift is recovered with calibrated intervals", {
     expect_gt(mean(cover), 0.85)
     expect_true(all(tm$onShiftQ >= 0, na.rm = TRUE))
     expect_equal(unname(tm$onAPDef[1]), 1)
-    expect_error(curveTimes(res, posterior = TRUE), "not implemented")
     ## stored residual degrees of freedom: multivariate t draws are wider
     S4Vectors::metadata(res)$df <- rep(3, nf)
     set.seed(1)

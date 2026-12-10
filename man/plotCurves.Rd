@@ -7,7 +7,6 @@
 plotCurves(
   res,
   feature,
-  ngrid = 200L,
   col = c("#1b6ca8", "#d1495b"),
   level = 0.95,
   lfsrLevel = 0.05,
@@ -19,8 +18,6 @@ plotCurves(
 \item{res}{Output of \code{\link[=compareCurves]{compareCurves()}}.}
 
 \item{feature}{Row name or index.}
-
-\item{ngrid}{Number of points for the fitted curves.}
 
 \item{col}{Colours for the two groups.}
 

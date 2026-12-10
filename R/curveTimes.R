@@ -27,7 +27,8 @@
 #' \eqn{2(1 + \min(\#\{d \ge 0\}, \#\{d \le 0\}))/(n + 1)}, a confidence
 #' distribution p-value rather than an exact test, with resolution
 #' \eqn{1/(n+1)}, so use `nsim` of at least 1000 for the Storey q-values
-#' `xShiftQ` of the selected features.
+#' `xShiftQ` of the selected features. The curves are evaluated on 96
+#' grid points (laid out as `ngrid` of [compareCurves()]).
 #'
 #' Which events are well determined from 6-10 time points? A level (`on`,
 #' `off`) is best; the steepest slope is noisier because differentiation
@@ -47,10 +48,7 @@
 #'     the default is twice the default `ampCutoff` of [compareCurves()].
 #' @param features Logical or integer index of rows of `res`; defaults to
 #'     features with a curve in both groups.
-#' @param posterior Reserved for draws from the posterior of the mash
-#'     fit, which is not implemented: `TRUE` is an error. Draws are from
-#'     the fitted coefficients, as in [curveUncertainty()].
-#' @param nsim,level,ngrid,BPPARAM As in [curveUncertainty()].
+#' @param nsim,level,BPPARAM As in [curveUncertainty()].
 #'
 #' @return A `DataFrame` with one row per selected feature and, for each
 #'     event `e`, the columns `eA`, `eB` (event times) and `eShift` (B
@@ -77,17 +75,11 @@
 #' @export
 curveTimes <- function(
       res, events = c("on", "off"), frac = 0.5, minRange = 0.5,
-      features = res$category %in% c("unchanged", "change"), posterior = FALSE,
-      nsim = 1000L, level = 0.95, ngrid = 96L,
+      features = res$category %in% c("unchanged", "change"),
+      nsim = 1000L, level = 0.95,
       BPPARAM = BiocParallel::SerialParam()
 ) {
     events <- match.arg(events, c("on", "off", "rise", "fall"), several.ok = TRUE)
-    if (posterior) {
-        stop(
-            "draws from the mash posterior are not implemented: use ",
-            "posterior = FALSE (draws from the fitted coefficients)"
-        )
-    }
     b <- S4Vectors::metadata(res)$basis
     if (b$type == "fourier" && identical(b$K, 1L)) {
         message("with one harmonic every event is the peak time plus a constant")
@@ -95,7 +87,7 @@ curveTimes <- function(
     circ <- if (.periodic(b)) {
         stats::setNames(rep(b$period, 3 * length(events)), paste0(rep(events, each = 3), c("A", "B", "Shift")))
     }
-    out <- .mcSummary(res, features, .curveTimes, circ, nsim, level, ngrid,
+    out <- .mcSummary(res, features, .curveTimes, circ, nsim, level, 96L,
         BPPARAM,
         extra = .eventShares, funArgs = list(frac, minRange, events),
         extraArgs = list(events)
