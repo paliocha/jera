@@ -5,7 +5,7 @@
 \alias{melica}
 \title{Diel RNA-seq of Melica ciliata under long and short days}
 \format{
-A \code{SummarizedExperiment} with 20,714 genes (expressed by
+A \code{SummarizedExperiment} with 21,561 genes (expressed by
 \code{edgeR::filterByExpr()} over photoperiod x time) and 46 libraries.
 Assay \code{counts}: Salmon gene-level estimated counts, rounded.
 \code{colData}: \code{photoperiod} (factor, LD reference), \code{clock} (sampling
@@ -19,7 +19,10 @@ best Arabidopsis hit \code{arabidopsis} and \code{description}.
 Raw reads: European Nucleotide Archive, study PRJEB74024.
 Reads were aligned with STAR and quantified with Salmon by
 nf-core/rnaseq 3.28 against the \emph{Melica ciliata} genome of the
-Joint Genome Institute (JGI), gene annotation v1.1.
+Joint Genome Institute (JGI), gene annotation v1.1. The counts
+take every sequencing lane of a library: ENA registers part of the
+\emph{Melica} runs as \emph{Oloptum miliaceum}, so runs were assigned to
+libraries by the library ID in their file names.
 \code{inst/scripts/make-melica.R} builds the object from the gene-level
 counts. The data are the maintainer's own and come with the package
 under its licence.

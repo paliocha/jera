@@ -2,6 +2,17 @@
 
 * Initial Bioconductor submission.
 
+* `melica` now holds the counts of every sequencing lane of each
+  library, 1.4 to 1.8 times the reads of the earlier version (31.7 to
+  40.3 million per library). ENA registers part of the *Melica* runs as
+  *Oloptum miliaceum*, and the earlier counts took only the runs
+  registered as *Melica*. The genes are those that
+  `edgeR::filterByExpr()` keeps on the new counts: 21,561 instead of
+  20,714 (850 more, 3 fewer). `colData`, `rowData` and `metadata` do not
+  change. The fit in the vignette now calls 5,164 genes `change` instead
+  of 4,937, with the same 2,205 `gain` and 1 `loss`, and still flags no
+  library (#122).
+
 * `compareCurves(method = "mash")` no longer stores
   `metadata(res)$mash$pit`, the randomised probability integral
   transform of each feature under the fitted mixture, and the internal
