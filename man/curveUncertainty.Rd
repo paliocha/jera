@@ -30,7 +30,8 @@ not depend on the backend or the number of workers, set its
 \value{
 A \code{DataFrame} with one row per selected feature and, for each
 summary \code{x} (\code{ampA}, \code{ampB}, \code{peakA}, \code{peakB}, \code{l2}, and \code{shift},
-\code{l2Registered} unless the search is off), columns \code{x} (the
+\code{l2Registered} unless the search is off, then \code{levelDiff}), columns
+\code{x} (the
 estimate), \code{xSE}, \code{xLower} and \code{xUpper}. Intervals for \code{l2} and
 \code{l2Registered} are bounded below by 0 and are not centred on the
 estimate; amplitude intervals of periodic bases can be negative.
@@ -55,6 +56,10 @@ more than a quarter period from the circular mean peak of the draws
 counts as negative. An amplitude is biased upwards near zero, so
 intervals of unsigned draws exclude 0 even for flat curves; signed
 intervals reach 0 when the phase is not determined.
+The difference in mean level, \code{levelDiff}, is linear in the
+coefficients, so it needs no draws: its interval is the estimate plus
+the quantiles of the t distribution on the stored degrees of freedom
+(normal without them) times its standard error.
 }
 \examples{
 set.seed(1)

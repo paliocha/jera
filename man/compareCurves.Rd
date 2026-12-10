@@ -226,8 +226,9 @@ beyond rounding.}
 }
 \value{
 A \code{DataFrame} with one row per feature: \code{category}, test
-p-values (\code{pRhythm}, \code{pA}, \code{pB}, \code{pDiff}; Storey q-values
-\code{qRhythm}, \code{qDiff}), and the curve summaries.
+p-values (\code{pRhythm}, \code{pA}, \code{pB}, \code{pDiff}, \code{pLevel}; Storey q-values
+\code{qRhythm}, \code{qDiff}, \code{qLevel}), the difference in mean level
+\code{levelDiff}, and the curve summaries.
 \code{metadata()} holds the fit, including the per-feature covariance
 of the log2 coefficients (\code{vcov}, features x p x p), used by
 \code{\link[=plotCurves]{plotCurves()}}, \code{\link[=curveUncertainty]{curveUncertainty()}} and \code{\link[=functionalPCA]{functionalPCA()}}, the
@@ -633,6 +634,18 @@ later) with \code{l2Registered}, the distance left after that shift.
 \code{l2Registered} close to \code{l2} means a change in shape or amplitude
 rather than phase.
 
+\code{levelDiff} is the difference in mean level between the groups of the
+pair (B minus A, log2): the time mean of curve B minus that of curve A,
+over the period, or over the range of a \code{"bspline"} basis. With a
+Fourier basis it is the group coefficient of the design; spline basis
+functions do not have mean zero, so their time means enter as well.
+\code{pLevel} is its Wald test and \code{qLevel} its Storey q-value, the same for
+both methods. \code{levelDiff} is \code{NA} where the curve of a group is not
+estimable. With \code{trend = TRUE} the drifts are left out (they are zero
+at the mean sampling time). The categories do not use these columns:
+the call of a feature without counts in a group (below) tests the group
+coefficient of the design.
+
 With several periods in the basis (e.g. \code{timeBasis("fourier", K = c(2, 1), period = c(24, 12.42))}) the tests, categories, \code{l2}, the bands and
 \code{hoursDiff} are of the whole curve. The curve repeats with no single
 period, so \code{ampA}/\code{ampB}, \code{peakA}/\code{peakB}, \code{hoursDiff},
@@ -650,6 +663,8 @@ set.seed(1)
 se <- simulateCurves(200)
 res <- compareCurves(se)
 table(truth = SummarizedExperiment::rowData(se)$truth, res$category)
+## the difference in mean level, B minus A, and its test
+head(res[, c("levelDiff", "pLevel", "qLevel")])
 
 }
 \references{

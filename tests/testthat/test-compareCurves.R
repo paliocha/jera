@@ -402,8 +402,11 @@ test_that("a group without counts gets NA curve summaries, not numbers", {
     res <- compareCurves(se, filter = FALSE)
     expect_true(is.finite(res$ampA[1]))
     expect_true(all(is.na(c(res$ampB[1], res$peakB[1], res$shift[1]))))
+    expect_true(is.na(res$levelDiff[1]))
     u <- curveUncertainty(res, features = 1:2, nsim = 50)
     expect_true(all(is.na(u[1, c("ampB", "ampBLower", "ampBUpper")])))
+    v <- c("levelDiff", "levelDiffSE", "levelDiffUpper")
+    expect_true(all(is.na(u[1, v])))
     expect_true(all(is.finite(unlist(u[2, ]))))
 })
 
@@ -1755,4 +1758,78 @@ test_that("a feature found in one group of the pair only is flagged, whatever a 
     expect_identical(.absentGroup(n, X, g), c(TRUE, TRUE, FALSE, FALSE))
     ## observed or not, as for log-scale data
     expect_identical(.absentGroup(n > 0, X, g), c(TRUE, TRUE, FALSE, FALSE))
+})
+
+## Counts whose log2 means are a level, a cosine of random amplitude and
+## phase (in 30% of the features), and in group B a difference d plus
+## s * ramp(t). Most features are flat and the differences take both
+## signs, so that library-size normalisation is not moved by them.
+.levelData <- function(n, d = 0, s = 0, ramp = \(t) 0 * t) {
+    tt <- rep(rep(seq(0, 44, by = 4), each = 2), 2)
+    g <- factor(rep(c("A", "B"), each = 24))
+    amp <- stats::runif(n, 0.3, 1) * (stats::runif(n) < 0.3)
+    w <- 2 * pi * outer(-stats::runif(n, 0, 24), tt, "+") / 24
+    eta <- stats::runif(n, 5, 9) + amp * cos(w) +
+        outer(rep_len(d, n), as.numeric(g == "B")) +
+        outer(rep_len(s, n), ramp(tt) * (g == "B"))
+    y <- matrix(stats::rnbinom(length(eta), mu = 2^eta, size = 20), n,
+        dimnames = list(paste0("f", seq_len(n)), paste0("s", seq_along(tt)))
+    )
+    SummarizedExperiment::SummarizedExperiment(list(counts = y),
+        colData = S4Vectors::DataFrame(time = tt, group = g)
+    )
+}
+
+test_that("levelDiff recovers a known difference in mean level", {
+    set.seed(8)
+    ## Fourier: the group coefficient of the design, for both methods
+    d <- sample(c(-0.8, 0, 0, 0.8), 400, replace = TRUE)
+    se <- .levelData(400, d = d)
+    res <- compareCurves(se, method = "test")
+    expect_equal(res$levelDiff, unname(S4Vectors::metadata(res)$coef[, 2]),
+        tolerance = 1e-12
+    )
+    expect_lt(mean(abs(res$levelDiff - d)), 0.12)
+    expect_gt(mean(res$qLevel[d != 0] < 0.05), 0.95)
+    rm <- compareCurves(se)
+    v <- c("levelDiff", "pLevel", "qLevel")
+    expect_identical(as.data.frame(rm[, v]), as.data.frame(res[, v]))
+    ## B-spline: a ramp in B from 0 at the start to 1.5 at the end, of
+    ## either sign, is a difference of 0.75 in mean level; the group
+    ## coefficient alone is the difference at the start, 0
+    s <- sample(c(-1, 0, 0, 1), 400, replace = TRUE)
+    se <- .levelData(400, s = s, ramp = \(t) 1.5 * t / 44)
+    res <- compareCurves(se,
+        basis = timeBasis("bspline", df = 4),
+        method = "test"
+    )
+    expect_lt(mean(abs(res$levelDiff - 0.75 * s)), 0.12)
+    cf <- S4Vectors::metadata(res)$coef
+    expect_lt(abs(mean(cf[s != 0, 2] * s[s != 0])), 0.1)
+    expect_gt(mean(res$qLevel[s != 0] < 0.05), 0.95)
+    ## the time mean of the fitted curves: levelDiff of the same fit
+    b <- S4Vectors::metadata(res)$basis
+    tg <- seq(0, 44, length.out = 2001)
+    Bg <- .evalBasis(b, tg)
+    cf <- cf[1:5, ]
+    fA <- cf[, 1] + tcrossprod(cf[, 2 + 1:4], Bg)
+    fB <- cf[, 1] + cf[, 2] + tcrossprod(cf[, 6 + 1:4], Bg)
+    expect_equal(unname(rowMeans(fB - fA)), res$levelDiff[1:5],
+        tolerance = 1e-3
+    )
+    ## its interval: exact, and covers the truth
+    u <- curveUncertainty(res, features = which(s != 0)[1:60], nsim = 20)
+    expect_identical(u$levelDiff, res$levelDiff[which(s != 0)[1:60]])
+    expect_gt(mean(u$levelDiffLower <= 0.75 * s[s != 0][1:60] &
+        0.75 * s[s != 0][1:60] <= u$levelDiffUpper), 0.85)
+})
+
+test_that("the test of levelDiff holds its size under a null", {
+    set.seed(9)
+    se <- .levelData(1000)
+    for (b in list(timeBasis(), timeBasis("bspline", df = 5))) {
+        res <- compareCurves(se, basis = b, method = "test")
+        expect_gt(mean(res$pLevel < 0.05), 0.02)
+        expect_lt(mean(res$pLevel < 0.05), 0.08)
+    }
 })

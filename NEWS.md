@@ -2,6 +2,20 @@
 
 * Initial Bioconductor submission.
 
+* `compareCurves()` reports the difference in mean level between the
+  groups of the pair: `levelDiff` (B minus A, log2; the time mean over
+  the period, or over the range of a `"bspline"` basis), with its Wald
+  test `pLevel` and Storey q-value `qLevel`, the same for both methods.
+  With a Fourier basis it is the group coefficient of the design; spline
+  basis functions do not have mean zero, so the contrast adds their time
+  means times the difference of the curve coefficients. `levelDiff` is
+  `NA` where the curve of a group is not estimable. `curveUncertainty()`
+  gives it with its standard error and an exact interval (t quantiles on
+  the stored degrees of freedom), since it is linear in the
+  coefficients. The categories and all other columns do not change: the
+  call of a feature without counts in a group still tests the group
+  coefficient alone (#86).
+
 * `melica` now holds the counts of every sequencing lane of each
   library, 1.4 to 1.8 times the reads of the earlier version (31.7 to
   40.3 million per library). ENA registers part of the *Melica* runs as
