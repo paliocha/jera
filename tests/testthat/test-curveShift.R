@@ -264,3 +264,20 @@ test_that("the set test follows the support of the distribution of the shifts", 
     )
     expect_identical(s1$df, 0)
 })
+
+test_that("curveShift leaves out a feature whose covariance is not positive definite", {
+    set.seed(5)
+    res <- compareCurves(simulateCurves(40), method = "test", basis = timeBasis("fourier", K = 2))
+    md <- S4Vectors::metadata(res)
+    ## feature 2: positive variances, a correlation of 2 between them
+    j <- c(md$gcols$basis[[1]][1], md$gcols$basis[[2]][1])
+    md$vcov[2, j[1], j[2]] <- md$vcov[2, j[2], j[1]] <- 2 * sqrt(prod(diag(md$vcov[2, j, j])))
+    bad <- res
+    S4Vectors::metadata(bad) <- md
+    sh <- curveShift(bad, features = 1:6, scale = FALSE)
+    expect_true(is.na(sh$delta[2]))
+    cols <- c("delta", "deltaLower", "deltaUpper", "pShift")
+    ## the other features keep their profile results (the prior changes)
+    good <- curveShift(res, features = 1:6, scale = FALSE)
+    expect_equal(as.data.frame(sh)[-2, cols], as.data.frame(good)[-2, cols])
+})

@@ -318,7 +318,9 @@
         Vi <- tryCatch(solve(V[idx, idx, j]), error = \(e) NULL)
         if (is.null(Vi) || !all(is.finite(Vi))) next
         Im <- crossprod(X, Vi %*% X)
-        s <- solve(Im, crossprod(X, Vi %*% Z[j, idx]))
+        b <- crossprod(X, Vi %*% Z[j, idx])
+        s <- tryCatch(solve(Im, b), error = \(e) NULL)
+        if (is.null(s)) next
         Wm[j] <- drop(crossprod(s, Im %*% s))
         Rm <- diag(K)
         for (h in seq_len(harm)) {

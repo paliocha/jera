@@ -10,7 +10,9 @@
   compared, and `lower`, `upper`, `inflation`, `stat`, `p` and `q` are
   `NA`, with a warning. The new column `df` of `metadata()$sets` gives the
   degrees of freedom of the set test (2, 1 or 0). With three or more
-  support points the results are unchanged (#129).
+  support points the results are unchanged. `curveShift()` also leaves
+  out features whose coefficient covariance is not positive definite,
+  which stopped the whole call (#129).
 
 * `curveValues()` returns the fitted curves of every group at times of
   the user's choice, one row per feature and time, with pointwise

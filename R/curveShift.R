@@ -166,7 +166,12 @@ curveShift <- function(
     j <- c(iA, iB)
     ok <- !is.na(.estimable(md$coef, md$vcov, iA)[, 1]) &
         !is.na(.estimable(md$coef, md$vcov, iB)[, 1])
-    ok <- ok & apply(md$vcov[, j, j, drop = FALSE], 1, \(v) all(is.finite(v)))
+    ## chol() and solve() of the profile stop on a covariance that is not
+    ## positive definite: such features are left out, as inestimable ones
+    pd <- \(v) {
+        all(is.finite(v)) && tryCatch(is.matrix(chol(v)), error = \(e) FALSE)
+    }
+    ok <- ok & apply(md$vcov[, j, j, drop = FALSE], 1, pd)
     use <- features[ok[features]]
     grid <- center + seq(-P / 2, P / 2 - step, by = step)
     Rm <- lapply(grid, \(t) .shiftMatrix(b, t))
