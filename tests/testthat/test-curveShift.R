@@ -300,6 +300,8 @@ test_that("the crossing of a set's profile is exact on a parabola", {
     expect_true(is.na(.parabolaCross(c(0, 0.5, 1), c(0, 1, 2), 5)))
     ## a flat profile: the whole period
     expect_equal(.setProfile(matrix(5, 4, 96), NULL, NULL, NULL, grid, 24, 0, 0.95), c(-12, -12, 12))
+    ## a grid of two points: no curvature, the whole period
+    expect_equal(.setProfile(rbind(c(1, 0)), NULL, NULL, NULL, c(-12, 0), 24, 0, 0.95), c(0, -12, 12))
 })
 
 test_that("a set's profile has the seam's gap and every low point", {

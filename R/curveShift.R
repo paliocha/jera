@@ -492,7 +492,8 @@ curveShift <- function(
     tn <- .wrapPeriod(grid[nb] - grid[g], 0, P)
     pc <- .parabola(tn, matrix(CL[nb], 1))
     whole <- center + c(-P / 2, P / 2)
-    if (!(pc$c > 0)) {
+    ## flat, or a grid of fewer than three points (no curvature)
+    if (!isTRUE(pc$c > 0)) {
         return(c(.wrapPeriod(grid[g], center, P), whole))
     }
     x <- -pc$b / (2 * pc$c)
