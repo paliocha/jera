@@ -120,47 +120,58 @@ test_that("curveShift summarises sets and refuses non-Fourier bases", {
     expect_true(all(st$lower <= st$delta & st$delta <= st$upper))
     expect_true(all(st$inflation > 0))
     expect_true(all(abs(sh$postDelta) <= 12, na.rm = TRUE))
-    ## the values of main 63d8926: a fit whose distribution of the shifts
-    ## has seven support points keeps its results (#129); the snapshot
-    ## harness checks that they are identical
+    rb <- compareCurves(simulateCurves(30), method = "test", basis = timeBasis("bspline", df = 4))
+    expect_error(curveShift(rb), "Fourier basis of one period")
+})
+
+test_that("curveShift keeps the results of main where the shifts have three or more support points", {
+    ## #129: values of main 63d8926 for a fit whose distribution of the
+    ## shifts has seven support points; the snapshot harness checks that
+    ## they are identical. limma on log counts, so that the stored values
+    ## do not depend on the version of edgeR (cf. #60)
+    set.seed(2)
+    se <- simulateCurves(150)
+    SummarizedExperiment::assay(se, "logc") <- log2(SummarizedExperiment::assay(se) + 1)
+    res <- compareCurves(se, assay = "logc", engine = "limma", method = "test", basis = timeBasis("fourier", K = 2))
+    f <- which(res$category %in% c("unchanged", "change"))
+    sh <- curveShift(res, features = f, sets = list(a = f[1:20], b = f[21:40]))
     x <- as.data.frame(sh)
     expect_equal(colSums(x), c(
-        delta = -49.25, deltaLower = -135.25, deltaUpper = 37.75,
-        pShift = 16.0289223334044, qShift = 23.5508804695988,
-        scale = 47.8327393563663, deltaScale = -49.25,
-        pShiftScale = 18.87484908407, qShiftScale = 31.0677575224857,
-        postDelta = -56.1284053650114, postR = 39.4345966822216
+        delta = -51, deltaLower = -118.5, deltaUpper = 27.75,
+        pShift = 15.0439190108756, qShift = 15.7146712296577,
+        scale = 43.9930305234958, deltaScale = -51,
+        pShiftScale = 18.0760253765567, qShiftScale = 21.5871539500117,
+        postDelta = -50.7880918895154, postR = 36.7099749185143
     ), tolerance = 1e-8)
     expect_equal(unlist(x[c(1, 25), c("pShift", "scale", "pShiftScale", "postDelta", "postR")]), c(
-        pShift1 = 0.000261133020953347, pShift2 = 0.445206737399178,
-        scale1 = 1.70118218825129, scale2 = 1.09569642361109,
-        pShiftScale1 = 0.158049300285831, pShiftScale2 = 0.300843819215456,
-        postDelta1 = -5.43657432430712, postDelta2 = -0.129892572291379,
-        postR1 = 0.999261334318777, postR2 = 0.995007536684974
+        pShift1 = 0.000158692645149757, pShift2 = 0.990252375216877,
+        scale1 = 1.73170998417704, scale2 = 1.00575104469857,
+        pShiftScale1 = 0.0551918329134977, pShiftScale2 = 0.946498146197109,
+        postDelta1 = -5.34127799632647, postDelta2 = -0.179320645016347,
+        postR1 = 0.99946019340736, postR2 = 0.998816823699815
     ), tolerance = 1e-8)
     md <- S4Vectors::metadata(sh)
     w <- md$prior$weight
-    expect_identical(which(w > 1e-6), c(10L, 27L, 28L, 34L, 35L, 39L, 47L, 48L, 50L, 51L, 67L))
+    expect_identical(which(w > 1e-6), c(9L, 10L, 27L, 28L, 35L, 47L, 48L, 49L, 50L, 51L, 65L, 66L))
     expect_equal(w[w > 1e-6], c(
-        0.0320548876148247, 0.109721480707683, 0.0333690381603139,
-        0.0678300077899014, 0.0229435066470923, 0.0177836995442924,
-        0.248866282166244, 3.48912115112162e-06, 0.426007819871708,
-        0.0131315011511465, 0.0282869436438494
+        0.0144379839137655, 0.0218532419077968, 0.0435881181065881,
+        0.0964794520034735, 0.0900697874889245, 0.00293950954459449,
+        0.395728935344998, 1.71702022224285e-05, 0.226253196788084,
+        0.0797896572810878, 8.15229704947122e-05, 0.0287614244477537
     ), tolerance = 1e-8)
-    expect_equal(md$global, c(delta = -1.08928391821334, R = 0.787420435594224), tolerance = 1e-8)
+    expect_equal(md$global, c(delta = -0.995802208069373, R = 0.790842062558818), tolerance = 1e-8)
+    st <- md$sets
     expect_equal(as.list(st[, c("delta", "lower", "upper", "R", "inflation", "stat", "p", "q")]), list(
-        delta = c(-0.587870755467684, -1.64358269694429),
-        lower = c(-1.59817968659002, -2.73728670444215),
-        upper = c(0.422438175654656, -0.549878689446431),
-        R = c(0.790617801916054, 0.790095666670877),
-        inflation = c(1.00213545034122, 0.992452598436122),
-        stat = c(1.45020557803808, 1.50300633734286),
-        p = c(0.484274788266521, 0.471657039530116),
-        q = c(0.484274788266521, 0.484274788266521)
+        delta = c(-0.967458613445652, -1.02156490528127),
+        lower = c(-2.19226506877148, -1.88819309502979),
+        upper = c(0.257347841880173, -0.154936715532753),
+        R = c(0.715481074262252, 0.874618273518816),
+        inflation = c(1.00992019378047, 1.00091596519983),
+        stat = c(1.64292602631749, 1.88520724065219),
+        p = c(0.439787768321758, 0.389612111639688),
+        q = c(0.439787768321758, 0.439787768321758)
     ), tolerance = 1e-8)
     expect_identical(st$df, c(2, 2))
-    rb <- compareCurves(simulateCurves(30), method = "test", basis = timeBasis("bspline", df = 4))
-    expect_error(curveShift(rb), "Fourier basis of one period")
 })
 
 test_that("the set variance adds correlated noise with the sign of the phases", {

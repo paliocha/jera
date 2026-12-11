@@ -27,5 +27,8 @@ noShiftFit <- function(copy = FALSE) {
 ## Two halves of the features that curveShift() takes by default
 noShiftHalves <- function(res) {
     f <- rownames(res)[res$category %in% c("unchanged", "change")]
-    list(first = f[c(TRUE, FALSE)], second = f[c(FALSE, TRUE)])
+    ## an index of the full length: R-devel warns when a logical index is
+    ## recycled over a length it does not divide (299 features here)
+    odd <- seq_along(f) %% 2L == 1L
+    list(first = f[odd], second = f[!odd])
 }
