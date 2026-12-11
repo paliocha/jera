@@ -56,10 +56,11 @@ circular mean shift of all features and its resultant length, and,
 with \code{sets}, \code{sets}: a \code{DataFrame} with \code{size}, \code{delta}, \code{lower},
 \code{upper} (the set's shift from its features' profiles and its
 interval, an arc that may be the whole period), \code{R} (resultant
-length of the
-mean posterior vector), \code{inflation} (the null variance with the
-noise correlation over that without), \code{stat}, \code{df} (its degrees
-of freedom: 2, 1 with two support points, 0 with one), \code{p} and \code{q}.
+length of the mean posterior vector), \code{inflation} (the variance of
+D with the noise correlation over that without), \code{stat} (\eqn{D^2}
+over its variance), \code{df} (the effective number of the set's
+features less one), \code{p} (F on 1 and \code{df} degrees of freedom) and
+\code{q} (Benjamini-Hochberg).
 }
 \description{
 For each feature, tests whether the curve of group B is the curve of
@@ -119,12 +120,14 @@ per feature, which adds up in large sets.
 A rotation does not see a feature's own phase or sign, so lagged and
 anti-phased members of a process count towards the same shift (the
 point of Laegreid et al. 2003 about processes). A set is compared with
-the shift of all features by the circular mean of its features'
-posterior vectors (a competitive test): the null variance of its mean
-posterior vector is that of a random set of the same size (the
-covariance of the posterior vectors over all features divided by the
-size) plus the covariance that correlated noise adds. Correlation
-between features
+all features by its shift (a competitive test): D, the set's shift less
+the shift of all features (the minimum of their composite profile),
+over its standard error, referred to \eqn{F_{1,\nu}} with \eqn{\nu} as
+for the interval. Linearised, D is the set's scores less a share f of
+the scores of all features, f the set's share of their curvature, over
+the set's curvature; its variance takes the J of the set's interval,
+the scores of the other features at the shift of all, and the
+correlated noise between the two. Correlation between features
 makes tests against random sets liberal, often by an order of magnitude
 (Gatti et al. 2010; Wu and Smyth 2012), and for shifts its sign depends
 on the features' phases: a sample-level deviation moves the estimated
@@ -135,34 +138,19 @@ is taken as \eqn{\rho_{ij} V_i^{1/2} V_j^{1/2}}, with \eqn{\rho_{ij}} the
 correlation of their residuals (\code{logNorm} after the design and the
 group x time cell means, so the basis's lack of fit, which features of
 similar phase share, is not counted as noise; CAMERA likewise removes
-the full treatment model), and carried to the posterior vectors by their derivatives
-(exact for the profile, by the envelope theorem: \eqn{\partial
-Q(\delta)/\partial c = 2 V^{-1} e(\delta)}). The set statistic
-\eqn{d' V_0^{-1} d}, with d the deviation of the set's mean vector from
-that of all features, is referred to a chi-squared on 2 degrees of
-freedom, and J of the set's interval adds the same correlation term,
-carried to the features' scores. Only the noise correlation
-is removed: features that share a true shift because they are
-co-regulated are the signal. The residual correlations ignore the
-precision weights of counts, as in CAMERA.
+the full treatment model), and carried to the features' scores by their
+derivatives (exact for the profile, by the envelope theorem:
+\eqn{\partial Q(\delta)/\partial c = 2 V^{-1} e(\delta)}). Only the
+noise correlation is removed: features that share a true shift because
+they are co-regulated are the signal. The residual correlations ignore
+the precision weights of counts, as in CAMERA. The test does not use the
+distribution of the shifts, so it compares sets whatever the number of
+its support points; \code{postR} near 1 for every feature, common when the
+groups do not differ, reflects the prior, not the data. \code{stat} and \code{p}
+are \code{NA} where the variance of D is below a thousandth of what the
+model gives, \eqn{(1 - f)/H}: that is no noise, only rounding and the
+error of the parabolic step (group B a copy of group A, say).
 
-The test of a set is on 2 degrees of freedom when the estimated
-distribution of the shifts has three or more support points (grid
-points with at least one feature's share, \eqn{1/n}, of the weight).
-Every posterior vector is a weighted mean of the unit vectors of the
-support, so with two points all of them lie on the chord between the
-two, and the test is along the chord on 1 degree of freedom: the
-deviation and its null covariance lie in that line, the condition for a
-Wald test with a generalised inverse (Moore 1977). With one point, which
-is common when the groups do not differ, every feature has the same
-posterior vector, so the test cannot compare sets: their \code{inflation},
-\code{stat}, \code{p} and \code{q} are \code{NA} and a warning says so (\code{delta}, \code{lower}
-and \code{upper} come from the profiles as always). \code{postR} near 1 for
-every feature then reflects
-the prior, not the data. Should the null covariance of a set be
-singular with three or more points, the test uses a generalised inverse
-on its eigenvalues above \code{sqrt(.Machine$double.eps)} times the largest,
-on as many degrees of freedom as it keeps.
 The approximation is that of \code{\link[=curveUncertainty]{curveUncertainty()}}: the fitted
 coefficients are taken as normal with covariance \code{vcov}, which weak
 curves of low counts satisfy poorly.
@@ -191,10 +179,6 @@ expression patterns. Genome Res 13:965-979. \doi{10.1101/gr.1144503}
 Gatti DM, Barry WT, Nobel AB, Rusyn I, Wright FA (2010). Heading down
 the wrong pathway: on the influence of correlation within gene sets.
 BMC Genomics 11:574. \doi{10.1186/1471-2164-11-574}
-
-Moore DS (1977). Generalized inverses, Wald's method, and the
-construction of chi-squared tests of fit. J Am Stat Assoc 72:131-137.
-\doi{10.1080/01621459.1977.10479921}
 
 Chandler RE, Bate S (2007). Inference for clustered data using the
 independence loglikelihood. Biometrika 94:167-183.

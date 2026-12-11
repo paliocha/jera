@@ -10,22 +10,22 @@
   correlated noise between the features (Chandler and Bate 2007), and
   never narrower than the likelihood interval. The former values, from
   the mean of the features' posterior vectors, were pulled towards the
-  shift of all features, and their intervals did not
-  cover a set's true shift. The set test (`R`, `inflation`, `stat`, `df`,
-  `p`, `q`) is unchanged, and with one support point the sets keep their
-  shift and interval (#130).
+  shift of all features, and their intervals did not cover a set's true
+  shift. The set test compares the set's shift with that of all
+  features, the minimum of their composite profile: `stat` is the
+  squared difference over its variance, which allows for correlated
+  noise as the interval does, and `p` is from F on 1 and `df` degrees of
+  freedom, `df` the effective number of the set's features less one.
+  The former test, of the set's mean posterior vector, gave p < 0.05 for
+  0.146 of the sets on null splits of `melica` (0.115 now). The test
+  does not use the distribution of the shifts, so it compares sets
+  whatever its number of support points (#130).
 
-* `curveShift(sets = )` no longer stops, nor returns set p-values made of
-  rounding error, when the estimated distribution of the shifts has one
-  or two support points, as it often has when the groups do not differ.
-  With two points the posterior vectors lie on a line, and the set test
-  is along it on 1 degree of freedom; with one point the test cannot
-  compare the sets, and `inflation`, `stat`, `p` and `q` are `NA`, with a
-  warning. The new column `df` of `metadata()$sets` gives the
-  degrees of freedom of the set test (2, 1 or 0). With three or more
-  support points the results are unchanged. `curveShift()` also leaves
-  out features whose coefficient covariance is not positive definite,
-  which stopped the whole call (#129).
+* `curveShift(sets = )` no longer stops when the estimated distribution
+  of the shifts has one or two support points, as it often has when the
+  groups do not differ. `curveShift()` also leaves out features whose
+  coefficient covariance is not positive definite, which stopped the
+  whole call (#129).
 
 * `curveValues()` returns the fitted curves of every group at times of
   the user's choice, one row per feature and time, with pointwise
