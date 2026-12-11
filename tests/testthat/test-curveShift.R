@@ -330,6 +330,10 @@ test_that("a set's profile has the seam's gap and every low point", {
     pr <- prof(Q, grid, P)
     expect_equal(pr[1], 0)
     expect_true(pr[2] < 0 && pr[3] >= 6 && pr[3] - pr[2] < 24)
+    ## identical profiles have scores 0 at the minimum: the likelihood
+    ## interval, where CL = 20 u^2 rises by the chi-square quantile
+    h <- sqrt(stats::qchisq(0.95, 1) / 20)
+    expect_equal(prof(rbind(10 * grid^2, 10 * grid^2), grid, P), c(0, -h, h))
 })
 
 test_that("a set's shift and interval come from its features' profiles", {

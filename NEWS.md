@@ -7,9 +7,10 @@
   shift of the set weighted by the features' precision. `lower` and
   `upper` are the arc where that composite profile stays within an
   adjusted F critical value of its minimum, the adjustment allowing for
-  correlated noise between the features (Chandler and Bate 2007). The
-  former values, from the mean of the features' posterior vectors, were
-  pulled towards the shift of all features, and their intervals did not
+  correlated noise between the features (Chandler and Bate 2007), and
+  never narrower than the likelihood interval. The former values, from
+  the mean of the features' posterior vectors, were pulled towards the
+  shift of all features, and their intervals did not
   cover a set's true shift. The set test (`R`, `inflation`, `stat`, `df`,
   `p`, `q`) is unchanged, and with one support point the sets keep their
   shift and interval (#130).

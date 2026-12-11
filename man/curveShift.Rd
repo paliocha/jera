@@ -107,7 +107,10 @@ curvature; MacKinnon and White 1985) plus the correlated noise below,
 and \eqn{\nu} is the effective number of features less one,
 \eqn{(\sum w)^2 / \sum w^2 - 1} with w their curvatures
 (Satterthwaite 1946). Neither uses the distribution of the shifts, so a
-set's shift is not pulled towards the global one. The interval is the
+set's shift is not pulled towards the global one. The interval is never
+narrower than the likelihood interval, where the composite profile stays
+within the \eqn{\chi^2_1} quantile of its minimum, as the scores say
+little when one feature carries most of the curvature. It is the
 whole period when the composite profile is flat. Noise that differs
 between the groups and that the fit does not model (individual
 variation in one group only, say) biases the set's shift by a little

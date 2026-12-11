@@ -44,7 +44,10 @@
 #' and \eqn{\nu} is the effective number of features less one,
 #' \eqn{(\sum w)^2 / \sum w^2 - 1} with w their curvatures
 #' (Satterthwaite 1946). Neither uses the distribution of the shifts, so a
-#' set's shift is not pulled towards the global one. The interval is the
+#' set's shift is not pulled towards the global one. The interval is never
+#' narrower than the likelihood interval, where the composite profile stays
+#' within the \eqn{\chi^2_1} quantile of its minimum, as the scores say
+#' little when one feature carries most of the curvature. It is the
 #' whole period when the composite profile is flat. Noise that differs
 #' between the groups and that the fit does not model (individual
 #' variation in one group only, say) biases the set's shift by a little
@@ -480,9 +483,10 @@ curveShift <- function(
 ## curvature (HC2; MacKinnon and White 1985), plus the correlated noise of
 ## the residuals E carried by a_i = V_i^(1/2) dQ_i'/dc, as in the set test
 ## (the scores alone if J is not positive). nu = (sum w)^2 / sum w^2 - 1,
-## w the features' curvatures (Satterthwaite 1946). The arc takes in every
-## grid point below the threshold, as for features; the whole period when
-## CL is flat or the arc covers it. Returns delta, lower and upper.
+## w the features' curvatures (Satterthwaite 1946). The threshold is at
+## least the chi-square quantile, the likelihood interval. The arc takes in
+## every grid point below the threshold, as for features; the whole period
+## when CL is flat or the arc covers it. Returns delta, lower and upper.
 .setProfile <- function(Q, items, Rm, E, grid, P, center, level) {
     G <- length(grid)
     CL <- colSums(Q)
@@ -510,8 +514,10 @@ curveShift <- function(
     J <- Jw + (sum(crossprod(E, a)^2) - sum(a^2)) / 4
     if (!(J > 0)) J <- Jw
     nu <- max(sum(w)^2 / sum(w^2) - 1, 1)
-    ## J / H times the quantile, H = sum(d2) / 2 = pc$c
-    t0 <- J / pc$c * stats::qf(level, 1, nu)
+    ## J / H times the quantile, H = sum(d2) / 2 = pc$c; at least the
+    ## likelihood interval, as the scores say little when one feature
+    ## carries most of the curvature (review of #141)
+    t0 <- max(J / pc$c * stats::qf(level, 1, nu), stats::qchisq(level, 1))
     CLmin <- CL[g] + pc$b * x + pc$c * x^2
     ends <- vapply(c(1L, -1L), \(dir) {
         .profileCrossing(CL, grid, P, g, x, CLmin, t0, sqrt(t0 / pc$c), dir)
