@@ -120,12 +120,13 @@ per feature, which adds up in large sets.
 A rotation does not see a feature's own phase or sign, so lagged and
 anti-phased members of a process count towards the same shift (the
 point of Laegreid et al. 2003 about processes). A set is compared with
-all features by its shift (a competitive test): D, the set's shift less
-the shift of all features (the minimum of their composite profile),
-over its standard error, referred to \eqn{F_{1,\nu}} with \eqn{\nu} as
-for the interval. Linearised, D is the set's scores less a share f of
-the scores of all features, f the set's share of their curvature, over
-the set's curvature; its variance takes the J of the set's interval,
+all features by its shift (a competitive test): D is the set's shift
+less the shift of all features (the minimum of their composite
+profile), and \eqn{D^2} over its variance is referred to
+\eqn{F_{1,\nu}} with \eqn{\nu} as for the interval. Linearised, D is
+the set's scores less a share f of the scores of all features, f the
+set's share of their curvature, over the set's curvature; its variance
+takes the J of the set's interval,
 the scores of the other features at the shift of all, and the
 correlated noise between the two. Correlation between features
 makes tests against random sets liberal, often by an order of magnitude
