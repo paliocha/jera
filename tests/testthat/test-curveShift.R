@@ -120,6 +120,45 @@ test_that("curveShift summarises sets and refuses non-Fourier bases", {
     expect_true(all(st$lower <= st$delta & st$delta <= st$upper))
     expect_true(all(st$inflation > 0))
     expect_true(all(abs(sh$postDelta) <= 12, na.rm = TRUE))
+    ## the values of main 63d8926: a fit whose distribution of the shifts
+    ## has seven support points keeps its results (#129); the snapshot
+    ## harness checks that they are identical
+    x <- as.data.frame(sh)
+    expect_equal(colSums(x), c(
+        delta = -49.25, deltaLower = -135.25, deltaUpper = 37.75,
+        pShift = 16.0289223334044, qShift = 23.5508804695988,
+        scale = 47.8327393563663, deltaScale = -49.25,
+        pShiftScale = 18.87484908407, qShiftScale = 31.0677575224857,
+        postDelta = -56.1284053650114, postR = 39.4345966822216
+    ), tolerance = 1e-8)
+    expect_equal(unlist(x[c(1, 25), c("pShift", "scale", "pShiftScale", "postDelta", "postR")]), c(
+        pShift1 = 0.000261133020953347, pShift2 = 0.445206737399178,
+        scale1 = 1.70118218825129, scale2 = 1.09569642361109,
+        pShiftScale1 = 0.158049300285831, pShiftScale2 = 0.300843819215456,
+        postDelta1 = -5.43657432430712, postDelta2 = -0.129892572291379,
+        postR1 = 0.999261334318777, postR2 = 0.995007536684974
+    ), tolerance = 1e-8)
+    md <- S4Vectors::metadata(sh)
+    w <- md$prior$weight
+    expect_identical(which(w > 1e-6), c(10L, 27L, 28L, 34L, 35L, 39L, 47L, 48L, 50L, 51L, 67L))
+    expect_equal(w[w > 1e-6], c(
+        0.0320548876148247, 0.109721480707683, 0.0333690381603139,
+        0.0678300077899014, 0.0229435066470923, 0.0177836995442924,
+        0.248866282166244, 3.48912115112162e-06, 0.426007819871708,
+        0.0131315011511465, 0.0282869436438494
+    ), tolerance = 1e-8)
+    expect_equal(md$global, c(delta = -1.08928391821334, R = 0.787420435594224), tolerance = 1e-8)
+    expect_equal(as.list(st[, c("delta", "lower", "upper", "R", "inflation", "stat", "p", "q")]), list(
+        delta = c(-0.587870755467684, -1.64358269694429),
+        lower = c(-1.59817968659002, -2.73728670444215),
+        upper = c(0.422438175654656, -0.549878689446431),
+        R = c(0.790617801916054, 0.790095666670877),
+        inflation = c(1.00213545034122, 0.992452598436122),
+        stat = c(1.45020557803808, 1.50300633734286),
+        p = c(0.484274788266521, 0.471657039530116),
+        q = c(0.484274788266521, 0.484274788266521)
+    ), tolerance = 1e-8)
+    expect_identical(st$df, c(2, 2))
     rb <- compareCurves(simulateCurves(30), method = "test", basis = timeBasis("bspline", df = 4))
     expect_error(curveShift(rb), "Fourier basis of one period")
 })
@@ -151,4 +190,77 @@ test_that("the set variance adds correlated noise with the sign of the phases", 
 test_that("circular values are reported within half a period of the centre", {
     expect_equal(.wrapPeriod(c(-13, -12, 0, 11.5, 12, 25), 0, 24), c(11, -12, 0, 11.5, -12, 1))
     expect_equal(.wrapPeriod(c(-13, 5.9, 6, 11), -6, 24), c(-13, 5.9, -18, -13))
+})
+
+test_that("sets are compared when the shifts have one or two support points", {
+    ## no shift at all (#129): with step 1 and center 0.5 the grid has no
+    ## point at 0, the distribution of the shifts sits on -0.5 and 0.5 and
+    ## the posterior vectors lie on the chord between them
+    res <- noShiftFit()
+    sh <- curveShift(res, step = 1, center = 0.5, sets = noShiftHalves(res))
+    st <- S4Vectors::metadata(sh)$sets
+    expect_identical(st$df, c(1, 1))
+    expect_true(all(st$p > 0.05 & st$p <= 1))
+    expect_true(all(st$inflation > 0))
+    ## group B a copy of group A: one support point, on a grid without 0
+    ## and on the default grid; the sets cannot be compared
+    res <- noShiftFit(copy = TRUE)
+    for (g in list(c(1, 0.25), c(0.25, 0))) {
+        w <- capture_warnings(
+            sh <- curveShift(res, step = g[1], center = g[2], sets = noShiftHalves(res))
+        )
+        expect_length(w, 1L)
+        expect_match(w, sprintf("one support point (%s)", g[2]), fixed = TRUE)
+        st <- S4Vectors::metadata(sh)$sets
+        expect_identical(st$df, c(0, 0))
+        expect_equal(st$delta, rep(g[2], 2))
+        expect_equal(st$size, c(150, 149))
+        expect_true(all(is.na(as.matrix(st[, c("lower", "upper", "inflation", "stat", "p", "q")]))))
+    }
+})
+
+test_that("the set test follows the support of the distribution of the shifts", {
+    set.seed(4)
+    n <- 40
+    ## orthonormal residuals within the set 1:10, so that no noise is
+    ## correlated there and V0 is the covariance over all features / 10
+    E <- diag(12)[rep_len(1:12, n), ]
+    a2 <- 2 * pi * c(-0.5, 0.5) / 24
+    u <- rbind(cos(a2), sin(a2))
+    e <- (u[, 1] - u[, 2]) / sqrt(sum((u[, 1] - u[, 2])^2))
+    ## two support points: posterior vectors and derivatives on the chord
+    p <- runif(n)
+    v <- t(u %*% rbind(p, 1 - p))
+    A <- aperm(outer(matrix(rnorm(n * 4, 0, 0.1), n), e), c(1, 3, 2))
+    s2 <- .shiftSets(list(s = 1:10), as.character(1:n), 1:n, v, A, E, 24, 0, 5, 0.95, support = a2)
+    d <- colMeans(v[1:10, ]) - colMeans(v)
+    expect_identical(s2$df, 1)
+    expect_equal(s2$inflation, 1)
+    expect_equal(s2$stat, sum(e * d)^2 / (drop(crossprod(e, cov(v) %*% e)) / 10))
+    expect_equal(s2$p, pchisq(s2$stat, 1, lower.tail = FALSE))
+    ## the chord test, and NA where the null variance along it is not positive
+    expect_equal(.setTest(c(0.3, 0.1), diag(2), diag(2) / 2, a2), c(2, sum(e * c(0.3, 0.1))^2, 1))
+    expect_equal(.setTest(c(0.3, 0.1), -diag(2), diag(2), a2), c(NA, NA, 1))
+    ## a singular V0 on the path for three or more points: the generalised
+    ## inverse on its rank
+    expect_equal(.setTest(c(0.2, 0.1), diag(c(0.3, 0)), diag(c(0.3, 0))), c(1, 0.04 / 0.3, 1))
+    expect_equal(.setTest(c(0.2, 0.1), diag(c(0.3, 0.2)), diag(c(0.3, 0.2))), c(1, 0.04 / 0.3 + 0.01 / 0.2, 2))
+    ## one support point (EM leftovers aside), or posterior vectors that are
+    ## all equal: the sets cannot be compared
+    v1 <- matrix(rep(u[, 2], each = n), n) + rnorm(2 * n, 0, 1e-12)
+    expect_warning(
+        s1 <- .shiftSets(list(s = 1:10), as.character(1:n), 1:n, v1, A, E, 24, 0, 5, 0.95, support = a2[2]),
+        "one support point (0.5)",
+        fixed = TRUE
+    )
+    expect_identical(s1$df, 0)
+    expect_equal(s1$delta, 0.5)
+    expect_true(all(is.na(unlist(s1[, c("lower", "upper", "inflation", "stat", "p", "q")]))))
+    v1 <- matrix(rep(u[, 2], each = n), n)
+    expect_warning(
+        s1 <- .shiftSets(list(s = 1:10), as.character(1:n), 1:n, v1, A, E, 24, 0, 5, 0.95, support = a2),
+        "all features are equal (shift 0.5)",
+        fixed = TRUE
+    )
+    expect_identical(s1$df, 0)
 })

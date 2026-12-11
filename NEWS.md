@@ -2,6 +2,16 @@
 
 * Initial Bioconductor submission.
 
+* `curveShift(sets = )` no longer stops, nor returns set p-values made of
+  rounding error, when the estimated distribution of the shifts has one
+  or two support points, as it often has when the groups do not differ.
+  With two points the posterior vectors lie on a line, and the set test
+  is along it on 1 degree of freedom; with one point the sets cannot be
+  compared, and `lower`, `upper`, `inflation`, `stat`, `p` and `q` are
+  `NA`, with a warning. The new column `df` of `metadata()$sets` gives the
+  degrees of freedom of the set test (2, 1 or 0). With three or more
+  support points the results are unchanged (#129).
+
 * `curveValues()` returns the fitted curves of every group at times of
   the user's choice, one row per feature and time, with pointwise
   standard errors, and the differences between the groups: by default

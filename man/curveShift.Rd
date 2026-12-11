@@ -57,7 +57,8 @@ circular mean shift of all features and its resultant length, and,
 with \code{sets}, \code{sets}: a \code{DataFrame} with \code{size}, \code{delta}, \code{lower},
 \code{upper} (interval of the set's shift), \code{R} (resultant length of the
 mean posterior vector), \code{inflation} (the null variance with the
-noise correlation over that without), \code{stat}, \code{p} and \code{q}.
+noise correlation over that without), \code{stat}, \code{df} (its degrees
+of freedom: 2, 1 with two support points, 0 with one), \code{p} and \code{q}.
 }
 \description{
 For each feature, tests whether the curve of group B is the curve of
@@ -120,6 +121,23 @@ covariance plus the same correlation term. Only the noise correlation
 is removed: features that share a true shift because they are
 co-regulated are the signal. The residual correlations ignore the
 precision weights of counts, as in CAMERA.
+
+The test of a set is on 2 degrees of freedom when the estimated
+distribution of the shifts has three or more support points (grid
+points with at least one feature's share, \eqn{1/n}, of the weight).
+Every posterior vector is a weighted mean of the unit vectors of the
+support, so with two points all of them lie on the chord between the
+two, and the test is along the chord on 1 degree of freedom: the
+deviation and its null covariance lie in that line, the condition for a
+Wald test with a generalised inverse (Moore 1977). With one point, which
+is common when the groups do not differ, every feature has the same
+posterior vector, so sets cannot be compared: their \code{lower}, \code{upper},
+\code{inflation}, \code{stat}, \code{p} and \code{q} are \code{NA}, \code{delta} is the support point,
+and a warning says so. \code{postR} near 1 for every feature then reflects
+the prior, not the data. Should the null covariance of a set be
+singular with three or more points, the test uses a generalised inverse
+on its eigenvalues above \code{sqrt(.Machine$double.eps)} times the largest,
+on as many degrees of freedom as it keeps.
 The approximation is that of \code{\link[=curveUncertainty]{curveUncertainty()}}: the fitted
 coefficients are taken as normal with covariance \code{vcov}, which weak
 curves of low counts satisfy poorly.
@@ -148,6 +166,10 @@ expression patterns. Genome Res 13:965-979. \doi{10.1101/gr.1144503}
 Gatti DM, Barry WT, Nobel AB, Rusyn I, Wright FA (2010). Heading down
 the wrong pathway: on the influence of correlation within gene sets.
 BMC Genomics 11:574. \doi{10.1186/1471-2164-11-574}
+
+Moore DS (1977). Generalized inverses, Wald's method, and the
+construction of chi-squared tests of fit. J Am Stat Assoc 72:131-137.
+\doi{10.1080/01621459.1977.10479921}
 
 Wu D, Smyth GK (2012). Camera: a competitive gene set test accounting
 for inter-gene correlation. Nucleic Acids Res 40:e133.

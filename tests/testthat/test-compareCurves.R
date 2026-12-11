@@ -1874,3 +1874,12 @@ test_that("the interval of levelDiff agrees with pLevel, a third group aside", {
     u <- curveUncertainty(res, features = 1, nsim = 20)
     expect_true(is.finite(u$levelDiffSE))
 })
+
+test_that("mash calls nothing without differences, with individuals", {
+    ## #129: the same curves in both groups, three individuals per group;
+    ## then group B an exact copy of group A
+    for (copy in c(FALSE, TRUE)) {
+        res <- noShiftFit(copy)
+        expect_false(any(res$category %in% c("change", "gain", "loss")))
+    }
+})
