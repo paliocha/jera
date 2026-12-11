@@ -501,14 +501,20 @@ curveShift <- function(
         (if (one) support else atan2(mu[2], mu[1])) * P / (2 * pi), center, P
     )
     why <- if (one) {
-        "the estimated distribution of the shifts has one support point (%s)"
+        c(
+            "the estimated distribution of the shifts has one support point (",
+            format(x, digits = 4), ")"
+        )
     } else {
-        "the posterior vectors of all features are equal (shift %s)"
+        c(
+            "the posterior vectors of all features are equal (shift ",
+            format(x, digits = 4), ")"
+        )
     }
-    warning(sprintf(paste0(
-        why, ": every feature has the same posterior shift, so sets cannot ",
-        "be compared"
-    ), format(x, digits = 4)), call. = FALSE)
+    warning(why, ": every feature has the same posterior shift, so sets ",
+        "cannot be compared",
+        call. = FALSE
+    )
     x
 }
 
