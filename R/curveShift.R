@@ -30,15 +30,35 @@
 #' gives `postDelta`, its circular mean, and `postR`, its mean resultant
 #' length (1: certain, near 0: uninformative).
 #'
-#' `sets` (e.g. co-expression modules, GO terms) are summarised by the
-#' circular mean of their features' posterior vectors. A rotation does not
-#' see a feature's own phase or sign, so lagged and anti-phased members of
-#' a process count towards the same shift (the point of Laegreid et al.
-#' 2003 about processes). A set is compared with the shift of all
-#' features (a competitive test): the null variance of its mean posterior
-#' vector is that of a random set of the same size (the covariance of the
-#' posterior vectors over all features divided by the size) plus the
-#' covariance that correlated noise adds. Correlation between features
+#' `sets` (e.g. co-expression modules, GO terms) get a shift and an
+#' interval from their features' profiles: `delta` minimises the composite
+#' profile \eqn{\sum_i Q_i(\delta)} over the set, a common shift of the
+#' set in which each feature counts by its precision (flat features add
+#' nothing). The interval is the arc where the composite profile stays
+#' within \eqn{c F_{1,\nu}} of its minimum, with \eqn{c = J/H} for
+#' features that are not independent (Chandler and Bate 2007; Pace et al.
+#' 2011): H is half the curvature of the composite profile and J the
+#' variance of its slope, from the features' scores (each squared score
+#' divided by \eqn{1 - h_i}, \eqn{h_i} the feature's share of the
+#' curvature; MacKinnon and White 1985) plus the correlated noise below,
+#' and \eqn{\nu} is the effective number of features less one,
+#' \eqn{(\sum w)^2 / \sum w^2 - 1} with w their curvatures
+#' (Satterthwaite 1946). Neither uses the distribution of the shifts, so a
+#' set's shift is not pulled towards the global one. The interval is the
+#' whole period when the composite profile is flat. Noise that differs
+#' between the groups and that the fit does not model (individual
+#' variation in one group only, say) biases the set's shift by a little
+#' per feature, which adds up in large sets.
+#'
+#' A rotation does not see a feature's own phase or sign, so lagged and
+#' anti-phased members of a process count towards the same shift (the
+#' point of Laegreid et al. 2003 about processes). A set is compared with
+#' the shift of all features by the circular mean of its features'
+#' posterior vectors (a competitive test): the null variance of its mean
+#' posterior vector is that of a random set of the same size (the
+#' covariance of the posterior vectors over all features divided by the
+#' size) plus the covariance that correlated noise adds. Correlation
+#' between features
 #' makes tests against random sets liberal, often by an order of magnitude
 #' (Gatti et al. 2010; Wu and Smyth 2012), and for shifts its sign depends
 #' on the features' phases: a sample-level deviation moves the estimated
@@ -54,8 +74,8 @@
 #' Q(\delta)/\partial c = 2 V^{-1} e(\delta)}). The set statistic
 #' \eqn{d' V_0^{-1} d}, with d the deviation of the set's mean vector from
 #' that of all features, is referred to a chi-squared on 2 degrees of
-#' freedom, and the interval of the set's shift uses the within-set
-#' covariance plus the same correlation term. Only the noise correlation
+#' freedom, and J of the set's interval adds the same correlation term,
+#' carried to the features' scores. Only the noise correlation
 #' is removed: features that share a true shift because they are
 #' co-regulated are the signal. The residual correlations ignore the
 #' precision weights of counts, as in CAMERA.
@@ -69,9 +89,10 @@
 #' deviation and its null covariance lie in that line, the condition for a
 #' Wald test with a generalised inverse (Moore 1977). With one point, which
 #' is common when the groups do not differ, every feature has the same
-#' posterior vector, so sets cannot be compared: their `lower`, `upper`,
-#' `inflation`, `stat`, `p` and `q` are `NA`, `delta` is the support point,
-#' and a warning says so. `postR` near 1 for every feature then reflects
+#' posterior vector, so the test cannot compare sets: their `inflation`,
+#' `stat`, `p` and `q` are `NA` and a warning says so (`delta`, `lower`
+#' and `upper` come from the profiles as always). `postR` near 1 for
+#' every feature then reflects
 #' the prior, not the data. Should the null covariance of a set be
 #' singular with three or more points, the test uses a generalised inverse
 #' on its eigenvalues above `sqrt(.Machine$double.eps)` times the largest,
@@ -93,9 +114,8 @@
 #'     -13 h is not reported as +11 h (e.g. `center = -6` for advances).
 #' @param level Coverage of the profile intervals (F critical values on
 #'     the degrees of freedom of the fit, `metadata(res)$df`; chi-square
-#'     for fits without) and of the intervals of the `sets` (normal
-#'     quantiles: their variance is taken across the features of the set
-#'     and has no degrees of freedom in the result).
+#'     for fits without) and of the intervals of the `sets` (F critical
+#'     values on the effective number of the set's features less one).
 #' @param sets Optional named list of character vectors (row names of
 #'     `res`) or integer indices of rows.
 #' @param minSize Smallest number of analysed features in a set.
@@ -110,7 +130,9 @@
 #'     distribution of the shifts (`delta`, `weight`), `global`, the
 #'     circular mean shift of all features and its resultant length, and,
 #'     with `sets`, `sets`: a `DataFrame` with `size`, `delta`, `lower`,
-#'     `upper` (interval of the set's shift), `R` (resultant length of the
+#'     `upper` (the set's shift from its features' profiles and its
+#'     interval, an arc that may be the whole period), `R` (resultant
+#'     length of the
 #'     mean posterior vector), `inflation` (the null variance with the
 #'     noise correlation over that without), `stat`, `df` (its degrees
 #'     of freedom: 2, 1 with two support points, 0 with one), `p` and `q`.
@@ -135,6 +157,20 @@
 #' Moore DS (1977). Generalized inverses, Wald's method, and the
 #' construction of chi-squared tests of fit. J Am Stat Assoc 72:131-137.
 #' \doi{10.1080/01621459.1977.10479921}
+#'
+#' Chandler RE, Bate S (2007). Inference for clustered data using the
+#' independence loglikelihood. Biometrika 94:167-183.
+#' \doi{10.1093/biomet/asm015}
+#'
+#' MacKinnon JG, White H (1985). Some heteroskedasticity-consistent
+#' covariance matrix estimators with improved finite sample properties.
+#' J Econom 29:305-325. \doi{10.1016/0304-4076(85)90158-7}
+#'
+#' Pace L, Salvan A, Sartori N (2011). Adjusting composite likelihood ratio
+#' statistics. Stat Sin 21:129-148.
+#'
+#' Satterthwaite FE (1946). An approximate distribution of estimates of
+#' variance components. Biometrics Bull 2:110-114. \doi{10.2307/3002019}
 #'
 #' Wu D, Smyth GK (2012). Camera: a competitive gene set test accounting
 #' for inter-gene correlation. Nucleic Acids Res 40:e133.
@@ -250,8 +286,14 @@ curveShift <- function(
             E <- .shiftResiduals(md, res, use)
             ## the support: grid points with at least one feature's share
             sup <- ang[w >= 1 / length(use)]
+            ## a set's shift and interval from its features' profiles
+            prof <- \(i) .setProfile(
+                Q[i, , drop = FALSE], items[i], Rm,
+                E[i, , drop = FALSE], grid, P, center, level
+            )
             S4Vectors::metadata(out)$sets <- .shiftSets(
                 sets, rownames(res)[use], use, cbind(cx, sx), A, E, P, center, minSize, level,
+                prof,
                 support = sup
             )
         }
@@ -429,8 +471,113 @@ curveShift <- function(
 ## Circular values x reported within half a period P of center
 .wrapPeriod <- function(x, center, P) (x - center + P / 2) %% P - P / 2 + center
 
-## Set summaries of the posterior vectors v (features x 2): mean vector,
-## its angle with a delta-method interval, and a competitive test against
+## A set's shift from its features' profiles Q (features x grid, #130):
+## the minimum of the composite profile CL = sum_i Q_i, refined by one
+## parabolic step, and the arc where CL stays within c F(level; 1, nu) of
+## it, c = J / H (Chandler and Bate 2007; Pace et al. 2011). H = CL'' / 2;
+## J = Var(CL') / 4 from the features' scores Q_i' at the estimate, each
+## squared score divided by 1 - h_i, h_i the feature's share of the
+## curvature (HC2; MacKinnon and White 1985), plus the correlated noise of
+## the residuals E carried by a_i = V_i^(1/2) dQ_i'/dc, as in the set test
+## (the scores alone if J is not positive). nu = (sum w)^2 / sum w^2 - 1,
+## w the features' curvatures (Satterthwaite 1946). The whole period when
+## CL is flat or the arc covers it. Returns delta, lower and upper.
+.setProfile <- function(Q, items, Rm, E, grid, P, center, level) {
+    G <- length(grid)
+    h <- grid[2] - grid[1]
+    CL <- colSums(Q)
+    g <- which.min(CL)
+    nb <- (g - 1L + c(-1L, 0L, 1L)) %% G + 1L
+    f <- CL[nb]
+    den <- f[1] - 2 * f[2] + f[3]
+    whole <- center + c(-P / 2, P / 2)
+    if (!(den > 0)) {
+        return(c(.wrapPeriod(grid[g], center, P), whole))
+    }
+    x <- 0.5 * h * (f[1] - f[3]) / den
+    ## each feature's derivatives at the estimate, from its parabola
+    d2 <- (Q[, nb[1]] - 2 * Q[, nb[2]] + Q[, nb[3]]) / h^2
+    d1 <- (Q[, nb[3]] - Q[, nb[1]]) / (2 * h) + d2 * x
+    a <- t(vapply(items, \(it) {
+        s <- .shiftScoreCoef(it$cc, it$V, Rm[nb])
+        (s[, 3] - s[, 1]) / (2 * h) + (s[, 1] - 2 * s[, 2] + s[, 3]) / h^2 * x
+    }, numeric(length(items[[1]]$cc))))
+    w <- pmax(d2, 0)
+    Jw <- sum(d1^2 / (1 - pmin(w / sum(w), 0.99))) / 4
+    J <- Jw + (sum(crossprod(E, a)^2) - sum(a^2)) / 4
+    if (!(J > 0)) J <- Jw
+    nu <- max(sum(w)^2 / sum(w^2) - 1, 1)
+    ## J / H times the quantile, with H = sum(d2) / 2 = den / (2 h^2)
+    t0 <- 2 * J * h^2 / den * stats::qf(level, 1, nu)
+    CLmin <- f[2] + x * (f[3] - f[1]) / (2 * h) + x^2 * den / (2 * h^2)
+    ends <- vapply(c(1L, -1L), \(dir) {
+        .profileCrossing(CL, g, x, CLmin, t0, sqrt(t0 * 2 * h^2 / den), h, dir)
+    }, numeric(1))
+    th <- .wrapPeriod(grid[g] + x, center, P)
+    if (anyNA(ends) || sum(ends) >= P - 2 * h) {
+        return(c(th, whole))
+    }
+    c(th, th - ends[2], th + ends[1])
+}
+
+## Distance from a set's estimate (grid index g plus x) to where its
+## composite profile CL rises t0 above its minimum CLmin in direction dir:
+## in the first grid step on the parabola of the estimate (that distance is
+## `first`), beyond it on the parabola through the last three points (the
+## chord of a convex profile cuts the interval short). NA: never.
+.profileCrossing <- function(CL, g, x, CLmin, t0, first, h, dir) {
+    G <- length(CL)
+    thr <- CLmin + t0
+    t <- c(0, 0)
+    y <- c(CLmin, CLmin)
+    for (k in seq_len(G - 1L)) {
+        v <- CL[(g - 1L + dir * k) %% G + 1L]
+        d <- k * h - dir * x
+        if (v > thr) {
+            if (k == 1L) {
+                return(first)
+            }
+            r <- .parabolaCross(c(t, d), c(y, v), thr)
+            if (is.na(r)) r <- t[2] + (thr - y[2]) / (v - y[2]) * (d - t[2])
+            return(r)
+        }
+        t <- c(t[2], d)
+        y <- c(y[2], v)
+    }
+    NA_real_
+}
+
+## Where the parabola through the points (t, y) reaches thr between t[2]
+## and t[3]; NA if it does not
+.parabolaCross <- function(t, y, thr) {
+    f01 <- (y[2] - y[1]) / (t[2] - t[1])
+    f12 <- (y[3] - y[2]) / (t[3] - t[2])
+    c2 <- (f12 - f01) / (t[3] - t[1])
+    D <- t[3] - t[2]
+    B <- f12 - c2 * D
+    disc <- B^2 + 4 * c2 * (thr - y[2])
+    u <- NA_real_
+    if (disc >= 0 && B > 0) u <- 2 * (thr - y[2]) / (B + sqrt(disc))
+    if (is.finite(u) && u >= 0 && u <= D) t[2] + u else NA_real_
+}
+
+## V^(1/2) dQ(delta)/dc = 2 V^(-1/2) e(delta) of one feature at the shift
+## matrices Rm (2K x length(Rm)): the score's sensitivity to whitened noise
+.shiftScoreCoef <- function(cc, V, Rm) {
+    K <- length(cc) / 2
+    W <- solve(V)
+    ev <- eigen(V, symmetric = TRUE)
+    Vh <- ev$vectors %*% (sqrt(pmax(ev$values, 0)) * t(ev$vectors))
+    vapply(Rm, \(R) {
+        M <- rbind(diag(K), R)
+        a <- solve(crossprod(M, W %*% M), crossprod(M, W %*% cc))
+        drop(Vh %*% (2 * W %*% (cc - M %*% a)))
+    }, numeric(length(cc)))
+}
+
+## Set summaries: the set's shift and its interval from prof(i) (indices
+## into use; .setProfile() in curveShift()), and of the posterior vectors
+## v (features x 2) the resultant length and a competitive test against
 ## the mean of all features whose null variance adds the covariance of
 ## correlated noise, sum_{i != j} rho_ij A_i A_j' / m^2, computed as
 ## sum_k B_k B_k' - sum_i A_i A_i' with B_k = sum_i r_ik A_i. `support`
@@ -440,7 +587,7 @@ curveShift <- function(
 ## and with one point sets cannot be compared (Moore 1977). NULL, no point
 ## (weights spread thinly) or three or more points: the test on 2 df.
 .shiftSets <- function(sets, ids, use, v, A, E, P, center, minSize, level,
-    support = NULL) {
+    prof, support = NULL) {
     idx <- lapply(sets, \(s) {
         if (is.character(s)) unique(stats::na.omit(match(s, ids))) else unique(stats::na.omit(match(s, use)))
     })
@@ -451,7 +598,6 @@ curveShift <- function(
     mu <- colMeans(v)
     Vall <- stats::cov(v)
     K2 <- dim(A)[3]
-    z <- stats::qnorm(1 - (1 - level) / 2)
     same <- .sameShift(v, mu, support, P, center)
     st <- t(vapply(idx, \(i) {
         m <- length(i)
@@ -467,21 +613,13 @@ curveShift <- function(
         off <- (tot - dia) / m^2
         V0 <- Vall / m + off
         vb <- colMeans(v[i, , drop = FALSE])
-        Vs <- (if (m > 2) stats::cov(v[i, , drop = FALSE]) else Vall) / m + off
-        g <- c(-vb[2], vb[1]) / sum(vb^2)
-        se <- sqrt(max(drop(crossprod(g, Vs %*% g)), 0)) * P / (2 * pi)
-        th <- .wrapPeriod(atan2(vb[2], vb[1]) * P / (2 * pi), center, P)
-        c(
-            m, th, th - z * se, th + z * se, sqrt(sum(vb^2)),
-            .setTest(vb - mu, V0, Vall / m, support)
-        )
+        c(m, prof(i), sqrt(sum(vb^2)), .setTest(vb - mu, V0, Vall / m, support))
     }, numeric(8)))
     colnames(st) <- c("size", "delta", "lower", "upper", "R", "inflation", "stat", "df")
     st <- S4Vectors::DataFrame(st, row.names = names(idx))
     st$p <- stats::pchisq(st$stat, st$df, lower.tail = FALSE)
     if (!is.null(same)) {
-        st$delta <- same
-        for (j in c("lower", "upper", "inflation", "stat", "p")) st[[j]] <- NA_real_
+        for (j in c("inflation", "stat", "p")) st[[j]] <- NA_real_
         st$df <- 0
     }
     st$q <- stats::p.adjust(st$p, "BH")
@@ -490,7 +628,8 @@ curveShift <- function(
 
 ## The shift that all features share when their posterior vectors v cannot
 ## tell sets apart: the distribution of the shifts has one support point,
-## or the vectors are equal up to rounding. NULL otherwise; warns once.
+## or the vectors are equal up to rounding. NULL otherwise; warns once. The
+## test of the sets is then left out (their profiles still give a shift).
 .sameShift <- function(v, mu, support, P, center) {
     one <- length(support) == 1L
     dev <- abs(v - rep(mu, each = nrow(v)))
