@@ -59,6 +59,23 @@
 #' is removed: features that share a true shift because they are
 #' co-regulated are the signal. The residual correlations ignore the
 #' precision weights of counts, as in CAMERA.
+#'
+#' The test of a set is on 2 degrees of freedom when the estimated
+#' distribution of the shifts has three or more support points (grid
+#' points with at least one feature's share, \eqn{1/n}, of the weight).
+#' Every posterior vector is a weighted mean of the unit vectors of the
+#' support, so with two points all of them lie on the chord between the
+#' two, and the test is along the chord on 1 degree of freedom: the
+#' deviation and its null covariance lie in that line, the condition for a
+#' Wald test with a generalised inverse (Moore 1977). With one point, which
+#' is common when the groups do not differ, every feature has the same
+#' posterior vector, so sets cannot be compared: their `lower`, `upper`,
+#' `inflation`, `stat`, `p` and `q` are `NA`, `delta` is the support point,
+#' and a warning says so. `postR` near 1 for every feature then reflects
+#' the prior, not the data. Should the null covariance of a set be
+#' singular with three or more points, the test uses a generalised inverse
+#' on its eigenvalues above `sqrt(.Machine$double.eps)` times the largest,
+#' on as many degrees of freedom as it keeps.
 
 #' The approximation is that of [curveUncertainty()]: the fitted
 #' coefficients are taken as normal with covariance `vcov`, which weak
@@ -95,7 +112,8 @@
 #'     with `sets`, `sets`: a `DataFrame` with `size`, `delta`, `lower`,
 #'     `upper` (interval of the set's shift), `R` (resultant length of the
 #'     mean posterior vector), `inflation` (the null variance with the
-#'     noise correlation over that without), `stat`, `p` and `q`.
+#'     noise correlation over that without), `stat`, `df` (its degrees
+#'     of freedom: 2, 1 with two support points, 0 with one), `p` and `q`.
 #'
 #' @references
 #' Kiefer J, Wolfowitz J (1956). Consistency of the maximum likelihood
@@ -113,6 +131,10 @@
 #' Gatti DM, Barry WT, Nobel AB, Rusyn I, Wright FA (2010). Heading down
 #' the wrong pathway: on the influence of correlation within gene sets.
 #' BMC Genomics 11:574. \doi{10.1186/1471-2164-11-574}
+#'
+#' Moore DS (1977). Generalized inverses, Wald's method, and the
+#' construction of chi-squared tests of fit. J Am Stat Assoc 72:131-137.
+#' \doi{10.1080/01621459.1977.10479921}
 #'
 #' Wu D, Smyth GK (2012). Camera: a competitive gene set test accounting
 #' for inter-gene correlation. Nucleic Acids Res 40:e133.
@@ -144,7 +166,12 @@ curveShift <- function(
     j <- c(iA, iB)
     ok <- !is.na(.estimable(md$coef, md$vcov, iA)[, 1]) &
         !is.na(.estimable(md$coef, md$vcov, iB)[, 1])
-    ok <- ok & apply(md$vcov[, j, j, drop = FALSE], 1, \(v) all(is.finite(v)))
+    ## chol() and solve() of the profile stop on a covariance that is not
+    ## positive definite: such features are left out, as inestimable ones
+    pd <- \(v) {
+        all(is.finite(v)) && tryCatch(is.matrix(chol(v)), error = \(e) FALSE)
+    }
+    ok <- ok & apply(md$vcov[, j, j, drop = FALSE], 1, pd)
     use <- features[ok[features]]
     grid <- center + seq(-P / 2, P / 2 - step, by = step)
     Rm <- lapply(grid, \(t) .shiftMatrix(b, t))
@@ -221,8 +248,11 @@ curveShift <- function(
             )
             A <- aperm(simplify2array(A), c(3, 1, 2))
             E <- .shiftResiduals(md, res, use)
+            ## the support: grid points with at least one feature's share
+            sup <- ang[w >= 1 / length(use)]
             S4Vectors::metadata(out)$sets <- .shiftSets(
-                sets, rownames(res)[use], use, cbind(cx, sx), A, E, P, center, minSize, level
+                sets, rownames(res)[use], use, cbind(cx, sx), A, E, P, center, minSize, level,
+                support = sup
             )
         }
     }
@@ -403,8 +433,14 @@ curveShift <- function(
 ## its angle with a delta-method interval, and a competitive test against
 ## the mean of all features whose null variance adds the covariance of
 ## correlated noise, sum_{i != j} rho_ij A_i A_j' / m^2, computed as
-## sum_k B_k B_k' - sum_i A_i A_i' with B_k = sum_i r_ik A_i.
-.shiftSets <- function(sets, ids, use, v, A, E, P, center, minSize, level) {
+## sum_k B_k B_k' - sum_i A_i A_i' with B_k = sum_i r_ik A_i. `support`
+## holds the angles of the support of the distribution of the shifts: the
+## posterior vectors and their derivatives lie in the affine hull of its
+## unit vectors, so with two points the test is along their chord on 1 df,
+## and with one point sets cannot be compared (Moore 1977). NULL, no point
+## (weights spread thinly) or three or more points: the test on 2 df.
+.shiftSets <- function(sets, ids, use, v, A, E, P, center, minSize, level,
+    support = NULL) {
     idx <- lapply(sets, \(s) {
         if (is.character(s)) unique(stats::na.omit(match(s, ids))) else unique(stats::na.omit(match(s, use)))
     })
@@ -416,6 +452,7 @@ curveShift <- function(
     Vall <- stats::cov(v)
     K2 <- dim(A)[3]
     z <- stats::qnorm(1 - (1 - level) / 2)
+    same <- .sameShift(v, mu, support, P, center)
     st <- t(vapply(idx, \(i) {
         m <- length(i)
         Ai <- A[i, , , drop = FALSE]
@@ -430,19 +467,82 @@ curveShift <- function(
         off <- (tot - dia) / m^2
         V0 <- Vall / m + off
         vb <- colMeans(v[i, , drop = FALSE])
-        d <- vb - mu
-        stat <- drop(crossprod(d, solve(V0, d)))
         Vs <- (if (m > 2) stats::cov(v[i, , drop = FALSE]) else Vall) / m + off
         g <- c(-vb[2], vb[1]) / sum(vb^2)
         se <- sqrt(max(drop(crossprod(g, Vs %*% g)), 0)) * P / (2 * pi)
         th <- .wrapPeriod(atan2(vb[2], vb[1]) * P / (2 * pi), center, P)
         c(
             m, th, th - z * se, th + z * se, sqrt(sum(vb^2)),
-            sum(diag(V0)) / sum(diag(Vall / m)), stat, stats::pchisq(stat, 2, lower.tail = FALSE)
+            .setTest(vb - mu, V0, Vall / m, support)
         )
     }, numeric(8)))
-    colnames(st) <- c("size", "delta", "lower", "upper", "R", "inflation", "stat", "p")
+    colnames(st) <- c("size", "delta", "lower", "upper", "R", "inflation", "stat", "df")
     st <- S4Vectors::DataFrame(st, row.names = names(idx))
+    st$p <- stats::pchisq(st$stat, st$df, lower.tail = FALSE)
+    if (!is.null(same)) {
+        st$delta <- same
+        for (j in c("lower", "upper", "inflation", "stat", "p")) st[[j]] <- NA_real_
+        st$df <- 0
+    }
     st$q <- stats::p.adjust(st$p, "BH")
     st
+}
+
+## The shift that all features share when their posterior vectors v cannot
+## tell sets apart: the distribution of the shifts has one support point,
+## or the vectors are equal up to rounding. NULL otherwise; warns once.
+.sameShift <- function(v, mu, support, P, center) {
+    one <- length(support) == 1L
+    dev <- abs(v - rep(mu, each = nrow(v)))
+    if (!one && any(dev > sqrt(.Machine$double.eps))) {
+        return(NULL)
+    }
+    x <- .wrapPeriod(
+        (if (one) support else atan2(mu[2], mu[1])) * P / (2 * pi), center, P
+    )
+    why <- if (one) {
+        c(
+            "the estimated distribution of the shifts has one support point (",
+            format(x, digits = 4), ")"
+        )
+    } else {
+        c(
+            "the posterior vectors of all features are equal (shift ",
+            format(x, digits = 4), ")"
+        )
+    }
+    warning(why, ": every feature has the same posterior shift, so sets ",
+        "cannot be compared",
+        call. = FALSE
+    )
+    x
+}
+
+## The test of a set's deviation d from the mean of all features, with
+## null covariance V0 (Vm: without the correlated noise): with two support
+## points (angles) along their chord e on 1 df, since the posterior vectors
+## lie on it; else on 2 df, by a generalised inverse on the eigenvalues
+## above sqrt(eps) times the largest where V0 is singular (df: their
+## number). Returns the inflation of the null variance, the statistic and
+## its df.
+.setTest <- function(d, V0, Vm, support = NULL) {
+    if (length(support) == 2L) {
+        e <- c(diff(cos(support)), diff(sin(support)))
+        e <- e / sqrt(sum(e^2))
+        s0 <- drop(crossprod(e, V0 %*% e))
+        if (s0 <= 0) {
+            return(c(NA_real_, NA_real_, 1))
+        }
+        return(c(s0 / drop(crossprod(e, Vm %*% e)), sum(e * d)^2 / s0, 1))
+    }
+    stat <- tryCatch(drop(crossprod(d, solve(V0, d))), error = \(err) NULL)
+    df <- 2
+    if (is.null(stat)) {
+        ev <- eigen(V0, symmetric = TRUE)
+        k <- ev$values > sqrt(.Machine$double.eps) * ev$values[1]
+        df <- sum(k)
+        zk <- crossprod(ev$vectors[, k, drop = FALSE], d)
+        stat <- if (df) sum(zk^2 / ev$values[k]) else NA_real_
+    }
+    c(sum(diag(V0)) / sum(diag(Vm)), stat, df)
 }

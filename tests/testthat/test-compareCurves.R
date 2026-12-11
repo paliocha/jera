@@ -1874,3 +1874,28 @@ test_that("the interval of levelDiff agrees with pLevel, a third group aside", {
     u <- curveUncertainty(res, features = 1, nsim = 20)
     expect_true(is.finite(u$levelDiffSE))
 })
+
+test_that("mash calls nothing without differences, with individuals", {
+    ## #129: the same curves in both groups, three individuals per group;
+    ## then group B an exact copy of group A
+    for (copy in c(FALSE, TRUE)) {
+        res <- noShiftFit(copy)
+        expect_false(any(res$category %in% c("change", "gain", "loss")))
+    }
+})
+
+test_that("the rotation of the mash prior skips a feature without information", {
+    ## the covariance of feature 1 is invertible but indefinite, with
+    ## X' V^-1 X = 0 exactly for the shared curve (the values are exact in
+    ## binary); feature 2 is regular
+    Vi <- kronecker(matrix(c(4, -2, -2, 0), 2), diag(2))
+    V <- array(c(solve(Vi), diag(4) / 10), c(4, 4, 2))
+    D <- rbind(-diag(2), diag(2))
+    Z <- rbind(c(1, 0.5, 0.2, 0.1), c(0.3, 0.4, 1, -0.2))
+    Zd <- Z %*% D
+    Vd <- array(apply(V, 3, \(v) crossprod(D, v %*% D)), c(2, 2, 2))
+    r <- .mcRotate(Z, V, Zd, Vd, D, 1L)
+    expect_true(is.na(r$Wm[1]))
+    expect_identical(r$Zr[1, ], Zd[1, ])
+    expect_true(is.finite(r$Wm[2]))
+})

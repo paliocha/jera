@@ -124,6 +124,56 @@ test_that("curveShift summarises sets and refuses non-Fourier bases", {
     expect_error(curveShift(rb), "Fourier basis of one period")
 })
 
+test_that("curveShift keeps the results of main where the shifts have three or more support points", {
+    ## #129: values of main 63d8926 for a fit whose distribution of the
+    ## shifts has seven support points; the snapshot harness checks that
+    ## they are identical. limma on log counts, so that the stored values
+    ## do not depend on the version of edgeR (cf. #60)
+    set.seed(2)
+    se <- simulateCurves(150)
+    SummarizedExperiment::assay(se, "logc") <- log2(SummarizedExperiment::assay(se) + 1)
+    res <- compareCurves(se, assay = "logc", engine = "limma", method = "test", basis = timeBasis("fourier", K = 2))
+    f <- which(res$category %in% c("unchanged", "change"))
+    sh <- curveShift(res, features = f, sets = list(a = f[1:20], b = f[21:40]))
+    x <- as.data.frame(sh)
+    expect_equal(colSums(x), c(
+        delta = -51, deltaLower = -118.5, deltaUpper = 27.75,
+        pShift = 15.0439190108756, qShift = 15.7146712296577,
+        scale = 43.9930305234958, deltaScale = -51,
+        pShiftScale = 18.0760253765567, qShiftScale = 21.5871539500117,
+        postDelta = -50.7880918895154, postR = 36.7099749185143
+    ), tolerance = 1e-8)
+    expect_equal(unlist(x[c(1, 25), c("pShift", "scale", "pShiftScale", "postDelta", "postR")]), c(
+        pShift1 = 0.000158692645149757, pShift2 = 0.990252375216877,
+        scale1 = 1.73170998417704, scale2 = 1.00575104469857,
+        pShiftScale1 = 0.0551918329134977, pShiftScale2 = 0.946498146197109,
+        postDelta1 = -5.34127799632647, postDelta2 = -0.179320645016347,
+        postR1 = 0.99946019340736, postR2 = 0.998816823699815
+    ), tolerance = 1e-8)
+    md <- S4Vectors::metadata(sh)
+    w <- md$prior$weight
+    expect_identical(which(w > 1e-6), c(9L, 10L, 27L, 28L, 35L, 47L, 48L, 49L, 50L, 51L, 65L, 66L))
+    expect_equal(w[w > 1e-6], c(
+        0.0144379839137655, 0.0218532419077968, 0.0435881181065881,
+        0.0964794520034735, 0.0900697874889245, 0.00293950954459449,
+        0.395728935344998, 1.71702022224285e-05, 0.226253196788084,
+        0.0797896572810878, 8.15229704947122e-05, 0.0287614244477537
+    ), tolerance = 1e-8)
+    expect_equal(md$global, c(delta = -0.995802208069373, R = 0.790842062558818), tolerance = 1e-8)
+    st <- md$sets
+    expect_equal(as.list(st[, c("delta", "lower", "upper", "R", "inflation", "stat", "p", "q")]), list(
+        delta = c(-0.967458613445652, -1.02156490528127),
+        lower = c(-2.19226506877148, -1.88819309502979),
+        upper = c(0.257347841880173, -0.154936715532753),
+        R = c(0.715481074262252, 0.874618273518816),
+        inflation = c(1.00992019378047, 1.00091596519983),
+        stat = c(1.64292602631749, 1.88520724065219),
+        p = c(0.439787768321758, 0.389612111639688),
+        q = c(0.439787768321758, 0.439787768321758)
+    ), tolerance = 1e-8)
+    expect_identical(st$df, c(2, 2))
+})
+
 test_that("the set variance adds correlated noise with the sign of the phases", {
     ## 20 features, posterior vectors v, derivatives A (2 x 4 each)
     set.seed(3)
@@ -151,4 +201,94 @@ test_that("the set variance adds correlated noise with the sign of the phases", 
 test_that("circular values are reported within half a period of the centre", {
     expect_equal(.wrapPeriod(c(-13, -12, 0, 11.5, 12, 25), 0, 24), c(11, -12, 0, 11.5, -12, 1))
     expect_equal(.wrapPeriod(c(-13, 5.9, 6, 11), -6, 24), c(-13, 5.9, -18, -13))
+})
+
+test_that("sets are compared when the shifts have one or two support points", {
+    ## no shift at all (#129): with step 1 and center 0.5 the grid has no
+    ## point at 0, the distribution of the shifts sits on -0.5 and 0.5 and
+    ## the posterior vectors lie on the chord between them
+    res <- noShiftFit()
+    sh <- curveShift(res, step = 1, center = 0.5, sets = noShiftHalves(res))
+    st <- S4Vectors::metadata(sh)$sets
+    expect_identical(st$df, c(1, 1))
+    expect_true(all(st$p > 0.05 & st$p <= 1))
+    expect_true(all(st$inflation > 0))
+    ## group B a copy of group A: one support point, on a grid without 0
+    ## and on the default grid; the sets cannot be compared
+    res <- noShiftFit(copy = TRUE)
+    for (g in list(c(1, 0.25), c(0.25, 0))) {
+        w <- capture_warnings(
+            sh <- curveShift(res, step = g[1], center = g[2], sets = noShiftHalves(res))
+        )
+        expect_length(w, 1L)
+        expect_match(w, sprintf("one support point (%s)", g[2]), fixed = TRUE)
+        st <- S4Vectors::metadata(sh)$sets
+        expect_identical(st$df, c(0, 0))
+        expect_equal(st$delta, rep(g[2], 2))
+        expect_equal(st$size, c(150, 149))
+        expect_true(all(is.na(as.matrix(st[, c("lower", "upper", "inflation", "stat", "p", "q")]))))
+    }
+})
+
+test_that("the set test follows the support of the distribution of the shifts", {
+    set.seed(4)
+    n <- 40
+    ## orthonormal residuals within the set 1:10, so that no noise is
+    ## correlated there and V0 is the covariance over all features / 10
+    E <- diag(12)[rep_len(1:12, n), ]
+    a2 <- 2 * pi * c(-0.5, 0.5) / 24
+    u <- rbind(cos(a2), sin(a2))
+    e <- (u[, 1] - u[, 2]) / sqrt(sum((u[, 1] - u[, 2])^2))
+    ## two support points: posterior vectors and derivatives on the chord
+    p <- runif(n)
+    v <- t(u %*% rbind(p, 1 - p))
+    A <- aperm(outer(matrix(rnorm(n * 4, 0, 0.1), n), e), c(1, 3, 2))
+    s2 <- .shiftSets(list(s = 1:10), as.character(1:n), 1:n, v, A, E, 24, 0, 5, 0.95, support = a2)
+    d <- colMeans(v[1:10, ]) - colMeans(v)
+    expect_identical(s2$df, 1)
+    expect_equal(s2$inflation, 1)
+    expect_equal(s2$stat, sum(e * d)^2 / (drop(crossprod(e, cov(v) %*% e)) / 10))
+    expect_equal(s2$p, pchisq(s2$stat, 1, lower.tail = FALSE))
+    ## the chord test, and NA where the null variance along it is not positive
+    expect_equal(.setTest(c(0.3, 0.1), diag(2), diag(2) / 2, a2), c(2, sum(e * c(0.3, 0.1))^2, 1))
+    expect_equal(.setTest(c(0.3, 0.1), -diag(2), diag(2), a2), c(NA, NA, 1))
+    ## a singular V0 on the path for three or more points: the generalised
+    ## inverse on its rank
+    expect_equal(.setTest(c(0.2, 0.1), diag(c(0.3, 0)), diag(c(0.3, 0))), c(1, 0.04 / 0.3, 1))
+    expect_equal(.setTest(c(0.2, 0.1), diag(c(0.3, 0.2)), diag(c(0.3, 0.2))), c(1, 0.04 / 0.3 + 0.01 / 0.2, 2))
+    ## one support point (EM leftovers aside), or posterior vectors that are
+    ## all equal: the sets cannot be compared
+    v1 <- matrix(rep(u[, 2], each = n), n) + rnorm(2 * n, 0, 1e-12)
+    expect_warning(
+        s1 <- .shiftSets(list(s = 1:10), as.character(1:n), 1:n, v1, A, E, 24, 0, 5, 0.95, support = a2[2]),
+        "one support point (0.5)",
+        fixed = TRUE
+    )
+    expect_identical(s1$df, 0)
+    expect_equal(s1$delta, 0.5)
+    expect_true(all(is.na(unlist(s1[, c("lower", "upper", "inflation", "stat", "p", "q")]))))
+    v1 <- matrix(rep(u[, 2], each = n), n)
+    expect_warning(
+        s1 <- .shiftSets(list(s = 1:10), as.character(1:n), 1:n, v1, A, E, 24, 0, 5, 0.95, support = a2),
+        "all features are equal (shift 0.5)",
+        fixed = TRUE
+    )
+    expect_identical(s1$df, 0)
+})
+
+test_that("curveShift leaves out a feature whose covariance is not positive definite", {
+    set.seed(5)
+    res <- compareCurves(simulateCurves(40), method = "test", basis = timeBasis("fourier", K = 2))
+    md <- S4Vectors::metadata(res)
+    ## feature 2: positive variances, a correlation of 2 between them
+    j <- c(md$gcols$basis[[1]][1], md$gcols$basis[[2]][1])
+    md$vcov[2, j[1], j[2]] <- md$vcov[2, j[2], j[1]] <- 2 * sqrt(prod(diag(md$vcov[2, j, j])))
+    bad <- res
+    S4Vectors::metadata(bad) <- md
+    sh <- curveShift(bad, features = 1:6, scale = FALSE)
+    expect_true(is.na(sh$delta[2]))
+    cols <- c("delta", "deltaLower", "deltaUpper", "pShift")
+    ## the other features keep their profile results (the prior changes)
+    good <- curveShift(res, features = 1:6, scale = FALSE)
+    expect_equal(as.data.frame(sh)[-2, cols], as.data.frame(good)[-2, cols])
 })
