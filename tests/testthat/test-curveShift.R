@@ -112,13 +112,15 @@ test_that("curveShift summarises sets and refuses non-Fourier bases", {
     set.seed(2)
     res <- compareCurves(simulateCurves(150), method = "test", basis = timeBasis("fourier", K = 2))
     f <- which(res$category %in% c("unchanged", "change"))
-    sets <- list(a = rownames(res)[f[1:20]], b = f[21:40], tiny = rownames(res)[f[1:3]])
+    sets <- list(a = rownames(res)[f[1:20]], b = f[21:40], tiny = rownames(res)[f[1:3]], every = f)
     sh <- curveShift(res, features = f, sets = sets)
     st <- S4Vectors::metadata(sh)$sets
-    expect_identical(rownames(st), c("a", "b"))
-    expect_true(all(st$p > 0 & st$p <= 1))
+    expect_identical(rownames(st), c("a", "b", "every"))
+    expect_true(all(st$p[1:2] > 0 & st$p[1:2] <= 1))
     expect_true(all(st$lower <= st$delta & st$delta <= st$upper))
-    expect_true(all(st$inflation > 0))
+    expect_true(all(st$inflation[1:2] > 0))
+    ## a set of every feature: D = 0 with no variance, no test
+    expect_true(all(is.na(unlist(st["every", c("inflation", "stat", "p")]))))
     expect_true(all(abs(sh$postDelta) <= 12, na.rm = TRUE))
     rb <- compareCurves(simulateCurves(30), method = "test", basis = timeBasis("bspline", df = 4))
     expect_error(curveShift(rb), "Fourier basis of one period")
@@ -212,6 +214,15 @@ test_that("the set variance adds correlated noise with the sign of the phases", 
     s2 <- test(anti, E1)
     expect_lt(s2$inflation, s1$inflation)
     expect_true(s2$inflation < s0$inflation + 0.5)
+})
+
+test_that("the set test holds where the other features curve down", {
+    ## f = 2: the other features' curvature at the shift of all is negative;
+    ## Var D = ((1 - f)^2 4 J + f^2 V_R) / (2 H)^2 = 6 / 16, D = 0.5
+    all <- list(J = 1, delta = 0, d1 = c(1, -1, 0.5, 0.5), d2 = c(2, 2, -1, -1), a = matrix(0, 4, 2))
+    s <- list(J = 1, Jw = 1, H = 2, nu = 3, delta = 0.5, a = matrix(0, 2, 2))
+    E <- matrix(0, 4, 3)
+    expect_equal(.setWald(s, all, 1:2, E, crossprod(E, all$a), 24), c(1, 0.25 / 0.375, 3))
 })
 
 test_that("circular values are reported within half a period of the centre", {

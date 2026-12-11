@@ -149,7 +149,8 @@ its support points; \code{postR} near 1 for every feature, common when the
 groups do not differ, reflects the prior, not the data. \code{stat} and \code{p}
 are \code{NA} where the variance of D is below a thousandth of what the
 model gives, \eqn{(1 - f)/H}: that is no noise, only rounding and the
-error of the parabolic step (group B a copy of group A, say).
+error of the parabolic step (group B a copy of group A, say), and for
+a set of all features.
 
 The approximation is that of \code{\link[=curveUncertainty]{curveUncertainty()}}: the fitted
 coefficients are taken as normal with covariance \code{vcov}, which weak

@@ -85,7 +85,8 @@
 #' groups do not differ, reflects the prior, not the data. `stat` and `p`
 #' are `NA` where the variance of D is below a thousandth of what the
 #' model gives, \eqn{(1 - f)/H}: that is no noise, only rounding and the
-#' error of the parabolic step (group B a copy of group A, say).
+#' error of the parabolic step (group B a copy of group A, say), and for
+#' a set of all features.
 #'
 #' The approximation is that of [curveUncertainty()]: the fitted
 #' coefficients are taken as normal with covariance `vcov`, which weak
@@ -615,8 +616,7 @@ curveShift <- function(
 ## scores' derivatives in whitened coefficients, E the residuals). F(1,
 ## nu_S). Returns the inflation of Var D by the correlated noise, the
 ## statistic and nu_S; NA where Var D is below a thousandth of the
-## model's (1 - f) / H_S (group B a copy of group A, or the set all
-## features).
+## model's (group B a copy of group A) or 0 (a set of all features).
 .setWald <- function(s, all, i, E, EaA, P) {
     if (is.null(s$J) || is.null(all$J)) {
         return(c(NA_real_, NA_real_, NA_real_))
@@ -632,9 +632,12 @@ curveShift <- function(
     vw <- ((1 - f)^2 * 4 * s$Jw + f^2 * VwR) / den
     v <- ((1 - f)^2 * 4 * s$J + f^2 * VR - 2 * f * (1 - f) * CSR) / den
     if (!(v > 0)) v <- vw
-    ## under the model v is (1 - f) / H_S; a thousandth of that is no noise,
-    ## only rounding and the error of the parabolic step (B a copy of A)
-    if (!(v * s$H / (1 - f) > 1e-3)) {
+    ## the model's variance of D, (1 - f) / H_S where the other features
+    ## curve up; a thousandth of it is no noise, only rounding and the error
+    ## of the parabolic step (B a copy of A); 0 for a set of all features
+    HR <- max(sum(all$d2[-i]) / 2, 0)
+    vm <- ((1 - f)^2 * s$H + f^2 * HR) / s$H^2
+    if (!isTRUE(v > 1e-3 * vm)) {
         return(c(NA_real_, NA_real_, s$nu))
     }
     D <- .wrapPeriod(s$delta - all$delta, 0, P)
