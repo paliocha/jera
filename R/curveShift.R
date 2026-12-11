@@ -541,11 +541,12 @@ curveShift <- function(
     low <- which(CL <= CLmin + t0)
     d <- .wrapPeriod(grid[low] - grid[g] - x, 0, P)
     ## from the outer grid point k of another component to the crossing
-    ## beyond it, walking from the point inside k
+    ## beyond it, walking from the point j inside k; k itself where it lies
+    ## on the threshold (CL[j] + (thr - CL[j]) can round below thr)
     beyond <- \(k, dir) {
         j <- (k - 1L - dir) %% G + 1L
-        r <- .profileCrossing(CL, grid, P, j, 0, CL[j], CLmin + t0 - CL[j], NA, dir)
-        r - (dir * (grid[k] - grid[j])) %% P
+        s <- (dir * (grid[k] - grid[j])) %% P
+        .profileCrossing(CL, grid, P, j, 0, CL[j], CLmin + t0 - CL[j], s, dir) - s
     }
     lo <- -ends[2]
     hi <- ends[1]

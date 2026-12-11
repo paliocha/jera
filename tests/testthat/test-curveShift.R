@@ -335,6 +335,13 @@ test_that("a set's profile has the seam's gap and every low point", {
     q <- 10 * pmin(.wrapPeriod(grid, 0, P)^2, .wrapPeriod(grid - 6, 0, P)^2)
     h <- sqrt(stats::qchisq(0.95, 1) / 20)
     expect_equal(prof(rbind(q, q), grid, P), c(0, -h, 6 + h))
+    ## a second component whose outer point lies on the threshold, where the
+    ## walk from the point inside rounds the threshold below it: the arc
+    ## ends at that point (it was NA, the whole period)
+    CL <- rep(100, 24)
+    CL[c(13, 18, 19)] <- c(0, 0.55, 2.97)
+    expect_lt(0.55 + (2.97 - 0.55), 2.97)
+    expect_equal(.profileArc(CL, -12:11, 24, 13L, 0, 0, 2.97, 0.5), c(-0.5, 6))
     ## identical profiles have scores 0 at the minimum: the likelihood
     ## interval, where CL = 20 u^2 rises by the chi-square quantile
     h <- sqrt(stats::qchisq(0.95, 1) / 20)
