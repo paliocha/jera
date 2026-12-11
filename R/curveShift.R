@@ -485,8 +485,9 @@ curveShift <- function(
 ## (the scores alone if J is not positive). nu = (sum w)^2 / sum w^2 - 1,
 ## w the features' curvatures (Satterthwaite 1946). The threshold is at
 ## least the chi-square quantile, the likelihood interval. The arc takes in
-## every grid point below the threshold, as for features; the whole period
-## when CL is flat or the arc covers it. Returns delta, lower and upper.
+## every grid point below the threshold, as for features, up to the
+## crossing beyond the outer one; the whole period when CL is flat or the
+## arc covers it. Returns delta, lower and upper.
 .setProfile <- function(Q, items, Rm, E, grid, P, center, level) {
     G <- length(grid)
     CL <- colSums(Q)
@@ -519,19 +520,38 @@ curveShift <- function(
     ## carries most of the curvature (review of #141)
     t0 <- max(J / pc$c * stats::qf(level, 1, nu), stats::qchisq(level, 1))
     CLmin <- CL[g] + pc$b * x + pc$c * x^2
-    ends <- vapply(c(1L, -1L), \(dir) {
-        .profileCrossing(CL, grid, P, g, x, CLmin, t0, sqrt(t0 / pc$c), dir)
-    }, numeric(1))
     th <- .wrapPeriod(grid[g] + x, center, P)
-    ## with every grid point below the threshold, as for features: another
-    ## minimum as low widens the arc
-    d <- .wrapPeriod(grid[CL <= CLmin + t0] - grid[g] - x, 0, P)
-    lo <- min(-ends[2], d)
-    hi <- max(ends[1], d)
-    if (anyNA(ends) || hi - lo >= P - 2 * (grid[2] - grid[1])) {
+    arc <- .profileArc(CL, grid, P, g, x, CLmin, t0, sqrt(t0 / pc$c))
+    if (anyNA(arc) || arc[2] - arc[1] >= P - 2 * (grid[2] - grid[1])) {
         return(c(th, whole))
     }
-    c(th, th + lo, th + hi)
+    c(th, th + arc)
+}
+
+## The arc of a set's interval as distances (lo, hi) from its estimate
+## (grid index g plus x): the crossings of CLmin + t0 on either side
+## (`first`: the distance on the parabola of the estimate), widened to every
+## grid point below the threshold, as for features, and to the crossing
+## beyond the outer one of another component as low. NA: no crossing.
+.profileArc <- function(CL, grid, P, g, x, CLmin, t0, first) {
+    G <- length(CL)
+    ends <- vapply(c(1L, -1L), \(dir) {
+        .profileCrossing(CL, grid, P, g, x, CLmin, t0, first, dir)
+    }, numeric(1))
+    low <- which(CL <= CLmin + t0)
+    d <- .wrapPeriod(grid[low] - grid[g] - x, 0, P)
+    ## from the outer grid point k of another component to the crossing
+    ## beyond it, walking from the point inside k
+    beyond <- \(k, dir) {
+        j <- (k - 1L - dir) %% G + 1L
+        r <- .profileCrossing(CL, grid, P, j, 0, CL[j], CLmin + t0 - CL[j], NA, dir)
+        r - (dir * (grid[k] - grid[j])) %% P
+    }
+    lo <- -ends[2]
+    hi <- ends[1]
+    if (isTRUE(max(d, hi) > hi)) hi <- max(d) + beyond(low[which.max(d)], 1L)
+    if (isTRUE(min(d, lo) < lo)) lo <- min(d) - beyond(low[which.min(d)], -1L)
+    c(lo, hi)
 }
 
 ## Coefficients b and c of the parabolas y[, 2] + b t + c t^2 through the

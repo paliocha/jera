@@ -330,10 +330,39 @@ test_that("a set's profile has the seam's gap and every low point", {
     pr <- prof(Q, grid, P)
     expect_equal(pr[1], 0)
     expect_true(pr[2] < 0 && pr[3] >= 6 && pr[3] - pr[2] < 24)
+    ## two identical profiles with minima 6 h apart (the review of #141):
+    ## the arc ends where the second component crosses, not at a grid point
+    q <- 10 * pmin(.wrapPeriod(grid, 0, P)^2, .wrapPeriod(grid - 6, 0, P)^2)
+    h <- sqrt(stats::qchisq(0.95, 1) / 20)
+    expect_equal(prof(rbind(q, q), grid, P), c(0, -h, 6 + h))
     ## identical profiles have scores 0 at the minimum: the likelihood
     ## interval, where CL = 20 u^2 rises by the chi-square quantile
     h <- sqrt(stats::qchisq(0.95, 1) / 20)
     expect_equal(prof(rbind(10 * grid^2, 10 * grid^2), grid, P), c(0, -h, h))
+})
+
+test_that("a set's interval widens with correlated noise in phase", {
+    ## 10 features of one harmonic in phase, group B shifted by about 1 h,
+    ## residuals over 12 samples. The profiles stay the same, so any change
+    ## of the width comes from J's correlation term, not from the floor
+    set.seed(3)
+    P <- 24
+    grid <- seq(-12, 11.75, by = 0.25)
+    rot <- \(t) matrix(c(cos(2 * pi * t / P), sin(2 * pi * t / P), -sin(2 * pi * t / P), cos(2 * pi * t / P)), 2)
+    Rm <- lapply(grid, rot)
+    items <- lapply(1:10, \(i) list(cc = c(1, 0, rot(1) %*% c(1, 0)) + rnorm(4, 0, 0.1), V = diag(4) * 0.01))
+    Q <- t(vapply(items, \(it) .shiftProfile(it$cc, it$V, Rm, FALSE)$Q, grid))
+    width <- \(items, E) diff(.setProfile(Q, items, Rm, E, grid, P, 0, 0.95)[2:3])
+    E0 <- matrix(rnorm(120), 10)
+    E0 <- E0 / sqrt(rowSums(E0^2))
+    ## identical residuals (rho = 1): the noise of the set adds up
+    E1 <- matrix(rep(E0[1, ], each = 10), 10)
+    expect_gt(width(items, E1), 1.5 * width(items, E0))
+    ## half of the set anti-phased (c_j = -c_i: the same profile, scores of
+    ## opposite sign): the correlated noise cancels
+    anti <- items
+    for (i in 6:10) anti[[i]]$cc <- -anti[[i]]$cc
+    expect_lt(width(anti, E1), width(items, E0) * 1.1)
 })
 
 test_that("a set's shift and interval come from its features' profiles", {
