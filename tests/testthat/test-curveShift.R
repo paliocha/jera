@@ -300,6 +300,9 @@ test_that("the crossing of a set's profile is exact on a parabola", {
     expect_true(is.na(.parabolaCross(c(0, 0.5, 1), c(0, 1, 2), 5)))
     ## falling at t[2] on uneven points: the root of the parabola, not the chord
     expect_equal(.parabolaCross(c(0, 0.25, 1.5), c(0.2, 0, 2), 1), 0.25 + (0.4 + sqrt(6.56)) / 3.2)
+    ## t[2] on the threshold, falling there: the later root (1 + 1.25 u^2 -
+    ## 0.75 u stays below 1 up to u = 0.6), not t[2]
+    expect_equal(.parabolaCross(c(0, 1, 2), c(3, 1, 1.5), 1), 1.6)
     ## a flat profile: the whole period
     expect_equal(.setProfile(matrix(5, 4, 96), NULL, NULL, NULL, grid, 24, 0, 0.95), c(-12, -12, 12))
     ## a grid of two points: no curvature, the whole period

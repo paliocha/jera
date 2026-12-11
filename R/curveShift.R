@@ -602,10 +602,12 @@ curveShift <- function(
     D <- t[3] - t[2]
     B <- f12 - c2 * D
     disc <- B^2 + 4 * c2 * (thr - y[2])
-    ## the root at or after t[2]: valid for a slope B <= 0 at t[2] as well
+    ## the root at or after t[2]: valid for a slope B <= 0 at t[2] as well;
+    ## with y[2] on the threshold and B < 0, the later root -B / c2
     u <- NA_real_
     den <- B + sqrt(max(disc, 0))
     if (disc >= 0 && den > 0) u <- 2 * (thr - y[2]) / den
+    if (disc >= 0 && !(den > 0) && c2 > 0) u <- (sqrt(disc) - B) / (2 * c2)
     if (is.finite(u) && u >= 0 && u <= D) t[2] + u else NA_real_
 }
 
