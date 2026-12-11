@@ -480,59 +480,77 @@ curveShift <- function(
 ## curvature (HC2; MacKinnon and White 1985), plus the correlated noise of
 ## the residuals E carried by a_i = V_i^(1/2) dQ_i'/dc, as in the set test
 ## (the scores alone if J is not positive). nu = (sum w)^2 / sum w^2 - 1,
-## w the features' curvatures (Satterthwaite 1946). The whole period when
+## w the features' curvatures (Satterthwaite 1946). The arc takes in every
+## grid point below the threshold, as for features; the whole period when
 ## CL is flat or the arc covers it. Returns delta, lower and upper.
 .setProfile <- function(Q, items, Rm, E, grid, P, center, level) {
     G <- length(grid)
-    h <- grid[2] - grid[1]
     CL <- colSums(Q)
     g <- which.min(CL)
     nb <- (g - 1L + c(-1L, 0L, 1L)) %% G + 1L
-    f <- CL[nb]
-    den <- f[1] - 2 * f[2] + f[3]
+    ## the neighbours' offsets, one step or the gap across the seam
+    tn <- .wrapPeriod(grid[nb] - grid[g], 0, P)
+    pc <- .parabola(tn, matrix(CL[nb], 1))
     whole <- center + c(-P / 2, P / 2)
-    if (!(den > 0)) {
+    if (!(pc$c > 0)) {
         return(c(.wrapPeriod(grid[g], center, P), whole))
     }
-    x <- 0.5 * h * (f[1] - f[3]) / den
+    x <- -pc$b / (2 * pc$c)
     ## each feature's derivatives at the estimate, from its parabola
-    d2 <- (Q[, nb[1]] - 2 * Q[, nb[2]] + Q[, nb[3]]) / h^2
-    d1 <- (Q[, nb[3]] - Q[, nb[1]]) / (2 * h) + d2 * x
+    pq <- .parabola(tn, Q[, nb, drop = FALSE])
+    d2 <- 2 * pq$c
+    d1 <- pq$b + d2 * x
     a <- t(vapply(items, \(it) {
-        s <- .shiftScoreCoef(it$cc, it$V, Rm[nb])
-        (s[, 3] - s[, 1]) / (2 * h) + (s[, 1] - 2 * s[, 2] + s[, 3]) / h^2 * x
+        ps <- .parabola(tn, .shiftScoreCoef(it$cc, it$V, Rm[nb]))
+        ps$b + 2 * ps$c * x
     }, numeric(length(items[[1]]$cc))))
     w <- pmax(d2, 0)
     Jw <- sum(d1^2 / (1 - pmin(w / sum(w), 0.99))) / 4
     J <- Jw + (sum(crossprod(E, a)^2) - sum(a^2)) / 4
     if (!(J > 0)) J <- Jw
     nu <- max(sum(w)^2 / sum(w^2) - 1, 1)
-    ## J / H times the quantile, with H = sum(d2) / 2 = den / (2 h^2)
-    t0 <- 2 * J * h^2 / den * stats::qf(level, 1, nu)
-    CLmin <- f[2] + x * (f[3] - f[1]) / (2 * h) + x^2 * den / (2 * h^2)
+    ## J / H times the quantile, H = sum(d2) / 2 = pc$c
+    t0 <- J / pc$c * stats::qf(level, 1, nu)
+    CLmin <- CL[g] + pc$b * x + pc$c * x^2
     ends <- vapply(c(1L, -1L), \(dir) {
-        .profileCrossing(CL, g, x, CLmin, t0, sqrt(t0 * 2 * h^2 / den), h, dir)
+        .profileCrossing(CL, grid, P, g, x, CLmin, t0, sqrt(t0 / pc$c), dir)
     }, numeric(1))
     th <- .wrapPeriod(grid[g] + x, center, P)
-    if (anyNA(ends) || sum(ends) >= P - 2 * h) {
+    ## with every grid point below the threshold, as for features: another
+    ## minimum as low widens the arc
+    d <- .wrapPeriod(grid[CL <= CLmin + t0] - grid[g] - x, 0, P)
+    lo <- min(-ends[2], d)
+    hi <- max(ends[1], d)
+    if (anyNA(ends) || hi - lo >= P - 2 * (grid[2] - grid[1])) {
         return(c(th, whole))
     }
-    c(th, th - ends[2], th + ends[1])
+    c(th, th + lo, th + hi)
+}
+
+## Coefficients b and c of the parabolas y[, 2] + b t + c t^2 through the
+## points (t[k], y[, k]), k = 1, 2, 3, t[2] = 0 (a row of y per curve)
+.parabola <- function(t, y) {
+    s3 <- (y[, 3] - y[, 2]) / t[3]
+    s1 <- (y[, 1] - y[, 2]) / t[1]
+    cc <- (s3 - s1) / (t[3] - t[1])
+    list(b = s3 - cc * t[3], c = cc)
 }
 
 ## Distance from a set's estimate (grid index g plus x) to where its
 ## composite profile CL rises t0 above its minimum CLmin in direction dir:
 ## in the first grid step on the parabola of the estimate (that distance is
 ## `first`), beyond it on the parabola through the last three points (the
-## chord of a convex profile cuts the interval short). NA: never.
-.profileCrossing <- function(CL, g, x, CLmin, t0, first, h, dir) {
+## chord of a convex profile cuts the interval short). Distances between
+## grid points as they lie, across the seam too. NA: never.
+.profileCrossing <- function(CL, grid, P, g, x, CLmin, t0, first, dir) {
     G <- length(CL)
     thr <- CLmin + t0
     t <- c(0, 0)
     y <- c(CLmin, CLmin)
     for (k in seq_len(G - 1L)) {
-        v <- CL[(g - 1L + dir * k) %% G + 1L]
-        d <- k * h - dir * x
+        i <- (g - 1L + dir * k) %% G + 1L
+        v <- CL[i]
+        d <- (dir * (grid[i] - grid[g])) %% P - dir * x
         if (v > thr) {
             if (k == 1L) {
                 return(first)

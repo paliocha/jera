@@ -290,16 +290,42 @@ test_that("the crossing of a set's profile is exact on a parabola", {
     CL <- 10 * .wrapPeriod(grid - 0.3, 0, 24)^2
     g <- which(grid == 0.25)
     for (dir in c(1L, -1L)) {
-        expect_equal(.profileCrossing(CL, g, 0.05, 0, 10, NA, 0.25, dir), 1)
+        expect_equal(.profileCrossing(CL, grid, 24, g, 0.05, 0, 10, NA, dir), 1)
     }
     ## within the first step the distance from the estimate's parabola
-    expect_identical(.profileCrossing(CL, g, 0.05, 0, 0.01, 0.0316, 0.25, 1L), 0.0316)
+    expect_identical(.profileCrossing(CL, grid, 24, g, 0.05, 0, 0.01, 0.0316, 1L), 0.0316)
     ## never reached
-    expect_true(is.na(.profileCrossing(CL, g, 0.05, 0, 1e4, NA, 0.25, 1L)))
+    expect_true(is.na(.profileCrossing(CL, grid, 24, g, 0.05, 0, 1e4, NA, 1L)))
     expect_equal(.parabolaCross(c(0, 0.5, 1), 3 * c(0, 0.5, 1)^2, 2), sqrt(2 / 3))
     expect_true(is.na(.parabolaCross(c(0, 0.5, 1), c(0, 1, 2), 5)))
     ## a flat profile: the whole period
     expect_equal(.setProfile(matrix(5, 4, 96), NULL, NULL, NULL, grid, 24, 0, 0.95), c(-12, -12, 12))
+})
+
+test_that("a set's profile has the seam's gap and every low point", {
+    ## a period the step does not divide: the gap across the seam is 1.5
+    P <- 24.5
+    grid <- seq(-P / 2, P / 2 - 1, by = 1)
+    expect_equal(.parabola(c(-1.5, 0, 1), rbind(3 * c(-1.5, 0, 1)^2 + 2 * c(-1.5, 0, 1))), list(b = 2, c = 3))
+    CL <- 10 * .wrapPeriod(grid + P / 2, 0, P)^2
+    ## a rise of 90 at distance 3 on each side, the left one across the seam
+    for (dir in c(1L, -1L)) {
+        expect_equal(.profileCrossing(CL, grid, P, 1L, 0, 0, 90, NA, dir), 3)
+    }
+    ## two features, one harmonic, no correlated noise
+    rot <- \(t) matrix(c(cos(2 * pi * t / P), sin(2 * pi * t / P), -sin(2 * pi * t / P), cos(2 * pi * t / P)), 2)
+    it <- list(cc = c(1, 0, 1, 0), V = diag(4))
+    prof <- \(Q, grid, P) .setProfile(Q, list(it, it), lapply(grid, rot), matrix(0, 2, 3), grid, P, 0, 0.95)
+    ## the minimum at the seam stays there
+    u <- .wrapPeriod(grid + P / 2, 0, P)
+    expect_equal(prof(rbind(10 * u^2, 20 * u^2 - u), grid, P)[1], -P / 2 + 1 / 60)
+    ## a second minimum as low, 6 h away, is in the arc
+    P <- 24
+    grid <- seq(-12, 11.75, by = 0.25)
+    Q <- t(vapply(c(0.2, -0.2), \(m) 10 * pmin(.wrapPeriod(grid - m, 0, P)^2, .wrapPeriod(grid - m - 6, 0, P)^2), grid))
+    pr <- prof(Q, grid, P)
+    expect_equal(pr[1], 0)
+    expect_true(pr[2] < 0 && pr[3] >= 6 && pr[3] - pr[2] < 24)
 })
 
 test_that("a set's shift and interval come from its features' profiles", {
