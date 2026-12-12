@@ -34,9 +34,8 @@ expected shift when shifts reach half a period, so that a shift of
 
 \item{level}{Coverage of the profile intervals (F critical values on
 the degrees of freedom of the fit, \code{metadata(res)$df}; chi-square
-for fits without) and of the intervals of the \code{sets} (normal
-quantiles: their variance is taken across the features of the set
-and has no degrees of freedom in the result).}
+for fits without) and of the intervals of the \code{sets} (F critical
+values on the effective number of the set's features less one).}
 
 \item{sets}{Optional named list of character vectors (row names of
 \code{res}) or integer indices of rows.}
@@ -55,7 +54,9 @@ whole period), \code{pShift}, \code{qShift} (the pure shift), \code{scale},
 distribution of the shifts (\code{delta}, \code{weight}), \code{global}, the
 circular mean shift of all features and its resultant length, and,
 with \code{sets}, \code{sets}: a \code{DataFrame} with \code{size}, \code{delta}, \code{lower},
-\code{upper} (interval of the set's shift), \code{R} (resultant length of the
+\code{upper} (the set's shift from its features' profiles and its
+interval, an arc that may be the whole period), \code{R} (resultant
+length of the
 mean posterior vector), \code{inflation} (the null variance with the
 noise correlation over that without), \code{stat}, \code{df} (its degrees
 of freedom: 2, 1 with two support points, 0 with one), \code{p} and \code{q}.
@@ -92,15 +93,38 @@ distribution away from zero. Each feature's posterior under that prior
 gives \code{postDelta}, its circular mean, and \code{postR}, its mean resultant
 length (1: certain, near 0: uninformative).
 
-\code{sets} (e.g. co-expression modules, GO terms) are summarised by the
-circular mean of their features' posterior vectors. A rotation does not
-see a feature's own phase or sign, so lagged and anti-phased members of
-a process count towards the same shift (the point of Laegreid et al.
-2003 about processes). A set is compared with the shift of all
-features (a competitive test): the null variance of its mean posterior
-vector is that of a random set of the same size (the covariance of the
-posterior vectors over all features divided by the size) plus the
-covariance that correlated noise adds. Correlation between features
+\code{sets} (e.g. co-expression modules, GO terms) get a shift and an
+interval from their features' profiles: \code{delta} minimises the composite
+profile \eqn{\sum_i Q_i(\delta)} over the set, a common shift of the
+set in which each feature counts by its precision (flat features add
+nothing). The interval is the arc where the composite profile stays
+within \eqn{c F_{1,\nu}} of its minimum, with \eqn{c = J/H} for
+features that are not independent (Chandler and Bate 2007; Pace et al.
+2011): H is half the curvature of the composite profile and J the
+variance of its slope, from the features' scores (each squared score
+divided by \eqn{1 - h_i}, \eqn{h_i} the feature's share of the
+curvature; MacKinnon and White 1985) plus the correlated noise below,
+and \eqn{\nu} is the effective number of features less one,
+\eqn{(\sum w)^2 / \sum w^2 - 1} with w their curvatures
+(Satterthwaite 1946). Neither uses the distribution of the shifts, so a
+set's shift is not pulled towards the global one. The interval is never
+narrower than the likelihood interval, where the composite profile stays
+within the \eqn{\chi^2_1} quantile of its minimum, as the scores say
+little when one feature carries most of the curvature. It is the
+whole period when the composite profile is flat. Noise that differs
+between the groups and that the fit does not model (individual
+variation in one group only, say) biases the set's shift by a little
+per feature, which adds up in large sets.
+
+A rotation does not see a feature's own phase or sign, so lagged and
+anti-phased members of a process count towards the same shift (the
+point of Laegreid et al. 2003 about processes). A set is compared with
+the shift of all features by the circular mean of its features'
+posterior vectors (a competitive test): the null variance of its mean
+posterior vector is that of a random set of the same size (the
+covariance of the posterior vectors over all features divided by the
+size) plus the covariance that correlated noise adds. Correlation
+between features
 makes tests against random sets liberal, often by an order of magnitude
 (Gatti et al. 2010; Wu and Smyth 2012), and for shifts its sign depends
 on the features' phases: a sample-level deviation moves the estimated
@@ -116,8 +140,8 @@ the full treatment model), and carried to the posterior vectors by their derivat
 Q(\delta)/\partial c = 2 V^{-1} e(\delta)}). The set statistic
 \eqn{d' V_0^{-1} d}, with d the deviation of the set's mean vector from
 that of all features, is referred to a chi-squared on 2 degrees of
-freedom, and the interval of the set's shift uses the within-set
-covariance plus the same correlation term. Only the noise correlation
+freedom, and J of the set's interval adds the same correlation term,
+carried to the features' scores. Only the noise correlation
 is removed: features that share a true shift because they are
 co-regulated are the signal. The residual correlations ignore the
 precision weights of counts, as in CAMERA.
@@ -131,9 +155,10 @@ two, and the test is along the chord on 1 degree of freedom: the
 deviation and its null covariance lie in that line, the condition for a
 Wald test with a generalised inverse (Moore 1977). With one point, which
 is common when the groups do not differ, every feature has the same
-posterior vector, so sets cannot be compared: their \code{lower}, \code{upper},
-\code{inflation}, \code{stat}, \code{p} and \code{q} are \code{NA}, \code{delta} is the support point,
-and a warning says so. \code{postR} near 1 for every feature then reflects
+posterior vector, so the test cannot compare sets: their \code{inflation},
+\code{stat}, \code{p} and \code{q} are \code{NA} and a warning says so (\code{delta}, \code{lower}
+and \code{upper} come from the profiles as always). \code{postR} near 1 for
+every feature then reflects
 the prior, not the data. Should the null covariance of a set be
 singular with three or more points, the test uses a generalised inverse
 on its eigenvalues above \code{sqrt(.Machine$double.eps)} times the largest,
@@ -170,6 +195,20 @@ BMC Genomics 11:574. \doi{10.1186/1471-2164-11-574}
 Moore DS (1977). Generalized inverses, Wald's method, and the
 construction of chi-squared tests of fit. J Am Stat Assoc 72:131-137.
 \doi{10.1080/01621459.1977.10479921}
+
+Chandler RE, Bate S (2007). Inference for clustered data using the
+independence loglikelihood. Biometrika 94:167-183.
+\doi{10.1093/biomet/asm015}
+
+MacKinnon JG, White H (1985). Some heteroskedasticity-consistent
+covariance matrix estimators with improved finite sample properties.
+J Econom 29:305-325. \doi{10.1016/0304-4076(85)90158-7}
+
+Pace L, Salvan A, Sartori N (2011). Adjusting composite likelihood ratio
+statistics. Stat Sin 21:129-148.
+
+Satterthwaite FE (1946). An approximate distribution of estimates of
+variance components. Biometrics Bull 2:110-114. \doi{10.2307/3002019}
 
 Wu D, Smyth GK (2012). Camera: a competitive gene set test accounting
 for inter-gene correlation. Nucleic Acids Res 40:e133.

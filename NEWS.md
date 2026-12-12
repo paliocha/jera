@@ -2,13 +2,26 @@
 
 * Initial Bioconductor submission.
 
+* `curveShift(sets = )` estimates a set's shift (`delta`) from its
+  features' profiles: the minimum of the sum of their profiles, a common
+  shift of the set weighted by the features' precision. `lower` and
+  `upper` are the arc where that composite profile stays within an
+  adjusted F critical value of its minimum, the adjustment allowing for
+  correlated noise between the features (Chandler and Bate 2007), and
+  never narrower than the likelihood interval. The former values, from
+  the mean of the features' posterior vectors, were pulled towards the
+  shift of all features, and their intervals did not
+  cover a set's true shift. The set test (`R`, `inflation`, `stat`, `df`,
+  `p`, `q`) is unchanged, and with one support point the sets keep their
+  shift and interval (#130).
+
 * `curveShift(sets = )` no longer stops, nor returns set p-values made of
   rounding error, when the estimated distribution of the shifts has one
   or two support points, as it often has when the groups do not differ.
   With two points the posterior vectors lie on a line, and the set test
-  is along it on 1 degree of freedom; with one point the sets cannot be
-  compared, and `lower`, `upper`, `inflation`, `stat`, `p` and `q` are
-  `NA`, with a warning. The new column `df` of `metadata()$sets` gives the
+  is along it on 1 degree of freedom; with one point the test cannot
+  compare the sets, and `inflation`, `stat`, `p` and `q` are `NA`, with a
+  warning. The new column `df` of `metadata()$sets` gives the
   degrees of freedom of the set test (2, 1 or 0). With three or more
   support points the results are unchanged. `curveShift()` also leaves
   out features whose coefficient covariance is not positive definite,
