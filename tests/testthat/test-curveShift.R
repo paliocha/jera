@@ -112,19 +112,21 @@ test_that("curveShift summarises sets and refuses non-Fourier bases", {
     set.seed(2)
     res <- compareCurves(simulateCurves(150), method = "test", basis = timeBasis("fourier", K = 2))
     f <- which(res$category %in% c("unchanged", "change"))
-    sets <- list(a = rownames(res)[f[1:20]], b = f[21:40], tiny = rownames(res)[f[1:3]])
+    sets <- list(a = rownames(res)[f[1:20]], b = f[21:40], tiny = rownames(res)[f[1:3]], every = f)
     sh <- curveShift(res, features = f, sets = sets)
     st <- S4Vectors::metadata(sh)$sets
-    expect_identical(rownames(st), c("a", "b"))
-    expect_true(all(st$p > 0 & st$p <= 1))
+    expect_identical(rownames(st), c("a", "b", "every"))
+    expect_true(all(st$p[1:2] > 0 & st$p[1:2] <= 1))
     expect_true(all(st$lower <= st$delta & st$delta <= st$upper))
-    expect_true(all(st$inflation > 0))
+    expect_true(all(st$inflation[1:2] > 0))
+    ## a set of every feature: D = 0 with no variance, no test
+    expect_true(all(is.na(unlist(st["every", c("inflation", "stat", "p")]))))
     expect_true(all(abs(sh$postDelta) <= 12, na.rm = TRUE))
     rb <- compareCurves(simulateCurves(30), method = "test", basis = timeBasis("bspline", df = 4))
     expect_error(curveShift(rb), "Fourier basis of one period")
 })
 
-test_that("curveShift keeps the results of main where the shifts have three or more support points", {
+test_that("curveShift keeps the features' results of main where the shifts have three or more support points", {
     ## #129: values of main 63d8926 for a fit whose distribution of the
     ## shifts has seven support points; the snapshot harness checks that
     ## they are identical. limma on log counts, so that the stored values
@@ -161,44 +163,66 @@ test_that("curveShift keeps the results of main where the shifts have three or m
     ), tolerance = 1e-8)
     expect_equal(md$global, c(delta = -0.995802208069373, R = 0.790842062558818), tolerance = 1e-8)
     st <- md$sets
-    expect_equal(as.list(st[, c("delta", "lower", "upper", "R", "inflation", "stat", "p", "q")]), list(
-        ## from the composite profile (#130); the rest as in main 63d8926
+    ## the sets from the composite profile and its test (#130), R as in main
+    ## 63d8926; the test as in the prototype of jera-analysis bench_shift
+    expect_equal(as.list(st[, c("delta", "lower", "upper", "R", "inflation", "stat", "df", "p", "q")]), list(
         delta = c(-0.754952371789622, -1.31591108113993),
         lower = c(-2.41611587257998, -2.75074800862349),
         upper = c(0.89825640323637, 0.120082601777247),
         R = c(0.715481074262252, 0.874618273518816),
-        inflation = c(1.00992019378047, 1.00091596519983),
-        stat = c(1.64292602631749, 1.88520724065219),
-        p = c(0.439787768321758, 0.389612111639688),
-        q = c(0.439787768321758, 0.439787768321758)
+        inflation = c(1.01148068144558, 1.01094424695833),
+        stat = c(0.35151374333727, 0.334594024952442),
+        df = c(8.8076785249876, 10.7514994290384),
+        p = c(0.568165868527973, 0.574882767174294),
+        q = c(0.574882767174294, 0.574882767174294)
     ), tolerance = 1e-8)
-    expect_identical(st$df, c(2, 2))
 })
 
 test_that("the set variance adds correlated noise with the sign of the phases", {
-    ## 20 features, posterior vectors v, derivatives A (2 x 4 each)
+    ## 20 features of one harmonic, group B shifted by about 1 h; the set
+    ## 1:10 in phase, the others spread; residuals over 12 samples
     set.seed(3)
     n <- 20
-    v <- matrix(rnorm(2 * n, 0, 0.3), n)
-    a <- matrix(rnorm(8), 2)
+    P <- 24
+    grid <- seq(-12, 11.75, by = 0.25)
+    rot <- \(t) matrix(c(cos(2 * pi * t / P), sin(2 * pi * t / P), -sin(2 * pi * t / P), cos(2 * pi * t / P)), 2)
+    Rm <- lapply(grid, rot)
+    ph <- c(rep(0, 10), runif(10, 0, 2 * pi))
+    items <- lapply(ph, \(a) {
+        u <- c(cos(a), sin(a))
+        list(cc = c(u, rot(1) %*% u) + rnorm(4, 0, 0.1), V = diag(4) * 0.01)
+    })
+    test <- \(items, E) {
+        Q <- t(vapply(items, \(it) .shiftProfile(it$cc, it$V, Rm, FALSE)$Q, grid))
+        prof <- \(i) .setProfile(Q[i, , drop = FALSE], items[i], Rm, E[i, , drop = FALSE], grid, P, 0, 0.95)
+        all <- prof(seq_len(n))
+        .shiftSets(list(s = 1:10), as.character(1:n), 1:n, matrix(0, n, 2), E, P, 5, prof, all)
+    }
     E0 <- matrix(rnorm(n * 12), n)
     E0 <- E0 / sqrt(rowSums(E0^2))
-    same <- array(rep(a, each = n), c(n, 2, 4))
-    ## the set's shift and interval come from the profiles (stub here)
-    pr0 <- \(i) c(0, -1, 1)
     ## independent residuals: inflation near 1
-    s0 <- .shiftSets(list(s = 1:10), as.character(1:n), 1:n, v, same, E0, 24, 0, 5, 0.95, pr0)
-    ## identical residuals (rho = 1), in phase: noise adds m^2 - m terms
+    s0 <- test(items, E0)
+    ## identical residuals (rho = 1), in phase: the noise adds up
     E1 <- E0
     E1[1:10, ] <- rep(E0[1, ], each = 10)
-    s1 <- .shiftSets(list(s = 1:10), as.character(1:n), 1:n, v, same, E1, 24, 0, 5, 0.95, pr0)
+    s1 <- test(items, E1)
     expect_gt(s1$inflation, s0$inflation + 1)
-    ## half of the set anti-phased (A_j = -A_i): the correlated noise cancels
-    anti <- same
-    anti[6:10, , ] <- -anti[6:10, , ]
-    s2 <- .shiftSets(list(s = 1:10), as.character(1:n), 1:n, v, anti, E1, 24, 0, 5, 0.95, pr0)
+    ## half of the set anti-phased (c_j = -c_i, the same profile, scores of
+    ## opposite sign): the correlated noise cancels
+    anti <- items
+    for (i in 6:10) anti[[i]]$cc <- -anti[[i]]$cc
+    s2 <- test(anti, E1)
     expect_lt(s2$inflation, s1$inflation)
     expect_true(s2$inflation < s0$inflation + 0.5)
+})
+
+test_that("the set test holds where the other features curve down", {
+    ## f = 2: the other features' curvature at the shift of all is negative;
+    ## Var D = ((1 - f)^2 4 J + f^2 V_R) / (2 H)^2 = 6 / 16, D = 0.5
+    all <- list(J = 1, delta = 0, d1 = c(1, -1, 0.5, 0.5), d2 = c(2, 2, -1, -1), a = matrix(0, 4, 2))
+    s <- list(J = 1, Jw = 1, H = 2, nu = 3, delta = 0.5, a = matrix(0, 2, 2))
+    E <- matrix(0, 4, 3)
+    expect_equal(.setWald(s, all, 1:2, E, crossprod(E, all$a), 24), c(1, 0.25 / 0.375, 3))
 })
 
 test_that("circular values are reported within half a period of the centre", {
@@ -206,80 +230,29 @@ test_that("circular values are reported within half a period of the centre", {
     expect_equal(.wrapPeriod(c(-13, 5.9, 6, 11), -6, 24), c(-13, 5.9, -18, -13))
 })
 
-test_that("sets are compared when the shifts have one or two support points", {
+test_that("sets are compared whatever the support of the distribution of the shifts", {
     ## no shift at all (#129): with step 1 and center 0.5 the grid has no
-    ## point at 0, the distribution of the shifts sits on -0.5 and 0.5 and
-    ## the posterior vectors lie on the chord between them
+    ## point at 0 and the distribution of the shifts sits on -0.5 and 0.5;
+    ## the test on the profiles does not use it
     res <- noShiftFit()
     sh <- curveShift(res, step = 1, center = 0.5, sets = noShiftHalves(res))
     st <- S4Vectors::metadata(sh)$sets
-    expect_identical(st$df, c(1, 1))
     expect_true(all(st$p > 0.05 & st$p <= 1))
+    expect_true(all(st$df > 10))
     expect_true(all(st$inflation > 0))
-    ## group B a copy of group A: one support point, on a grid without 0
-    ## and on the default grid; the sets cannot be compared
+    ## group B a copy of group A: one support point and scores of 0; the
+    ## sets' shifts are 0, with an arc, and the test has no noise to use
     res <- noShiftFit(copy = TRUE)
     for (g in list(c(1, 0.25), c(0.25, 0))) {
-        w <- capture_warnings(
+        expect_no_warning(
             sh <- curveShift(res, step = g[1], center = g[2], sets = noShiftHalves(res))
         )
-        expect_length(w, 1L)
-        expect_match(w, sprintf("one support point (%s)", g[2]), fixed = TRUE)
         st <- S4Vectors::metadata(sh)$sets
-        expect_identical(st$df, c(0, 0))
         expect_equal(st$size, c(150, 149))
         expect_true(all(is.na(as.matrix(st[, c("inflation", "stat", "p", "q")]))))
-        ## the sets' shifts come from their profiles: near 0, with an arc
         expect_true(all(abs(st$delta) < 0.1))
         expect_true(all(st$lower <= st$delta & st$delta <= st$upper))
     }
-})
-
-test_that("the set test follows the support of the distribution of the shifts", {
-    set.seed(4)
-    n <- 40
-    ## orthonormal residuals within the set 1:10, so that no noise is
-    ## correlated there and V0 is the covariance over all features / 10
-    E <- diag(12)[rep_len(1:12, n), ]
-    pr0 <- \(i) c(0, -1, 1)
-    a2 <- 2 * pi * c(-0.5, 0.5) / 24
-    u <- rbind(cos(a2), sin(a2))
-    e <- (u[, 1] - u[, 2]) / sqrt(sum((u[, 1] - u[, 2])^2))
-    ## two support points: posterior vectors and derivatives on the chord
-    p <- runif(n)
-    v <- t(u %*% rbind(p, 1 - p))
-    A <- aperm(outer(matrix(rnorm(n * 4, 0, 0.1), n), e), c(1, 3, 2))
-    s2 <- .shiftSets(list(s = 1:10), as.character(1:n), 1:n, v, A, E, 24, 0, 5, 0.95, pr0, support = a2)
-    d <- colMeans(v[1:10, ]) - colMeans(v)
-    expect_identical(s2$df, 1)
-    expect_equal(s2$inflation, 1)
-    expect_equal(s2$stat, sum(e * d)^2 / (drop(crossprod(e, cov(v) %*% e)) / 10))
-    expect_equal(s2$p, pchisq(s2$stat, 1, lower.tail = FALSE))
-    ## the chord test, and NA where the null variance along it is not positive
-    expect_equal(.setTest(c(0.3, 0.1), diag(2), diag(2) / 2, a2), c(2, sum(e * c(0.3, 0.1))^2, 1))
-    expect_equal(.setTest(c(0.3, 0.1), -diag(2), diag(2), a2), c(NA, NA, 1))
-    ## a singular V0 on the path for three or more points: the generalised
-    ## inverse on its rank
-    expect_equal(.setTest(c(0.2, 0.1), diag(c(0.3, 0)), diag(c(0.3, 0))), c(1, 0.04 / 0.3, 1))
-    expect_equal(.setTest(c(0.2, 0.1), diag(c(0.3, 0.2)), diag(c(0.3, 0.2))), c(1, 0.04 / 0.3 + 0.01 / 0.2, 2))
-    ## one support point (EM leftovers aside), or posterior vectors that are
-    ## all equal: the sets cannot be compared
-    v1 <- matrix(rep(u[, 2], each = n), n) + rnorm(2 * n, 0, 1e-12)
-    expect_warning(
-        s1 <- .shiftSets(list(s = 1:10), as.character(1:n), 1:n, v1, A, E, 24, 0, 5, 0.95, pr0, support = a2[2]),
-        "one support point (0.5)",
-        fixed = TRUE
-    )
-    expect_identical(s1$df, 0)
-    expect_equal(c(s1$delta, s1$lower, s1$upper), c(0, -1, 1))
-    expect_true(all(is.na(unlist(s1[, c("inflation", "stat", "p", "q")]))))
-    v1 <- matrix(rep(u[, 2], each = n), n)
-    expect_warning(
-        s1 <- .shiftSets(list(s = 1:10), as.character(1:n), 1:n, v1, A, E, 24, 0, 5, 0.95, pr0, support = a2),
-        "all features are equal (shift 0.5)",
-        fixed = TRUE
-    )
-    expect_identical(s1$df, 0)
 })
 
 test_that("the crossing of a set's profile is exact on a parabola", {
@@ -304,9 +277,9 @@ test_that("the crossing of a set's profile is exact on a parabola", {
     ## 0.75 u stays below 1 up to u = 0.6), not t[2]
     expect_equal(.parabolaCross(c(0, 1, 2), c(3, 1, 1.5), 1), 1.6)
     ## a flat profile: the whole period
-    expect_equal(.setProfile(matrix(5, 4, 96), NULL, NULL, NULL, grid, 24, 0, 0.95), c(-12, -12, 12))
+    expect_equal(.setProfile(matrix(5, 4, 96), NULL, NULL, NULL, grid, 24, 0, 0.95)$ci, c(-12, -12, 12))
     ## a grid of two points: no curvature, the whole period
-    expect_equal(.setProfile(rbind(c(1, 0)), NULL, NULL, NULL, c(-12, 0), 24, 0, 0.95), c(0, -12, 12))
+    expect_equal(.setProfile(rbind(c(1, 0)), NULL, NULL, NULL, c(-12, 0), 24, 0, 0.95)$ci, c(0, -12, 12))
 })
 
 test_that("a set's profile has the seam's gap and every low point", {
@@ -322,7 +295,7 @@ test_that("a set's profile has the seam's gap and every low point", {
     ## two features, one harmonic, no correlated noise
     rot <- \(t) matrix(c(cos(2 * pi * t / P), sin(2 * pi * t / P), -sin(2 * pi * t / P), cos(2 * pi * t / P)), 2)
     it <- list(cc = c(1, 0, 1, 0), V = diag(4))
-    prof <- \(Q, grid, P) .setProfile(Q, list(it, it), lapply(grid, rot), matrix(0, 2, 3), grid, P, 0, 0.95)
+    prof <- \(Q, grid, P) .setProfile(Q, list(it, it), lapply(grid, rot), matrix(0, 2, 3), grid, P, 0, 0.95)$ci
     ## the minimum at the seam stays there
     u <- .wrapPeriod(grid + P / 2, 0, P)
     expect_equal(prof(rbind(10 * u^2, 20 * u^2 - u), grid, P)[1], -P / 2 + 1 / 60)
@@ -362,7 +335,7 @@ test_that("a set's interval widens with correlated noise in phase", {
     Rm <- lapply(grid, rot)
     items <- lapply(1:10, \(i) list(cc = c(1, 0, rot(1) %*% c(1, 0)) + rnorm(4, 0, 0.1), V = diag(4) * 0.01))
     Q <- t(vapply(items, \(it) .shiftProfile(it$cc, it$V, Rm, FALSE)$Q, grid))
-    width <- \(items, E) diff(.setProfile(Q, items, Rm, E, grid, P, 0, 0.95)[2:3])
+    width <- \(items, E) diff(.setProfile(Q, items, Rm, E, grid, P, 0, 0.95)$ci[2:3])
     E0 <- matrix(rnorm(120), 10)
     E0 <- E0 / sqrt(rowSums(E0^2))
     ## identical residuals (rho = 1): the noise of the set adds up
@@ -402,6 +375,8 @@ test_that("a set's shift and interval come from its features' profiles", {
     expect_equal(st$delta, c(2, 0), tolerance = 0.06)
     expect_true(all(st$lower <= c(2, 0) & c(2, 0) <= st$upper))
     expect_true(all(st$upper - st$lower < 0.5))
+    ## each half differs from the shift of all features, about 1 h
+    expect_true(all(st$p < 1e-3))
 })
 
 test_that("curveShift leaves out a feature whose covariance is not positive definite", {
