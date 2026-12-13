@@ -2,6 +2,19 @@
 
 * Initial Bioconductor submission.
 
+* The call `loss` or `gain` of a feature whose curve is not estimable in
+  one group of the pair rests on the difference in mean level (`qLevel`)
+  instead of the level column of the design alone. With a Fourier basis
+  the two are the same. With a spline basis the level column is the
+  difference at the start of the range, so a group with counts only near
+  the start was called `loss`. Such features are now `loss` or `gain`
+  only when `qLevel` is below `compareFDR` or the group has no counts;
+  otherwise `"test"` keeps the call of its difference test, and `"mash"`
+  makes no call (#79). On `melica` with a `"bspline"` basis (df 5) the
+  category of 8 of 21,561 features changes with `"test"` and of 16 with
+  `"mash"`; with a Fourier basis nothing changes. `pLevel` is now the
+  test that the categories use, computed once (follow-up to #86).
+
 * `curveShift(sets = )` estimates a set's shift (`delta`) from its
   features' profiles: the minimum of the sum of their profiles, a common
   shift of the set weighted by the features' precision. `lower` and

@@ -70,8 +70,8 @@
 #' `qFlatA`/`qFlatB`; with few replicates it is rarely reached.
 #' A group without expression has no estimable curve, so a difference is
 #' undefined: a feature time-varying in the other group, with a different
-#' expression level (Storey q-value of the group effect below
-#' `compareFDR`), is then `loss` (or `gain`), for both methods. The
+#' mean level (`qLevel` below `compareFDR`, or no counts in one
+#' group), is then `loss` (or `gain`), for both methods. The
 #' equivalence tests are not defined for it either: `pEquiv`, `qSame` and
 #' the `qFlatA` or `qFlatB` of that group are `NA`. With `method = "mash"`
 #' the posterior of such a feature would be the prior, so it gets no
@@ -377,9 +377,8 @@
 #' ratio test), and `qLevel` its Storey q-value, the same for both methods.
 #' `levelDiff` is `NA` where the curve of a group is not estimable. With
 #' `trend = TRUE` the drifts are left out (they are zero at the mean sampling
-#' time). The categories do not use these columns: the call of a feature
-#' without counts in a group (below) tests the group coefficient of the
-#' design.
+#' time). Of the categories, only the call of a feature without counts in a
+#' group (below) uses `qLevel`.
 #'
 #' With several periods in the basis (e.g. `timeBasis("fourier", K = c(2,
 #' 1), period = c(24, 12.42))`) the tests, categories, `l2`, the bands and
@@ -841,7 +840,7 @@ compareCurves <- function(
     info <- .designReport(X, ncol(W), K, g, rd$repeated)
     info$batchDropped <- batchDropped
     X <- cbind(X, W)
-    cn <- .ccContrasts(X, K, G)
+    cn <- .ccContrasts(X, K, G, basis)
     iA <- cn$iA
     iB <- cn$iB
     f <- .ccFit(
@@ -877,11 +876,11 @@ compareCurves <- function(
     ## both methods; NA where the curve of a group is not estimable. Only
     ## the columns of the pair: a third group without observations (limma)
     ## has NA coefficients
-    Lm <- .levelContrast(basis, ncol(X), iA, iB)
+    Lm <- cn$L$level
     nz <- Lm[, 1] != 0
     res$levelDiff <- drop(fit$coef[, nz, drop = FALSE] %*% Lm[nz, ]) |>
         replace(is.na(cf$A[, 1]) | is.na(cf$B[, 1]), NA_real_)
-    res$pLevel <- fit$test(Lm)
+    res$pLevel <- p$level
     res$qLevel <- as.vector(.qvalue(res$pLevel))
     ## random individuals: the Satterthwaite df of this contrast, for the
     ## interval of curveUncertainty()
@@ -1315,8 +1314,8 @@ compareCurves <- function(
 }
 
 ## Columns of the groups in the design with its RUV columns, and the
-## contrasts of the tests.
-.ccContrasts <- function(X, K, G) {
+## contrasts of the tests; level: the difference in mean level of the pair.
+.ccContrasts <- function(X, K, G, basis) {
     I <- diag(ncol(X))
     iA <- 2 + seq_len(K)
     iB <- iA + K
@@ -1330,7 +1329,7 @@ compareCurves <- function(
         rhythm = I[, c(iA, iB)], A = I[, iA, drop = FALSE],
         B = I[, iB, drop = FALSE],
         diff = I[, iB, drop = FALSE] - I[, iA, drop = FALSE],
-        level = I[, 2, drop = FALSE]
+        level = .levelContrast(basis, ncol(X), iA, iB)
     )
     list(I = I, iA = iA, iB = iB, gcols = gcols, L = L)
 }
@@ -1719,10 +1718,11 @@ compareCurves <- function(
 ## A group without expression has no estimable curve (NA summaries), so a
 ## curve difference is undefined there and its test has no power: a
 ## feature time-varying in the other group has lost (or gained) its
-## rhythm, when its expression level differs (level: q < compareFDR for
-## the group effect; the deviance-based test stays valid without reads in
-## a group). Without that, the missing reads may be sampling zeros of a
-## low-count feature.
+## rhythm, when its mean level differs (level: qLevel < compareFDR, or no
+## counts in one group of the pair). Without that, the missing reads may be
+## sampling zeros of a low-count feature. With a spline basis the mean
+## level involves the curve, so where that is not estimable the test has
+## no power either and only the absence of counts calls the feature.
 .oneGroup <- function(call, eff, rhyA, rhyB, level) {
     level <- level %in% TRUE
     call[is.na(eff$ampB) & !is.na(eff$ampA) & rhyA & level] <- "loss"

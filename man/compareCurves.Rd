@@ -337,8 +337,8 @@ least \code{ampCutoff / sqrt(2)}, is reported as Storey q-values
 \code{qFlatA}/\code{qFlatB}; with few replicates it is rarely reached.
 A group without expression has no estimable curve, so a difference is
 undefined: a feature time-varying in the other group, with a different
-expression level (Storey q-value of the group effect below
-\code{compareFDR}), is then \code{loss} (or \code{gain}), for both methods. The
+mean level (\code{qLevel} below \code{compareFDR}, or no counts in one
+group), is then \code{loss} (or \code{gain}), for both methods. The
 equivalence tests are not defined for it either: \code{pEquiv}, \code{qSame} and
 the \code{qFlatA} or \code{qFlatB} of that group are \code{NA}. With \code{method = "mash"}
 the posterior of such a feature would be the prior, so it gets no
@@ -644,9 +644,8 @@ as for \code{pDiff} (a Wald test, or with \code{engine = "DESeq2"} a likelihood
 ratio test), and \code{qLevel} its Storey q-value, the same for both methods.
 \code{levelDiff} is \code{NA} where the curve of a group is not estimable. With
 \code{trend = TRUE} the drifts are left out (they are zero at the mean sampling
-time). The categories do not use these columns: the call of a feature
-without counts in a group (below) tests the group coefficient of the
-design.
+time). Of the categories, only the call of a feature without counts in a
+group (below) uses \code{qLevel}.
 
 With several periods in the basis (e.g. \code{timeBasis("fourier", K = c(2, 1), period = c(24, 12.42))}) the tests, categories, \code{l2}, the bands and
 \code{hoursDiff} are of the whole curve. The curve repeats with no single
