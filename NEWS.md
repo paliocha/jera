@@ -19,7 +19,10 @@
   The former test, of the set's mean posterior vector, gave p < 0.05 for
   0.146 of the sets on null splits of `melica` (0.115 now). The test
   does not use the distribution of the shifts, so it compares sets
-  whatever its number of support points (#130).
+  whatever its number of support points (#130). That excess came from
+  sets chosen on the phase of one pseudo-group: with sets fixed in
+  advance, 100 null splits of each of two data sets give p < 0.05 for
+  0.05 to 0.07 of the sets. The help says how to choose sets (#143).
 
 * `curveShift(sets = )` no longer stops when the estimated distribution
   of the shifts has one or two support points, as it often has when the
