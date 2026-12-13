@@ -2,6 +2,16 @@
 
 * Initial Bioconductor submission.
 
+* `compareCurves(method = "mash")` with three or more groups is 6 to 14
+  times faster. Nearly all its time was one `mixsqp()` fit of the joint
+  prior, whose 1,000 to 1,600 components stayed below the 2,000 at which
+  EM steps prune them; the joint fit now prunes at any size, to the
+  components that hold 99.9% of the EM weight (81 to 330 here). On the two
+  three-group fits of the tests (from 86 and 76 s to 14 and 11 s) and on
+  5,000 features of `leung` (from 482 to 35 s) no category or pattern
+  changes, `qDiffAny` does not move and `qDiff` moves by at most 2e-16.
+  Fits of two groups do not change (#61).
+
 * The call `loss` or `gain` of a feature whose curve is not estimable in
   one group of the pair rests on the difference in mean level (`qLevel`)
   instead of the level column of the design alone. With a Fourier basis
