@@ -639,6 +639,37 @@ test_that("a rhythm in one group only is loss even without reads in the other", 
     expect_identical(as.character(res$category[i]), "loss")
 })
 
+test_that("loss without a curve rests on the mean level, not the start", {
+    ## group B has no counts in the second cycle and four times the counts
+    ## in the first: its level at time 0 (the level column of a "bspline"
+    ## basis) differs from A's, while its curve and mean level are not
+    ## estimable. Before, the level column alone called 17 of these loss
+    set.seed(1)
+    se <- simulateCurves(300, nRep = 3)
+    rd <- SummarizedExperiment::rowData(se)
+    f <- which(rd$truth %in% c("unchanged", "loss", "change"))[1:20]
+    y <- SummarizedExperiment::assay(se)
+    B <- se$group == "B"
+    y[f, B & se$time >= 24] <- 0L
+    y[f, B & se$time < 24] <- 4L * y[f, B & se$time < 24]
+    SummarizedExperiment::assay(se) <- y
+    b <- timeBasis("bspline", df = 4)
+    res <- compareCurves(se, basis = b, method = "test")
+    md <- S4Vectors::metadata(res)
+    z <- md$coef[f, 2] / sqrt(md$vcov[f, 2, 2])
+    expect_true(all(is.na(res$ampB[f]) & !is.na(res$ampA[f])))
+    expect_gte(sum(2 * pnorm(-abs(z)) < 0.01), 10)
+    expect_true(all(res$qLevel[f] > 0.5))
+    expect_false(any(res$category[f] %in% c("loss", "gain")))
+    ## the rule for every feature with a curve in one group only
+    one <- xor(is.na(res$ampA), is.na(res$ampB))
+    lg <- res$category %in% c("loss", "gain")
+    expect_true(all(res$qLevel[one & lg] < 0.05))
+    r2 <- compareCurves(se, basis = b, method = "mash")
+    expect_false(any(r2$category[f] %in% c("loss", "gain")))
+    expect_equal(r2$qLevel, res$qLevel)
+})
+
 test_that("lfsr shading follows features when some are filtered", {
     set.seed(14)
     se <- simulateCurves(300)
