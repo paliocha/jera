@@ -89,6 +89,19 @@
 #' error of the parabolic step (group B a copy of group A, say), and for
 #' a set of all features.
 #'
+#' Sets must be chosen independently of the comparison. A set chosen by
+#' the phase of one of the two groups (the features that peak at dawn in
+#' group A, say) collects features whose phase in A was estimated too
+#' close to that window; group B does not share that error, so D moves
+#' away from zero although nothing has shifted. On 100 null splits of one
+#' condition in each of two data sets (two pseudo-groups that do not
+#' differ), sets fixed in advance gave p < 0.05 for 0.05 to 0.07 of the
+#' tests and intervals that covered zero for 0.94 to 0.98, but sets of
+#' 3-h windows of one group's peak gave 0.07 to 0.35, with coverage down
+#' to 0.77. Take sets from annotation, from other data or from the phase
+#' pooled over both groups. Choosing the features on the same data, as
+#' the default `features` does, added at most 0.03.
+#'
 #' The approximation is that of [curveUncertainty()]: the fitted
 #' coefficients are taken as normal with covariance `vcov`, which weak
 #' curves of low counts satisfy poorly.
