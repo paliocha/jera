@@ -643,7 +643,7 @@ test_that("loss without a curve rests on the mean level, not the start", {
     ## group B has no counts in the second cycle and four times the counts
     ## in the first: its level at time 0 (the level column of a "bspline"
     ## basis) differs from A's, while its curve and mean level are not
-    ## estimable. Before, the level column alone called 18 of these loss
+    ## estimable. Before, the level column alone called 17 of these loss
     set.seed(1)
     se <- simulateCurves(300, nRep = 3)
     rd <- SummarizedExperiment::rowData(se)
