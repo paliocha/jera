@@ -525,7 +525,10 @@
     }, "")
     cls <- pairCat[pat]
     ## the null set: all groups share one curve (pattern 1)
-    m <- .mixFit(Z, V, Ul, null = which(pat == 1L), nthreads = nthreads)
+    m <- .mixFit(Z, V, Ul,
+        null = which(pat == 1L), nthreads = nthreads,
+        prune = if (length(pats[[1]]) > 2L) 0L else 2000L
+    )
     lev <- c("arrhythmic", "same", "gain", "loss", "change")
     comp <- c("arrhythmic", cls)[m$comp + 1L]
     prob <- matrix(NA_real_, nrow(Z), 5L, dimnames = list(rownames(Z), lev))
@@ -684,9 +687,10 @@
 ## only); with calibrate, the null weight is then raised to a
 ## conservative Bayes-factor bound (calibrate = FALSE reproduces mashr).
 ## Features whose effects or error covariance are unusable (non-finite,
-## or not positive definite) get NA.
+## or not positive definite) get NA. prune: the number of components above
+## which EM steps choose those that mixsqp fits.
 .mixFit <- function(Z, V, Ulist, nullweight = 10, null = integer(0),
-    calibrate = TRUE, nthreads = 1L) {
+    calibrate = TRUE, nthreads = 1L, prune = 2000L) {
     J <- nrow(Z)
     R <- ncol(Z)
     S <- matrix(t(apply(V, 3, \(v) sqrt(diag(v)))), J, R)
@@ -708,7 +712,7 @@
     ## index into Ulist of every component (0: the point mass)
     comp <- c(0L, rep(seq_along(Ulist), length(grid)))
     Vo <- V[, , ok, drop = FALSE]
-    if (length(comp) > 2000L) {
+    if (length(comp) > prune) {
         ## more than two groups give thousands of components (375 covariances
         ## on a grid of 24 scales for four), and mixsqp's cost grows with
         ## their square (572 min for 31,000 features). EM steps (300) on an
@@ -716,6 +720,10 @@
         ## weight: the largest that hold 99.9% of it; mixsqp then fits those
         ## and the null set on all features. (A cut on each weight kept 4400 of
         ## 9001 on the 31,000 Nagano features, EM's slowly decaying tail.)
+        ## The joint fit of three or more groups prunes at any size (prune =
+        ## 0, #61): with 1,089 to 1,601 components, below 2,000, mixsqp took
+        ## 98-99% of a fit (69 to 454 s); pruned to 81 to 330, the fits were
+        ## 6 to 14 times faster, with the same categories and patterns.
         ## ponytail: a coarser grid or accelerated EM (SQUAREM) if this step
         ## binds.
         sub <- unique(round(seq(1, nrow(Zo), length.out = min(nrow(Zo), 4000L))))
