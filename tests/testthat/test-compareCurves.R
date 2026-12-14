@@ -1791,6 +1791,120 @@ test_that("a feature found in one group of the pair only is flagged, whatever a 
     expect_identical(.absentGroup(n > 0, X, g), c(TRUE, TRUE, FALSE, FALSE))
 })
 
+## Log-scale data with the reference A (#148): features 1 to na are not
+## observed in A, na + 1 to 2 na not in B, all of them rhythmic; the rest
+## are observed in both groups, half of them rhythmic. A third group C has
+## the curves of B, plus a cosine in the features not observed in A.
+.absentData <- function(seed, groups = c("A", "B"), n = 300, na = 30) {
+    set.seed(seed)
+    tt <- c(seq(0, 24, 3), seq(30, 48, 6))
+    cd <- expand.grid(rep = 1:3, time = tt, group = groups)
+    ph <- runif(n, 0, 24)
+    amp <- c(rep(1, 2 * na), rep(c(0, 0.5), length.out = n - 2 * na))
+    y <- 5 + amp * cos(2 * pi * outer(-ph, cd$time, "+") / 24) +
+        matrix(rnorm(n * nrow(cd), sd = 0.3), n)
+    iC <- cd$group == "C"
+    y[seq_len(na), iC] <- y[seq_len(na), iC] +
+        0.5 * rep(cos(2 * pi * cd$time[iC] / 24), each = na)
+    y[seq_len(na), cd$group == "A"] <- NA
+    y[na + seq_len(na), cd$group == "B"] <- NA
+    cd$group <- factor(cd$group, groups)
+    SummarizedExperiment::SummarizedExperiment(list(logexpr = y),
+        colData = S4Vectors::DataFrame(cd))
+}
+
+## the fits of the tests of #148: limma, method "test", K = 2
+.absentFit <- function(se, ...) {
+    compareCurves(se,
+        engine = "limma", method = "test", filter = FALSE,
+        basis = timeBasis("fourier", K = 2, period = 24), ...
+    )
+}
+
+test_that("limma: a feature not observed in one group is tested in the other", {
+    ## #148: not observed in the reference A, the intercept and the group
+    ## column coincide on its samples, the information matrix was singular,
+    ## and pB NA (always with unit weights) or not, by rounding
+    se <- .absentData(2)
+    for (gv in c(TRUE, FALSE)) {
+        for (tr in c(FALSE, TRUE)) {
+            expect_no_warning(
+                r <- .absentFit(se, groupVariance = gv, trend = tr)
+            )
+            expect_false(anyNA(r$pB[1:30]))
+            expect_false(anyNA(r$pA[31:60]))
+            expect_true(all(r$category[1:30] == "gain"))
+            expect_true(all(r$category[31:60] == "loss"))
+        }
+    }
+})
+
+test_that("limma: swapping the reference swaps the tests of absent features", {
+    se <- .absentData(2)
+    sw <- se
+    sw$group <- factor(ifelse(se$group == "A", "B", "A"))
+    swap <- c(gain = "loss", loss = "gain")
+    for (gv in c(TRUE, FALSE)) {
+        r <- .absentFit(se, groupVariance = gv)
+        s <- .absentFit(sw, groupVariance = gv)
+        expect_equal(log(r$pB), log(s$pA), tolerance = 1e-8)
+        expect_equal(log(r$pA), log(s$pB), tolerance = 1e-8)
+        expect_equal(r$ampB, s$ampA, tolerance = 1e-8)
+        expect_equal(r$peakB, s$peakA, tolerance = 1e-8)
+        x <- as.character(r$category)
+        x[x %in% names(swap)] <- swap[x[x %in% names(swap)]]
+        expect_identical(x, as.character(s$category))
+    }
+})
+
+test_that("limma: three groups with the reference not observed", {
+    ## the level of C is aliased (intercept = B + C on the observed
+    ## samples); the tests of B, of C and of B against C equal those of the
+    ## fit with B as the reference (before the fix seed 3 gave no tests
+    ## with groupVariance = TRUE)
+    se <- .absentData(3, c("A", "B", "C"))
+    i <- 1:30
+    z <- \(x) replace(x, is.na(x), 0)
+    for (gv in c(TRUE, FALSE)) {
+        r <- .absentFit(se, groupVariance = gv)
+        rC <- .absentFit(se, groupVariance = gv, contrast = c("A", "C"))
+        rB <- .absentFit(se, groupVariance = gv, contrast = c("B", "C"))
+        md <- S4Vectors::metadata(r)
+        I <- diag(ncol(md$coef))
+        L <- I[, md$gcols$basis[[3]]] - I[, md$gcols$basis[[2]]]
+        pBC <- .waldTest(z(md$coef), z(md$vcov), md$df, L)[i]
+        expect_false(anyNA(c(r$pB[i], rC$pB[i], pBC)))
+        expect_equal(log(r$pB[i]), log(rB$pA[i]), tolerance = 1e-8)
+        expect_equal(log(rC$pB[i]), log(rB$pB[i]), tolerance = 1e-8)
+        expect_equal(log(pBC), log(rB$pDiff[i]), tolerance = 1e-8)
+    }
+})
+
+test_that("limma: features observed in both groups do not move (#148)", {
+    ## the values of main f876d87, before the fix (where these data gave
+    ## no pB for features 1 to 30); qFlatB moves, as those features join
+    ## its family
+    r <- .absentFit(.absentData(2), groupVariance = FALSE)
+    i <- 61:64
+    expect_equal(r$pA[i], c(
+        0.232845824783, 4.34787729842e-11, 0.719584332192, 2.58663809402e-09
+    ), tolerance = 1e-8)
+    expect_equal(r$pB[i], c(
+        0.106464686594, 1.92262086927e-10, 0.71964551743, 1.45740384843e-11
+    ), tolerance = 1e-8)
+    expect_equal(r$pDiff[i], c(
+        0.108135147182, 0.530575799092, 0.78954492517, 0.835017422442
+    ), tolerance = 1e-8)
+    expect_equal(r$ampB[i], c(
+        0.22194251804, 0.482634977855, 0.126340468939, 0.537017119545
+    ), tolerance = 1e-8)
+    expect_equal(r$peakB[i], c(16.25, 22.25, 14.5, 6.5))
+    expect_identical(
+        as.vector(table(factor(r$category[61:300], levels(r$category)))),
+        c(111L, 129L, 0L, 0L, 0L)
+    )
+})
+
 ## Counts whose log2 means are a level, a cosine of random amplitude and
 ## phase (in 30% of the features), and in group B a difference d plus
 ## s * ramp(t). Most features are flat and the differences take both

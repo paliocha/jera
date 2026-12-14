@@ -2,6 +2,19 @@
 
 * Initial Bioconductor submission.
 
+* `compareCurves(engine = "limma")` tests a feature that has no
+  observations in the reference group. On its samples the intercept and
+  the level column of the other group coincide, and the fit inverted a
+  singular information matrix: its tests were `NA` (always with
+  `groupVariance = FALSE`) or not, by rounding, and the feature was called
+  `arrhythmic` instead of `gain`. A column that the others span on a
+  feature's observed samples (`NA` in the fit of `lmFit()`) is now left out
+  as a column without observations is. Features observed in both groups
+  keep their tests, estimates and categories; `qFlatB` moves, as the
+  features not observed in the reference join its family. A feature whose
+  information matrix is still singular gives a warning with their number
+  (#148).
+
 * `compareCurves(method = "mash")` with three or more groups is 6 to 14
   times faster. Nearly all its time was one `mixsqp()` fit of the joint
   prior, whose 1,000 to 1,600 components stayed below the 2,000 at which
