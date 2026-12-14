@@ -144,17 +144,34 @@
     }))
 }
 
-## Libraries whose residual profile stands out: a Mahalanobis distance with
-## per-feature (diagonal) residual variances, i.e. each library's typical
-## squared standardised residual over all features (median over features,
-## robust variances), compared across libraries on the log scale by a
-## robust z-score; flagged above the normal quantile at alpha / n and at
-## least `ratio` times the median library (with many features small,
-## harmless differences in depth are significant). A full
-## covariance on leading principal components is miscalibrated here: the
-## leading components of noise are pulled by the most extreme libraries.
-## Residuals are corrected for leverage; libraries alone in their cell
-## (leverage near 1) cannot be judged and get NA.
+## Robust z-score of x across libraries, its scale at least `floor`; NA
+## where the scale is 0 (more than half the libraries tie, as the tail
+## shares do with few features).
+.robustZ <- function(x, floor = 0) {
+    s <- max(stats::mad(x), floor)
+    if (s > 0) (x - stats::median(x)) / s else x * NA
+}
+
+## Libraries whose residual profile stands out, by two scores. The median
+## score is a Mahalanobis distance with per-feature (diagonal) residual
+## variances, i.e. each library's typical squared standardised residual
+## over all features (median over features, robust variances). The tail
+## score is the library's share of features with a residual beyond 3 SD
+## (2 pnorm(-3) = 0.0027 under the null; the median of R^2 is
+## qchisq(0.5, 1) variances): a library odd in a minority of features
+## raises it while its median hardly moves. Each is compared across
+## libraries on the log scale (the share plus 1 / features) by a robust
+## z-score; for the tail its scale is at least the Poisson SD of
+## log(count + 1) at the median count k, sqrt(k) / (k + 1): with few
+## features the counts are small and discrete and their mad falls below
+## it (1,000 features: 0.20 against 0.33, two null libraries flagged).
+## Flagged above the normal quantile at alpha / n and at least
+## `ratio` times the median library (with many features small, harmless
+## differences in depth are significant). A full covariance on leading
+## principal components is miscalibrated here: the leading components of
+## noise are pulled by the most extreme libraries. Residuals are
+## corrected for leverage; libraries alone in their cell (leverage near
+## 1) cannot be judged and get NA.
 .outlierLibraries <- function(fit, X, alpha = 0.05, ratio = 2) {
     L <- fit$logNorm
     n <- ncol(L)
@@ -171,22 +188,50 @@
     v <- apply(R^2, 1, stats::median)
     Z2 <- R[v > 0, , drop = FALSE]^2 / v[v > 0]
     m <- log(apply(Z2, 2, stats::median))
-    z <- p <- d <- rep(NA_real_, n)
+    sh <- colMeans(Z2 > 9 / stats::qchisq(0.5, 1))
+    z <- d <- tl <- zT <- rep(NA_real_, n)
     d[keep] <- exp(m - stats::median(m))
-    z[keep] <- (m - stats::median(m)) / stats::mad(m)
-    p[keep] <- stats::pnorm(z[keep], lower.tail = FALSE)
+    z[keep] <- .robustZ(m)
+    tl[keep] <- sh
+    k <- stats::median(sh) * nrow(Z2)
+    zT[keep] <- .robustZ(log(sh + 1 / nrow(Z2)), sqrt(k) / (k + 1))
+    p <- stats::pnorm(z, lower.tail = FALSE)
+    pT <- stats::pnorm(zT, lower.tail = FALSE)
     lib <- colnames(L) %||% as.character(seq_len(n))
     flag <- which(p < alpha / n & d >= ratio)
-    if (length(flag) > n / 5) {
+    tFlag <- which(pT < alpha / n & tl >= ratio * stats::median(sh))
+    tFlag <- setdiff(tFlag, flag)
+    .outlierWarn(lib, flag, tFlag, tl, ratio)
+    data.frame(library = lib, leverage = h, distance = d, z = z, p = p,
+        tail = tl, zTail = zT, pTail = pT,
+        flagged = seq_len(n) %in% c(flag, tFlag))
+}
+
+## The warnings of .outlierLibraries(): libraries flagged by the median
+## score are named; those flagged by the tail score alone are named with
+## their share of features beyond 3 SD; more than a fifth of all
+## libraries point to a shared factor instead.
+.outlierWarn <- function(lib, flag, tFlag, tl, ratio) {
+    n <- length(lib)
+    if (length(flag) + length(tFlag) > n / 5) {
         warning(sprintf(
             "%d of %d libraries stand out together: a shared factor (batch) rather than single outliers; see metadata(res)$ruv",
-            length(flag), n
+            length(flag) + length(tFlag), n
         ), call. = FALSE)
-    } else if (length(flag)) {
-        warning(sprintf(
-            "libraries %s stand out from the others (residuals at least %g times the typical squared size); see metadata(res)$outliers",
-            paste(lib[flag], collapse = ", "), ratio
-        ), call. = FALSE)
+    } else {
+        if (length(flag)) {
+            warning(sprintf(
+                "libraries %s stand out from the others (residuals at least %g times the typical squared size); see metadata(res)$outliers",
+                paste(lib[flag], collapse = ", "), ratio
+            ), call. = FALSE)
+        }
+        if (length(tFlag)) {
+            warning(sprintf(
+                "libraries %s stand out in a minority of features (in brackets their share of features with residuals beyond 3 SD, %.2g in the median library); see metadata(res)$outliers",
+                paste0(lib[tFlag], " (", signif(tl[tFlag], 2), ")",
+                    collapse = ", "
+                ), stats::median(tl, na.rm = TRUE)
+            ), call. = FALSE)
+        }
     }
-    data.frame(library = lib, leverage = h, distance = d, z = z, p = p, flagged = seq_len(n) %in% flag)
 }
