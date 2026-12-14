@@ -654,7 +654,11 @@ test_that("loss without a curve rests on the mean level, not the start", {
     y[f, B & se$time < 24] <- 4L * y[f, B & se$time < 24]
     SummarizedExperiment::assay(se) <- y
     b <- timeBasis("bspline", df = 4)
-    res <- compareCurves(se, basis = b, method = "test")
+    ## B's libraries stand out in these 20 of 300 features
+    expect_warning(
+        res <- compareCurves(se, basis = b, method = "test"),
+        "in a minority of features"
+    )
     md <- S4Vectors::metadata(res)
     z <- md$coef[f, 2] / sqrt(md$vcov[f, 2, 2])
     expect_true(all(is.na(res$ampB[f]) & !is.na(res$ampA[f])))
@@ -665,7 +669,10 @@ test_that("loss without a curve rests on the mean level, not the start", {
     one <- xor(is.na(res$ampA), is.na(res$ampB))
     lg <- res$category %in% c("loss", "gain")
     expect_true(all(res$qLevel[one & lg] < 0.05))
-    r2 <- compareCurves(se, basis = b, method = "mash")
+    expect_warning(
+        r2 <- compareCurves(se, basis = b, method = "mash"),
+        "in a minority of features"
+    )
     expect_false(any(r2$category[f] %in% c("loss", "gain")))
     expect_equal(r2$qLevel, res$qLevel)
 })
@@ -945,8 +952,12 @@ test_that("native RUV finds an injected sample factor and none in clean data", {
     w <- rnorm(ncol(y)) * (seq_len(ncol(y)) %in% sample(ncol(y), 8))
     y[] <- rnbinom(length(y), mu = y * exp(outer(rnorm(nrow(y), 0, 0.5), w)), size = 50)
     SummarizedExperiment::assay(se) <- y
-    ## off by default (the factor's libraries then stand out as outliers)
-    expect_warning(r0 <- compareCurves(se), "stand out")
+    ## off by default (the factor's libraries then stand out as outliers,
+    ## by their median and by their tail)
+    expect_warning(
+        expect_warning(r0 <- compareCurves(se), "stand out from the others"),
+        "in a minority of features"
+    )
     expect_identical(S4Vectors::metadata(r0)$ruv$k, 0L)
     res <- compareCurves(se, ruv = "auto")
     expect_gte(S4Vectors::metadata(res)$ruv$k, 1L)
@@ -1032,6 +1043,71 @@ test_that("a degraded library is flagged by its residual profile", {
     res <- suppressWarnings(compareCurves(se, method = "test"))
     o <- S4Vectors::metadata(res)$outliers
     expect_identical(which(o$flagged), 7L)
+})
+
+## The repro of #131: data with individuals in which library 5 is odd
+## (+2 log2) in a share `frac` of the features.
+.oddLibrary <- function(frac, seed = 1) {
+    set.seed(seed)
+    se <- simulateCurves(2000,
+        times = seq(0, 22, by = 2), nRep = 3, period = 24,
+        individualSD = 0.1
+    )
+    hit <- sample(nrow(se), round(frac * nrow(se)))
+    y <- SummarizedExperiment::assay(se)
+    y[hit, 5] <- round(y[hit, 5] * 4)
+    SummarizedExperiment::assay(se) <- y
+    se
+}
+
+test_that("a library odd in a minority of features is flagged by its tail", {
+    b <- timeBasis("fourier", K = 2, period = 24)
+    fitOdd <- \(frac) {
+        w <- character()
+        res <- withCallingHandlers(
+            compareCurves(.oddLibrary(frac),
+                basis = b, individual = "individual", method = "test"
+            ),
+            warning = \(c) {
+                w <<- c(w, conditionMessage(c))
+                invokeRestart("muffleWarning")
+            }
+        )
+        list(o = S4Vectors::metadata(res)$outliers, w = w)
+    }
+    f0 <- fitOdd(0)
+    expect_false(any(f0$o$flagged))
+    expect_false(any(grepl("stand out", f0$w)))
+    f5 <- fitOdd(0.05)
+    o <- f5$o
+    expect_identical(names(o), c(
+        "library", "leverage", "distance", "z", "p", "tail", "zTail",
+        "pTail", "flagged"
+    ))
+    ## the median score misses it (#131); the tail score flags it alone
+    expect_identical(which(o$flagged), 5L)
+    expect_gt(o$p[5], 0.05 / nrow(o))
+    expect_lt(o$pTail[5], 0.05 / nrow(o))
+    expect_gt(o$tail[5], 0.04)
+    expect_match(f5$w,
+        "^libraries s5 \\(0\\.0[0-9]+\\) stand out in a minority",
+        all = FALSE
+    )
+    expect_false(any(grepl("stand out from the others", f5$w)))
+})
+
+test_that("the tail score flags in at most 1 of 20 data sets without one", {
+    ## direct calls on log counts per million fitted by cell means
+    flags <- vapply(1:20, \(seed) {
+        se <- .oddLibrary(0, seed)
+        y <- SummarizedExperiment::assay(se)
+        L <- log2(t(t(y + 0.5) / (colSums(y) + 1) * 1e6))
+        X <- stats::model.matrix(~ 0 + interaction(se$group, se$time))
+        fit <- list(logNorm = L, coef = t(qr.coef(qr(X), t(L))))
+        o <- suppressWarnings(jera:::.outlierLibraries(fit, X))
+        any(o$flagged)
+    }, logical(1))
+    expect_lte(sum(flags), 1)
 })
 
 test_that("mash results are those of the inline coordinate code", {

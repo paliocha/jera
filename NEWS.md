@@ -2,6 +2,20 @@
 
 * Initial Bioconductor submission.
 
+* `compareCurves()` flags a library that is odd in a minority of
+  features. `metadata(res)$outliers` scored each library by the median of
+  its squared standardised residuals, which such a library hardly moves:
+  with 2 log2 units added to one library in 5% of 2,000 features it ranked
+  7th of 72, p 0.09, not flagged. A second score, the share of features
+  whose residual lies beyond 3 SD (`tail`), is compared across libraries
+  as the first (`zTail`, `pTail`), with a scale no smaller than the Poisson
+  noise of the counts beyond 3 SD, which binds with few features; a
+  library is flagged by either, and one
+  flagged by the tail alone gets a warning of its own that names its
+  share. That library is now flagged (p 1e-12); in 20 simulated data sets
+  without an odd library none is. The other columns and every other
+  result are unchanged (#137).
+
 * `compareCurves(engine = "limma")` tests a feature that has no
   observations in the reference group. On its samples the intercept and
   the level column of the other group coincide, and the fit inverted a

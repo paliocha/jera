@@ -520,12 +520,17 @@
 #'     points to a hidden technical batch, such as library preparation or
 #'     sequencing lane, best given as `batch` if known).
 #'     Libraries whose residual profiles stand out from the others are
-#'     reported in `metadata(res)$outliers` and warned about: a
-#'     Mahalanobis distance of each library's residuals (corrected for
-#'     leverage) with per-feature variances, as the median squared
-#'     standardised residual relative to the median library (`distance`,
-#'     1 for a typical library), flagged when it is at least 2 and its
-#'     robust z-score across libraries has p < 0.05 / samples.
+#'     reported in `metadata(res)$outliers` and warned about, by two
+#'     scores of each library's residuals (corrected for leverage) with
+#'     per-feature variances: a Mahalanobis distance, as the median
+#'     squared standardised residual relative to the median library
+#'     (`distance`, 1 for a typical library), and the share of features
+#'     whose residual lies beyond 3 SD (`tail`, about 0.003 for normal
+#'     residuals), which a library odd in a minority of features raises
+#'     while its median hardly moves. Each is compared across libraries
+#'     by a robust z-score on the log scale (`z` and `p`, `zTail` and
+#'     `pTail`); a library is `flagged` when, for either score, it is at
+#'     least 2 times the median library and p < 0.05 / samples.
 #'     RUV removes deviations several libraries share; this flags single
 #'     ones (degraded RNA, a failed library).
 #' @param trend If `TRUE`, a linear drift of each group over the time
