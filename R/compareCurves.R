@@ -1923,8 +1923,9 @@ compareCurves <- function(
 ## missing or not detected: least squares per feature on its observed
 ## samples (limma::lmFit) with empirical Bayes variances (limma::eBayes).
 ## Covariances s2 (X_j' X_j)^-1 use each feature's observed rows; columns
-## without observations (a group with none) are NA and the rest is
-## inverted on its own (the information matrix is block diagonal then).
+## without observations (a group with none), or aliased with others on
+## them (the level of the group of the pair where the reference has none),
+## are NA and the rest is inverted on its own.
 ## Tests are F-tests of the contrasts on these covariances with the
 ## moderated degrees of freedom. A group without observations counts as
 ## not expressed (`absent`), the analogue of a group without reads.
@@ -1946,13 +1947,25 @@ compareCurves <- function(
     ow <- obs * rep(aw, each = nrow(y))
     eb <- limma::eBayes(lf)
     info <- array(t(ow %*% .rowKron(X)), c(p, p, nrow(y)))
+    ## columns not estimable for a feature: without observations (zero
+    ## diagonal) or spanned by the others on its observed samples, which
+    ## the pivoted QR of lmFit sets to NA (the later of aliased columns:
+    ## `group`, not the intercept, where the reference has none). Their
+    ## rows and columns are zeroed and their diagonal set to 1
     none <- t(apply(info, 3, diag) == 0)
     dim(none) <- c(nrow(y), p)
-    for (j in which(rowSums(none) > 0)) {
-        info[, , j][none[j, ], none[j, ]] <- diag(sum(none[j, ]))
+    none <- none | is.na(lf$coefficients)
+    off <- none[, rep(seq_len(p), p)] | none[, rep(seq_len(p), each = p)]
+    info[t(off)] <- 0
+    ij <- which(none, arr.ind = TRUE)
+    info[cbind(ij[, 2], ij[, 2], ij[, 1])] <- 1
+    V <- .cholInverse(info, nthreads)
+    if (any(bad <- is.na(V[1L, 1L, ]))) {
+        warning(sum(bad), " features have a singular information matrix ",
+            "on their observed samples and no tests", call. = FALSE)
     }
-    V <- aperm(.cholInverse(info, nthreads), c(3, 1, 2)) * eb$s2.post
-    V[none[, rep(seq_len(p), p)] | none[, rep(seq_len(p), each = p)]] <- NA
+    V <- aperm(V, c(3, 1, 2)) * eb$s2.post
+    V[off] <- NA
     dimnames(V) <- list(rownames(y), colnames(X), colnames(X))
     coef <- lf$coefficients
     ## for contrasts: zeros in place of NAs, which then stay out of them
