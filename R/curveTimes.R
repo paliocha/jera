@@ -53,7 +53,13 @@
 #' @return A `DataFrame` with one row per selected feature and, for each
 #'     event `e`, the columns `eA`, `eB` (event times) and `eShift` (B
 #'     minus A), each with `SE`, `Lower` and `Upper` columns, `eAPDef` and
-#'     `eBPDef`, `eShiftP` and `eShiftQ`.
+#'     `eBPDef`, `eShiftP` and `eShiftQ`. For a periodic basis with one
+#'     period, `peakInGapA` and `peakInGapB` as in
+#'     [curveUncertainty()]:
+#'     whether the peak or the trough of the group's curve lies inside a
+#'     flagged gap in its sampling. One pair of columns serves every
+#'     event, because the levels of `on` and `off` are set by the minimum
+#'     and the maximum of the curve.
 #'
 #' @references
 #' Ramsay JO, Silverman BW (2005). Functional Data Analysis, 2nd ed.
@@ -95,7 +101,7 @@ curveTimes <- function(
     for (e in events) {
         out[[paste0(e, "ShiftQ")]] <- as.vector(.qvalue(out[[paste0(e, "ShiftP")]]))
     }
-    out
+    .peakInGap(out, res, features)
 }
 
 ## Event times of the curve pairs (rows of cA, cB): on and off (the steepest

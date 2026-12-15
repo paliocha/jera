@@ -35,7 +35,13 @@ features with a curve in both groups.}
 A \code{DataFrame} with one row per selected feature and, for each
 event \code{e}, the columns \code{eA}, \code{eB} (event times) and \code{eShift} (B
 minus A), each with \code{SE}, \code{Lower} and \code{Upper} columns, \code{eAPDef} and
-\code{eBPDef}, \code{eShiftP} and \code{eShiftQ}.
+\code{eBPDef}, \code{eShiftP} and \code{eShiftQ}. For a periodic basis with one
+period, \code{peakInGapA} and \code{peakInGapB} as in
+\code{\link[=curveUncertainty]{curveUncertainty()}}:
+whether the peak or the trough of the group's curve lies inside a
+flagged gap in its sampling. One pair of columns serves every
+event, because the levels of \code{on} and \code{off} are set by the minimum
+and the maximum of the curve.
 }
 \description{
 Event times of each group's fitted curve and their difference between

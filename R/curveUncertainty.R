@@ -41,6 +41,15 @@
 #'     estimate), `xSE`, `xLower` and `xUpper`. Intervals for `l2` and
 #'     `l2Registered` are bounded below by 0 and are not centred on the
 #'     estimate; amplitude intervals of periodic bases can be negative.
+#'     For a periodic basis with one period, the logical columns
+#'     `peakInGapA` and `peakInGapB` are `TRUE` when the peak or the
+#'     trough of that group's fitted curve (on the 96 grid points) lies
+#'     inside the group's largest gap in the sampling and that gap is
+#'     flagged (`metadata(res)$largestGap`, see
+#'     [compareCurves()]): the
+#'     peak or trough then rests on the periodic basis joining the curve
+#'     across the gap, not on samples. They are `FALSE` without a flagged
+#'     gap and `NA` where the curve is not estimable.
 #'
 #' @references Obodo D, Outland EH, Hughey JJ (2023). LimoRhyde2:
 #'     genomic analysis of biological rhythms based on effect sizes.
@@ -70,7 +79,47 @@ curveUncertainty <- function(
         BPPARAM,
         ci = .signedInterval
     )
-    .levelInterval(u, res, features, level)
+    .levelInterval(u, res, features, level) |>
+        .peakInGap(res, features)
+}
+
+## peakInGapA and peakInGapB, added to the table u of curveUncertainty()
+## or curveTimes(): whether the peak or the trough of the group's fitted
+## curve (argmax and argmin on ngrid points) lies strictly inside the
+## group's flagged gap in the sampling, metadata(res)$largestGap. FALSE
+## without a flagged gap, NA where the curve is not estimable; no columns
+## for a fit without that element (B-splines, several periods).
+.peakInGap <- function(u, res, features, ngrid = 96L) {
+    md <- S4Vectors::metadata(res)
+    if (is.null(md$largestGap)) {
+        return(u)
+    }
+    if (is.logical(features)) {
+        features <- which(rep_len(features, nrow(res)) %in% TRUE)
+    }
+    P <- md$basis$period
+    tg <- .grid(md$basis, ngrid)
+    Bg <- .evalBasis(md$basis, tg)
+    K <- ncol(Bg)
+    ## the pair of the contrast: the first two levels
+    gap <- md$largestGap[match(levels(md$group)[1:2], md$largestGap$group), ]
+    for (k in 1:2) {
+        cf <- .estimable(md$coef, md$vcov, 2L + (k - 1L) * K + seq_len(K))
+        cf <- cf[features, , drop = FALSE]
+        ok <- !is.na(cf[, 1])
+        f <- tcrossprod(cf[ok, , drop = FALSE], Bg)
+        at <- cbind(
+            tg[max.col(f, ties.method = "first")],
+            tg[max.col(-f, ties.method = "first")]
+        )
+        ## time past the start of the gap, strictly inside its length
+        past <- (at - gap$start[k]) %% P
+        inside <- past > 1e-6 * P & past < gap$length[k] - 1e-6 * P
+        inGap <- rep(NA, length(features))
+        inGap[ok] <- gap$flagged[k] & rowSums(inside) > 0
+        u[[paste0("peakInGap", c("A", "B")[k])]] <- inGap
+    }
+    u
 }
 
 ## The difference in mean level with its standard error and exact

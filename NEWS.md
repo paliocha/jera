@@ -2,6 +2,20 @@
 
 * Initial Bioconductor submission.
 
+* `compareCurves()` reports the largest gap in each group's sampling
+  around the cycle and warns when a result can rest on it. A periodic
+  basis joins the curve across a part of the cycle without samples as if
+  the cycle repeated, so a peak or trough inside it is an assumption of
+  the basis; only the gaps of single individuals were checked.
+  `metadata(res)$largestGap` has a row per group (`start`, `end`,
+  `length`, the `median` gap, `flagged`); one warning names the groups
+  whose gap is more than twice their median gap and more than 1/8 of the
+  period, a rule that leaves evenly spaced times and `melica` alone.
+  `curveUncertainty()` and `curveTimes()` gain the logical columns
+  `peakInGapA` and `peakInGapB`: the peak or the trough of the group's
+  curve lies inside its flagged gap. Periodic bases with one period only;
+  no estimate, test or category changes (#133).
+
 * `compareCurves()` flags a library that is odd in a minority of
   features. `metadata(res)$outliers` scored each library by the median of
   its squared standardised residuals, which such a library hardly moves:
