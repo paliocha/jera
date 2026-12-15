@@ -2,6 +2,19 @@
 
 * Initial Bioconductor submission.
 
+* `curveUncertainty()` gives the ratio of the amplitudes, `ampRatio`
+  (B / A), with an interval (`ampRatioLower`, `ampRatioUpper`): a
+  continuous measure of damping. A damped copy of the other group's curve
+  is called `change`, not `loss`, as long as the data do not favour a
+  flat curve, and nothing in the tables said by how much. The interval
+  is the percentile interval of the ratio of the signed amplitude draws,
+  from the draws that give the other intervals; its bounds are `NA` when
+  the amplitude interval of group A includes zero, where the ratio is not
+  determined. That rule works for periodic bases with one period; for
+  the other bases the draws are unsigned, the interval excludes zero also
+  for a flat curve, and the bounds are to be read only where group A is
+  called rhythmic. The other columns are unchanged (#135).
+
 * Three ways in which a small design looked stronger than it is now show
   in the output. With `individual`, `compareCurves()` stores in
   `metadata(res)$permutation` the number of distinct `splits` of the
