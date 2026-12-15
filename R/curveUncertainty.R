@@ -26,6 +26,11 @@
 #' amplitude draws, from the draws that give the other intervals. Where
 #' the amplitude interval of group A includes zero the ratio is not
 #' determined (the denominator can be zero), and its bounds are `NA`.
+#' That rule works for periodic bases with one period only. For the
+#' other bases (B-splines, the whole curve of several periods) the draws
+#' are unsigned, the amplitude interval excludes zero also for a flat
+#' curve, and the bounds are always given: read them only where the fit
+#' rejects a flat curve in group A (`qFlatA`).
 #' The scale of `curveShift(scale = TRUE)` is the other view: the factor
 #' that best maps the whole curve of A onto that of B after a shift.
 #' The difference in mean level, `levelDiff`, is linear in the
@@ -51,7 +56,8 @@
 #'     amplitudes, B / A, `ampRatio`, `ampRatioLower` and `ampRatioUpper`
 #'     (no SE; the bounds are `NA` when the interval of `ampA` includes
 #'     zero; the draws are signed for periodic bases with one period, as
-#'     the amplitude intervals are). Intervals for `l2` and
+#'     the amplitude intervals are, and for the other bases the bounds
+#'     are never `NA`, see Details). Intervals for `l2` and
 #'     `l2Registered` are bounded below by 0 and are not centred on the
 #'     estimate; amplitude intervals of periodic bases can be negative.
 #'     For a periodic basis with one period, the logical columns
@@ -120,8 +126,12 @@ curveUncertainty <- function(
             u[[paste0("peakDefined", k)]] <- !(lo <= 0 & hi >= 0)
         }
     }
-    ## the ratio stands next to the amplitudes
+    ## the ratio stands next to the amplitudes; without features the
+    ## table has no columns of draws
     r <- c("ampRatio", "ampRatioLower", "ampRatioUpper")
+    if (!all(r %in% names(u))) {
+        return(u)
+    }
     u[, append(setdiff(names(u), r), r, match("ampBUpper", names(u)))]
 }
 
@@ -315,7 +325,8 @@ curveUncertainty <- function(
 ## amplitudes, B / A, and the percentile interval of the ratio of the
 ## draws (lower tail probability a), signed where the amplitude intervals
 ## are (circ: the periods of the circular columns). The bounds are NA when
-## the interval of ampA includes zero: the ratio is then not determined.
+## the interval of ampA includes zero: the ratio is then not determined
+## (never so for unsigned draws, whose interval excludes zero).
 .ampRatio <- function(est, sim, circ, a) {
     s <- lapply(c(A = "ampA", B = "ampB"), \(v) {
         if ("peakA" %in% names(circ)) {

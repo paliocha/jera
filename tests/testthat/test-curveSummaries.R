@@ -308,6 +308,12 @@ test_that("ampRatio: the ratio of the amplitudes, with an interval that covers t
     ## next to the amplitudes
     after <- \(u) names(u)[match("ampBUpper", names(u)) + 1:3]
     expect_identical(after(u), c("ampRatio", "ampRatioLower", "ampRatioUpper"))
+    ## no features (the default selection of a fit without calls): a table
+    ## without rows and without the columns of draws, as before
+    none <- curveUncertainty(res, features = integer(0))
+    expect_identical(nrow(none), 0L)
+    expect_false(any(c("ampA", "ampRatio") %in% names(none)))
+    expect_identical(nrow(curveUncertainty(res, features = FALSE)), 0L)
     i <- 21:120
     expect_equal(median(u$ampRatio[i]), 0.3, tolerance = 0.05)
     expect_gt(mean(u$ampRatioLower[i] <= 0.3 & u$ampRatioUpper[i] >= 0.3), 0.9)
@@ -319,7 +325,7 @@ test_that("ampRatio: the ratio of the amplitudes, with an interval that covers t
     expect_identical(is.na(u$ampRatioUpper), is.na(u$ampRatioLower))
     expect_gt(mean(is.na(u$ampRatioLower[1:20])), 0.75)
     expect_false(anyNA(u$ampRatioLower[i]))
-    ## a narrower level gives a narrower interval from the same draws
+    ## a narrower level gives a narrower interval
     u8 <- curveUncertainty(res,
         features = 21:30, level = 0.8, BPPARAM = BiocParallel::SerialParam(RNGseed = 1L)
     )
