@@ -372,7 +372,10 @@ switchIndividuals <- function(res, B = 20L, minIndividuals = 8L,
     ## every row sorted, NA last: one order() by row and then by score
     ss <- matrix(S[order(row(S), S, na.last = TRUE)], J, byrow = TRUE)
     n <- rowSums(!is.na(S))
-    cs <- matrixStats::rowCumsums(replace(ss, is.na(ss), 0))
+    ## the loop stays: cumsum() adds in long double where there is one
+    ## (x86-64), matrixStats::rowCumsums() in double
+    cs <- t(apply(replace(ss, is.na(ss), 0), 1, cumsum))
+    if (J == 1L) cs <- matrix(cs, 1L)
     k <- matrix(seq_len(I), J, I, byrow = TRUE)
     bss <- (cs / k - (cs[, I] - cs) / (n - k))^2 * k * (n - k) / n
     bss[!(k >= minSize & k <= n - minSize) | !is.finite(bss)] <- -Inf

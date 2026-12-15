@@ -228,9 +228,10 @@ curveShift <- function(
     Q <- onGrid("Q")
     ## p-value of the shape difference left after a fit with k parameters:
     ## F on the residual df of the feature, chi-square at infinite df and
-    ## for fits without df. Each is computed for its own features only,
-    ## and there is one value per feature: ifelse() on the single Inf of a
-    ## fit without df returned one p-value, that of the first feature
+    ## for fits without df (DESeq2 without `individual`). Each is computed
+    ## for its own features, one value per feature: a choice by element on
+    ## the single Inf of a fit without df gave every feature the p-value
+    ## of the first one
     pval <- function(q, df1, i) {
         if (df1 < 1) {
             return(rep(NA_real_, length(q)))

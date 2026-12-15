@@ -204,7 +204,13 @@ test_that("largestGap: each group's largest gap around the cycle, flagged by bot
     one16 <- gap(setdiff(seq(0, 22.5, by = 1.5), 9))
     expect_identical(c(one16$length, one16$median), c(3, 1.5))
     expect_false(one16$flagged)
-    expect_false(gap(setdiff(0:15, 6) / 16, basis = day)$flagged)
+    ## at every position, also where the times are not multiples of 1e-6
+    ## (a period of 1/3: rounding flagged seven of the sixteen)
+    at <- (0:15) / 48
+    third <- timeBasis(period = 1 / 3)
+    expect_false(any(vapply(at, \(m) {
+        gap(setdiff(at, m), basis = third)$flagged
+    }, NA)))
     ## silent where the long gaps make up the median: two times in a
     ## cycle, two clusters of times (help)
     expect_false(gap(c(0, 4))$flagged)

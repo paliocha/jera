@@ -618,13 +618,15 @@
 #'     is flagged when that gap is more than 1/8 of the period; evenly
 #'     spaced times are not. A design sampled at two rates is flagged
 #'     as well when the short spacing makes up the median and the long
-#'     one is at least twice as long (every 2 h by day and every 4 h at
-#'     night). The flag stays silent where the long gaps
+#'     one is at least twice as long and more than 1/8 of the period
+#'     (every 2 h by day and every 4 h at night). The flag stays silent
+#'     where the long gaps
 #'     make up the median, with two times in a cycle (0 and 4 of 24 h)
 #'     and with two clusters of times (0, 1, 12 and 13): read `length`
-#'     against the period there. Of gaps of equal length
-#'     the first is given, and a peak or trough in another of them is
-#'     not marked. There is no such element for
+#'     against the period there. Of gaps of equal length one is given,
+#'     the first when the times have at most 6 decimals, and a peak or
+#'     trough in another of them is not marked. There is no such element
+#'     for
 #'     `"bspline"` bases and for several periods. With `individual`,
 #'     `permutation` holds `splits`, the number of distinct ways to deal
 #'     the individuals of the pair of the contrast into two groups of the
@@ -2066,6 +2068,16 @@ compareCurves <- function(
     })
 }
 
+## The diagonals of the slices of a p x p x J array (a matrix per
+## feature), as a J x p matrix: one index in place of a loop over the
+## slices
+.sliceDiag <- function(A) {
+    p <- dim(A)[1L]
+    J <- dim(A)[3L]
+    k <- rep(seq_len(p), each = J)
+    matrix(A[cbind(k, k, rep(seq_len(J), p))], J, p)
+}
+
 .limmaEngine <- function(y, X, nthreads = 1L, g = NULL, groupVariance = FALSE) {
     p <- ncol(X)
     obs <- !is.na(y)
@@ -2082,9 +2094,7 @@ compareCurves <- function(
     ## the pivoted QR of lmFit sets to NA (the later of aliased columns:
     ## `group`, not the intercept, where the reference has none). Their
     ## rows and columns are zeroed and their diagonal set to 1
-    none <- t(apply(info, 3, diag) == 0)
-    dim(none) <- c(nrow(y), p)
-    none <- none | is.na(lf$coefficients)
+    none <- .sliceDiag(info) == 0 | is.na(lf$coefficients)
     off <- none[, rep(seq_len(p), p)] | none[, rep(seq_len(p), each = p)]
     info[t(off)] <- 0
     ij <- which(none, arr.ind = TRUE)
