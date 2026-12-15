@@ -44,6 +44,14 @@ flagged (\code{metadata(res)$largestGap}, see
 peak or trough then rests on the periodic basis joining the curve
 across the gap, not on samples. They are \code{FALSE} without a flagged
 gap and \code{NA} where the curve is not estimable.
+For the same bases, \code{peakDefinedA} and \code{peakDefinedB} are \code{FALSE}
+when the amplitude interval of that group includes zero: the curve
+may be flat, and the peak of a flat curve is not a time of day.
+Its \code{peakA} or \code{peakB} is still given, with an SE several times
+that of a clear rhythm, so filter tables of peaks on these columns.
+The signed amplitude interval excludes zero somewhat too often for
+flat curves, and \code{peakDefined} inherits that. \code{NA} where the curve
+is not estimable.
 }
 \description{
 Propagates the estimation uncertainty of each feature's fitted curves,

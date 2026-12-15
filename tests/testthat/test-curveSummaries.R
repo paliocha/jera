@@ -244,3 +244,51 @@ test_that("largestGap: evenly spaced times give no warning and no peak in a gap"
     expect_identical(lg$length, c(4, 4))
     expect_identical(lg$flagged, c(FALSE, FALSE))
 })
+
+## Six times, three replicates: group A a strong cosine in every feature;
+## group B at `ratio` times its amplitude, 3 h later, and flat in the
+## features `flatB`; group A flat in the features `flatA`.
+ratioData <- function(n = 60, ratio = 1, flatA = NULL, flatB = NULL) {
+    tt <- rep(rep(seq(0, 20, by = 4), each = 3), 2)
+    g <- rep(c("A", "B"), each = 18)
+    amp <- stats::runif(n, 1, 2)
+    amp <- cbind(replace(amp, flatA, 0), replace(ratio * amp, flatB, 0))
+    ph <- stats::runif(n, 0, 24)
+    ph <- cbind(ph, ph + 3)
+    k <- ifelse(g == "A", 1L, 2L)
+    y <- 6 + amp[, k] * cos(2 * pi * (rep(tt, each = n) - ph[, k]) / 24) +
+        matrix(stats::rnorm(n * length(tt), 0, 0.2), n)
+    dimnames(y) <- list(paste0("f", seq_len(n)), paste0("s", seq_along(tt)))
+    SummarizedExperiment::SummarizedExperiment(list(expr = y),
+        colData = S4Vectors::DataFrame(time = tt, group = g)
+    )
+}
+
+test_that("peakDefined: FALSE where the amplitude interval includes zero", {
+    set.seed(406)
+    se <- ratioData(flatB = 1:20)
+    res <- compareCurves(se, engine = "limma", method = "test", groupVariance = FALSE)
+    u <- curveUncertainty(res,
+        features = TRUE, BPPARAM = BiocParallel::SerialParam(RNGseed = 1L)
+    )
+    expect_identical(u$peakDefinedA, !(u$ampALower <= 0 & u$ampAUpper >= 0))
+    expect_identical(u$peakDefinedB, !(u$ampBLower <= 0 & u$ampBUpper >= 0))
+    expect_true(all(u$peakDefinedA))
+    expect_true(all(u$peakDefinedB[21:60]))
+    ## flat in B: the interval includes zero in most (it is liberal at
+    ## zero), and the peak, still given, has an SE several times that of
+    ## the clear curves
+    expect_lt(mean(u$peakDefinedB[1:20]), 0.25)
+    expect_false(anyNA(u$peakB))
+    expect_gt(median(u$peakBSE[1:20]), 3 * median(u$peakBSE[21:60]))
+    ## not in curveTimes(), whose events of flat curves are NA
+    tm <- suppressMessages(curveTimes(res, features = 1:25, nsim = 50L))
+    expect_false(any(grepl("peakDefined", names(tm))))
+    expect_true(all(is.na(tm$onB[1:20])))
+    ## nor for a basis whose amplitude intervals are not signed
+    sp <- compareCurves(se,
+        engine = "limma", method = "test", groupVariance = FALSE,
+        basis = timeBasis("bspline", df = 3)
+    )
+    expect_false(any(grepl("peakDefined", names(curveUncertainty(sp, 1:5, nsim = 20L)))))
+})

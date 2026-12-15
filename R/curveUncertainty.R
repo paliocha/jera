@@ -50,6 +50,14 @@
 #'     peak or trough then rests on the periodic basis joining the curve
 #'     across the gap, not on samples. They are `FALSE` without a flagged
 #'     gap and `NA` where the curve is not estimable.
+#'     For the same bases, `peakDefinedA` and `peakDefinedB` are `FALSE`
+#'     when the amplitude interval of that group includes zero: the curve
+#'     may be flat, and the peak of a flat curve is not a time of day.
+#'     Its `peakA` or `peakB` is still given, with an SE several times
+#'     that of a clear rhythm, so filter tables of peaks on these columns.
+#'     The signed amplitude interval excludes zero somewhat too often for
+#'     flat curves, and `peakDefined` inherits that. `NA` where the curve
+#'     is not estimable.
 #'
 #' @references Obodo D, Outland EH, Hughey JJ (2023). LimoRhyde2:
 #'     genomic analysis of biological rhythms based on effect sizes.
@@ -79,8 +87,17 @@ curveUncertainty <- function(
         BPPARAM,
         ci = .signedInterval
     )
-    .levelInterval(u, res, features, level) |>
+    u <- .levelInterval(u, res, features, level) |>
         .peakInGap(res, features)
+    ## a peak is defined where the signed amplitude interval excludes zero
+    if (.periodic(b)) {
+        for (k in c("A", "B")) {
+            lo <- u[[paste0("amp", k, "Lower")]]
+            hi <- u[[paste0("amp", k, "Upper")]]
+            u[[paste0("peakDefined", k)]] <- !(lo <= 0 & hi >= 0)
+        }
+    }
+    u
 }
 
 ## peakInGapA and peakInGapB, added to the table u of curveUncertainty()

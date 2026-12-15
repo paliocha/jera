@@ -65,3 +65,41 @@ test_that("crossed designs and too few individuals are errors", {
     expect_error(leaveOneOut(se, "nope"), "colData column")
     expect_error(leaveOneOut(simulateCurves(30, nRep = 2, individualSD = 0.1), "individual"), "fewer than 2")
 })
+
+test_that("compareCurves(individual = ) gives the splits of the individuals and the smallest permutation p", {
+    set.seed(1)
+    se <- simulateCurves(60, nRep = 3, individualSD = 0.3)
+    expect_message(
+        res <- compareCurves(se, individual = "individual", method = "test", ruv = FALSE),
+        "3 and 3 individuals in the groups give 10 distinct splits.*a p-value below 0.1,",
+        class = "jeraFewSplits"
+    )
+    pm <- S4Vectors::metadata(res)$permutation
+    expect_identical(pm, list(splits = 10, minP = 0.1))
+    ## as permuteIndividuals() counts them
+    expect_length(.splits(6L, 1:3, Inf), pm$splits)
+    ## its refits with random curves do not repeat the message
+    set.seed(5)
+    expect_no_message(
+        permuteIndividuals(se, "individual",
+            method = "test", ruv = FALSE, nmax = 3L, random = TRUE
+        ),
+        class = "jeraFewSplits"
+    )
+    ## 4 + 3 individuals: 35 splits, a smallest p below 0.05, no message
+    set.seed(2)
+    s43 <- simulateCurves(60, nRep = 4, individualSD = 0.3)
+    s43 <- s43[, s43$individual != "B4"]
+    expect_no_message(
+        r43 <- compareCurves(s43, individual = "individual", method = "test", ruv = FALSE),
+        class = "jeraFewSplits"
+    )
+    expect_identical(S4Vectors::metadata(r43)$permutation, list(splits = 35, minP = 1 / 35))
+    expect_length(.splits(7L, 1:4, Inf), 35L)
+    ## the pair of the contrast: B (3) against A (4) is the same count
+    expect_identical(.nSplits(7L, 3L), 35)
+    ## 4 + 4: mirror images count once
+    expect_identical(.nSplits(8L, 4L), 35)
+    ## without individuals there is no such element
+    expect_null(S4Vectors::metadata(compareCurves(se, method = "test", ruv = FALSE))$permutation)
+})

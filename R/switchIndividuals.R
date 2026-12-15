@@ -70,7 +70,8 @@
 #' @param res Output of [compareCurves()] with `individual`.
 #' @param B Number of bootstrap data sets per feature.
 #' @param minIndividuals Minimum number of individuals with their own
-#'     curve.
+#'     curve. Below the default of 8 the bootstrap calibration of the
+#'     test is uncertain, and a warning says so.
 #' @param BPPARAM A [BiocParallel::BiocParallelParam]; blocks of features
 #'     are processed in parallel. The bootstrap draws from BiocParallel's
 #'     random number streams, which [set.seed()] does not reach: for
@@ -109,8 +110,7 @@
 #' se <- simulateCurves(100, nRep = 4, individualSD = 0.3)
 #' res <- compareCurves(se, individual = "individual", method = "test")
 #' sw <- switchIndividuals(res,
-#'     B = 5, minIndividuals = 6,
-#'     BPPARAM = BiocParallel::SerialParam(RNGseed = 1)
+#'     B = 5, BPPARAM = BiocParallel::SerialParam(RNGseed = 1)
 #' )
 #' head(sw)
 #'
@@ -124,6 +124,14 @@ switchIndividuals <- function(res, B = 20L, minIndividuals = 8L,
     }
     if (identical(rd$effect, "level")) {
         stop("needs random individual curves, not a random level (individualEffect = \"curve\")")
+    }
+    ## 8: the default
+    if (minIndividuals < 8L) {
+        warning(
+            "'minIndividuals' is below the default of 8: with so few ",
+            "individuals the bootstrap calibration of the test is uncertain",
+            call. = FALSE
+        )
     }
     J <- dim(rd$coef)[1]
     I <- dim(rd$coef)[2]

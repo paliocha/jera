@@ -273,8 +273,17 @@ gap can stay unflagged (times 0, 6 and 12 of 24 h; one of six
 evenly spaced times missing, a gap of exactly twice the median):
 read \code{length} against the period there. Of gaps of equal length
 the first is given. There is no such element for
-\code{"bspline"} bases and for several periods. With \code{individual}: the
-individual
+\code{"bspline"} bases and for several periods. With \code{individual},
+\code{permutation} holds \code{splits}, the number of distinct ways to deal
+the individuals of the pair of the contrast into two groups of the
+same sizes (the real one included, as
+\code{\link[=permuteIndividuals]{permuteIndividuals()}} counts them), and
+\code{minP}, 1 / \code{splits}: the smallest p-value that
+a permutation over individuals can give. With three individuals
+per group there are 10 splits, so no permutation p-value can be
+below 0.1, while the q-values of the features, which rest on the
+model, can be far smaller; a message says so when \code{minP} is above
+0.05. Also with \code{individual}: the individual
 per column (\code{individual}), \code{random} (the shared shape \code{Sigma0}, per
 feature \code{tau2}, the noise variance \code{s2}, the degrees of freedom of
 the two strata \code{nuS} and \code{nuTau}, those of the test of \code{levelDiff}

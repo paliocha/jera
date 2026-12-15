@@ -59,7 +59,14 @@
 #'     whether the peak or the trough of the group's curve lies inside a
 #'     flagged gap in its sampling. One pair of columns serves every
 #'     event, because the levels of `on` and `off` are set by the minimum
-#'     and the maximum of the curve.
+#'     and the maximum of the curve. There is no `peakDefined` column as
+#'     in [curveUncertainty()]: an event of a curve
+#'     whose range is below `minRange` is already `NA`, and `eAPDef` and
+#'     `eBPDef` give the share of draws in which it exists. A curve above
+#'     `minRange` keeps its events also where its amplitude interval
+#'     includes zero (the default of 0.5 is an amplitude of 0.25): take
+#'     `peakDefinedA` and `peakDefinedB` from
+#'     [curveUncertainty()] for those.
 #'
 #' @references
 #' Ramsay JO, Silverman BW (2005). Functional Data Analysis, 2nd ed.

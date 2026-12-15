@@ -2,6 +2,21 @@
 
 * Initial Bioconductor submission.
 
+* Three ways in which a small design looked stronger than it is now show
+  in the output. With `individual`, `compareCurves()` stores in
+  `metadata(res)$permutation` the number of distinct `splits` of the
+  individuals of the pair into groups of the same sizes, as
+  `permuteIndividuals()` counts them, and `minP`, the smallest p-value
+  a permutation over individuals can give; a message says so when it is
+  above 0.05 (three individuals per group: 10 splits, 0.1, whatever the
+  q-values). `curveUncertainty()` gains `peakDefinedA` and
+  `peakDefinedB`, `FALSE` when the amplitude interval of that group
+  includes zero: the peak of such a curve is still given, with its large
+  SE, but can be left out of tables of peaks (periodic bases with one
+  period). `switchIndividuals()` warns when `minIndividuals` is below its
+  default of 8, and its help example uses the default. No estimate, test
+  or category changes (#134).
+
 * `compareCurves()` reports the largest gap in each group's sampling
   around the cycle and warns when a result can rest on it. A periodic
   basis joins the curve across a part of the cycle without samples as if
