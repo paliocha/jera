@@ -462,3 +462,21 @@ test_that("curveShift: a p-value per feature in a fit without residual df", {
     expect_identical(shMix$pShift[1:3], shInf$pShift[1:3])
     expect_identical(shMix$pShift[-(1:3)], sh$pShift[-(1:3)])
 })
+
+test_that("curveShift: a shift grid of one or two points, a row per feature", {
+    set.seed(5)
+    res <- compareCurves(simulateCurves(60),
+        basis = timeBasis("fourier", K = 2)
+    )
+    f <- which(res$category %in% c("unchanged", "change"))[1:4]
+    expect_false(anyNA(f))
+    ## a step of the whole period: one point, the shift of every feature
+    one <- curveShift(res, features = f, step = 24)
+    expect_identical(nrow(one), 4L)
+    expect_identical(length(unique(one$delta)), 1L)
+    first <- curveShift(res, features = f[1], step = 24)
+    expect_identical(first$delta, one$delta[1])
+    two <- curveShift(res, features = f, step = 12)
+    expect_identical(nrow(two), 4L)
+    expect_true(all(two$delta %in% c(-12, 0, 12)))
+})
