@@ -222,7 +222,10 @@ curveShift <- function(
     fits <- BiocParallel::bplapply(items, .shiftProfileItem,
         Rm = Rm, scale = scale, BPPARAM = BPPARAM
     )
-    Q <- do.call(rbind, lapply(fits, `[[`, "Q"))
+    ## the profiles of the features as rows: vapply() checks that each
+    ## has a value per grid point
+    onGrid <- function(v) t(vapply(fits, `[[`, numeric(length(grid)), v))
+    Q <- onGrid("Q")
     ## p-value of the shape difference left after a fit with k parameters:
     ## F on the residual df of the feature, chi-square at infinite df and
     ## for fits without df. Each is computed for its own features only,
@@ -269,8 +272,8 @@ curveShift <- function(
         out$pShift[r] <- pval(Qmin, K - 1L, use)
         out$qShift[r] <- as.vector(.qvalue(out$pShift[r]))
         if (scale) {
-            Qs <- do.call(rbind, lapply(fits, `[[`, "Qs"))
-            S <- do.call(rbind, lapply(fits, `[[`, "s"))
+            Qs <- onGrid("Qs")
+            S <- onGrid("s")
             gs <- max.col(-Qs, ties.method = "first")
             out$deltaScale[r] <- grid[gs]
             out$scale[r] <- S[cbind(seq_along(gs), gs)]
