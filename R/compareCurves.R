@@ -1306,7 +1306,9 @@ compareCurves <- function(
 .replicateDf <- function(X, nW, g) {
     ## replicates are samples with the same row of the design (columns on
     ## the scale of their largest value, so that rounding is relative)
-    Xr <- round(sweep(X, 2, pmax(apply(abs(X), 2, max), 1e-300), "/"), 8)
+    Xr <- round(
+        sweep(X, 2, pmax(matrixStats::colMaxs(abs(X)), 1e-300), "/"), 8
+    )
     df <- c(
         model = nrow(X) - ncol(X) - nW,
         vapply(split(seq_along(g), g), \(j) {
@@ -1456,7 +1458,7 @@ compareCurves <- function(
     r$l2Shrunk <- ms$l2Shrunk
     ## when the curves differ: the time over which the change credibly
     ## exceeds ampCutoff in size (Bayesian FDR over the times)
-    r$lfsrMin <- apply(ms$lfsr, 1, min)
+    r$lfsrMin <- matrixStats::rowMins(ms$lfsr)
     ## (Bayesian FDR over the times: the largest set of grid times whose mean
     ## posterior probability of |change| <= ampCutoff is at most compareFDR,
     ## Morris et al. 2008)

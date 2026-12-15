@@ -369,11 +369,10 @@ switchIndividuals <- function(res, B = 20L, minIndividuals = 8L,
 .split2 <- function(S, minSize = 2L) {
     J <- nrow(S)
     I <- ncol(S)
-    o <- t(apply(S, 1, order, na.last = TRUE))
-    ss <- matrix(S[cbind(rep(seq_len(J), I), c(o))], J)
+    ## every row sorted, NA last: one order() by row and then by score
+    ss <- matrix(S[order(row(S), S, na.last = TRUE)], J, byrow = TRUE)
     n <- rowSums(!is.na(S))
-    cs <- t(apply(replace(ss, is.na(ss), 0), 1, cumsum))
-    if (J == 1L) cs <- matrix(cs, 1L)
+    cs <- matrixStats::rowCumsums(replace(ss, is.na(ss), 0))
     k <- matrix(seq_len(I), J, I, byrow = TRUE)
     bss <- (cs / k - (cs[, I] - cs) / (n - k))^2 * k * (n - k) / n
     bss[!(k >= minSize & k <= n - minSize) | !is.finite(bss)] <- -Inf

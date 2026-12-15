@@ -728,7 +728,7 @@
         ## binds.
         sub <- unique(round(seq(1, nrow(Zo), length.out = min(nrow(Zo), 4000L))))
         l <- .mixLoglik(Zo[sub, , drop = FALSE], Vo[, , sub, drop = FALSE], U, nthreads)
-        l <- exp(l - apply(l, 1, max))
+        l <- exp(l - matrixStats::rowMaxs(l))
         l <- l[is.finite(rowSums(l)), , drop = FALSE]
         p <- rep(1 / ncol(l), ncol(l))
         for (it in seq_len(300L)) {
@@ -742,7 +742,7 @@
         comp <- comp[keep]
     }
     ll <- .mixLoglik(Zo, Vo, U, nthreads)
-    mx <- apply(ll, 1, max)
+    mx <- matrixStats::rowMaxs(ll)
     ## the null component needs only V_j positive definite
     use <- is.finite(mx)
     lik <- exp(ll[use, , drop = FALSE] - mx[use])

@@ -90,3 +90,37 @@ test_that("switchIndividuals keeps its size, finds switch features and their sta
     expect_no_warning(switchIndividuals(small, B = 1L, BPPARAM = seeded()))
     expect_error(switchIndividuals(compareCurves(s$se[1:20, ], engine = "limma", method = "test", ruv = FALSE)), "random")
 })
+
+test_that(".split2 splits every row where the between sum of squares is largest", {
+    ## one row, a missing score: four low values against three high ones
+    one <- rbind(c(0.1, 3, 0, 3.2, 0.2, 2.9, NA, 0.3))
+    expect_identical(
+        .split2(one)[1, ],
+        c(FALSE, TRUE, FALSE, TRUE, FALSE, TRUE, NA, FALSE)
+    )
+    set.seed(3)
+    S <- matrix(rnorm(40 * 9), 40, 9, dimnames = list(paste0("f", 1:40), NULL))
+    ## four low scores against five high ones in the first rows
+    S[1:10, 5:9] <- S[1:10, 5:9] + 6
+    S[sample(length(S), 30)] <- NA
+    ## three scores: no split with two on each side; ties; no score
+    S[5, 1:6] <- NA
+    S[6, ] <- round(S[6, ])
+    S[7, ] <- NA
+    ## row by row, with the sums of the sorted scores of .split2()
+    byRow <- \(x, minSize = 2L) {
+        s <- x[order(x, na.last = TRUE)]
+        n <- sum(!is.na(x))
+        cs <- cumsum(replace(s, is.na(s), 0))
+        k <- seq_along(x)
+        bss <- (cs / k - (cs[length(x)] - cs) / (n - k))^2 * k * (n - k) / n
+        bss[!(k >= minSize & k <= n - minSize) | !is.finite(bss)] <- -Inf
+        x > s[which.max(bss)]
+    }
+    expect_identical(.split2(S), t(apply(S, 1, byRow)))
+    expect_identical(.split2(S, 3L), t(apply(S, 1, byRow, minSize = 3L)))
+    ## the planted split
+    planted <- matrix(rep(c(FALSE, TRUE), c(4, 5)), 4, 9, byrow = TRUE)
+    planted[is.na(S[1:4, ])] <- NA
+    expect_identical(unname(.split2(S)[1:4, ]), planted)
+})

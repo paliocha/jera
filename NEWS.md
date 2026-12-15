@@ -2,6 +2,15 @@
 
 * Initial Bioconductor submission.
 
+* Fourteen loops in R over the rows or columns of a matrix (`apply()` for
+  a largest or smallest value, an order, a cumulative sum, a check for
+  finite values) are vectorised: in base R where it has a form that gives
+  the same values, otherwise with matrixStats, a new import. Medians,
+  standard deviations and quantiles keep their loops, since the
+  vectorised forms differ from `median()`, `sd()` and `quantile()` in
+  the last bit or in their handling of missing values. Results are
+  unchanged (#103).
+
 * The gap flag of `compareCurves()` (`metadata(res)$largestGap`) missed a
   single missing sampling time. A group was flagged when its largest gap
   was more than twice its median gap and more than 1/8 of the period, and

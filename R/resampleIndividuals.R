@@ -267,7 +267,7 @@ leaveOneOut <- function(se, individual, group = "group", ..., random = FALSE,
     stable <- diffR(full) & ratio >= minRatio
     res <- S4Vectors::DataFrame(
         category = full$category,
-        qDiffMax = apply(Q, 1L, max),
+        qDiffMax = matrixStats::rowMaxs(Q),
         l2Ratio = ifelse(diffR(full), ratio, NA_real_),
         stable = stable,
         driver = ifelse(diffR(full) & !stable, units[low], NA_character_),

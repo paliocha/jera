@@ -98,3 +98,31 @@ test_that("mash: a shared reference without counts does not hide the contrast", 
     expect_false(anyNA(tab[-c(1:3, 7:9), ]))
     expect_true(all(is.na(tab[c(1:3, 7:9), ])))
 })
+
+test_that("compareResponses: differs needs a curve of the contrast of at least ampCutoff", {
+    set.seed(6)
+    d <- simResponses(n = 150, fI = 0.4)
+    b <- timeBasis("fourier", K = 1, period = 24)
+    r1 <- suppressWarnings(compareCurves(d$e1, method = "test", basis = b))
+    r2 <- suppressWarnings(compareCurves(d$e2, method = "test", basis = b))
+    ## half the range of every fitted curve on the grid of 100 times
+    tg <- seq(0, 24, length.out = 101)[-101]
+    amp <- \(r) {
+        cv <- curveValues(r, tg)$curve
+        vapply(c("A", "B"), \(g) {
+            y <- matrix(cv[, g], length(tg))
+            vapply(seq_len(ncol(y)), \(j) diff(range(y[, j])) / 2, 0)
+        }, numeric(nrow(r)))
+    }
+    a1 <- amp(r1)
+    a2 <- amp(r2)
+    largest <- pmax(a1[, 1], a1[, 2], a2[, 1], a2[, 2])
+    ## a cut between two features, so that rounding plays no part
+    cut <- mean(sort(largest)[75:76])
+    ri <- compareResponses(r1, c("A", "B", "A", "B"), res2 = r2, ampCutoff = cut)
+    sig <- ri$qInteraction < 0.05
+    expect_identical(ri$differs, (sig & largest >= cut) %in% TRUE)
+    ## the cut has teeth: a difference of smaller curves is not called
+    expect_gt(sum(sig & largest < cut, na.rm = TRUE), 0)
+    expect_gt(sum(ri$differs), 0)
+})
