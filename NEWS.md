@@ -2,6 +2,20 @@
 
 * Initial Bioconductor submission.
 
+* The gap flag of `compareCurves()` (`metadata(res)$largestGap`) missed a
+  single missing sampling time. A group was flagged when its largest gap
+  was more than twice its median gap and more than 1/8 of the period, and
+  one missing time of an evenly spaced design leaves a gap of exactly
+  twice the median: it was never flagged, whatever the number of times,
+  and neither were times 0, 6 and 12 of 24 h. The rule is now at least
+  twice the median gap, and more than 1/8 of the period as before. It
+  moves `flagged`, the warning and `peakInGapA` and `peakInGapB` of the
+  groups whose gap is exactly twice their median gap, and nothing else;
+  evenly spaced times and `melica` stay silent, and so do two times in a
+  cycle and two clusters of times, where the long gaps make up the
+  median (`?compareCurves`, which gave another reason for the silent
+  cases) (#161).
+
 * `curveShift()` stopped with "different row counts implied by
   arguments" when no feature was selected: `features = integer(0)` or
   `FALSE`, and the default selection of a fit without rhythmic features.
@@ -45,7 +59,7 @@
   the basis; only the gaps of single individuals were checked.
   `metadata(res)$largestGap` has a row per group (`start`, `end`,
   `length`, the `median` gap, `flagged`); one warning names the groups
-  whose gap is more than twice their median gap and more than 1/8 of the
+  whose gap is at least twice their median gap and more than 1/8 of the
   period, a rule that leaves evenly spaced times and `melica` alone.
   `curveUncertainty()` and `curveTimes()` gain the logical columns
   `peakInGapA` and `peakInGapB`: the peak or the trough of the group's

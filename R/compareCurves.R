@@ -607,17 +607,19 @@
 #'     runs from `start` forward to `end`, across the end of the period
 #'     when `end` is the smaller, with its `length` and the `median` gap
 #'     of the group. A group is `flagged`, with one warning for all
-#'     groups, when its gap is more than twice its median gap and more
+#'     groups, when its gap is at least twice its median gap and more
 #'     than 1/8 of the period: the periodic basis joins the curve across
 #'     the gap as if the cycle repeated (see
 #'     [timeBasis()]), so a peak or trough inside it rests
 #'     on that assumption and not on samples (`peakInGapA` and
 #'     `peakInGapB` of [curveUncertainty()] and
-#'     [curveTimes()]). The median counts the largest gap
-#'     too, so with about five or fewer distinct times in a cycle a long
-#'     gap can stay unflagged (times 0, 6 and 12 of 24 h; one of six
-#'     evenly spaced times missing, a gap of exactly twice the median):
-#'     read `length` against the period there. Of gaps of equal length
+#'     [curveTimes()]). One missing time of an evenly
+#'     spaced design leaves a gap of exactly twice the median and is
+#'     flagged when that gap is more than 1/8 of the period; evenly
+#'     spaced times are not. The flag stays silent where the long gaps
+#'     make up the median, with two times in a cycle (0 and 4 of 24 h)
+#'     and with two clusters of times (0, 1, 12 and 13): read `length`
+#'     against the period there. Of gaps of equal length
 #'     the first is given. There is no such element for
 #'     `"bspline"` bases and for several periods. With `individual`,
 #'     `permutation` holds `splits`, the number of distinct ways to deal
@@ -1658,11 +1660,13 @@ compareCurves <- function(
 ## over individuals and cycles and rounded as in .coverage(); the gap runs
 ## from `start` forward to `end` (across the end of the period when `end`
 ## is the smaller), with its `length` and the `median` gap. A group is
-## flagged, with one warning for all groups, when its gap is more than
+## flagged, with one warning for all groups, when its gap is at least
 ## twice its median gap and more than 1/8 of the period: 1/8 alone flags
 ## six evenly spaced times in 24 h, twice the median alone cycles sampled
-## at slightly different times. The median counts the largest gap too:
-## with few distinct times it rises with that gap (see the help).
+## at slightly different times. "At least", since one missing time of an
+## evenly spaced design leaves a gap of exactly twice the median. Silent
+## where the long gaps make up the median: two times, two clusters of
+## times (see the help).
 .largestGap <- function(tt, g, basis) {
     if (!.periodic(basis)) {
         return(NULL)
@@ -1677,12 +1681,14 @@ compareCurves <- function(
             length = d[k], median = stats::median(d)
         )
     }))
-    gap$flagged <- gap$length > pmax(2 * gap$median, P / 8) + 1e-6 * P
+    tol <- 1e-6 * P
+    gap$flagged <- gap$length >= 2 * gap$median - tol &
+        gap$length > P / 8 + tol
     if (any(gap$flagged)) {
         f <- gap[gap$flagged, ]
         warning(sprintf(
             paste(
-                "no samples over a part of the cycle that is more than",
+                "no samples over a part of the cycle that is at least",
                 "twice the median gap between the sampling times and more",
                 "than 1/8 of the period (%s): the periodic basis joins the",
                 "curve across this gap as if the cycle repeated, and a peak",

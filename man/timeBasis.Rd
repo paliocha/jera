@@ -64,7 +64,7 @@ the basis alone. A peak or trough inside such a gap is an assumption
 of the basis more than an observation.
 \code{\link[=compareCurves]{compareCurves()}} reports each group's largest gap
 around the cycle (\code{metadata(res)$largestGap}) and warns when it is
-more than twice the group's median gap and more than 1/8 of the period;
+at least twice the group's median gap and more than 1/8 of the period;
 \code{\link[=curveUncertainty]{curveUncertainty()}} and
 \code{\link[=curveTimes]{curveTimes()}} mark the features whose peak or trough
 lies inside it (\code{peakInGapA}, \code{peakInGapB}).
