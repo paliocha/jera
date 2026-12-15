@@ -122,3 +122,118 @@ test_that("curveShift: with the scale, the shift and scale of one harmonic are e
     expect_equal(sum(S4Vectors::metadata(sh)$prior$weight), 1, tolerance = 1e-8)
     expect_true(all(sh$postR >= 0 & sh$postR <= 1))
 })
+
+## Ten times with one gap of a fifth of the period (from 19.2 to 24 h),
+## three replicates: strong cosines whose peaks in group A are spread
+## evenly around the cycle; feature 1 has no observations in group B.
+gapData <- function(n = 120) {
+    tt <- rep(rep(seq(0, 19.2, length.out = 10), each = 3), 2)
+    g <- rep(c("A", "B"), each = 30)
+    ph <- cbind(seq(0, 24, length.out = n + 1)[-1], stats::runif(n, 0, 24))
+    k <- ifelse(g == "A", 1L, 2L)
+    y <- 6 + 1.5 * cos(2 * pi * (rep(tt, each = n) - ph[, k]) / 24) +
+        matrix(stats::rnorm(n * length(tt), 0, 0.2), n)
+    y[1, g == "B"] <- NA
+    dimnames(y) <- list(paste0("f", seq_len(n)), paste0("s", seq_along(tt)))
+    se <- SummarizedExperiment::SummarizedExperiment(list(expr = y),
+        colData = S4Vectors::DataFrame(time = tt, group = g)
+    )
+    list(se = se, phase = ph)
+}
+
+test_that("largestGap: each group's largest gap around the cycle, flagged by both rules", {
+    gap <- \(t, g = rep("A", length(t)), basis = timeBasis()) {
+        jera:::.largestGap(t, factor(g), basis)
+    }
+    ## evenly spaced: never flagged, though 4 h is more than 1/8 of 24 h
+    even <- gap(seq(0, 20, by = 4))
+    expect_identical(even$length, 4)
+    expect_identical(even$median, 4)
+    expect_false(even$flagged)
+    expect_no_warning(gap(seq(0, 22, by = 2)))
+    ## two cycles at slightly different times of day: more than twice the
+    ## smallest gap, but not twice the median
+    expect_false(gap(c(seq(0, 20, 4), 24.5 + seq(0, 20, 4)))$flagged)
+    ## a gap across the end of the period, less than twice the median
+    late <- gap(c(2, 6, 10, 14, 18, 24))
+    expect_identical(unlist(late[1, -1]), c(start = 18, end = 0, length = 6, median = 4, flagged = 0))
+    ## the gap of a fifth of the period in one group only, times pooled
+    ## over two cycles
+    tm <- seq(0, 19.2, length.out = 10)
+    expect_warning(
+        two <- gap(c(tm, tm + 24, seq(0, 22, by = 2)), rep(c("A", "B"), c(20, 12))),
+        "no samples over a part of the cycle.*group 'A' from time 19.2 to 0\\)"
+    )
+    expect_identical(two$group, c("A", "B"))
+    expect_equal(two$start, c(19.2, 0))
+    expect_equal(two$end, c(0, 2))
+    expect_equal(two$length, c(4.8, 2))
+    ## the times are rounded to 6 decimals
+    expect_equal(two$median, c(19.2 / 9, 2), tolerance = 1e-6)
+    expect_identical(two$flagged, c(TRUE, FALSE))
+    ## long, but not more than 1/8 of the period
+    expect_false(gap(c(seq(0, 21, by = 0.5), 23.5))$flagged)
+    ## no cycle to go around
+    expect_null(gap(1:10, basis = timeBasis("bspline")))
+    expect_null(gap(1:10, basis = timeBasis(K = c(1, 1), period = c(24, 12.42))))
+})
+
+test_that("largestGap: the warning of a fit, and the peaks and troughs inside the gap", {
+    set.seed(404)
+    d <- gapData()
+    expect_warning(
+        res <- compareCurves(d$se, engine = "limma", method = "test", groupVariance = FALSE),
+        "group 'A' from time 19.2 to 0, group 'B' from time 19.2 to 0"
+    )
+    lg <- S4Vectors::metadata(res)$largestGap
+    expect_identical(names(lg), c("group", "start", "end", "length", "median", "flagged"))
+    expect_equal(lg$length, c(4.8, 4.8))
+    expect_identical(lg$flagged, c(TRUE, TRUE))
+    u <- curveUncertainty(res, features = TRUE, nsim = 20L)
+    ## the true peak or trough at least 1 h inside the gap (19.2 to 24),
+    ## and both at least 1 h outside it
+    past <- cbind(d$phase - 19.2, d$phase - 19.2 + 12) %% 24
+    inside <- cbind(
+        A = rowSums(past[, c(1, 3)] > 1 & past[, c(1, 3)] < 3.8) > 0,
+        B = rowSums(past[, c(2, 4)] > 1 & past[, c(2, 4)] < 3.8) > 0
+    )
+    outside <- cbind(
+        A = rowSums(past[, c(1, 3)] > 5.8 & past[, c(1, 3)] < 23) == 2,
+        B = rowSums(past[, c(2, 4)] > 5.8 & past[, c(2, 4)] < 23) == 2
+    )
+    expect_gt(sum(inside[, "A"]), 20)
+    expect_true(all(u$peakInGapA[inside[, "A"]]))
+    expect_false(any(u$peakInGapA[outside[, "A"]]))
+    expect_true(all(u$peakInGapB[inside[, "B"] & seq_len(nrow(u)) > 1L]))
+    expect_false(any(u$peakInGapB[outside[, "B"] & seq_len(nrow(u)) > 1L]))
+    ## no curve in group B of feature 1
+    expect_identical(is.na(u$peakInGapB), seq_len(nrow(u)) == 1L)
+    expect_false(anyNA(u$peakInGapA))
+    ## curveTimes() has the same two columns, for the features asked for
+    tm <- suppressMessages(curveTimes(res, features = 1:30, nsim = 20L))
+    expect_identical(tm$peakInGapA, u$peakInGapA[1:30])
+    expect_identical(tm$peakInGapB, u$peakInGapB[1:30])
+    ## a basis that is not periodic: no element, no warning, no columns
+    expect_no_warning(
+        sp <- compareCurves(d$se,
+            engine = "limma", method = "test", groupVariance = FALSE,
+            basis = timeBasis("bspline", df = 3)
+        ),
+        message = "no samples over"
+    )
+    expect_null(S4Vectors::metadata(sp)$largestGap)
+    expect_false(any(grepl("peakInGap", names(curveUncertainty(sp, 2:6, nsim = 20L)))))
+})
+
+test_that("largestGap: evenly spaced times give no warning and no peak in a gap", {
+    set.seed(405)
+    expect_no_warning(res <- fitCosines(), message = "no samples over")
+    expect_false(any(S4Vectors::metadata(res)$largestGap$flagged))
+    u <- curveUncertainty(res, features = TRUE, nsim = 20L)
+    expect_false(any(u$peakInGapA | u$peakInGapB))
+    ## melica: gaps of 4 h, all equal
+    data(melica, package = "jera", envir = environment())
+    lg <- jera:::.largestGap(melica$ZT, factor(melica$photoperiod), timeBasis())
+    expect_identical(lg$length, c(4, 4))
+    expect_identical(lg$flagged, c(FALSE, FALSE))
+})

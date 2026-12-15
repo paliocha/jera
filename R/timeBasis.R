@@ -11,6 +11,19 @@
 #' of two choices (for instance `K = 1` and `K = "auto"`, as in the
 #' vignette) before relying on those that change.
 #'
+#' A periodic basis (`"fourier"`, `"pbspline"`) takes the curve to repeat
+#' with the period. With one cycle sampled, the fit therefore joins the
+#' end of the series to its start, and where a part of the cycle was not
+#' sampled the curve across it is set by the samples on both sides and by
+#' the basis alone. A peak or trough inside such a gap is an assumption
+#' of the basis more than an observation.
+#' [compareCurves()] reports each group's largest gap
+#' around the cycle (`metadata(res)$largestGap`) and warns when it is
+#' more than twice the group's median gap and more than 1/8 of the period;
+#' [curveUncertainty()] and
+#' [curveTimes()] mark the features whose peak or trough
+#' lies inside it (`peakInGapA`, `peakInGapB`).
+#'
 #' Several periods (`"fourier"` only, e.g. `period = c(24, 12.42)` for a
 #' daily and a tidal rhythm) give a sum of Fourier series, one per period,
 #' fitted jointly. Each period's component has its own coefficients, test

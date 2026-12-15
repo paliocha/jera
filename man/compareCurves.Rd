@@ -254,7 +254,22 @@ a period apart are the same time for a periodic basis without
 \code{trend}; Churchill 2002). A group without replicates gives
 a message, since its residual variation is lack of fit as much as
 biological variation, and fewer than 5 for the model a warning;
-neither with repeated individuals. With \code{individual}: the individual
+neither with repeated individuals. For a periodic basis with one
+period, \code{largestGap} has a row per group with the largest gap in
+its sampling around the cycle (the distinct times of the group
+modulo the period, pooled over individuals and cycles): the gap
+runs from \code{start} forward to \code{end}, across the end of the period
+when \code{end} is the smaller, with its \code{length} and the \code{median} gap
+of the group. A group is \code{flagged}, with one warning for all
+groups, when its gap is more than twice its median gap and more
+than 1/8 of the period: the periodic basis joins the curve across
+the gap as if the cycle repeated (see
+\code{\link[=timeBasis]{timeBasis()}}), so a peak or trough inside it rests
+on that assumption and not on samples (\code{peakInGapA} and
+\code{peakInGapB} of \code{\link[=curveUncertainty]{curveUncertainty()}} and
+\code{\link[=curveTimes]{curveTimes()}}). There is no such element for
+\code{"bspline"} bases and for several periods. With \code{individual}: the
+individual
 per column (\code{individual}), \code{random} (the shared shape \code{Sigma0}, per
 feature \code{tau2}, the noise variance \code{s2}, the degrees of freedom of
 the two strata \code{nuS} and \code{nuTau}, those of the test of \code{levelDiff}

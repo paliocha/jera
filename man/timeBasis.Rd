@@ -56,6 +56,19 @@ the smoothing choice, and the calls can depend on it. Compare the calls
 of two choices (for instance \code{K = 1} and \code{K = "auto"}, as in the
 vignette) before relying on those that change.
 
+A periodic basis (\code{"fourier"}, \code{"pbspline"}) takes the curve to repeat
+with the period. With one cycle sampled, the fit therefore joins the
+end of the series to its start, and where a part of the cycle was not
+sampled the curve across it is set by the samples on both sides and by
+the basis alone. A peak or trough inside such a gap is an assumption
+of the basis more than an observation.
+\code{\link[=compareCurves]{compareCurves()}} reports each group's largest gap
+around the cycle (\code{metadata(res)$largestGap}) and warns when it is
+more than twice the group's median gap and more than 1/8 of the period;
+\code{\link[=curveUncertainty]{curveUncertainty()}} and
+\code{\link[=curveTimes]{curveTimes()}} mark the features whose peak or trough
+lies inside it (\code{peakInGapA}, \code{peakInGapB}).
+
 Several periods (\code{"fourier"} only, e.g. \code{period = c(24, 12.42)} for a
 daily and a tidal rhythm) give a sum of Fourier series, one per period,
 fitted jointly. Each period's component has its own coefficients, test

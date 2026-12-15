@@ -600,7 +600,22 @@
 #'     `trend`; Churchill 2002). A group without replicates gives
 #'     a message, since its residual variation is lack of fit as much as
 #'     biological variation, and fewer than 5 for the model a warning;
-#'     neither with repeated individuals. With `individual`: the individual
+#'     neither with repeated individuals. For a periodic basis with one
+#'     period, `largestGap` has a row per group with the largest gap in
+#'     its sampling around the cycle (the distinct times of the group
+#'     modulo the period, pooled over individuals and cycles): the gap
+#'     runs from `start` forward to `end`, across the end of the period
+#'     when `end` is the smaller, with its `length` and the `median` gap
+#'     of the group. A group is `flagged`, with one warning for all
+#'     groups, when its gap is more than twice its median gap and more
+#'     than 1/8 of the period: the periodic basis joins the curve across
+#'     the gap as if the cycle repeated (see
+#'     [timeBasis()]), so a peak or trough inside it rests
+#'     on that assumption and not on samples (`peakInGapA` and
+#'     `peakInGapB` of [curveUncertainty()] and
+#'     [curveTimes()]). There is no such element for
+#'     `"bspline"` bases and for several periods. With `individual`: the
+#'     individual
 #'     per column (`individual`), `random` (the shared shape `Sigma0`, per
 #'     feature `tau2`, the noise variance `s2`, the degrees of freedom of
 #'     the two strata `nuS` and `nuTau`, those of the test of `levelDiff`
@@ -844,6 +859,7 @@ compareCurves <- function(
     )
     info <- .designReport(X, ncol(W), K, g, rd$repeated)
     info$batchDropped <- batchDropped
+    info$largestGap <- .largestGap(tt, g, basis)
     X <- cbind(X, W)
     cn <- .ccContrasts(X, K, G, basis)
     iA <- cn$iA
@@ -1543,6 +1559,7 @@ compareCurves <- function(
         harmonics = harmonics, outliers = outliers, design = X,
         batchDropped = info$batchDropped,
         batchInflation = info$batchInflation, dfResidual = info$dfResidual,
+        largestGap = info$largestGap,
         contrast = contrast, gcols = gcols, band = band, ampCutoff = ampCutoff,
         bandSelect = attr(res, "bandSelect"), timeDiff = attr(res, "timeDiff"),
         df = fit$df[i], individual = id, random = random,
@@ -1619,6 +1636,50 @@ compareCurves <- function(
     }
     gi <- vapply(split(tt, id), gap, 0)
     gi <= min(2 * stats::median(gi), span / 2) + 1e-6 * span
+}
+
+## The largest gap in each group's sampling around the cycle, for a
+## periodic basis (NULL otherwise): the group's distinct times, pooled
+## over individuals and cycles and rounded as in .coverage(); the gap runs
+## from `start` forward to `end` (across the end of the period when `end`
+## is the smaller), with its `length` and the `median` gap. A group is
+## flagged, with one warning for all groups, when its gap is more than
+## twice its median gap and more than 1/8 of the period: 1/8 alone flags
+## six evenly spaced times in 24 h, twice the median alone cycles sampled
+## at slightly different times.
+.largestGap <- function(tt, g, basis) {
+    if (!.periodic(basis)) {
+        return(NULL)
+    }
+    P <- basis$period
+    gap <- do.call(rbind, lapply(levels(g), \(l) {
+        t <- sort(unique(round(tt[g == l] %% P, 6) %% P))
+        d <- diff(c(t, t[1] + P))
+        k <- which.max(d)
+        data.frame(
+            group = l, start = t[k], end = c(t, t[1])[k + 1L],
+            length = d[k], median = stats::median(d)
+        )
+    }))
+    gap$flagged <- gap$length > pmax(2 * gap$median, P / 8) + 1e-6 * P
+    if (any(gap$flagged)) {
+        f <- gap[gap$flagged, ]
+        warning(sprintf(
+            paste(
+                "no samples over a part of the cycle that is more than",
+                "twice the median gap between the sampling times and more",
+                "than 1/8 of the period (%s): the periodic basis joins the",
+                "curve across this gap as if the cycle repeated, and a peak",
+                "or trough inside it rests on that assumption",
+                "(metadata()$largestGap; peakInGapA and peakInGapB of",
+                "curveUncertainty() and curveTimes())"
+            ),
+            paste(sprintf(
+                "group '%s' from time %.4g to %.4g", f$group, f$start, f$end
+            ), collapse = ", ")
+        ), call. = FALSE)
+    }
+    gap
 }
 
 ## Centred linear time per group (nuisance columns of the design)
