@@ -32,7 +32,11 @@ A \code{DataFrame} with one row per selected feature and, for each
 summary \code{x} (\code{ampA}, \code{ampB}, \code{peakA}, \code{peakB}, \code{l2}, and \code{shift},
 \code{l2Registered} unless the search is off, then \code{levelDiff}), columns
 \code{x} (the
-estimate), \code{xSE}, \code{xLower} and \code{xUpper}. Intervals for \code{l2} and
+estimate), \code{xSE}, \code{xLower} and \code{xUpper}; for the ratio of the
+amplitudes, B / A, \code{ampRatio}, \code{ampRatioLower} and \code{ampRatioUpper}
+(no SE; the bounds are \code{NA} when the interval of \code{ampA} includes
+zero; the draws are signed for periodic bases with one period, as
+the amplitude intervals are). Intervals for \code{l2} and
 \code{l2Registered} are bounded below by 0 and are not centred on the
 estimate; amplitude intervals of periodic bases can be negative.
 For a periodic basis with one period, the logical columns
@@ -73,6 +77,15 @@ more than a quarter period from the circular mean peak of the draws
 counts as negative. An amplitude is biased upwards near zero, so
 intervals of unsigned draws exclude 0 even for flat curves; signed
 intervals reach 0 when the phase is not determined.
+The ratio of the amplitudes, \code{ampRatio} (B / A), is a continuous
+measure of damping: a damped copy of the other group's curve is called
+\code{change}, not \code{loss}, as long as the data do not favour a flat curve.
+Its interval is the percentile interval of the ratio of the signed
+amplitude draws, from the draws that give the other intervals. Where
+the amplitude interval of group A includes zero the ratio is not
+determined (the denominator can be zero), and its bounds are \code{NA}.
+The scale of \code{curveShift(scale = TRUE)} is the other view: the factor
+that best maps the whole curve of A onto that of B after a shift.
 The difference in mean level, \code{levelDiff}, is linear in the
 coefficients, so it needs no draws: its interval is the estimate plus
 the quantiles of the t distribution on the degrees of freedom of its
@@ -80,9 +93,18 @@ test \code{pLevel} (normal without them) times its standard error.
 }
 \examples{
 set.seed(1)
-res <- compareCurves(simulateCurves(200))
+se <- simulateCurves(200)
+res <- compareCurves(se)
 u <- curveUncertainty(res, nsim = 100)
 head(u[, c("shift", "shiftSE", "shiftLower", "shiftUpper")])
+## the ratio of the amplitudes (B / A) with its interval for the
+## features called change, next to the ratio that was simulated
+ch <- rownames(res)[res$category \%in\% "change"]
+rd <- SummarizedExperiment::rowData(se)[ch, ]
+head(cbind(
+    u[ch, c("ampRatio", "ampRatioLower", "ampRatioUpper")],
+    simulated = rd$ampB / rd$ampA
+))
 
 }
 \references{

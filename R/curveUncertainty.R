@@ -19,6 +19,15 @@
 #' counts as negative. An amplitude is biased upwards near zero, so
 #' intervals of unsigned draws exclude 0 even for flat curves; signed
 #' intervals reach 0 when the phase is not determined.
+#' The ratio of the amplitudes, `ampRatio` (B / A), is a continuous
+#' measure of damping: a damped copy of the other group's curve is called
+#' `change`, not `loss`, as long as the data do not favour a flat curve.
+#' Its interval is the percentile interval of the ratio of the signed
+#' amplitude draws, from the draws that give the other intervals. Where
+#' the amplitude interval of group A includes zero the ratio is not
+#' determined (the denominator can be zero), and its bounds are `NA`.
+#' The scale of `curveShift(scale = TRUE)` is the other view: the factor
+#' that best maps the whole curve of A onto that of B after a shift.
 #' The difference in mean level, `levelDiff`, is linear in the
 #' coefficients, so it needs no draws: its interval is the estimate plus
 #' the quantiles of the t distribution on the degrees of freedom of its
@@ -38,7 +47,11 @@
 #'     summary `x` (`ampA`, `ampB`, `peakA`, `peakB`, `l2`, and `shift`,
 #'     `l2Registered` unless the search is off, then `levelDiff`), columns
 #'     `x` (the
-#'     estimate), `xSE`, `xLower` and `xUpper`. Intervals for `l2` and
+#'     estimate), `xSE`, `xLower` and `xUpper`; for the ratio of the
+#'     amplitudes, B / A, `ampRatio`, `ampRatioLower` and `ampRatioUpper`
+#'     (no SE; the bounds are `NA` when the interval of `ampA` includes
+#'     zero; the draws are signed for periodic bases with one period, as
+#'     the amplitude intervals are). Intervals for `l2` and
 #'     `l2Registered` are bounded below by 0 and are not centred on the
 #'     estimate; amplitude intervals of periodic bases can be negative.
 #'     For a periodic basis with one period, the logical columns
@@ -65,9 +78,18 @@
 #'
 #' @examples
 #' set.seed(1)
-#' res <- compareCurves(simulateCurves(200))
+#' se <- simulateCurves(200)
+#' res <- compareCurves(se)
 #' u <- curveUncertainty(res, nsim = 100)
 #' head(u[, c("shift", "shiftSE", "shiftLower", "shiftUpper")])
+#' ## the ratio of the amplitudes (B / A) with its interval for the
+#' ## features called change, next to the ratio that was simulated
+#' ch <- rownames(res)[res$category %in% "change"]
+#' rd <- SummarizedExperiment::rowData(se)[ch, ]
+#' head(cbind(
+#'     u[ch, c("ampRatio", "ampRatioLower", "ampRatioUpper")],
+#'     simulated = rd$ampB / rd$ampA
+#' ))
 #'
 #' @export
 curveUncertainty <- function(
@@ -85,7 +107,8 @@ curveUncertainty <- function(
     }
     u <- .mcSummary(res, features, .curveEffects, circ, nsim, level, 96L,
         BPPARAM,
-        ci = .signedInterval
+        ci = .signedInterval, extra = .ampRatio,
+        extraArgs = list(circ, (1 - level) / 2)
     )
     u <- .levelInterval(u, res, features, level) |>
         .peakInGap(res, features)
@@ -97,7 +120,9 @@ curveUncertainty <- function(
             u[[paste0("peakDefined", k)]] <- !(lo <= 0 & hi >= 0)
         }
     }
-    u
+    ## the ratio stands next to the amplitudes
+    r <- c("ampRatio", "ampRatioLower", "ampRatioUpper")
+    u[, append(setdiff(names(u), r), r, match("ampBUpper", names(u)))]
 }
 
 ## peakInGapA and peakInGapB, added to the table u of curveUncertainty()
@@ -266,18 +291,48 @@ curveUncertainty <- function(
     if (!grepl("^amp[AB]", v) || !pkv %in% names(circ)) {
         return(q)
     }
-    P <- circ[[pkv]]
-    ## signed amplitude (LimoRhyde2): a draw whose peak lies more than
-    ## a quarter period from the circular mean peak counts as negative,
-    ## so the interval reaches 0 when the phase is not determined
-    pk <- sim[[pkv]]
+    stats::quantile(.signedAmp(v, sim, circ[[pkv]]), c(a, 1 - a),
+        names = FALSE, na.rm = TRUE
+    )
+}
+
+## The signed amplitude draws of the column v of sim ("ampA", "ampB", ...),
+## with the period P of its peak (LimoRhyde2): a draw whose peak lies more
+## than a quarter period from the circular mean peak counts as negative,
+## so the interval reaches 0 when the phase is not determined.
+.signedAmp <- function(v, sim, P) {
+    pk <- sim[[sub("amp", "peak", v)]]
     th <- 2 * pi * pk / P
     mp <- atan2(
         mean(sim[[v]] * sin(th), na.rm = TRUE),
         mean(sim[[v]] * cos(th), na.rm = TRUE)
     ) * P / (2 * pi)
     far <- abs((pk - mp + P / 2) %% P - P / 2) > P / 4
-    stats::quantile(sim[[v]] * (1 - 2 * far), c(a, 1 - a),
-        names = FALSE, na.rm = TRUE
+    sim[[v]] * (1 - 2 * far)
+}
+
+## The `extra` of .mcSummary() in curveUncertainty(): the ratio of the
+## amplitudes, B / A, and the percentile interval of the ratio of the
+## draws (lower tail probability a), signed where the amplitude intervals
+## are (circ: the periods of the circular columns). The bounds are NA when
+## the interval of ampA includes zero: the ratio is then not determined.
+.ampRatio <- function(est, sim, circ, a) {
+    s <- lapply(c(A = "ampA", B = "ampB"), \(v) {
+        if ("peakA" %in% names(circ)) {
+            .signedAmp(v, sim, circ[["peakA"]])
+        } else {
+            sim[[v]]
+        }
+    })
+    q <- \(x) stats::quantile(x, c(a, 1 - a), names = FALSE, na.rm = TRUE)
+    qA <- q(s$A)
+    r <- if (anyNA(qA) || (qA[1] <= 0 && qA[2] >= 0)) {
+        c(NA_real_, NA_real_)
+    } else {
+        q(s$B / s$A)
+    }
+    c(
+        ampRatio = est$ampB / est$ampA, ampRatioLower = r[1],
+        ampRatioUpper = r[2]
     )
 }

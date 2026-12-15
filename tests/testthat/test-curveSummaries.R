@@ -292,3 +292,45 @@ test_that("peakDefined: FALSE where the amplitude interval includes zero", {
     )
     expect_false(any(grepl("peakDefined", names(curveUncertainty(sp, 1:5, nsim = 20L)))))
 })
+
+test_that("ampRatio: the ratio of the amplitudes, with an interval that covers the truth", {
+    set.seed(407)
+    ## group B at 0.3 times the amplitude of A; features 1 to 20 are flat
+    ## in A
+    res <- compareCurves(ratioData(120, ratio = 0.3, flatA = 1:20),
+        engine = "limma", method = "test", groupVariance = FALSE
+    )
+    u <- curveUncertainty(res,
+        features = TRUE, BPPARAM = BiocParallel::SerialParam(RNGseed = 1L)
+    )
+    expect_equal(u$ampRatio, u$ampB / u$ampA)
+    expect_false("ampRatioSE" %in% names(u))
+    ## next to the amplitudes
+    after <- \(u) names(u)[match("ampBUpper", names(u)) + 1:3]
+    expect_identical(after(u), c("ampRatio", "ampRatioLower", "ampRatioUpper"))
+    i <- 21:120
+    expect_equal(median(u$ampRatio[i]), 0.3, tolerance = 0.05)
+    expect_gt(mean(u$ampRatioLower[i] <= 0.3 & u$ampRatioUpper[i] >= 0.3), 0.9)
+    expect_true(all(u$ampRatioLower[i] < u$ampRatio[i] & u$ampRatio[i] < u$ampRatioUpper[i]))
+    ## no bounds where the interval of ampA includes zero: in most of the
+    ## features that are flat in A (the interval is liberal at zero), in
+    ## none of the others
+    expect_identical(is.na(u$ampRatioLower), u$ampALower <= 0 & u$ampAUpper >= 0)
+    expect_identical(is.na(u$ampRatioUpper), is.na(u$ampRatioLower))
+    expect_gt(mean(is.na(u$ampRatioLower[1:20])), 0.75)
+    expect_false(anyNA(u$ampRatioLower[i]))
+    ## a narrower level gives a narrower interval from the same draws
+    u8 <- curveUncertainty(res,
+        features = 21:30, level = 0.8, BPPARAM = BiocParallel::SerialParam(RNGseed = 1L)
+    )
+    expect_true(all(u8$ampRatioUpper - u8$ampRatioLower < (u$ampRatioUpper - u$ampRatioLower)[21:30]))
+    ## a basis without signed amplitudes: the ratio of the unsigned draws
+    sp <- compareCurves(ratioData(20, ratio = 0.3),
+        engine = "limma", method = "test", groupVariance = FALSE,
+        basis = timeBasis("bspline", df = 3)
+    )
+    us <- curveUncertainty(sp, features = TRUE, nsim = 100L)
+    expect_equal(us$ampRatio, us$ampB / us$ampA)
+    expect_identical(after(us), after(u))
+    expect_true(all(us$ampRatioLower > 0 & us$ampRatioLower < us$ampRatioUpper))
+})
