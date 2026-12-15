@@ -42,9 +42,13 @@ whether the peak or the trough of the group's curve lies inside a
 flagged gap in its sampling. One pair of columns serves every
 event, because the levels of \code{on} and \code{off} are set by the minimum
 and the maximum of the curve. There is no \code{peakDefined} column as
-in \code{\link[=curveUncertainty]{curveUncertainty()}}: an event of a
-flat curve is already \code{NA} (\code{minRange}), and \code{eAPDef} and
-\code{eBPDef} give the share of draws in which it exists.
+in \code{\link[=curveUncertainty]{curveUncertainty()}}: an event of a curve
+whose range is below \code{minRange} is already \code{NA}, and \code{eAPDef} and
+\code{eBPDef} give the share of draws in which it exists. A curve above
+\code{minRange} keeps its events also where its amplitude interval
+includes zero (the default of 0.5 is an amplitude of 0.25): take
+\code{peakDefinedA} and \code{peakDefinedB} from
+\code{\link[=curveUncertainty]{curveUncertainty()}} for those.
 }
 \description{
 Event times of each group's fitted curve and their difference between
