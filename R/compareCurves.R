@@ -619,8 +619,17 @@
 #'     evenly spaced times missing, a gap of exactly twice the median):
 #'     read `length` against the period there. Of gaps of equal length
 #'     the first is given. There is no such element for
-#'     `"bspline"` bases and for several periods. With `individual`: the
-#'     individual
+#'     `"bspline"` bases and for several periods. With `individual`,
+#'     `permutation` holds `splits`, the number of distinct ways to deal
+#'     the individuals of the pair of the contrast into two groups of the
+#'     same sizes (the real one included, as
+#'     [permuteIndividuals()] counts them), and
+#'     `minP`, 1 / `splits`: the smallest p-value that
+#'     a permutation over individuals can give. With three individuals
+#'     per group there are 10 splits, so no permutation p-value can be
+#'     below 0.1, while the q-values of the features, which rest on the
+#'     model, can be far smaller; a message says so when `minP` is above
+#'     0.05. Also with `individual`: the individual
 #'     per column (`individual`), `random` (the shared shape `Sigma0`, per
 #'     feature `tau2`, the noise variance `s2`, the degrees of freedom of
 #'     the two strata `nuS` and `nuTau`, those of the test of `levelDiff`
@@ -865,6 +874,7 @@ compareCurves <- function(
     info <- .designReport(X, ncol(W), K, g, rd$repeated)
     info$batchDropped <- batchDropped
     info$largestGap <- .largestGap(tt, g, basis)
+    info$permutation <- .permutationFloor(id, g)
     X <- cbind(X, W)
     cn <- .ccContrasts(X, K, G, basis)
     iA <- cn$iA
@@ -1564,7 +1574,7 @@ compareCurves <- function(
         harmonics = harmonics, outliers = outliers, design = X,
         batchDropped = info$batchDropped,
         batchInflation = info$batchInflation, dfResidual = info$dfResidual,
-        largestGap = info$largestGap,
+        largestGap = info$largestGap, permutation = info$permutation,
         contrast = contrast, gcols = gcols, band = band, ampCutoff = ampCutoff,
         bandSelect = attr(res, "bandSelect"), timeDiff = attr(res, "timeDiff"),
         df = fit$df[i], individual = id, random = random,
@@ -1686,6 +1696,39 @@ compareCurves <- function(
         ), call. = FALSE)
     }
     gap
+}
+
+## With individuals (NULL otherwise): the number of distinct splits of the
+## individuals of the pair of the contrast into groups of their sizes, as
+## permuteIndividuals() counts them, and the smallest p-value that a
+## permutation over individuals can give, 1 / splits. A message when that
+## is above 0.05, of a class of its own so that the refits of
+## permuteIndividuals() and leaveOneOut() can leave it out.
+.permutationFloor <- function(id, g) {
+    if (is.null(id)) {
+        return(NULL)
+    }
+    n <- tabulate(g[match(levels(id), id)], nlevels(g))[1:2]
+    out <- list(splits = .nSplits(sum(n), n[1L]))
+    out$minP <- 1 / out$splits
+    if (out$minP > 0.05) {
+        txt <- sprintf(
+            paste(
+                "%d and %d individuals in the groups give %d distinct",
+                "splits of the individuals: a permutation over individuals",
+                "cannot give a p-value below %.2g, however small the",
+                "q-values of the features (metadata()$permutation;",
+                "permuteIndividuals())\n"
+            ),
+            n[1L], n[2L], out$splits, out$minP
+        )
+        cnd <- structure(
+            class = c("jeraFewSplits", "message", "condition"),
+            list(message = txt, call = NULL)
+        )
+        message(cnd)
+    }
+    out
 }
 
 ## Centred linear time per group (nuisance columns of the design)

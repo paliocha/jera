@@ -7,6 +7,8 @@
     w <- new.env()
     res <- withCallingHandlers(
         do.call(compareCurves, c(list(se), args, list(group = group))),
+        ## the refits repeat the message about the number of splits
+        jeraFewSplits = \(cnd) invokeRestart("muffleMessage"),
         warning = \(cnd) {
             w$messages <- c(w$messages, conditionMessage(cnd))
             invokeRestart("muffleWarning")
@@ -70,6 +72,10 @@
     list(ind = ind, unitGroup = ug, contrast = contrast, pair = ug %in% contrast)
 }
 
+## The number of distinct splits of n units into groups of n1 and n - n1,
+## the real one included; mirror images of equal sizes count once.
+.nSplits <- function(n, n1) choose(n, n1) / (1 + (2L * n1 == n))
+
 ## Units (indices) of the first group in the real split, then in the other
 ## splits with the same group sizes: all of them if there are at most nmax
 ## (without mirror images for equal sizes, which keep unit 1 in the first
@@ -79,7 +85,7 @@
     half <- 2L * n1 == n
     canon <- function(s) sort(if (half && !1L %in% s) seq_len(n)[-s] else s)
     real <- canon(real)
-    if (choose(n, n1) / (1 + half) <= nmax) {
+    if (.nSplits(n, n1) <= nmax) {
         all <- if (half) {
             lapply(utils::combn(seq_len(n - 1L) + 1L, n1 - 1L, simplify = FALSE), \(s) c(1L, s))
         } else {

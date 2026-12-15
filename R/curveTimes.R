@@ -59,7 +59,10 @@
 #'     whether the peak or the trough of the group's curve lies inside a
 #'     flagged gap in its sampling. One pair of columns serves every
 #'     event, because the levels of `on` and `off` are set by the minimum
-#'     and the maximum of the curve.
+#'     and the maximum of the curve. There is no `peakDefined` column as
+#'     in [curveUncertainty()]: an event of a
+#'     flat curve is already `NA` (`minRange`), and `eAPDef` and
+#'     `eBPDef` give the share of draws in which it exists.
 #'
 #' @references
 #' Ramsay JO, Silverman BW (2005). Functional Data Analysis, 2nd ed.

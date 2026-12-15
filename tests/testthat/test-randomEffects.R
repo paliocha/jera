@@ -105,7 +105,7 @@ test_that("without repeated individuals the fit is unchanged", {
             message = "individual|time course"
         )
         expect_identical(as.data.frame(r1), as.data.frame(r0))
-        drop <- c("individual", "random")
+        drop <- c("individual", "random", "permutation")
         m0 <- S4Vectors::metadata(r0)
         m1 <- S4Vectors::metadata(r1)
         expect_identical(m1[setdiff(names(m1), drop)], m0[setdiff(names(m0), drop)])

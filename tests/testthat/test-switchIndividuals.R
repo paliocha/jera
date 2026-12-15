@@ -77,5 +77,16 @@ test_that("switchIndividuals keeps its size, finds switch features and their sta
     ## too few individuals: not tested
     sw2 <- switchIndividuals(res, B = 2L, minIndividuals = 30L)
     expect_true(all(is.na(sw2$pSwitch)))
+    ## below the default the calibration is uncertain: a warning (on a
+    ## small fit, to be quick)
+    small <- compareCurves(s$se[1:40, ],
+        individual = "individual", engine = "limma", method = "test",
+        ruv = FALSE, groupVariance = FALSE
+    )
+    expect_warning(
+        switchIndividuals(small, B = 1L, minIndividuals = 6L, BPPARAM = seeded()),
+        "'minIndividuals' is below the default of 8"
+    )
+    expect_no_warning(switchIndividuals(small, B = 1L, BPPARAM = seeded()))
     expect_error(switchIndividuals(compareCurves(s$se[1:20, ], engine = "limma", method = "test", ruv = FALSE)), "random")
 })

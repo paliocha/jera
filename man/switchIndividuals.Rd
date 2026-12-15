@@ -17,7 +17,8 @@ switchIndividuals(
 \item{B}{Number of bootstrap data sets per feature.}
 
 \item{minIndividuals}{Minimum number of individuals with their own
-curve.}
+curve. Below the default of 8 the bootstrap calibration of the
+test is uncertain, and a warning says so.}
 
 \item{BPPARAM}{A \link[BiocParallel:BiocParallelParam]{BiocParallel::BiocParallelParam}; blocks of features
 are processed in parallel. The bootstrap draws from BiocParallel's
@@ -113,8 +114,7 @@ set.seed(1)
 se <- simulateCurves(100, nRep = 4, individualSD = 0.3)
 res <- compareCurves(se, individual = "individual", method = "test")
 sw <- switchIndividuals(res,
-    B = 5, minIndividuals = 6,
-    BPPARAM = BiocParallel::SerialParam(RNGseed = 1)
+    B = 5, BPPARAM = BiocParallel::SerialParam(RNGseed = 1)
 )
 head(sw)
 
