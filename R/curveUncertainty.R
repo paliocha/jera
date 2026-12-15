@@ -28,9 +28,10 @@
 #' determined (the denominator can be zero), and its bounds are `NA`.
 #' That rule works for periodic bases with one period only. For the
 #' other bases (B-splines, the whole curve of several periods) the draws
-#' are unsigned, the amplitude interval excludes zero also for a flat
-#' curve, and the bounds are always given: read them only where the fit
-#' rejects a flat curve in group A (`qFlatA`).
+#' are unsigned and the amplitude interval excludes zero also for a flat
+#' curve, so the rule never applies there: read the bounds only where
+#' the fit calls group A rhythmic (the categories `unchanged`, `change`
+#' and `loss`).
 #' The scale of `curveShift(scale = TRUE)` is the other view: the factor
 #' that best maps the whole curve of A onto that of B after a shift.
 #' The difference in mean level, `levelDiff`, is linear in the
@@ -56,8 +57,8 @@
 #'     amplitudes, B / A, `ampRatio`, `ampRatioLower` and `ampRatioUpper`
 #'     (no SE; the bounds are `NA` when the interval of `ampA` includes
 #'     zero; the draws are signed for periodic bases with one period, as
-#'     the amplitude intervals are, and for the other bases the bounds
-#'     are never `NA`, see Details). Intervals for `l2` and
+#'     the amplitude intervals are; for the other bases that rule never
+#'     applies, see Details). Intervals for `l2` and
 #'     `l2Registered` are bounded below by 0 and are not centred on the
 #'     estimate; amplitude intervals of periodic bases can be negative.
 #'     For a periodic basis with one period, the logical columns

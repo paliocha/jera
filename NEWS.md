@@ -10,7 +10,10 @@
   is the percentile interval of the ratio of the signed amplitude draws,
   from the draws that give the other intervals; its bounds are `NA` when
   the amplitude interval of group A includes zero, where the ratio is not
-  determined. The other columns are unchanged (#135).
+  determined. That rule works for periodic bases with one period; for
+  the other bases the draws are unsigned, the interval excludes zero also
+  for a flat curve, and the bounds are to be read only where group A is
+  called rhythmic. The other columns are unchanged (#135).
 
 * Three ways in which a small design looked stronger than it is now show
   in the output. With `individual`, `compareCurves()` stores in
