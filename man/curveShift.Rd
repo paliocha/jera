@@ -60,7 +60,11 @@ length of the mean posterior vector), \code{inflation} (the variance of
 D with the noise correlation over that without), \code{stat} (\eqn{D^2}
 over its variance), \code{df} (the effective number of the set's
 features less one), \code{p} (F on 1 and \code{df} degrees of freedom) and
-\code{q} (Benjamini-Hochberg).
+\code{q} (Benjamini-Hochberg). A selection without features gives the
+table without rows, and so does the default selection when no
+feature of the fit has a time-varying curve in both groups;
+\code{metadata()} is then empty, as it is when no selected feature is
+estimable.
 }
 \description{
 For each feature, tests whether the curve of group B is the curve of

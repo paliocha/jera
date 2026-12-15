@@ -140,7 +140,11 @@
 #'     D with the noise correlation over that without), `stat` (\eqn{D^2}
 #'     over its variance), `df` (the effective number of the set's
 #'     features less one), `p` (F on 1 and `df` degrees of freedom) and
-#'     `q` (Benjamini-Hochberg).
+#'     `q` (Benjamini-Hochberg). A selection without features gives the
+#'     table without rows, and so does the default selection when no
+#'     feature of the fit has a time-varying curve in both groups;
+#'     `metadata()` is then empty, as it is when no selected feature is
+#'     estimable.
 #'
 #' @references
 #' Kiefer J, Wolfowitz J (1956). Consistency of the maximum likelihood
@@ -229,12 +233,14 @@ curveShift <- function(
             stats::pchisq(q, df1, lower.tail = FALSE)
         )
     }
-    n <- length(features)
+    ## every column at the length of the selection: a single NA beside a
+    ## column of length zero stopped the table of an empty selection
+    na <- rep(NA_real_, length(features))
     out <- S4Vectors::DataFrame(
-        delta = rep(NA_real_, n), deltaLower = NA_real_, deltaUpper = NA_real_,
-        pShift = NA_real_, qShift = NA_real_, scale = NA_real_,
-        deltaScale = NA_real_, pShiftScale = NA_real_, qShiftScale = NA_real_,
-        postDelta = NA_real_, postR = NA_real_,
+        delta = na, deltaLower = na, deltaUpper = na,
+        pShift = na, qShift = na, scale = na,
+        deltaScale = na, pShiftScale = na, qShiftScale = na,
+        postDelta = na, postR = na,
         row.names = rownames(res)[features]
     )
     r <- match(use, features)

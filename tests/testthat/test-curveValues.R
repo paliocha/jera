@@ -154,3 +154,20 @@ test_that("curveValues() rejects wrong references, features and times", {
     expect_error(curveValues(res, NA_real_))
     expect_error(curveValues(res, 1, deriv = 0.5))
 })
+
+test_that("curveValues() gives a table without rows when no feature is selected", {
+    set.seed(15)
+    res <- compareCurves(simulateCurves(20), method = "test")
+    full <- curveValues(res, c(0, 6), features = 1:2)
+    for (f in list(integer(0), FALSE)) {
+        for (ref in list(NULL, "A")) {
+            cv <- curveValues(res, c(0, 6), features = f, ref = ref)
+            expect_identical(nrow(cv), 0L)
+            expect_identical(colnames(cv), colnames(full))
+            expect_identical(dimnames(cv$curve), list(NULL, c("A", "B")))
+            expect_identical(dimnames(cv$curveSE), list(NULL, c("A", "B")))
+            expect_identical(dim(cv$diff), c(0L, if (is.null(ref)) 2L else 1L))
+            expect_identical(dim(cv$diffSE), dim(cv$diff))
+        }
+    }
+})

@@ -31,7 +31,8 @@
 #'     freedom of the feature in `metadata(res)$df` (normal quantiles
 #'     where there are none), as the bands of [plotCurves()]. `NA` where a
 #'     group's curve is not estimable, and without `ref` then for every
-#'     difference of the feature.
+#'     difference of the feature. A selection without features gives the
+#'     table without rows.
 #'
 #' @examples
 #' set.seed(1)
@@ -124,17 +125,19 @@ curveValues <- function(res, times, features = NULL, ref = NULL, deriv = 0L) {
         ## the row-wise products of x with itself
         xx <- x[, rep(seq_len(q), q), drop = FALSE] *
             x[, rep(seq_len(q), each = q), drop = FALSE]
-        v <- matrix(md$vcov[i, nz, nz, drop = FALSE], length(i)) %*% t(xx)
+        ## both dimensions given: without features a matrix of no rows
+        v <- matrix(md$vcov[i, nz, nz, drop = FALSE], length(i), q * q) %*%
+            t(xx)
         list(
             value = as.vector(t(md$coef[i, nz, drop = FALSE] %*% t(x))),
             se = as.vector(t(sqrt(pmax(v, 0))))
         )
     })
     list(
-        value = matrix(unlist(lapply(r, `[[`, "value")), n,
+        value = matrix(unlist(lapply(r, `[[`, "value")), n, length(nm),
             dimnames = list(NULL, nm)
         ),
-        se = matrix(unlist(lapply(r, `[[`, "se")), n,
+        se = matrix(unlist(lapply(r, `[[`, "se")), n, length(nm),
             dimnames = list(NULL, nm)
         )
     )
