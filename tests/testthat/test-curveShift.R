@@ -422,9 +422,12 @@ test_that("curveShift gives a table without rows when no feature is selected", {
     }
 })
 
-test_that("curveShift gives every feature its own p-value in a fit without residual df", {
+test_that("curveShift: a p-value per feature in a fit without residual df", {
     set.seed(5)
-    res <- compareCurves(simulateCurves(40), method = "test", basis = timeBasis("fourier", K = 2))
+    res <- compareCurves(simulateCurves(40),
+        method = "test",
+        basis = timeBasis("fourier", K = 2)
+    )
     md <- S4Vectors::metadata(res)
     expect_true(all(is.finite(md$df)))
     f <- 1:20
@@ -448,7 +451,10 @@ test_that("curveShift gives every feature its own p-value in a fit without resid
     df1 <- length(md$gcols$basis[[1]]) - 1L
     expect_identical(df1, 3L)
     Q <- df1 * stats::qf(sh$pShift, df1, md$df[f], lower.tail = FALSE)
-    expect_equal(shNone$pShift, stats::pchisq(Q, df1, lower.tail = FALSE), tolerance = 1e-6)
+    expect_equal(
+        shNone$pShift, stats::pchisq(Q, df1, lower.tail = FALSE),
+        tolerance = 1e-6
+    )
     ## features with and without finite df in one fit
     mix <- res
     S4Vectors::metadata(mix)$df[1:3] <- Inf

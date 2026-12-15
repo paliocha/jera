@@ -4,11 +4,13 @@
 
 * `curveShift()` gave every feature the p-value of the first one,
   `pShift` and `pShiftScale` alike, in a fit without residual degrees of
-  freedom (`engine = "DESeq2"`): the chi-square p-values were taken with
+  freedom (DESeq2 without `individual`): the chi-square p-values were
+  taken with
   `ifelse()` on a condition of length one, which returns one value. Each
   feature now has its own, and `qShift` and `qShiftScale` follow. Fits
-  with residual degrees of freedom (edgeR, limma) are unchanged, and so
-  are the shifts and their intervals. Of the 33 `ifelse()` calls in the
+  with residual degrees of freedom (edgeR, limma, DESeq2 with
+  `individual`) are unchanged, and so are the shifts and their
+  intervals. Of the 33 `ifelse()` calls in the
   package this is the only one with a condition of length one or a
   costly branch; the other 32 have a vector condition and stay (#104).
 
