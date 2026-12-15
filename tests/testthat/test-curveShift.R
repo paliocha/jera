@@ -476,7 +476,15 @@ test_that("curveShift: a shift grid of one or two points, a row per feature", {
     expect_identical(length(unique(one$delta)), 1L)
     first <- curveShift(res, features = f[1], step = 24)
     expect_identical(first$delta, one$delta[1])
+    ## two points: the row of a feature is the one it has when it is
+    ## selected alone (its profile, not that of another feature)
     two <- curveShift(res, features = f, step = 12)
     expect_identical(nrow(two), 4L)
-    expect_true(all(two$delta %in% c(-12, 0, 12)))
+    expect_gt(length(unique(two$delta)), 1L)
+    for (v in c("delta", "pShift", "pShiftScale")) {
+        alone <- vapply(
+            f, \(i) curveShift(res, features = i, step = 12)[[v]], 0
+        )
+        expect_identical(two[[v]], alone)
+    }
 })
