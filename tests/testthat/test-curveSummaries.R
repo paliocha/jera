@@ -173,6 +173,13 @@ test_that("largestGap: each group's largest gap around the cycle, flagged by bot
     expect_identical(two$flagged, c(TRUE, FALSE))
     ## long, but not more than 1/8 of the period
     expect_false(gap(c(seq(0, 21, by = 0.5), 23.5))$flagged)
+    ## few distinct times: the median counts the largest gap, so half a
+    ## cycle and a gap of exactly twice the median are not flagged (help)
+    expect_identical(unlist(gap(c(0, 6, 12))[1, -1]), c(start = 12, end = 0, length = 12, median = 6, flagged = 0))
+    expect_false(gap(seq(0, 16, by = 4))$flagged)
+    expect_warning(gap(seq(0, 12, by = 3)), "from time 12 to 0\\)")
+    ## of two gaps of equal length the first
+    expect_warning(gap(c(0, 1, 2, 12, 13, 14)), "from time 2 to 12\\)")
     ## no cycle to go around
     expect_null(gap(1:10, basis = timeBasis("bspline")))
     expect_null(gap(1:10, basis = timeBasis(K = c(1, 1), period = c(24, 12.42))))

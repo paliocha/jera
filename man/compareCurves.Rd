@@ -267,7 +267,12 @@ the gap as if the cycle repeated (see
 \code{\link[=timeBasis]{timeBasis()}}), so a peak or trough inside it rests
 on that assumption and not on samples (\code{peakInGapA} and
 \code{peakInGapB} of \code{\link[=curveUncertainty]{curveUncertainty()}} and
-\code{\link[=curveTimes]{curveTimes()}}). There is no such element for
+\code{\link[=curveTimes]{curveTimes()}}). The median counts the largest gap
+too, so with about five or fewer distinct times in a cycle a long
+gap can stay unflagged (times 0, 6 and 12 of 24 h; one of six
+evenly spaced times missing, a gap of exactly twice the median):
+read \code{length} against the period there. Of gaps of equal length
+the first is given. There is no such element for
 \code{"bspline"} bases and for several periods. With \code{individual}: the
 individual
 per column (\code{individual}), \code{random} (the shared shape \code{Sigma0}, per

@@ -613,7 +613,12 @@
 #'     [timeBasis()]), so a peak or trough inside it rests
 #'     on that assumption and not on samples (`peakInGapA` and
 #'     `peakInGapB` of [curveUncertainty()] and
-#'     [curveTimes()]). There is no such element for
+#'     [curveTimes()]). The median counts the largest gap
+#'     too, so with about five or fewer distinct times in a cycle a long
+#'     gap can stay unflagged (times 0, 6 and 12 of 24 h; one of six
+#'     evenly spaced times missing, a gap of exactly twice the median):
+#'     read `length` against the period there. Of gaps of equal length
+#'     the first is given. There is no such element for
 #'     `"bspline"` bases and for several periods. With `individual`: the
 #'     individual
 #'     per column (`individual`), `random` (the shared shape `Sigma0`, per
@@ -1646,7 +1651,8 @@ compareCurves <- function(
 ## flagged, with one warning for all groups, when its gap is more than
 ## twice its median gap and more than 1/8 of the period: 1/8 alone flags
 ## six evenly spaced times in 24 h, twice the median alone cycles sampled
-## at slightly different times.
+## at slightly different times. The median counts the largest gap too:
+## with few distinct times it rises with that gap (see the help).
 .largestGap <- function(tt, g, basis) {
     if (!.periodic(basis)) {
         return(NULL)
