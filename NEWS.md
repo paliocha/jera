@@ -2,6 +2,29 @@
 
 * Initial Bioconductor submission.
 
+* The gap flag of `compareCurves()` (`metadata(res)$largestGap`) missed a
+  single missing sampling time. A group was flagged when its largest gap
+  was more than twice its median gap and more than 1/8 of the period, and
+  one missing time of four or more evenly spaced times leaves a gap of
+  exactly twice the median: it was never flagged, and neither were times
+  0, 6 and 12 of 24 h. The rule is now at least twice the median gap, and
+  more than 1/8 of the period as before. A design sampled at two rates,
+  the long spacing at least twice the short one that makes up the
+  median and more than 1/8 of the period, is flagged with it. The
+  tolerance of the two comparisons now covers the rounding of the times
+  to 6 decimals for every unit of time: with a period below 3 in that
+  unit (a day, with time in days) rounding decided whether a gap of
+  exactly twice the median was flagged, and with a period below 1
+  whether a gap of exactly 1/8 of the period was. It
+  moves `flagged`, the warning and `peakInGapA` and `peakInGapB` of the
+  groups whose gap is exactly twice their median gap, and for those
+  short periods of the groups whose gap is exactly 1/8 of the period,
+  and nothing else;
+  evenly spaced times and `melica` stay silent, and so do two times in a
+  cycle and two clusters of times, where the long gaps make up the
+  median (`?compareCurves`, which gave another reason for the silent
+  cases) (#161).
+
 * `curveShift()` stopped with "different row counts implied by
   arguments" when no feature was selected: `features = integer(0)` or
   `FALSE`, and its default selection in a fit without a feature that
@@ -46,7 +69,7 @@
   the basis; only the gaps of single individuals were checked.
   `metadata(res)$largestGap` has a row per group (`start`, `end`,
   `length`, the `median` gap, `flagged`); one warning names the groups
-  whose gap is more than twice their median gap and more than 1/8 of the
+  whose gap is at least twice their median gap and more than 1/8 of the
   period, a rule that leaves evenly spaced times and `melica` alone.
   `curveUncertainty()` and `curveTimes()` gain the logical columns
   `peakInGapA` and `peakInGapB`: the peak or the trough of the group's

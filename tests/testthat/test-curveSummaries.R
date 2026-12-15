@@ -173,11 +173,49 @@ test_that("largestGap: each group's largest gap around the cycle, flagged by bot
     expect_identical(two$flagged, c(TRUE, FALSE))
     ## long, but not more than 1/8 of the period
     expect_false(gap(c(seq(0, 21, by = 0.5), 23.5))$flagged)
-    ## few distinct times: the median counts the largest gap, so half a
-    ## cycle and a gap of exactly twice the median are not flagged (help)
-    expect_identical(unlist(gap(c(0, 6, 12))[1, -1]), c(start = 12, end = 0, length = 12, median = 6, flagged = 0))
-    expect_false(gap(seq(0, 16, by = 4))$flagged)
+    ## a gap of exactly twice the median is flagged: half a cycle after
+    ## three times, and one missing time of six, eight or twelve evenly
+    ## spaced ones
+    expect_warning(
+        half <- gap(c(0, 6, 12)),
+        "at least twice the median gap.*from time 12 to 0\\)"
+    )
+    expect_identical(unlist(half[1, -1]), c(start = 12, end = 0, length = 12, median = 6, flagged = 1))
+    expect_warning(gap(seq(0, 16, by = 4)), "from time 16 to 0\\)")
+    expect_warning(gap(setdiff(seq(0, 21, by = 3), 9)), "from time 6 to 12\\)")
+    expect_warning(gap(seq(0, 20, by = 2)), "from time 20 to 0\\)")
     expect_warning(gap(seq(0, 12, by = 3)), "from time 12 to 0\\)")
+    ## whatever the missing time and the unit of time: with a period of 1
+    ## (time in days) the times are not multiples of 1e-6, and the
+    ## tolerance covers their rounding
+    day <- timeBasis(period = 1)
+    for (n in c(6, 8, 12)) {
+        at <- (seq_len(n) - 1) / n
+        one <- vapply(at, \(m) {
+            suppressWarnings(gap(setdiff(at, m), basis = day))$flagged
+        }, NA)
+        expect_identical(one, rep(TRUE, n))
+        expect_false(gap(at, basis = day)$flagged)
+    }
+    ## two rates, every 2 h and every 4 h: the 4 h are twice the median,
+    ## and of the three gaps of 4 h the first is given
+    expect_warning(gap(c(seq(0, 12, by = 2), 16, 20)), "from time 12 to 16\\)")
+    ## but not at 1/8 of the period and no more: one of sixteen times
+    one16 <- gap(setdiff(seq(0, 22.5, by = 1.5), 9))
+    expect_identical(c(one16$length, one16$median), c(3, 1.5))
+    expect_false(one16$flagged)
+    ## at every position, also where the times are not multiples of 1e-6
+    ## (a period of 1/3: rounding flagged seven of the sixteen)
+    at <- (0:15) / 48
+    third <- timeBasis(period = 1 / 3)
+    expect_false(any(vapply(at, \(m) {
+        gap(setdiff(at, m), basis = third)$flagged
+    }, NA)))
+    ## silent where the long gaps make up the median: two times in a
+    ## cycle, two clusters of times (help)
+    expect_false(gap(c(0, 4))$flagged)
+    expect_false(gap(c(0, 8))$flagged)
+    expect_false(gap(c(0, 1, 12, 13))$flagged)
     ## of two gaps of equal length the first
     expect_warning(gap(c(0, 1, 2, 12, 13, 14)), "from time 2 to 12\\)")
     ## no cycle to go around
