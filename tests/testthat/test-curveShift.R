@@ -395,3 +395,29 @@ test_that("curveShift leaves out a feature whose covariance is not positive defi
     good <- curveShift(res, features = 1:6, scale = FALSE)
     expect_equal(as.data.frame(sh)[-2, cols], as.data.frame(good)[-2, cols])
 })
+
+test_that("curveShift gives a table without rows when no feature is selected", {
+    set.seed(1)
+    se <- simulateCurves(60)
+    K2 <- timeBasis("fourier", K = 2)
+    res <- compareCurves(se, method = "test", basis = K2)
+    full <- curveShift(res, features = 1:3)
+    ## a fit without rhythmic features: its default selection is empty
+    y <- SummarizedExperiment::assay(se)
+    SummarizedExperiment::assay(se) <- array(rpois(length(y), 200), dim(y), dimnames(y))
+    flat <- compareCurves(se, method = "test", basis = K2)
+    expect_true(all(flat$category == "arrhythmic"))
+    none <- list(
+        curveShift(res, features = integer(0)),
+        curveShift(res, features = FALSE),
+        curveShift(flat)
+    )
+    for (sh in none) {
+        expect_s4_class(sh, "DataFrame")
+        expect_identical(nrow(sh), 0L)
+        expect_identical(colnames(sh), colnames(full))
+        expect_identical(vapply(sh, class, ""), vapply(full, class, ""))
+        ## as for features of which none is estimable
+        expect_identical(S4Vectors::metadata(sh), list())
+    }
+})

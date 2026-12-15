@@ -34,7 +34,8 @@ the fit. A pointwise interval is the value plus or minus
 freedom of the feature in \code{metadata(res)$df} (normal quantiles
 where there are none), as the bands of \code{\link[=plotCurves]{plotCurves()}}. \code{NA} where a
 group's curve is not estimable, and without \code{ref} then for every
-difference of the feature.
+difference of the feature. A selection without features gives the
+table without rows.
 }
 \description{
 The fitted curve of every group at the times asked for, with pointwise

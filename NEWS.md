@@ -2,6 +2,14 @@
 
 * Initial Bioconductor submission.
 
+* `curveShift()` stopped with "different row counts implied by
+  arguments" when no feature was selected: `features = integer(0)` or
+  `FALSE`, and the default selection of a fit without rhythmic features.
+  `curveValues()` stopped with "non-conformable arguments" for the same
+  selections. Both now return their table without rows and with the
+  usual columns, as `curveUncertainty()` and `curveTimes()` do. No value
+  of a call with features changes (#156).
+
 * `curveUncertainty()` gives the ratio of the amplitudes, `ampRatio`
   (B / A), with an interval (`ampRatioLower`, `ampRatioUpper`): a
   continuous measure of damping. A damped copy of the other group's curve
