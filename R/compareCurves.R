@@ -618,13 +618,15 @@
 #'     is flagged when that gap is more than 1/8 of the period; evenly
 #'     spaced times are not. A design sampled at two rates is flagged
 #'     as well when the short spacing makes up the median and the long
-#'     one is at least twice as long (every 2 h by day and every 4 h at
-#'     night). The flag stays silent where the long gaps
+#'     one is at least twice as long and more than 1/8 of the period
+#'     (every 2 h by day and every 4 h at night). The flag stays silent
+#'     where the long gaps
 #'     make up the median, with two times in a cycle (0 and 4 of 24 h)
 #'     and with two clusters of times (0, 1, 12 and 13): read `length`
-#'     against the period there. Of gaps of equal length
-#'     the first is given, and a peak or trough in another of them is
-#'     not marked. There is no such element for
+#'     against the period there. Of gaps of equal length one is given,
+#'     the first when the times have at most 6 decimals, and a peak or
+#'     trough in another of them is not marked. There is no such element
+#'     for
 #'     `"bspline"` bases and for several periods. With `individual`,
 #'     `permutation` holds `splits`, the number of distinct ways to deal
 #'     the individuals of the pair of the contrast into two groups of the
