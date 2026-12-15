@@ -140,10 +140,11 @@
 #'     D with the noise correlation over that without), `stat` (\eqn{D^2}
 #'     over its variance), `df` (the effective number of the set's
 #'     features less one), `p` (F on 1 and `df` degrees of freedom) and
-#'     `q` (Benjamini-Hochberg). A selection without features (also the
-#'     default one of a fit without such features) gives the table
-#'     without rows; `metadata()` is then empty, as it is when no selected
-#'     feature is estimable.
+#'     `q` (Benjamini-Hochberg). A selection without features gives the
+#'     table without rows, and so does the default selection when no
+#'     feature of the fit has a time-varying curve in both groups;
+#'     `metadata()` is then empty, as it is when no selected feature is
+#'     estimable.
 #'
 #' @references
 #' Kiefer J, Wolfowitz J (1956). Consistency of the maximum likelihood
