@@ -693,7 +693,7 @@
     calibrate = TRUE, nthreads = 1L, prune = 2000L) {
     J <- nrow(Z)
     R <- ncol(Z)
-    S <- matrix(t(apply(V, 3, \(v) sqrt(diag(v)))), J, R)
+    S <- sqrt(.sliceDiag(V))
     ok <- rowSums(is.finite(Z)) == R & rowSums(is.finite(S)) == R
     Zo <- Z[ok, , drop = FALSE]
     So <- S[ok, , drop = FALSE]
