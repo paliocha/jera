@@ -185,8 +185,8 @@ comparePeriods <- function(
     ## F-test of one period shared by the pair against one per group, from
     ## the residual sums of squares over the grid (the Wald test on the
     ## linearised standard errors is too liberal for K > 1)
-    rssSep <- apply(fA$rss, 1, min) + apply(fB$rss, 1, min)
-    rssCommon <- apply(fA$rss + fB$rss, 1, min)
+    rssSep <- matrixStats::rowMins(fA$rss) + matrixStats::rowMins(fB$rss)
+    rssCommon <- matrixStats::rowMins(fA$rss + fB$rss)
     df <- sum(table(g)[contrast]) - 2 * (1 + trend + 2 * K + 1)
     p <- ifelse(both, stats::pf(pmax(rssCommon - rssSep, 0) / (rssSep / df), 1, df,
         lower.tail = FALSE

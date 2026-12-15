@@ -98,15 +98,14 @@ compareResponses <- function(res, contrast, res2 = NULL, method = c("test", "mas
     L <- kronecker(w, diag(K))
     gr <- .centredGram(basis)
     J <- length(ids)
-    ok <- is.finite(rowSums(coef)) &
-        apply(V, 1, \(v) all(is.finite(v)))
+    ok <- is.finite(rowSums(coef)) & rowSums(!is.finite(V)) == 0
     ## the largest amplitude (half the range on the grid) of the curves involved
     H <- .evalBasis(basis, .grid(basis, 100L))
     amp <- vapply(seq_len(G), \(k) {
         y <- coef[, (k - 1L) * K + seq_len(K), drop = FALSE] %*% t(H)
-        (apply(y, 1, max) - apply(y, 1, min)) / 2
+        (matrixStats::rowMaxs(y) - matrixStats::rowMins(y)) / 2
     }, numeric(J))
-    big <- apply(matrix(amp, J), 1, max) >= ampCutoff
+    big <- matrixStats::rowMaxs(matrix(amp, J)) >= ampCutoff
     out <- S4Vectors::DataFrame(l2Interaction = rep(NA_real_, J), row.names = ids)
     meta <- list(contrast = contrast, weights = stats::setNames(w, if (is.null(res2)) names(w) else contrast), method = method)
     dcoef <- matrix(NA_real_, J, K, dimnames = list(ids, colnames(md$coef)[md$gcols$basis[[1]]]))

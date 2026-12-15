@@ -1308,7 +1308,9 @@ compareCurves <- function(
 .replicateDf <- function(X, nW, g) {
     ## replicates are samples with the same row of the design (columns on
     ## the scale of their largest value, so that rounding is relative)
-    Xr <- round(sweep(X, 2, pmax(apply(abs(X), 2, max), 1e-300), "/"), 8)
+    Xr <- round(
+        sweep(X, 2, pmax(matrixStats::colMaxs(abs(X)), 1e-300), "/"), 8
+    )
     df <- c(
         model = nrow(X) - ncol(X) - nW,
         vapply(split(seq_along(g), g), \(j) {
@@ -1458,7 +1460,7 @@ compareCurves <- function(
     r$l2Shrunk <- ms$l2Shrunk
     ## when the curves differ: the time over which the change credibly
     ## exceeds ampCutoff in size (Bayesian FDR over the times)
-    r$lfsrMin <- apply(ms$lfsr, 1, min)
+    r$lfsrMin <- matrixStats::rowMins(ms$lfsr)
     ## (Bayesian FDR over the times: the largest set of grid times whose mean
     ## posterior probability of |change| <= ampCutoff is at most compareFDR,
     ## Morris et al. 2008)
@@ -2066,6 +2068,16 @@ compareCurves <- function(
     })
 }
 
+## The diagonals of the slices of a p x p x J array (a matrix per
+## feature), as a J x p matrix: one index in place of a loop over the
+## slices
+.sliceDiag <- function(A) {
+    p <- dim(A)[1L]
+    J <- dim(A)[3L]
+    k <- rep(seq_len(p), each = J)
+    matrix(A[cbind(k, k, rep(seq_len(J), p))], J, p)
+}
+
 .limmaEngine <- function(y, X, nthreads = 1L, g = NULL, groupVariance = FALSE) {
     p <- ncol(X)
     obs <- !is.na(y)
@@ -2082,9 +2094,7 @@ compareCurves <- function(
     ## the pivoted QR of lmFit sets to NA (the later of aliased columns:
     ## `group`, not the intercept, where the reference has none). Their
     ## rows and columns are zeroed and their diagonal set to 1
-    none <- t(apply(info, 3, diag) == 0)
-    dim(none) <- c(nrow(y), p)
-    none <- none | is.na(lf$coefficients)
+    none <- .sliceDiag(info) == 0 | is.na(lf$coefficients)
     off <- none[, rep(seq_len(p), p)] | none[, rep(seq_len(p), each = p)]
     info[t(off)] <- 0
     ij <- which(none, arr.ind = TRUE)

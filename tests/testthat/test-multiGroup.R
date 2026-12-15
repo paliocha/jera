@@ -120,3 +120,27 @@ test_that("comparePeriods with individuals tests between individuals", {
     se$id2 <- factor(rep(1:2, length.out = ncol(se)))
     expect_error(comparePeriods(se, engine = "limma", individual = "id2"), "nested")
 })
+
+test_that(".periodF: one period against one per group, from the sums of squares on the grid", {
+    set.seed(4)
+    rA <- matrix(rexp(6 * 7), 6, 7)
+    rB <- matrix(rexp(6 * 7), 6, 7)
+    ## a feature without a fit in group A, one with a period missing in B
+    rA[2, ] <- NA
+    rB[3, 4] <- NA
+    ## the same period is best in both groups: no difference
+    rB[6, ] <- rA[6, ] + 1
+    g <- factor(rep(c("A", "B", "C"), c(10, 12, 5)))
+    both <- c(TRUE, TRUE, TRUE, FALSE, TRUE, TRUE)
+    p <- .periodF(list(rss = rA), list(rss = rB), both, g, c("A", "B"), trend = FALSE, K = 1L)
+    ## 22 samples in the pair, 4 coefficients per group
+    df <- 22 - 2 * 4
+    want <- vapply(seq_len(6), \(j) {
+        sep <- min(rA[j, ]) + min(rB[j, ])
+        stats::pf(max(min(rA[j, ] + rB[j, ]) - sep, 0) / (sep / df), 1, df, lower.tail = FALSE)
+    }, 0)
+    expect_equal(p[c(1, 5, 6)], want[c(1, 5, 6)])
+    expect_identical(is.na(p), c(FALSE, TRUE, TRUE, TRUE, FALSE, FALSE))
+    expect_identical(p[6], 1)
+    expect_true(all(p[c(1, 5)] > 0 & p[c(1, 5)] < 1))
+})

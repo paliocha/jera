@@ -29,6 +29,7 @@ Imports:
     graphics,
     grDevices,
     limma,
+    matrixStats (>= 1.0.0),
     mixsqp,
     qvalue,
     Rcpp,

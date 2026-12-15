@@ -103,3 +103,15 @@ test_that("compareCurves(individual = ) gives the splits of the individuals and 
     ## without individuals there is no such element
     expect_null(S4Vectors::metadata(compareCurves(se, method = "test", ruv = FALSE))$permutation)
 })
+
+test_that("leaveOneOut: qDiffMax is the largest qDiff of the fits without one individual", {
+    set.seed(11)
+    se <- simulateCurves(60, nRep = 3, individualSD = 0.1)
+    res <- leaveOneOut(se, "individual", method = "test", ruv = FALSE)
+    q <- vapply(unique(as.character(se$individual)), \(i) {
+        compareCurves(se[, se$individual != i], method = "test", ruv = FALSE)$qDiff
+    }, numeric(nrow(se)))
+    expect_identical(dim(q), c(60L, 6L))
+    expect_equal(res$qDiffMax, vapply(seq_len(60), \(j) max(q[j, ]), 0))
+    expect_gt(sum(res$qDiffMax < 0.05, na.rm = TRUE), 0)
+})
