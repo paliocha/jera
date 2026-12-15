@@ -1,6 +1,11 @@
 # The build, R CMD check and BiocCheck that R-universe runs for Bioconductor
 # submissions (github.com/Bioconductor/BiocContributions), on R release and
 # devel; see https://docs.r-universe.dev/bioconductor/
+#
+# On a pull request the macOS jobs are skipped: the two for x86_64 take 16 to
+# 18 minutes each and wait for a runner behind the oldrel jobs, which made
+# the run 30 minutes where the other platforms need 15. They run on main
+# after the merge. The workflow can skip a platform but not oldrel alone.
 on:
   push:
     branches: [main]
@@ -17,3 +22,4 @@ jobs:
     with:
       universe: bioc
       organization: bioconductor # for BiocCheck checks
+      skip: ${{ github.event_name == 'pull_request' && 'macos' || '' }}
