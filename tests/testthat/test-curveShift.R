@@ -421,3 +421,44 @@ test_that("curveShift gives a table without rows when no feature is selected", {
         expect_identical(S4Vectors::metadata(sh), list())
     }
 })
+
+test_that("curveShift: a p-value per feature in a fit without residual df", {
+    set.seed(5)
+    res <- compareCurves(simulateCurves(40),
+        method = "test",
+        basis = timeBasis("fourier", K = 2)
+    )
+    md <- S4Vectors::metadata(res)
+    expect_true(all(is.finite(md$df)))
+    f <- 1:20
+    ## a fit without df, as of engine "DESeq2" (the element is there and
+    ## NULL), and one with infinite df for every feature: the same
+    ## chi-square tests and intervals
+    none <- inf <- res
+    mdNone <- md
+    mdNone["df"] <- list(NULL)
+    S4Vectors::metadata(none) <- mdNone
+    S4Vectors::metadata(inf)$df <- rep(Inf, nrow(res))
+    shNone <- curveShift(none, features = f)
+    shInf <- curveShift(inf, features = f)
+    expect_identical(as.data.frame(shNone), as.data.frame(shInf))
+    expect_false(anyNA(shNone$pShift))
+    expect_identical(anyDuplicated(shNone$pShift), 0L)
+    expect_identical(anyDuplicated(shNone$pShiftScale), 0L)
+    ## the statistic is that of the F-test of the fit with df: Q = df1 F,
+    ## with the four coefficients of a curve less one for the shift
+    sh <- curveShift(res, features = f)
+    df1 <- length(md$gcols$basis[[1]]) - 1L
+    expect_identical(df1, 3L)
+    Q <- df1 * stats::qf(sh$pShift, df1, md$df[f], lower.tail = FALSE)
+    expect_equal(
+        shNone$pShift, stats::pchisq(Q, df1, lower.tail = FALSE),
+        tolerance = 1e-6
+    )
+    ## features with and without finite df in one fit
+    mix <- res
+    S4Vectors::metadata(mix)$df[1:3] <- Inf
+    shMix <- curveShift(mix, features = f)
+    expect_identical(shMix$pShift[1:3], shInf$pShift[1:3])
+    expect_identical(shMix$pShift[-(1:3)], sh$pShift[-(1:3)])
+})

@@ -223,15 +223,22 @@ curveShift <- function(
         Rm = Rm, scale = scale, BPPARAM = BPPARAM
     )
     Q <- do.call(rbind, lapply(fits, `[[`, "Q"))
-    ## p-value of the shape difference left after a fit with k parameters
+    ## p-value of the shape difference left after a fit with k parameters:
+    ## F on the residual df of the feature, chi-square at infinite df and
+    ## for fits without df (DESeq2 without `individual`). Each is computed
+    ## for its own features, one value per feature: a choice by element on
+    ## the single Inf of a fit without df gave every feature the p-value
+    ## of the first one
     pval <- function(q, df1, i) {
         if (df1 < 1) {
             return(rep(NA_real_, length(q)))
         }
-        d2 <- if (is.null(df)) Inf else df[i]
-        ifelse(is.finite(d2), stats::pf(q / df1, df1, d2, lower.tail = FALSE),
-            stats::pchisq(q, df1, lower.tail = FALSE)
-        )
+        d2 <- rep_len(df[i] %||% Inf, length(q))
+        fin <- is.finite(d2)
+        p <- rep(NA_real_, length(q))
+        p[fin] <- stats::pf(q[fin] / df1, df1, d2[fin], lower.tail = FALSE)
+        p[!fin] <- stats::pchisq(q[!fin], df1, lower.tail = FALSE)
+        p
     }
     ## every column at the length of the selection: a single NA beside a
     ## column of length zero stopped the table of an empty selection
