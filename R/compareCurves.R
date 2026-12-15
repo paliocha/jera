@@ -2068,6 +2068,16 @@ compareCurves <- function(
     })
 }
 
+## The diagonals of the slices of a p x p x J array (a matrix per
+## feature), as a J x p matrix: one index in place of a loop over the
+## slices
+.sliceDiag <- function(A) {
+    p <- dim(A)[1L]
+    J <- dim(A)[3L]
+    k <- rep(seq_len(p), each = J)
+    matrix(A[cbind(k, k, rep(seq_len(J), p))], J, p)
+}
+
 .limmaEngine <- function(y, X, nthreads = 1L, g = NULL, groupVariance = FALSE) {
     p <- ncol(X)
     obs <- !is.na(y)
@@ -2084,9 +2094,7 @@ compareCurves <- function(
     ## the pivoted QR of lmFit sets to NA (the later of aliased columns:
     ## `group`, not the intercept, where the reference has none). Their
     ## rows and columns are zeroed and their diagonal set to 1
-    none <- t(apply(info, 3, diag) == 0)
-    dim(none) <- c(nrow(y), p)
-    none <- none | is.na(lf$coefficients)
+    none <- .sliceDiag(info) == 0 | is.na(lf$coefficients)
     off <- none[, rep(seq_len(p), p)] | none[, rep(seq_len(p), each = p)]
     info[t(off)] <- 0
     ij <- which(none, arr.ind = TRUE)

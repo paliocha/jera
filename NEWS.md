@@ -14,10 +14,12 @@
   package this is the only one with a condition of length one or a
   costly branch; the other 32 have a vector condition and stay (#104).
 
-* Thirteen loops in R over the rows or columns of a matrix (`apply()` for
-  a largest or smallest value, an order, a check for finite values) are
-  vectorised: in base R where it has a form that gives the same values,
-  otherwise with matrixStats, a new import. Medians, standard deviations,
+* Fifteen loops in R are vectorised: thirteen over the rows or columns
+  of a matrix (`apply()` for a largest or smallest value, an order, a
+  check for finite values) and the two over the matrices of the features
+  in an array, which took the diagonal of each. They are in base R where
+  it has a form that gives the same values, otherwise with matrixStats,
+  a new import. Medians, standard deviations,
   cumulative sums and quantiles keep their loops, since the vectorised
   forms differ from `median()`, `sd()`, `cumsum()` and `quantile()` in
   the last bit (`cumsum()` on platforms with a long double) or in their

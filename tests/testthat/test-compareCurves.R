@@ -2120,3 +2120,22 @@ test_that("the rotation of the mash prior skips a feature without information", 
     expect_identical(r$Zr[1, ], Zd[1, ])
     expect_true(is.finite(r$Wm[2]))
 })
+
+test_that(".sliceDiag reads the diagonal of the matrix of every feature", {
+    set.seed(4)
+    A <- array(rnorm(3 * 3 * 7), c(3, 3, 7))
+    A[2, 2, 5] <- NA
+    A[1, 1, 2] <- -Inf
+    A[3, 3, 6] <- 0
+    byFeature <- t(vapply(1:7, \(j) diag(A[, , j]), numeric(3)))
+    expect_identical(jera:::.sliceDiag(A), byFeature)
+    expect_identical(jera:::.sliceDiag(A), t(apply(A, 3, diag)))
+    ## one coefficient, one feature, no feature
+    one <- array(c(2, 5, 7), c(1, 1, 3))
+    expect_identical(jera:::.sliceDiag(one), matrix(c(2, 5, 7), 3, 1))
+    expect_identical(
+        jera:::.sliceDiag(A[, , 4, drop = FALSE]),
+        matrix(diag(A[, , 4]), 1, 3)
+    )
+    expect_identical(dim(jera:::.sliceDiag(A[, , 0, drop = FALSE])), c(0L, 3L))
+})
