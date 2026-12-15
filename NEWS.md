@@ -12,14 +12,14 @@
   package this is the only one with a condition of length one or a
   costly branch; the other 32 have a vector condition and stay (#104).
 
-* Fourteen loops in R over the rows or columns of a matrix (`apply()` for
-  a largest or smallest value, an order, a cumulative sum, a check for
-  finite values) are vectorised: in base R where it has a form that gives
-  the same values, otherwise with matrixStats, a new import. Medians,
-  standard deviations and quantiles keep their loops, since the
-  vectorised forms differ from `median()`, `sd()` and `quantile()` in
-  the last bit or in their handling of missing values. Results are
-  unchanged (#103).
+* Thirteen loops in R over the rows or columns of a matrix (`apply()` for
+  a largest or smallest value, an order, a check for finite values) are
+  vectorised: in base R where it has a form that gives the same values,
+  otherwise with matrixStats, a new import. Medians, standard deviations,
+  cumulative sums and quantiles keep their loops, since the vectorised
+  forms differ from `median()`, `sd()`, `cumsum()` and `quantile()` in
+  the last bit (`cumsum()` on platforms with a long double) or in their
+  handling of missing values. Results are unchanged (#103).
 
 * The gap flag of `compareCurves()` (`metadata(res)$largestGap`) missed a
   single missing sampling time. A group was flagged when its largest gap
@@ -29,12 +29,16 @@
   0, 6 and 12 of 24 h. The rule is now at least twice the median gap, and
   more than 1/8 of the period as before. A design sampled at two rates,
   the long spacing at least twice the short one that makes up the
-  median, is flagged with it. The tolerance of the comparison now covers
-  the rounding of the times to 6 decimals for every unit of time: with a
-  period of 1 (time in days) rounding decided whether a gap of exactly
-  twice the median was flagged. It
+  median and more than 1/8 of the period, is flagged with it. The
+  tolerance of the two comparisons now covers the rounding of the times
+  to 6 decimals for every unit of time: with a period below 3 in that
+  unit (a day, with time in days) rounding decided whether a gap of
+  exactly twice the median was flagged, and with a period below 1
+  whether a gap of exactly 1/8 of the period was. It
   moves `flagged`, the warning and `peakInGapA` and `peakInGapB` of the
-  groups whose gap is exactly twice their median gap, and nothing else;
+  groups whose gap is exactly twice their median gap, and for those
+  short periods of the groups whose gap is exactly 1/8 of the period,
+  and nothing else;
   evenly spaced times and `melica` stay silent, and so do two times in a
   cycle and two clusters of times, where the long gaps make up the
   median (`?compareCurves`, which gave another reason for the silent
