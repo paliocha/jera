@@ -5,10 +5,15 @@
 * The gap flag of `compareCurves()` (`metadata(res)$largestGap`) missed a
   single missing sampling time. A group was flagged when its largest gap
   was more than twice its median gap and more than 1/8 of the period, and
-  one missing time of an evenly spaced design leaves a gap of exactly
-  twice the median: it was never flagged, whatever the number of times,
-  and neither were times 0, 6 and 12 of 24 h. The rule is now at least
-  twice the median gap, and more than 1/8 of the period as before. It
+  one missing time of four or more evenly spaced times leaves a gap of
+  exactly twice the median: it was never flagged, and neither were times
+  0, 6 and 12 of 24 h. The rule is now at least twice the median gap, and
+  more than 1/8 of the period as before. A design sampled at two rates,
+  the long spacing at least twice the short one that makes up the
+  median, is flagged with it. The tolerance of the comparison now covers
+  the rounding of the times to 6 decimals for every unit of time: with a
+  period of 1 (time in days) rounding decided whether a gap of exactly
+  twice the median was flagged. It
   moves `flagged`, the warning and `peakInGapA` and `peakInGapB` of the
   groups whose gap is exactly twice their median gap, and nothing else;
   evenly spaced times and `melica` stay silent, and so do two times in a

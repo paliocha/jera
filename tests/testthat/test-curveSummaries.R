@@ -185,13 +185,30 @@ test_that("largestGap: each group's largest gap around the cycle, flagged by bot
     expect_warning(gap(setdiff(seq(0, 21, by = 3), 9)), "from time 6 to 12\\)")
     expect_warning(gap(seq(0, 20, by = 2)), "from time 20 to 0\\)")
     expect_warning(gap(seq(0, 12, by = 3)), "from time 12 to 0\\)")
+    ## whatever the missing time and the unit of time: with a period of 1
+    ## (time in days) the times are not multiples of 1e-6, and the
+    ## tolerance covers their rounding
+    day <- timeBasis(period = 1)
+    for (n in c(6, 8, 12)) {
+        at <- (seq_len(n) - 1) / n
+        one <- vapply(at, \(m) {
+            suppressWarnings(gap(setdiff(at, m), basis = day))$flagged
+        }, NA)
+        expect_identical(one, rep(TRUE, n))
+        expect_false(gap(at, basis = day)$flagged)
+    }
+    ## two rates, every 2 h and every 4 h: the 4 h are twice the median,
+    ## and of the three gaps of 4 h the first is given
+    expect_warning(gap(c(seq(0, 12, by = 2), 16, 20)), "from time 12 to 16\\)")
     ## but not at 1/8 of the period and no more: one of sixteen times
     one16 <- gap(setdiff(seq(0, 22.5, by = 1.5), 9))
     expect_identical(c(one16$length, one16$median), c(3, 1.5))
     expect_false(one16$flagged)
+    expect_false(gap(setdiff(0:15, 6) / 16, basis = day)$flagged)
     ## silent where the long gaps make up the median: two times in a
     ## cycle, two clusters of times (help)
     expect_false(gap(c(0, 4))$flagged)
+    expect_false(gap(c(0, 8))$flagged)
     expect_false(gap(c(0, 1, 12, 13))$flagged)
     ## of two gaps of equal length the first
     expect_warning(gap(c(0, 1, 2, 12, 13, 14)), "from time 2 to 12\\)")

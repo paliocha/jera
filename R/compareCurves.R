@@ -613,14 +613,18 @@
 #'     [timeBasis()]), so a peak or trough inside it rests
 #'     on that assumption and not on samples (`peakInGapA` and
 #'     `peakInGapB` of [curveUncertainty()] and
-#'     [curveTimes()]). One missing time of an evenly
-#'     spaced design leaves a gap of exactly twice the median and is
-#'     flagged when that gap is more than 1/8 of the period; evenly
-#'     spaced times are not. The flag stays silent where the long gaps
+#'     [curveTimes()]). One missing time of four or more
+#'     evenly spaced times leaves a gap of exactly twice the median and
+#'     is flagged when that gap is more than 1/8 of the period; evenly
+#'     spaced times are not. A design sampled at two rates is flagged
+#'     as well when the short spacing makes up the median and the long
+#'     one is at least twice as long (every 2 h by day and every 4 h at
+#'     night). The flag stays silent where the long gaps
 #'     make up the median, with two times in a cycle (0 and 4 of 24 h)
 #'     and with two clusters of times (0, 1, 12 and 13): read `length`
 #'     against the period there. Of gaps of equal length
-#'     the first is given. There is no such element for
+#'     the first is given, and a peak or trough in another of them is
+#'     not marked. There is no such element for
 #'     `"bspline"` bases and for several periods. With `individual`,
 #'     `permutation` holds `splits`, the number of distinct ways to deal
 #'     the individuals of the pair of the contrast into two groups of the
@@ -1666,7 +1670,10 @@ compareCurves <- function(
 ## at slightly different times. "At least", since one missing time of an
 ## evenly spaced design leaves a gap of exactly twice the median. Silent
 ## where the long gaps make up the median: two times, two clusters of
-## times (see the help).
+## times (see the help). The rounding of the times moves a gap by up to
+## 1e-6 and the comparison with twice the median by up to 3e-6, in the
+## unit of time: the tolerance is 1e-6 of the period and never below 1e-5
+## (a period of 1, time in days).
 .largestGap <- function(tt, g, basis) {
     if (!.periodic(basis)) {
         return(NULL)
@@ -1681,7 +1688,7 @@ compareCurves <- function(
             length = d[k], median = stats::median(d)
         )
     }))
-    tol <- 1e-6 * P
+    tol <- max(1e-6 * P, 1e-5)
     gap$flagged <- gap$length >= 2 * gap$median - tol &
         gap$length > P / 8 + tol
     if (any(gap$flagged)) {
