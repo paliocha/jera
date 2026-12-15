@@ -2,6 +2,16 @@
 
 * Initial Bioconductor submission.
 
+* `curveShift()` builds its three matrices of profiles with `vapply()`,
+  which checks that every feature has a value per point of the shift
+  grid, in place of `do.call(rbind, lapply())`. The other fourteen
+  `do.call(rbind, )` and `do.call(cbind, )` stay: they bind matrices,
+  data frames or pieces of unequal size, and one must give `NULL` for
+  an empty list. So do the loops that grow a list or a table: the two
+  that can run long were measured and cost nothing, the others take a
+  few steps (one per group, period, event or harmonic). Results are
+  unchanged (#105).
+
 * `curveShift()` gave every feature the p-value of the first one,
   `pShift` and `pShiftScale` alike, in a fit without residual degrees of
   freedom (DESeq2 without `individual`): the chi-square p-values were
