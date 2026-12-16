@@ -34,7 +34,11 @@
 #'     sample. `xlim` in `...` sets the axis.
 #'
 #' @return `NULL`, invisibly; called for the plot. With a batch term the
-#'     curves are drawn for the reference batch.
+#'     curves are drawn for the reference batch. A group without a curve
+#'     (no reads, or too few for a curve: `NA` in the table, as `ampA`)
+#'     has its points (unless a drift of the fit is not estimable) but
+#'     no line and no band, and "(no curve)" in the
+#'     legend; the axis is taken from what is drawn.
 #'
 #' @examples
 #' set.seed(1)
@@ -50,6 +54,10 @@ plotCurves <- function(
     i <- if (is.character(feature)) match(feature, rownames(res)) else feature
     if (length(i) != 1L || is.na(i)) {
         stop("'feature' must identify one row of 'res'")
+    }
+    if (isTRUE(md$filtered[i])) {
+        stop("feature '", rownames(res)[i], "' was set aside by the filter ",
+            "of compareCurves(): it has no fit to draw")
     }
     ngrid <- 200L
     ## several periods: enough points to draw the shortest cycle
@@ -70,13 +78,46 @@ plotCurves <- function(
     cf <- md$coef[i, ]
     V <- md$vcov[i, , ]
     z <- stats::qt(1 - (1 - level) / 2, md$df[i] %||% Inf)
+    ## the columns of the groups without a curve (level, curve, drift):
+    ## their NA coefficients (limma, a group without observations) do not
+    ## reach the other group's curve (0 * NA); any other NA coefficient
+    ## (a batch, a group's own aliased drift) keeps the curve NA
+    lv <- levels(md$group)
+    trn <- c("trendA", "trendB", make.names(sprintf("trend_%s", lv[-(1:2)])))
+    free <- unlist(lapply(seq_along(lv), \(k) {
+        j <- md$gcols$basis[[k]]
+        if (!is.na(.estimable(md$coef[i, , drop = FALSE],
+            md$vcov[i, , , drop = FALSE], j
+        )[1L, 1L])) {
+            return(NULL)
+        }
+        c(stats::na.omit(md$gcols$level[k]), j,
+            which(colnames(md$coef) == trn[k])
+        )
+    }))
     band <- function(X) {
-        f <- drop(X %*% cf)
-        se <- if (is.na(level)) 0 else sqrt(rowSums((X %*% V) * X))
+        zero <- colSums(X != 0) == 0
+        unused <- which(zero & is.na(cf))
+        if (length(unused) && all(unused %in% free)) {
+            nz <- colSums(X != 0) > 0
+            X <- X[, nz, drop = FALSE]
+            f <- drop(X %*% cf[nz])
+            se <- if (is.na(level)) 0 else sqrt(rowSums((X %*% V[nz, nz]) * X))
+        } else {
+            f <- drop(X %*% cf)
+            se <- if (is.na(level)) 0 else sqrt(rowSums((X %*% V) * X))
+        }
         cbind(f, f - z * se, f + z * se)
     }
     fA <- band(XA)
     fB <- band(XB)
+    ## a group without a curve (no reads, or a curve that is not
+    ## estimable: NA in the table) has no line and no band (#175)
+    has <- vapply(1:2, \(k) {
+        !is.na(.estimable(md$coef[i, , drop = FALSE],
+            md$vcov[i, , , drop = FALSE], 2L + (k - 1L) * K + seq_len(K)
+        )[1L, 1L])
+    }, NA) & c(!anyNA(fA[, 1]), !anyNA(fB[, 1]))
     y <- md$logNorm[i, ]
     ## compareCurves(trend = TRUE): the data without the fitted drift
     tr <- grep("^trend", colnames(md$coef))
@@ -85,10 +126,14 @@ plotCurves <- function(
     ## the samples of the contrast pair (the first two groups)
     pair <- as.integer(md$group) <= 2L
     y[!pair] <- NA
+    ## the axis from what is drawn; nothing to draw (a derivative where
+    ## neither group has a curve): an axis around zero
+    v <- c(y, if (has[1]) fA, if (has[2]) fB)
+    yl <- if (any(is.finite(v))) range(v, na.rm = TRUE) else c(-1, 1)
     ## defaults that ... may override (main, xlab, ...)
     do.call(graphics::plot, utils::modifyList(list(
         x = md$time, y = y, col = col[md$group], pch = 16, xlim = rng,
-        ylim = range(y, fA, fB, na.rm = TRUE), xlab = "time",
+        ylim = yl, xlab = "time",
         ylab = if (deriv) paste("derivative of order", deriv) else "log2 normalized expression",
         main = paste(c(rownames(res)[i], as.character(res$category[i])),
             collapse = ": "
@@ -99,14 +144,16 @@ plotCurves <- function(
     if (dr && !is.na(lfsrLevel) && !anyNA(cf[c(3:(2 + 2 * K))])) {
         .plotShading(md, i, cf, V, K, ngrid, lfsrLevel, deriv)
     }
-    for (k in seq_len(2)) {
+    for (k in which(has)) {
         f <- list(fA, fB)[[k]]
         graphics::polygon(c(tg, rev(tg)), c(f[, 2], rev(f[, 3])),
             col = grDevices::adjustcolor(col[k], 0.2), border = NA
         )
         graphics::lines(tg, f[, 1], col = col[k], lwd = 2)
     }
-    graphics::legend("topright", levels(md$group)[1:2],
+    lab <- levels(md$group)[1:2]
+    lab[!has] <- paste(lab[!has], "(no curve)")
+    graphics::legend("topright", lab,
         col = col, pch = 16,
         lwd = 2, bty = "n"
     )

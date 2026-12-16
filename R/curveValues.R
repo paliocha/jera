@@ -30,8 +30,11 @@
 #'     `qt(1 - (1 - level) / 2, df)` standard errors, with the degrees of
 #'     freedom of the feature in `metadata(res)$df` (normal quantiles
 #'     where there are none), as the bands of [plotCurves()]. `NA` where a
-#'     group's curve is not estimable, and without `ref` then for every
-#'     difference of the feature. A selection without features gives the
+#'     group's curve is not estimable (a group without reads, or with
+#'     too few for a curve: `NA` in the table, as `ampA`), for that
+#'     group's curve and the differences with it, and without `ref` then
+#'     for every difference of the feature. A selection without features gives
+#'     the
 #'     table without rows.
 #'
 #' @examples
@@ -77,8 +80,9 @@ curveValues <- function(res, times, features = NULL, ref = NULL, deriv = 0L) {
         r <- match(ref, lv)
         lapply(X[-r], \(x) x - X[[r]])
     }
-    cv <- .curveRows(md, i, X, lv)
-    dv <- .curveRows(md, i, D, if (is.null(ref)) lv else setdiff(lv, ref))
+    cd <- .curveValueRows(md, i, X, D, lv, ref, length(times))
+    cv <- cd$cv
+    dv <- cd$dv
     out <- S4Vectors::DataFrame(
         feature = rep(rownames(res)[i] %||% as.character(i),
             each = length(times)
@@ -90,6 +94,33 @@ curveValues <- function(res, times, features = NULL, ref = NULL, deriv = 0L) {
     out$diff <- dv$value
     out$diffSE <- dv$se
     out
+}
+
+## the curves and differences of curveValues(); a group without a curve
+## (no reads, or a curve that is not estimable, as ampA and ampB of the
+## table are NA): NA for its curve and the differences with it, without
+## ref for every difference (#175); on the values, since a time where the
+## basis is zero leaves the curve's coefficients out of .curveRows()
+.curveValueRows <- function(md, i, X, D, lv, ref, nt) {
+    no <- if (!length(i)) logical(0) else vapply(md$gcols$basis, \(j) {
+        is.na(.estimable(md$coef[i, , drop = FALSE],
+            md$vcov[i, , , drop = FALSE], j
+        )[, 1L])
+    }, logical(length(i)))
+    cv <- .curveRows(md, i, X, lv)
+    dv <- .curveRows(md, i, D, if (is.null(ref)) lv else setdiff(lv, ref))
+    no <- matrix(no, length(i), length(lv))
+    no <- no[rep(seq_along(i), each = nt), , drop = FALSE]
+    nd <- if (is.null(ref)) {
+        matrix(rowSums(no) > 0, nrow(no), length(lv))
+    } else {
+        no[, -match(ref, lv), drop = FALSE] | no[, match(ref, lv)]
+    }
+    cv$value[no] <- NA
+    cv$se[no] <- NA
+    dv$value[nd] <- NA
+    dv$se[nd] <- NA
+    list(cv = cv, dv = dv)
 }
 
 ## The rows of res that features names: NULL for all, row names, a logical
