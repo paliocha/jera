@@ -881,9 +881,12 @@ test_that("the design report: variance inflation by batch, residual degrees of f
         "no replicates in groups 'A', 'B' \\(one sample per time\\)"
     )
     expect_identical(m6$dfResidual, c(model = 5L, A = 0L, B = 0L))
-    expect_message(
-        compareCurves(s1, method = "test", trend = TRUE),
-        "\\(one sample per time and value of the trend\\)"
+    expect_warning(
+        expect_message(
+            compareCurves(s1, method = "test", trend = TRUE),
+            "\\(one sample per time and value of the trend\\)"
+        ),
+        "only 4 residual degrees of freedom"
     )
     expect_warning(
         suppressMessages(compareCurves(s1, method = "test", basis = timeBasis(K = 2))),
