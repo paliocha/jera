@@ -78,6 +78,14 @@ test_that("curveShift: 'step' is one positive number of at most half the period 
         S4Vectors::metadata(curveShift(r23, features = j, step = 1.4))$prior$delta,
         -11.9 + seq(0, 23.8 - 1.4, by = 1.4)
     )
+    r24 <- compareCurves(simulateCurves(40, times = seq(0, 23.1, by = 1.1)),
+        method = "test", basis = timeBasis(period = 24.2)
+    )
+    j <- head(which(r24$category %in% c("unchanged", "change")), 2L)
+    expect_identical(
+        S4Vectors::metadata(curveShift(r24, features = j, step = 1.1))$prior$delta,
+        seq(-12.1, 12.1 - 1.1, by = 1.1)
+    )
 })
 
 test_that("compareCurves names the column or argument that is wrong", {

@@ -32,7 +32,8 @@ period: \code{period / round(period / step)}, the spacing of the nearest
 whole number of cells (5 h of a 24-h period becomes 4.8 h, 9.8 h
 becomes 12 h), so that the grid is even around the cycle; a step
 that divides the period stays as it is. A coarse grid makes the
-shift and its test coarse as well.}
+shift coarse, and the test of a pure shift can reject when the
+true shift falls between two grid points: check on a finer grid.}
 
 \item{center}{Shifts are reported within half a period of \code{center}
 (default 0: from \code{-period/2} to \code{period/2}). Set it near the
