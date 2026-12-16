@@ -67,6 +67,11 @@ test_that("curveShift: 'step' is one positive number of at most half the period 
     expect_equal(grid(9.8), c(-12, 0), tolerance = 1e-12)
     ## a step just off a divisor keeps every cell
     expect_equal(grid(8.00000001), c(-12, -4, 4), tolerance = 1e-12)
+    ## a step within rounding of a divisor stays, and keeps every cell
+    g <- grid(0.10000000000008)
+    expect_identical(length(g), 240L)
+    expect_identical(g[240], 12 - 0.10000000000008)
+    expect_error(curveShift(res, features = i, step = 1e-8), "'step' is too small")
     expect_identical(grid(0.25), seq(-12, 11.75, by = 0.25))
     expect_identical(grid(3), seq(-12, 9, by = 3))
     ## a step whose ratio to the period is whole stays as given

@@ -31,7 +31,7 @@ number of at most half the period. It is made to divide the
 period: \code{period / round(period / step)}, the spacing of the nearest
 whole number of cells (5 h of a 24-h period becomes 4.8 h, 9.8 h
 becomes 12 h), so that the grid is even around the cycle; a step
-that divides the period stays as it is. A coarse grid makes the
+that divides the period, up to rounding, stays as it is. A coarse grid makes the
 shift coarse, and the test of a pure shift can reject when the
 true shift falls between two grid points: check on a finer grid.}
 
