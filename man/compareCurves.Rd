@@ -126,7 +126,14 @@ of a group's samples: not expressed there). Sparser groups give
 near-separated coefficients, whose tests were anti-conservative
 in null splits of real data. The others keep their rows with \code{NA}
 results (as in DESeq2's independent filtering), and q-values are computed among the kept
-features. If \code{FALSE}, features with zero counts in all samples are
+features. Such a feature has \code{NA} in every column, and \code{NA}
+means "not tested", not "no difference": the filter sets aside
+a feature that a group expresses in fewer than half its samples,
+such as a gene that is off in one group but for a few reads in a
+few samples, and that can be one of the clearest differences in
+the data. Only a group without any read counts as not expressed,
+with \code{gain} or \code{loss} for a rhythm in the other. If \code{FALSE},
+features with zero counts in all samples are
 an error; sparse features are then fitted and their tests can be
 anti-conservative. A logical vector with one value per feature
 fits the features chosen by the caller (those with no counts are

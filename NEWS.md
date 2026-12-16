@@ -2,6 +2,11 @@
 
 * Initial Bioconductor submission.
 
+* `?compareCurves` (argument `filter`) says that a feature the filter
+  sets aside has `NA` in every column, that this means "not tested" and
+  not "no difference", and that a group with reads in fewer than half
+  its samples is such a case, unlike a group without any read (#173).
+
 * `metadata(res)$dfResidual` of `compareCurves()` counts a group's
   replicates against its times (and the trend) alone, without the batch
   columns, which the model's degrees of freedom already pay for. A

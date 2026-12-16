@@ -568,7 +568,14 @@
 #'     near-separated coefficients, whose tests were anti-conservative
 #'     in null splits of real data. The others keep their rows with `NA`
 #'     results (as in DESeq2's independent filtering), and q-values are computed among the kept
-#'     features. If `FALSE`, features with zero counts in all samples are
+#'     features. Such a feature has `NA` in every column, and `NA`
+#'     means "not tested", not "no difference": the filter sets aside
+#'     a feature that a group expresses in fewer than half its samples,
+#'     such as a gene that is off in one group but for a few reads in a
+#'     few samples, and that can be one of the clearest differences in
+#'     the data. Only a group without any read counts as not expressed,
+#'     with `gain` or `loss` for a rhythm in the other. If `FALSE`,
+#'     features with zero counts in all samples are
 #'     an error; sparse features are then fitted and their tests can be
 #'     anti-conservative. A logical vector with one value per feature
 #'     fits the features chosen by the caller (those with no counts are
