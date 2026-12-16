@@ -19,8 +19,8 @@
   The `NA` of `curveValues()` also holds at a time where the basis is zero
   (the left end of a B-spline basis), which gave the level. A feature set
   aside by the filter stops with a message (it stopped with "need finite
-  'ylim' values"). Features with an estimable curve in every group are
-  drawn and returned as before (#175).
+  'ylim' values"). Features with an estimable curve in every group and
+  no `NA` coefficient are drawn and returned as before (#175).
 
 * `?compareCurves` (argument `filter`) says that a feature the filter
   sets aside has `NA` in every column, that this means "not tested" and

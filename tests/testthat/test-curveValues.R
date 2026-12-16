@@ -274,6 +274,14 @@ test_that("a group without a curve: no line, no band, NA values (#175)", {
 test_that("plotCurves() with limma: the curve of the group with observations (#175)", {
     set.seed(1751)
     se <- .threeGroups()
+    ## no observations in the third group: both curves of the pair drawn
+    r3 <- compareCurves(se, engine = "limma", method = "test", groupVariance = FALSE)
+    d3 <- .drawnCurves(r3, 1)
+    expect_identical(ncol(d3$curve), 2L)
+    expect_false(anyNA(d3$curve))
+    expect_equal(unname(d3$curve), unname(curveValues(r3, d3$t, features = 1)$curve[, c("A", "B")]),
+        tolerance = 1e-10
+    )
     y <- SummarizedExperiment::assay(se)
     y[1, se$group == "B"] <- NA
     SummarizedExperiment::assay(se) <- y

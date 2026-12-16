@@ -103,10 +103,7 @@ plotCurves <- function(
     y <- md$logNorm[i, ]
     ## compareCurves(trend = TRUE): the data without the fitted drift
     tr <- grep("^trend", colnames(md$coef))
-    if (length(tr)) {
-        y <- y - drop(md$design[, tr, drop = FALSE] %*%
-            replace(md$coef[i, tr], is.na(md$coef[i, tr]), 0))
-    }
+    if (length(tr)) y <- y - drop(md$design[, tr, drop = FALSE] %*% md$coef[i, tr])
     if (deriv) y[] <- NA
     ## the samples of the contrast pair (the first two groups)
     pair <- as.integer(md$group) <= 2L
