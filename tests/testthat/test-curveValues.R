@@ -186,6 +186,8 @@ test_that("a group without a curve: no line, no band, NA values (#175)", {
     y <- matrix(stats::rnbinom(length(mu), mu = mu, size = 10), n,
         dimnames = list(paste0("f", 1:n), NULL)
     )
+    ## feature 5: no reads in C only
+    y[5, cd$group == "C"] <- 0
     ## feature 3: reads in one sample of A only, no estimable curve (#157)
     y[3, cd$group == "A"] <- 0
     y[3, which(cd$group == "A")[1]] <- 40
@@ -195,12 +197,20 @@ test_that("a group without a curve: no line, no band, NA values (#175)", {
         filter = rowSums(y) > 0
     )
     expect_true(all(is.na(res$ampA[1:3])))
+    ## no reads in C: its curve and every default difference NA, B - A
+    ## with ref = "A" as given
+    c4 <- curveValues(res, c(0, 12), features = 5)
+    expect_true(all(is.na(c4$curve[, "C"]) & is.na(c4$curveSE[, "C"])))
+    expect_true(all(is.na(c4$diff)) && all(is.na(c4$diffSE)))
+    a4 <- curveValues(res, c(0, 12), features = 5, ref = "A")
+    expect_false(anyNA(a4$diff[, "B"]) || anyNA(a4$diffSE[, "B"]))
+    expect_true(all(is.na(a4$diff[, "C"])))
     expect_false(anyNA(res$ampB[1:3]))
     ## curveValues(): NA where the table has no curve, curve and
     ## difference, also for the derivative; the other groups as before
     for (d in 0:1) {
-        cv <- curveValues(res, c(0, 6, 12), deriv = d)
-        noA <- rep(is.na(res$ampA), each = 3)
+        cv <- curveValues(res, c(0, 6, 12), features = -5, deriv = d)
+        noA <- rep(is.na(res$ampA[-5]), each = 3)
         expect_identical(is.na(cv$curve[, "A"]), noA)
         expect_identical(is.na(cv$curveSE[, "A"]), noA)
         expect_false(anyNA(cv$curve[, c("B", "C")]))
@@ -208,12 +218,12 @@ test_that("a group without a curve: no line, no band, NA values (#175)", {
             expect_identical(is.na(cv$diff[, j]), noA)
             expect_identical(is.na(cv$diffSE[, j]), noA)
         }
-        w <- curveValues(res, c(0, 6, 12), ref = "B", deriv = d)
+        w <- curveValues(res, c(0, 6, 12), features = -5, ref = "B", deriv = d)
         expect_identical(is.na(w$diff[, "A"]), noA)
         expect_identical(is.na(w$diffSE[, "A"]), noA)
         expect_false(anyNA(w$diff[, "C"]))
         ## a reference without a curve: every difference
-        a <- curveValues(res, c(0, 6, 12), ref = "A", deriv = d)
+        a <- curveValues(res, c(0, 6, 12), features = -5, ref = "A", deriv = d)
         expect_identical(is.na(a$diff), cbind(B = noA, C = noA))
         expect_identical(is.na(a$diffSE), cbind(B = noA, C = noA))
     }
@@ -237,8 +247,12 @@ test_that("a group without a curve: no line, no band, NA values (#175)", {
         dl <- grDevices::recordPlot()[[1]]
         grDevices::dev.off()
         expect_lt(diff(usr[3:4]), 30)
-        ## the axis takes the points of A
-        expect_lte(usr[3], min(S4Vectors::metadata(res)$logNorm[f, cd$group == "A"]))
+        ## the points of A are drawn, and the axis takes them
+        lnA <- S4Vectors::metadata(res)$logNorm[f, cd$group == "A"]
+        nm <- vapply(dl, \(e) e[[2]][[1]]$name %||% "", "")
+        pts <- Filter(\(a) identical(a[[3]], "p"), lapply(dl[nm == "C_plotXY"], \(e) e[[2]]))
+        expect_true(all(round(lnA, 8) %in% round(pts[[1]][[2]]$y, 8)))
+        expect_lte(usr[3], min(lnA))
         expect_true(any(grepl("A (no curve)", unlist(lapply(dl, \(e) e[[2]])), fixed = TRUE)))
         ## the derivative: the line of B alone, its derivative
         d1 <- .drawnCurves(res, f, deriv = 1L)

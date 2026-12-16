@@ -78,13 +78,27 @@ plotCurves <- function(
     cf <- md$coef[i, ]
     V <- md$vcov[i, , ]
     z <- stats::qt(1 - (1 - level) / 2, md$df[i] %||% Inf)
+    ## the columns of the groups without a curve (level, curve, drift):
+    ## their NA coefficients (limma, a group without observations) do not
+    ## reach the other group's curve (0 * NA); any other NA coefficient
+    ## (a batch, a group's own aliased drift) keeps the curve NA
+    lv <- levels(md$group)
+    trn <- c("trendA", "trendB", make.names(sprintf("trend_%s", lv[-(1:2)])))
+    free <- unlist(lapply(seq_along(lv), \(k) {
+        j <- md$gcols$basis[[k]]
+        if (!is.na(.estimable(md$coef[i, , drop = FALSE],
+            md$vcov[i, , , drop = FALSE], j
+        )[1L, 1L])) {
+            return(NULL)
+        }
+        c(stats::na.omit(md$gcols$level[k]), j,
+            which(colnames(md$coef) == trn[k])
+        )
+    }))
     band <- function(X) {
-        ## the NA coefficients of a group without observations (limma)
-        ## reach only the rows that use them (0 * NA), as in curveValues();
-        ## an NA batch coefficient keeps the curve NA, as before (the
-        ## reference batch may not be estimable)
         zero <- colSums(X != 0) == 0
-        if (anyNA(cf[zero]) && !anyNA(cf[zero & grepl("^batch", names(cf))])) {
+        unused <- which(zero & is.na(cf))
+        if (length(unused) && all(unused %in% free)) {
             nz <- colSums(X != 0) > 0
             X <- X[, nz, drop = FALSE]
             f <- drop(X %*% cf[nz])
