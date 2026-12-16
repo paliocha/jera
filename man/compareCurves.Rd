@@ -256,30 +256,42 @@ a message, since its residual variation is lack of fit as much as
 biological variation, and fewer than 5 for the model a warning;
 neither with repeated individuals. For a periodic basis with one
 period, \code{largestGap} has a row per group with the largest gap in
-its sampling around the cycle (the distinct times of the group
+its sampling (a flagged group a row for each of its longest gaps,
+below) around the cycle (the distinct times of the group
 modulo the period, pooled over individuals and cycles): the gap
 runs from \code{start} forward to \code{end}, across the end of the period
 when \code{end} is the smaller, with its \code{length} and the \code{median} gap
 of the group. A group is \code{flagged}, with one warning for all
-groups, when its gap is at least twice its median gap and more
+groups, when its gap is at least 1.9 times its median gap and more
 than 1/8 of the period: the periodic basis joins the curve across
 the gap as if the cycle repeated (see
 \code{\link[=timeBasis]{timeBasis()}}), so a peak or trough inside it rests
 on that assumption and not on samples (\code{peakInGapA} and
 \code{peakInGapB} of \code{\link[=curveUncertainty]{curveUncertainty()}} and
 \code{\link[=curveTimes]{curveTimes()}}). One missing time of four or more
-evenly spaced times leaves a gap of exactly twice the median and
-is flagged when that gap is more than 1/8 of the period; evenly
+evenly spaced times leaves a gap of twice the median and
+is flagged when that gap is more than 1/8 of the period, also
+when the times are recorded as sampled (0, 4.1, 8, 12.05, 16 and
+19.9 h: the gap is 1.91 to 2.08 times the median, which is why
+the factor is 1.9 and not 2). The factor is a rule of thumb: times
+recorded with more jitter can stay below it, and two cycles
+sampled a few minutes apart at every time (0, 4, ..., 20 and 24.1,
+28.1, ..., 44.1 h) pool into gaps of 0.1 and 3.9 h around a median
+of 2 and are flagged; evenly
 spaced times are not. A design sampled at two rates is flagged
 as well when the short spacing makes up the median and the long
-one is at least twice as long and more than 1/8 of the period
+one is at least 1.9 times as long and more than 1/8 of the period
 (every 2 h by day and every 4 h at night). The flag stays silent
 where the long gaps
 make up the median, with two times in a cycle (0 and 4 of 24 h)
 and with two clusters of times (0, 1, 12 and 13): read \code{length}
-against the period there. Of gaps of equal length one is given,
-the first when the times have at most 6 decimals, and a peak or
-trough in another of them is not marked. There is no such element
+against the period there. A flagged group has a row for each of
+its longest gaps, those of at least 0.95 (1.9 / 2) of its largest,
+each flagged and named in the warning (the largest passes both
+thresholds, the others are nearly as long), and a peak or trough in any
+of them is marked; a group that is not flagged has one row, its
+largest gap (of gaps of equal length the first). There is no such
+element
 for
 \code{"bspline"} bases and for several periods. With \code{individual},
 \code{permutation} holds \code{splits}, the number of distinct ways to deal

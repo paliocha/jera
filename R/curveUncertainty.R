@@ -64,8 +64,8 @@
 #'     For a periodic basis with one period, the logical columns
 #'     `peakInGapA` and `peakInGapB` are `TRUE` when the peak or the
 #'     trough of that group's fitted curve (on the 96 grid points) lies
-#'     inside the group's largest gap in the sampling and that gap is
-#'     flagged (`metadata(res)$largestGap`, see
+#'     inside one of the group's flagged gaps in the sampling
+#'     (`metadata(res)$largestGap`, see
 #'     [compareCurves()]): the
 #'     peak or trough then rests on the periodic basis joining the curve
 #'     across the gap, not on samples. They are `FALSE` without a flagged
@@ -138,8 +138,10 @@ curveUncertainty <- function(
 
 ## peakInGapA and peakInGapB, added to the table u of curveUncertainty()
 ## or curveTimes(): whether the peak or the trough of the group's fitted
-## curve (argmax and argmin on ngrid points) lies strictly inside the
-## group's flagged gap in the sampling, metadata(res)$largestGap. FALSE
+## curve (argmax and argmin on ngrid points) lies strictly inside one of
+## the group's flagged gaps in the sampling, metadata(res)$largestGap
+## (a flagged group can have several rows), with the tolerance of the
+## flag. FALSE
 ## without a flagged gap, NA where the curve is not estimable; no columns
 ## for a fit without that element (B-splines, several periods).
 .peakInGap <- function(u, res, features, ngrid = 96L) {
@@ -154,9 +156,11 @@ curveUncertainty <- function(
     tg <- .grid(md$basis, ngrid)
     Bg <- .evalBasis(md$basis, tg)
     K <- ncol(Bg)
+    tol <- .gapTol(P)
     ## the pair of the contrast: the first two levels
-    gap <- md$largestGap[match(levels(md$group)[1:2], md$largestGap$group), ]
+    lv <- levels(md$group)[1:2]
     for (k in 1:2) {
+        gap <- md$largestGap[md$largestGap$group == lv[k], , drop = FALSE]
         cf <- .estimable(md$coef, md$vcov, 2L + (k - 1L) * K + seq_len(K))
         cf <- cf[features, , drop = FALSE]
         ok <- !is.na(cf[, 1])
@@ -165,11 +169,14 @@ curveUncertainty <- function(
             tg[max.col(f, ties.method = "first")],
             tg[max.col(-f, ties.method = "first")]
         )
-        ## time past the start of the gap, strictly inside its length
-        past <- (at - gap$start[k]) %% P
-        inside <- past > 1e-6 * P & past < gap$length[k] - 1e-6 * P
+        ## time past the start of a gap, strictly inside its length
+        hit <- logical(nrow(at))
+        for (j in seq_len(nrow(gap))) {
+            past <- (at - gap$start[j]) %% P
+            hit <- hit | rowSums(past > tol & past < gap$length[j] - tol) > 0
+        }
         inGap <- rep(NA, length(features))
-        inGap[ok] <- gap$flagged[k] & rowSums(inside) > 0
+        inGap[ok] <- gap$flagged[1L] & hit
         u[[paste0("peakInGap", c("A", "B")[k])]] <- inGap
     }
     u

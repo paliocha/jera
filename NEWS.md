@@ -2,6 +2,28 @@
 
 * Initial Bioconductor submission.
 
+* The gap flag of `compareCurves()` (`metadata(res)$largestGap`). A
+  group is flagged when its largest gap is at least 1.9 times its median
+  gap (it was twice) and more than 1/8 of the period, so that one
+  missing time is flagged also when the times are recorded as sampled:
+  of the times 0, 4.1, 8, 12.05, 16 and 19.9 h one missing time was
+  flagged at one of the six positions, now at all six (#169). 1.8 would
+  flag two clusters of times (0, 1, 12 and 13 of 24 h). 1.9 is a rule of
+  thumb: times recorded with more jitter can stay below it, and two
+  cycles sampled a few minutes apart at every time pool into short and
+  long gaps around a small median and are flagged. A flagged group
+  has a row for each of its longest gaps, those of at least 0.95 of its
+  largest; the warning names each, and `peakInGapA` and `peakInGapB` of
+  `curveUncertainty()` and `curveTimes()` mark a peak or trough inside
+  any of them. Before, only the first gap of the largest length was
+  recorded, and a peak in another was not marked (0, 3, 6, 9, 15 and
+  18 h: a peak at 21 h; #167). `peakInGapA` and `peakInGapB` take the
+  tolerance of the flag: with a period below about 0.5 in the unit of
+  time a peak or trough at the sampled time that ends the gap counted as
+  inside (#168). Of 259 groups of 47 designs with one period (the
+  bundles of jera-analysis and `melica`) none changes its flag; a
+  group that is not flagged keeps its one row.
+
 * `curveShift()` builds its three matrices of profiles with `vapply()`,
   which checks that every feature has a value per point of the shift
   grid, in place of `do.call(rbind, lapply())`. The other fourteen
