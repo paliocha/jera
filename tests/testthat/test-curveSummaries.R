@@ -178,7 +178,7 @@ test_that("largestGap: each group's largest gap around the cycle, flagged by bot
     ## spaced ones
     expect_warning(
         half <- gap(c(0, 6, 12)),
-        "at least twice the median gap.*from time 12 to 0\\)"
+        "at least 1.9 times the median gap.*from time 12 to 0\\)"
     )
     expect_identical(unlist(half[1, -1]), c(start = 12, end = 0, length = 12, median = 6, flagged = 1))
     expect_warning(gap(seq(0, 16, by = 4)), "from time 16 to 0\\)")
@@ -198,8 +198,13 @@ test_that("largestGap: each group's largest gap around the cycle, flagged by bot
         expect_false(gap(at, basis = day)$flagged)
     }
     ## two rates, every 2 h and every 4 h: the 4 h are twice the median,
-    ## and of the three gaps of 4 h the first is given
-    expect_warning(gap(c(seq(0, 12, by = 2), 16, 20)), "from time 12 to 16\\)")
+    ## and the three gaps of 4 h are given
+    expect_warning(
+        two <- gap(c(seq(0, 12, by = 2), 16, 20)),
+        "from time 12 to 16, group 'A' from time 16 to 20, group 'A' from time 20 to 0\\)"
+    )
+    expect_identical(two$start, c(12, 16, 20))
+    expect_identical(two$flagged, rep(TRUE, 3))
     ## but not at 1/8 of the period and no more: one of sixteen times
     one16 <- gap(setdiff(seq(0, 22.5, by = 1.5), 9))
     expect_identical(c(one16$length, one16$median), c(3, 1.5))
@@ -216,8 +221,24 @@ test_that("largestGap: each group's largest gap around the cycle, flagged by bot
     expect_false(gap(c(0, 4))$flagged)
     expect_false(gap(c(0, 8))$flagged)
     expect_false(gap(c(0, 1, 12, 13))$flagged)
-    ## of two gaps of equal length the first
-    expect_warning(gap(c(0, 1, 2, 12, 13, 14)), "from time 2 to 12\\)")
+    ## two gaps of equal length, both given
+    expect_warning(
+        gap(c(0, 1, 2, 12, 13, 14)),
+        "from time 2 to 12, group 'A' from time 14 to 0\\)"
+    )
+    ## times recorded as sampled (#169): one missing time is flagged at
+    ## every position, the gap 1.91 to 2.08 times the median
+    s <- c(0, 4.1, 8, 12.05, 16, 19.9)
+    rec <- lapply(seq_along(s), \(i) suppressWarnings(gap(s[-i])))
+    expect_identical(vapply(rec, \(x) all(x$flagged), NA), rep(TRUE, 6))
+    expect_identical(vapply(rec, nrow, 1L), rep(1L, 6))
+    ## eight times every 3 h, recorded as sampled, two missing: both gaps
+    ## of 6 h (1.95 times the median) are given
+    two <- suppressWarnings(gap(c(0, 6, 9.05, 12, 18, 21.1)))
+    expect_identical(two$start, c(0, 12))
+    expect_identical(two$flagged, c(TRUE, TRUE))
+    ## a group that is not flagged keeps one row, the first largest gap
+    expect_identical(nrow(gap(c(0, 4, 12, 16))), 1L)
     ## no cycle to go around
     expect_null(gap(1:10, basis = timeBasis("bspline")))
     expect_null(gap(1:10, basis = timeBasis(K = c(1, 1), period = c(24, 12.42))))
@@ -268,6 +289,67 @@ test_that("largestGap: the warning of a fit, and the peaks and troughs inside th
     )
     expect_null(S4Vectors::metadata(sp)$largestGap)
     expect_false(any(grepl("peakInGap", names(curveUncertainty(sp, 2:6, nsim = 20L)))))
+})
+
+## Peaks and troughs on the 96 grid points of the period P (one feature
+## per grid point, both groups alike) at the times `tt` (in hours of a
+## 24-h cycle, scaled to P), two replicates; little noise, so that the
+## fitted peak is the true one.
+gridPeaks <- function(tt, P = 24, peak = (0:95) / 96 * 24) {
+    tt <- rep(rep(tt, each = 2), 2) * P / 24
+    g <- rep(c("A", "B"), each = length(tt) / 2)
+    y <- 6 + cos(2 * pi * outer(peak * P / 24, tt, \(p, t) t - p) / P) +
+        matrix(stats::rnorm(length(peak) * length(tt), 0, 1e-3), length(peak))
+    dimnames(y) <- list(paste0("f", seq_along(peak)), paste0("s", seq_along(tt)))
+    se <- SummarizedExperiment::SummarizedExperiment(list(expr = y),
+        colData = S4Vectors::DataFrame(time = tt, group = g)
+    )
+    compareCurves(se,
+        engine = "limma", method = "test", groupVariance = FALSE,
+        basis = timeBasis(K = 1, period = P)
+    )
+}
+
+test_that("largestGap: several gaps of the largest length, a peak in any is marked (#167)", {
+    set.seed(406)
+    ## gaps 9 to 15 and 18 to 0; peaks at 12, 21 and 3 (trough at 15, on
+    ## the edge)
+    expect_warning(
+        res <- gridPeaks(c(0, 3, 6, 9, 15, 18), peak = c(12, 21, 3)),
+        "group 'A' from time 9 to 15, group 'A' from time 18 to 0, group 'B'"
+    )
+    lg <- S4Vectors::metadata(res)$largestGap
+    expect_identical(lg$group, c("A", "A", "B", "B"))
+    expect_identical(lg$start, c(9, 18, 9, 18))
+    expect_identical(lg$flagged, rep(TRUE, 4))
+    u <- curveUncertainty(res, features = TRUE, nsim = 20L)
+    expect_identical(u$peakInGapA, c(TRUE, TRUE, FALSE))
+    expect_identical(u$peakInGapB, c(TRUE, TRUE, FALSE))
+    tm <- suppressMessages(curveTimes(res, features = 1:3, nsim = 20L))
+    expect_identical(tm$peakInGapA, c(TRUE, TRUE, FALSE))
+    ## two rates: gaps 12 to 16, 16 to 20 and 20 to 0; peaks at 14, 18
+    ## and 22, and at 4 (trough at 16, on the edge)
+    res <- suppressWarnings(
+        gridPeaks(c(seq(0, 12, by = 2), 16, 20), peak = c(14, 18, 22, 4))
+    )
+    expect_identical(S4Vectors::metadata(res)$largestGap$start, c(12, 16, 20, 12, 16, 20))
+    u <- curveUncertainty(res, features = TRUE, nsim = 20L)
+    expect_identical(u$peakInGapA, c(TRUE, TRUE, TRUE, FALSE))
+})
+
+test_that("peakInGap: the same at every unit of time (#168)", {
+    ## twelve evenly spaced times, the eighth missing: the gap 12 to 16 h
+    ## holds 15 grid points strictly inside, for the peak and the trough
+    tt <- seq(0, 22, by = 2)[-8]
+    at <- lapply(c(24, 1, 0.25), \(P) {
+        set.seed(407)
+        res <- suppressWarnings(gridPeaks(tt, P = P))
+        u <- curveUncertainty(res, features = TRUE, nsim = 20L)
+        u[, c("peakInGapA", "peakInGapB")]
+    })
+    expect_identical(sum(at[[1]]$peakInGapA), 30L)
+    expect_identical(at[[2]], at[[1]])
+    expect_identical(at[[3]], at[[1]])
 })
 
 test_that("largestGap: evenly spaced times give no warning and no peak in a gap", {

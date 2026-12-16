@@ -602,30 +602,37 @@
 #'     biological variation, and fewer than 5 for the model a warning;
 #'     neither with repeated individuals. For a periodic basis with one
 #'     period, `largestGap` has a row per group with the largest gap in
-#'     its sampling around the cycle (the distinct times of the group
+#'     its sampling (a flagged group a row for each of its longest gaps,
+#'     below) around the cycle (the distinct times of the group
 #'     modulo the period, pooled over individuals and cycles): the gap
 #'     runs from `start` forward to `end`, across the end of the period
 #'     when `end` is the smaller, with its `length` and the `median` gap
 #'     of the group. A group is `flagged`, with one warning for all
-#'     groups, when its gap is at least twice its median gap and more
+#'     groups, when its gap is at least 1.9 times its median gap and more
 #'     than 1/8 of the period: the periodic basis joins the curve across
 #'     the gap as if the cycle repeated (see
 #'     [timeBasis()]), so a peak or trough inside it rests
 #'     on that assumption and not on samples (`peakInGapA` and
 #'     `peakInGapB` of [curveUncertainty()] and
 #'     [curveTimes()]). One missing time of four or more
-#'     evenly spaced times leaves a gap of exactly twice the median and
-#'     is flagged when that gap is more than 1/8 of the period; evenly
+#'     evenly spaced times leaves a gap of twice the median and
+#'     is flagged when that gap is more than 1/8 of the period, also
+#'     when the times are recorded as sampled (0, 4.1, 8, 12.05, 16 and
+#'     19.9 h: the gap is 1.91 to 2.08 times the median, which is why
+#'     the factor is 1.9 and not 2); evenly
 #'     spaced times are not. A design sampled at two rates is flagged
 #'     as well when the short spacing makes up the median and the long
-#'     one is at least twice as long and more than 1/8 of the period
+#'     one is at least 1.9 times as long and more than 1/8 of the period
 #'     (every 2 h by day and every 4 h at night). The flag stays silent
 #'     where the long gaps
 #'     make up the median, with two times in a cycle (0 and 4 of 24 h)
 #'     and with two clusters of times (0, 1, 12 and 13): read `length`
-#'     against the period there. Of gaps of equal length one is given,
-#'     the first when the times have at most 6 decimals, and a peak or
-#'     trough in another of them is not marked. There is no such element
+#'     against the period there. A flagged group has a row for each of
+#'     its longest gaps, those of at least 0.95 (1.9 / 2) of its largest,
+#'     each flagged and named in the warning, and a peak or trough in any
+#'     of them is marked; a group that is not flagged has one row, its
+#'     largest gap (of gaps of equal length the first). There is no such
+#'     element
 #'     for
 #'     `"bspline"` bases and for several periods. With `individual`,
 #'     `permutation` holds `splits`, the number of distinct ways to deal
@@ -1669,38 +1676,40 @@ compareCurves <- function(
 ## from `start` forward to `end` (across the end of the period when `end`
 ## is the smaller), with its `length` and the `median` gap. A group is
 ## flagged, with one warning for all groups, when its gap is at least
-## twice its median gap and more than 1/8 of the period: 1/8 alone flags
-## six evenly spaced times in 24 h, twice the median alone cycles sampled
-## at slightly different times. "At least", since one missing time of an
-## evenly spaced design leaves a gap of exactly twice the median. Silent
-## where the long gaps make up the median: two times, two clusters of
-## times (see the help). The rounding of the times moves a gap by up to
-## 1e-6 and the comparison with twice the median by up to 3e-6, in the
-## unit of time: the tolerance is 1e-6 of the period and never below 1e-5
-## (a period of 1, time in days).
+## 1.9 times its median gap and more than 1/8 of the period: 1/8 alone
+## flags six evenly spaced times in 24 h, the median alone cycles sampled
+## at slightly different times. 1.9, not 2: one missing time of an evenly
+## spaced design leaves a gap of twice the median, and of 1.91 to 2.08
+## times the median when the times are recorded as sampled (#169); 1.8
+## would flag two clusters of times (0, 1, 12, 13). Silent where the long
+## gaps make up the median: two times, two clusters of times (see the
+## help). A flagged group has a row for each gap of at least 1.9 / 2 of
+## its largest, so that a peak in any of them is marked (#167); a group
+## that is not flagged one row.
 .largestGap <- function(tt, g, basis) {
     if (!.periodic(basis)) {
         return(NULL)
     }
     P <- basis$period
+    tol <- .gapTol(P)
+    f <- 1.9
     gap <- do.call(rbind, lapply(levels(g), \(l) {
         t <- sort(unique(round(tt[g == l] %% P, 6) %% P))
         d <- diff(c(t, t[1] + P))
-        k <- which.max(d)
+        m <- max(d)
+        flagged <- m >= f * stats::median(d) - tol & m > P / 8 + tol
+        k <- if (flagged) which(d >= f / 2 * m - tol) else which.max(d)
         data.frame(
             group = l, start = t[k], end = c(t, t[1])[k + 1L],
-            length = d[k], median = stats::median(d)
+            length = d[k], median = stats::median(d), flagged = flagged
         )
     }))
-    tol <- max(1e-6 * P, 1e-5)
-    gap$flagged <- gap$length >= 2 * gap$median - tol &
-        gap$length > P / 8 + tol
     if (any(gap$flagged)) {
         f <- gap[gap$flagged, ]
         warning(sprintf(
             paste(
                 "no samples over a part of the cycle that is at least",
-                "twice the median gap between the sampling times and more",
+                "1.9 times the median gap between the sampling times and more",
                 "than 1/8 of the period (%s): the periodic basis joins the",
                 "curve across this gap as if the cycle repeated, and a peak",
                 "or trough inside it rests on that assumption",
@@ -1714,6 +1723,12 @@ compareCurves <- function(
     }
     gap
 }
+
+## The tolerance of the gap flag and of the peaks inside a gap, in the
+## unit of time. The rounding of the times to 6 decimals moves a gap by up
+## to 1e-6 and its comparison with the median by up to 3e-6: 1e-6 of the
+## period, never below 1e-5 (a period of 1, time in days; #161, #168).
+.gapTol <- function(P) max(1e-6 * P, 1e-5)
 
 ## With individuals (NULL otherwise): the number of distinct splits of the
 ## individuals of the pair of the contrast into groups of their sizes, as

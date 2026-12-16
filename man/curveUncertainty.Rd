@@ -43,8 +43,8 @@ estimate; amplitude intervals of periodic bases can be negative.
 For a periodic basis with one period, the logical columns
 \code{peakInGapA} and \code{peakInGapB} are \code{TRUE} when the peak or the
 trough of that group's fitted curve (on the 96 grid points) lies
-inside the group's largest gap in the sampling and that gap is
-flagged (\code{metadata(res)$largestGap}, see
+inside one of the group's flagged gaps in the sampling
+(\code{metadata(res)$largestGap}, see
 \code{\link[=compareCurves]{compareCurves()}}): the
 peak or trough then rests on the periodic basis joining the curve
 across the gap, not on samples. They are \code{FALSE} without a flagged
