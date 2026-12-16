@@ -61,10 +61,14 @@ test_that("curveShift: 'step' is one positive number of at most half the period 
         curveShift(res, features = i, step = 5),
         curveShift(res, features = i, step = 4.8)
     )
-    expect_identical(
-        curveShift(res, features = i, step = 0.3),
-        curveShift(res, features = i, step = 24 / 80)
-    )
+    ## the grids, against values given here
+    grid <- \(s) S4Vectors::metadata(curveShift(res, features = i, step = s))$prior$delta
+    expect_equal(grid(5), c(-12, -7.2, -2.4, 2.4, 7.2), tolerance = 1e-12)
+    expect_equal(grid(9.8), c(-12, 0), tolerance = 1e-12)
+    ## a step just off a divisor keeps every cell
+    expect_equal(grid(8.00000001), c(-12, -4, 4), tolerance = 1e-12)
+    expect_identical(grid(0.25), seq(-12, 11.75, by = 0.25))
+    expect_identical(grid(3), seq(-12, 9, by = 3))
 })
 
 test_that("compareCurves names the column or argument that is wrong", {

@@ -4,11 +4,11 @@
 
 * `step` of `curveShift()` is checked: one positive number of at most
   half the period, otherwise an error that says so. A step above half
-  the period gave a grid of one point, so every shift was minus half
+  the period and at most the period gave a grid of one point, so every shift was minus half
   the period with an interval over the whole cycle, without a message;
-  0 and negative steps stopped with an error of `seq()`. A step that
-  does not divide the period is replaced by the nearest that does,
-  `period / round(period / step)`: 5 h of a 24-h period gave the grid
+  0, negative steps and steps above the period stopped with an error of
+  `seq()`. The step is made to divide the period, `period / round(period
+  / step)`, the spacing of the nearest whole number of cells: 5 h of a 24-h period gave the grid
   -12, -7, -2 and 3 h, whose last cell is 9 h wide, and gives 4.8 h
   now. A step that divides the period gives the grid it gave (#171).
 

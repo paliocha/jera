@@ -113,10 +113,11 @@
 #'     groups.
 #' @param scale Also fit the shift with a scale factor.
 #' @param step Spacing of the shift grid (time units): one positive
-#'     number of at most half the period. A step that does not divide the
-#'     period is replaced by the nearest that does, `period / round(period
-#'     / step)` (5 h of a 24-h period becomes 4.8 h), so that the grid is
-#'     even around the cycle.
+#'     number of at most half the period. It is made to divide the
+#'     period: `period / round(period / step)`, the spacing of the nearest
+#'     whole number of cells (5 h of a 24-h period becomes 4.8 h, 9.8 h
+#'     becomes 12 h), so that the grid is even around the cycle; a step
+#'     that divides the period stays as it is.
 #' @param center Shifts are reported within half a period of `center`
 #'     (default 0: from `-period/2` to `period/2`). Set it near the
 #'     expected shift when shifts reach half a period, so that a shift of
@@ -210,11 +211,9 @@ curveShift <- function(
         step <= 0 || step > P / 2) {
         stop("'step' must be one positive number of at most half the period")
     }
-    ## a step that does not divide the period: the nearest that does
-    n <- round(P / step)
-    if (abs(P / step - n) > 1e-8 * n) {
-        step <- P / n
-    }
+    ## a step that divides the period, the nearest whole number of cells
+    ## (one that does is unchanged: P / (P / step) is step)
+    step <- P / round(P / step)
     iA <- md$gcols$basis[[1]]
     iB <- md$gcols$basis[[2]]
     K <- length(iA)
