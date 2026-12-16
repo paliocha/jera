@@ -3,15 +3,18 @@
 * Initial Bioconductor submission.
 
 * A group without a curve (no reads, or too few for a curve: `ampA` or
-  `ampB` is `NA` in the table, as for a `gain` or a `loss`).
+  `ampB` is `NA` in the table, as for a `gain` or a `loss` of a group
+  without reads).
   `plotCurves()` draws its points but no line and no band, takes the
   axis from what is drawn and says "(no curve)" in the legend; the band
   of such a group set the axis to about -10,000 to 10,000, and the other
   curve looked flat. `curveValues()` gives `NA` for its curve and
   standard error and for the differences with it, as its help said and
   as limma fits already gave; count fits gave the floor value of the
-  fit with a standard error of several thousand. A feature with two
-  curves is drawn and returned as before (#175).
+  fit with a standard error of several thousand. With limma the curve
+  of the other group of such a feature was not drawn either (its band
+  took the `NA` coefficients of the group without observations). A
+  feature with two curves is drawn and returned as before (#175).
 
 * `?compareCurves` (argument `filter`) says that a feature the filter
   sets aside has `NA` in every column, that this means "not tested" and

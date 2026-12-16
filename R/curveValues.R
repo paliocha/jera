@@ -79,22 +79,29 @@ curveValues <- function(res, times, features = NULL, ref = NULL, deriv = 0L) {
         r <- match(ref, lv)
         lapply(X[-r], \(x) x - X[[r]])
     }
-    ## a group without a curve (no reads, or a curve that is not
-    ## estimable, as ampA and ampB of the table are NA): its coefficients
-    ## and their covariances NA, as limma leaves those of a group without
-    ## observations, so that its curve and the differences with it are NA
-    ## (#175)
-    for (k in seq_along(lv)[length(i) > 0L]) {
-        j <- md$gcols$basis[[k]]
-        no <- i[is.na(.estimable(md$coef[i, , drop = FALSE],
-            md$vcov[i, , , drop = FALSE], j
-        )[, 1L])]
-        md$coef[no, j] <- NA
-        md$vcov[no, j, ] <- NA
-        md$vcov[no, , j] <- NA
-    }
     cv <- .curveRows(md, i, X, lv)
     dv <- .curveRows(md, i, D, if (is.null(ref)) lv else setdiff(lv, ref))
+    ## a group without a curve (no reads, or a curve that is not
+    ## estimable, as ampA and ampB of the table are NA): NA for its curve
+    ## and the differences with it, without ref for every difference
+    ## (#175); on the values, since a time where the basis is zero leaves
+    ## the curve's coefficients out of .curveRows()
+    no <- if (!length(i)) logical(0) else vapply(md$gcols$basis, \(j) {
+        is.na(.estimable(md$coef[i, , drop = FALSE],
+            md$vcov[i, , , drop = FALSE], j
+        )[, 1L])
+    }, logical(length(i)))
+    no <- matrix(no, length(i), length(lv))
+    no <- no[rep(seq_along(i), each = length(times)), , drop = FALSE]
+    nd <- if (is.null(ref)) {
+        matrix(rowSums(no) > 0, nrow(no), length(lv))
+    } else {
+        no[, -match(ref, lv), drop = FALSE] | no[, match(ref, lv)]
+    }
+    cv$value[no] <- NA
+    cv$se[no] <- NA
+    dv$value[nd] <- NA
+    dv$se[nd] <- NA
     out <- S4Vectors::DataFrame(
         feature = rep(rownames(res)[i] %||% as.character(i),
             each = length(times)

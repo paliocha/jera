@@ -73,9 +73,13 @@ plotCurves <- function(
     cf <- md$coef[i, ]
     V <- md$vcov[i, , ]
     z <- stats::qt(1 - (1 - level) / 2, md$df[i] %||% Inf)
+    ## the NA coefficients of a group without observations (limma) do not
+    ## reach the other group's curve (0 * NA)
+    cf0 <- replace(cf, is.na(cf), 0)
+    V0 <- replace(V, is.na(V), 0)
     band <- function(X) {
-        f <- drop(X %*% cf)
-        se <- if (is.na(level)) 0 else sqrt(rowSums((X %*% V) * X))
+        f <- drop(X %*% cf0)
+        se <- if (is.na(level)) 0 else sqrt(rowSums((X %*% V0) * X))
         cbind(f, f - z * se, f + z * se)
     }
     fA <- band(XA)
@@ -95,11 +99,14 @@ plotCurves <- function(
     ## the samples of the contrast pair (the first two groups)
     pair <- as.integer(md$group) <= 2L
     y[!pair] <- NA
+    ## the axis from what is drawn; nothing to draw (a derivative where
+    ## neither group has a curve): an axis around zero
+    v <- c(y, if (has[1]) fA, if (has[2]) fB)
+    yl <- if (any(is.finite(v))) range(v, na.rm = TRUE) else c(-1, 1)
     ## defaults that ... may override (main, xlab, ...)
     do.call(graphics::plot, utils::modifyList(list(
         x = md$time, y = y, col = col[md$group], pch = 16, xlim = rng,
-        ylim = range(y, if (has[1]) fA, if (has[2]) fB, na.rm = TRUE),
-        xlab = "time",
+        ylim = yl, xlab = "time",
         ylab = if (deriv) paste("derivative of order", deriv) else "log2 normalized expression",
         main = paste(c(rownames(res)[i], as.character(res$category[i])),
             collapse = ": "
