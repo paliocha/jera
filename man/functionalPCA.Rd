@@ -17,7 +17,8 @@ functionalPCA(
 \arguments{
 \item{res}{Output of \code{\link[=compareCurves]{compareCurves()}}.}
 
-\item{features}{Logical or integer index of rows of \code{res} to include;
+\item{features}{Row names, or a logical or integer index, of rows of
+\code{res} to include;
 defaults to DiffR features.}
 
 \item{curves}{Which curve per feature: \code{"difference"} (group B minus

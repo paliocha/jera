@@ -108,8 +108,9 @@
 #'
 #' @param res Output of [compareCurves()] with a Fourier basis of one
 #'     period.
-#' @param features Logical or integer index of rows of `res`; the default
-#'     is the features with a time-varying curve in both groups.
+#' @param features Row names, or a logical or integer index, of rows of
+#'     `res`; the default is the features with a time-varying curve in both
+#'     groups.
 #' @param scale Also fit the shift with a scale factor.
 #' @param step Spacing of the shift grid (time units).
 #' @param center Shifts are reported within half a period of `center`
@@ -199,7 +200,7 @@ curveShift <- function(
     if (b$type != "fourier" || !.periodic(b)) {
         stop("curveShift() needs a Fourier basis of one period")
     }
-    if (is.logical(features)) features <- which(rep_len(features, nrow(res)) %in% TRUE)
+    features <- .featureRows(features, res)
     P <- b$period
     iA <- md$gcols$basis[[1]]
     iB <- md$gcols$basis[[2]]

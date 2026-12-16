@@ -28,7 +28,8 @@ a single number.}
 \item{curves}{Which curve per feature: \code{"difference"} (group B minus
 group A), \code{"A"} or \code{"B"}.}
 
-\item{features}{Logical or integer index of rows of \code{res} to cluster;
+\item{features}{Row names, or a logical or integer index, of rows of
+\code{res} to cluster;
 defaults to DiffR features.}
 
 \item{flat}{Add the flat component (not with \code{shape = TRUE}).}

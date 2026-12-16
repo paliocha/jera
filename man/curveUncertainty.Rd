@@ -15,7 +15,8 @@ curveUncertainty(
 \arguments{
 \item{res}{Output of \code{\link[=compareCurves]{compareCurves()}}.}
 
-\item{features}{Logical or integer index of rows of \code{res}; defaults to
+\item{features}{Row names, or a logical or integer index, of rows of
+\code{res}; defaults to
 DiffR features.}
 
 \item{nsim}{Number of Monte Carlo draws per feature.}

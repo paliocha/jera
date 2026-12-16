@@ -20,8 +20,9 @@ curveShift(
 \item{res}{Output of \code{\link[=compareCurves]{compareCurves()}} with a Fourier basis of one
 period.}
 
-\item{features}{Logical or integer index of rows of \code{res}; the default
-is the features with a time-varying curve in both groups.}
+\item{features}{Row names, or a logical or integer index, of rows of
+\code{res}; the default is the features with a time-varying curve in both
+groups.}
 
 \item{scale}{Also fit the shift with a scale factor.}
 

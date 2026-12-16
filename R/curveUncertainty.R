@@ -40,7 +40,8 @@
 #' test `pLevel` (normal without them) times its standard error.
 #'
 #' @param res Output of [compareCurves()].
-#' @param features Logical or integer index of rows of `res`; defaults to
+#' @param features Row names, or a logical or integer index, of rows of
+#'     `res`; defaults to
 #'     DiffR features.
 #' @param nsim Number of Monte Carlo draws per feature.
 #' @param level Coverage of the percentile intervals.
@@ -104,6 +105,7 @@ curveUncertainty <- function(
       nsim = 500L, level = 0.95,
       BPPARAM = BiocParallel::SerialParam()
 ) {
+    features <- .featureRows(features, res)
     b <- S4Vectors::metadata(res)$basis
     ## circular columns and their periods (several periods: each component's)
     circ <- if (.periodic(b)) {
@@ -149,9 +151,6 @@ curveUncertainty <- function(
     if (is.null(md$largestGap)) {
         return(u)
     }
-    if (is.logical(features)) {
-        features <- which(rep_len(features, nrow(res)) %in% TRUE)
-    }
     P <- md$basis$period
     tg <- .grid(md$basis, ngrid)
     Bg <- .evalBasis(md$basis, tg)
@@ -187,9 +186,6 @@ curveUncertainty <- function(
 ## coefficients, so t (or normal) quantiles on the stored df.
 .levelInterval <- function(u, res, features, level) {
     md <- S4Vectors::metadata(res)
-    if (is.logical(features)) {
-        features <- which(rep_len(features, nrow(res)) %in% TRUE)
-    }
     K <- ncol(.evalBasis(md$basis, .grid(md$basis, 2L)))
     iA <- 2 + seq_len(K)
     L <- .levelContrast(md$basis, ncol(md$coef), iA, iA + K)
@@ -228,7 +224,6 @@ curveUncertainty <- function(
     ci = NULL, extra = NULL, funArgs = list(), extraArgs = list()) {
     md <- S4Vectors::metadata(res)
     b <- md$basis
-    if (is.logical(features)) features <- which(rep_len(features, nrow(res)) %in% TRUE)
     K <- ncol(.evalBasis(b, .grid(b, 2L)))
     j <- 2 + seq_len(2 * K)
     a <- (1 - level) / 2

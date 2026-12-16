@@ -60,7 +60,8 @@
 #'     a single number.
 #' @param curves Which curve per feature: `"difference"` (group B minus
 #'     group A), `"A"` or `"B"`.
-#' @param features Logical or integer index of rows of `res` to cluster;
+#' @param features Row names, or a logical or integer index, of rows of
+#'     `res` to cluster;
 #'     defaults to DiffR features.
 #' @param flat Add the flat component (not with `shape = TRUE`).
 #' @param shape Cluster the shape of the curves, not their size: each
@@ -135,7 +136,7 @@ clusterCurves <- function(
     nthreads <- BiocParallel::bpnworkers(BPPARAM)
     md <- S4Vectors::metadata(res)
     b <- md$basis
-    if (is.logical(features)) features <- which(features %in% TRUE)
+    features <- .featureRows(features, res)
     ids <- rownames(res)[features]
     gr <- .centredGram(b)
     ev <- eigen(gr$G, symmetric = TRUE)

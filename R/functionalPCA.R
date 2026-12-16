@@ -49,7 +49,8 @@
 #' curves as draws from clusters observed with their covariances.
 #'
 #' @param res Output of [compareCurves()].
-#' @param features Logical or integer index of rows of `res` to include;
+#' @param features Row names, or a logical or integer index, of rows of
+#'     `res` to include;
 #'     defaults to DiffR features.
 #' @param curves Which curve per feature: `"difference"` (group B minus
 #'     group A, the change itself), `"A"`, `"B"`, or `"mash"` (posterior
@@ -108,7 +109,7 @@ functionalPCA <- function(
     curves <- match.arg(curves)
     md <- S4Vectors::metadata(res)
     b <- md$basis
-    if (is.logical(features)) features <- which(rep_len(features, nrow(res)) %in% TRUE)
+    features <- .featureRows(features, res)
     if (curves == "mash" && !is.null(md$mash)) {
         ## a feature without a posterior change curve (no counts in a group)
         ## takes no part

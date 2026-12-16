@@ -26,7 +26,8 @@ which \code{"on"} and \code{"off"} are defined.}
 \item{minRange}{Smallest range of a curve (log2 units) with events;
 the default is twice the default \code{ampCutoff} of \code{\link[=compareCurves]{compareCurves()}}.}
 
-\item{features}{Logical or integer index of rows of \code{res}; defaults to
+\item{features}{Row names, or a logical or integer index, of rows of
+\code{res}; defaults to
 features with a curve in both groups.}
 
 \item{nsim, level, BPPARAM}{As in \code{\link[=curveUncertainty]{curveUncertainty()}}.}
