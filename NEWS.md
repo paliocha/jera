@@ -13,8 +13,12 @@
   as limma fits already gave; count fits gave the floor value of the
   fit with a standard error of several thousand. With limma the curve
   of the other group of such a feature was not drawn either (its band
-  took the `NA` coefficients of the group without observations). A
-  feature with two curves is drawn and returned as before (#175).
+  took the `NA` coefficients of the group without observations), nor
+  the curves of the pair when a third group had none; `curveValues()`
+  gave `NA` for the curve of B when A had no observations. A feature set
+  aside by the filter stops with a message (it stopped with "need finite
+  'ylim' values"). Features with an estimable curve in every group are
+  drawn and returned as before (#175).
 
 * `?compareCurves` (argument `filter`) says that a feature the filter
   sets aside has `NA` in every column, that this means "not tested" and

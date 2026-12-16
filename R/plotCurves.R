@@ -54,6 +54,10 @@ plotCurves <- function(
     if (length(i) != 1L || is.na(i)) {
         stop("'feature' must identify one row of 'res'")
     }
+    if (isTRUE(md$filtered[i])) {
+        stop("feature '", rownames(res)[i], "' was set aside by the filter ",
+            "of compareCurves(): it has no fit to draw")
+    }
     ngrid <- 200L
     ## several periods: enough points to draw the shortest cycle
     if (.multiPeriod(md$basis)) ngrid <- max(ngrid, ceiling(16 * diff(range(md$time)) / min(md$basis$period)))
@@ -74,9 +78,14 @@ plotCurves <- function(
     V <- md$vcov[i, , ]
     z <- stats::qt(1 - (1 - level) / 2, md$df[i] %||% Inf)
     ## the NA coefficients of a group without observations (limma) do not
-    ## reach the other group's curve (0 * NA)
-    cf0 <- replace(cf, is.na(cf), 0)
-    V0 <- replace(V, is.na(V), 0)
+    ## reach the other group's curve (0 * NA); those of a batch do
+    gc <- c(stats::na.omit(md$gcols$level), unlist(md$gcols$basis))
+    cf0 <- cf
+    cf0[intersect(gc, which(is.na(cf)))] <- 0
+    V0 <- V
+    nv <- is.na(V)
+    nv[-gc, -gc] <- FALSE
+    V0[nv] <- 0
     band <- function(X) {
         f <- drop(X %*% cf0)
         se <- if (is.na(level)) 0 else sqrt(rowSums((X %*% V0) * X))
@@ -94,7 +103,10 @@ plotCurves <- function(
     y <- md$logNorm[i, ]
     ## compareCurves(trend = TRUE): the data without the fitted drift
     tr <- grep("^trend", colnames(md$coef))
-    if (length(tr)) y <- y - drop(md$design[, tr, drop = FALSE] %*% md$coef[i, tr])
+    if (length(tr)) {
+        y <- y - drop(md$design[, tr, drop = FALSE] %*%
+            replace(md$coef[i, tr], is.na(md$coef[i, tr]), 0))
+    }
     if (deriv) y[] <- NA
     ## the samples of the contrast pair (the first two groups)
     pair <- as.integer(md$group) <= 2L

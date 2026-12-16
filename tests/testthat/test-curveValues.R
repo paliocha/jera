@@ -223,9 +223,12 @@ test_that("a group without a curve: no line, no band, NA values (#175)", {
         dc <- .drawnCurves(res, f)
         expect_identical(ncol(dc$curve), 1L)
         expect_identical(ncol(dc$upper), 1L)
-        ## the line drawn is the curve of B
-        expect_equal(dc$curve[, 1], curveValues(res, dc$t, features = f)$curve[, "B"],
-            tolerance = 1e-10
+        ## the line drawn is the curve of B, the band its pointwise band
+        cb <- curveValues(res, dc$t, features = f)
+        expect_equal(dc$curve[, 1], cb$curve[, "B"], tolerance = 1e-10)
+        z <- stats::qt(0.975, S4Vectors::metadata(res)$df[match(f, rownames(res))] %||% Inf)
+        expect_equal(dc$upper[, 1], cb$curve[, "B"] + z * cb$curveSE[, "B"],
+            tolerance = 1e-8
         )
         grDevices::pdf(NULL)
         grDevices::dev.control("enable")
@@ -244,8 +247,19 @@ test_that("a group without a curve: no line, no band, NA values (#175)", {
     se4 <- SummarizedExperiment::SummarizedExperiment(list(counts = y), colData = cd)
     r4 <- compareCurves(se4, basis = timeBasis(K = 2), method = "test", filter = rowSums(y) > 0)
     grDevices::pdf(NULL)
+    grDevices::dev.control("enable")
     expect_null(plotCurves(r4, "f4", deriv = 1L))
+    usr <- graphics::par("usr")
+    dl <- grDevices::recordPlot()[[1]]
     grDevices::dev.off()
+    nm <- vapply(dl, \(e) e[[2]][[1]]$name %||% "", "")
+    expect_false(any(nm == "C_polygon"))
+    expect_false(any(vapply(dl[nm == "C_plotXY"], \(e) identical(e[[2]][[3]], "l"), NA)))
+    expect_true(usr[3] < -0.9 && usr[4] > 0.9 && usr[4] < 1.2)
+    ## a feature set aside by the filter has no fit to draw
+    rf <- compareCurves(se, basis = timeBasis(K = 2), method = "test")
+    gone <- which(S4Vectors::metadata(rf)$filtered)[1]
+    expect_error(plotCurves(rf, gone), "set aside by the filter")
     ## a B-spline basis, at its left boundary only (a row of zeros)
     rb <- compareCurves(se,
         basis = timeBasis("bspline", df = 4), method = "test",
@@ -265,7 +279,18 @@ test_that("plotCurves() with limma: the curve of the group with observations (#1
     dc <- .drawnCurves(res, 1)
     expect_identical(ncol(dc$curve), 1L)
     expect_false(anyNA(dc$curve))
+    expect_false(anyNA(dc$upper))
     expect_equal(dc$curve[, 1], curveValues(res, dc$t, features = 1)$curve[, "A"],
         tolerance = 1e-10
     )
+    ## and the other way round: A without observations, B drawn and given
+    y <- SummarizedExperiment::assay(.threeGroups())
+    y[1, se$group == "A"] <- NA
+    SummarizedExperiment::assay(se) <- y
+    res <- compareCurves(se, engine = "limma", method = "test", groupVariance = FALSE)
+    dc <- .drawnCurves(res, 1)
+    cb <- curveValues(res, dc$t, features = 1)
+    expect_false(anyNA(cb$curve[, "B"]))
+    expect_true(all(is.na(cb$curve[, "A"])))
+    expect_equal(dc$curve[, 1], cb$curve[, "B"], tolerance = 1e-10)
 })
