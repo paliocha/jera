@@ -594,10 +594,17 @@
 #'     over groups and times; `NULL` without batch columns), and the
 #'     residual degrees of freedom of the design (`dfResidual`: `model`,
 #'     the samples minus the coefficients, and per group those from
-#'     replicates alone, the samples minus the distinct rows of the
-#'     design, that is combinations of time, batch and trend, where times
+#'     replicates alone, the samples minus their distinct times (with
+#'     `trend`, combinations of time and trend), where times
 #'     a period apart are the same time for a periodic basis without
-#'     `trend`; Churchill 2002). A group without replicates gives
+#'     `trend`; Churchill 2002). The batch columns are not counted
+#'     there: the model's degrees of freedom pay for them, one per
+#'     column, so a covariate with a value per sample costs one degree
+#'     of freedom and not every replicate. The group counts are the
+#'     replicates before the batch: a batch can take some of them, as a
+#'     level of its own for each extra sample of a time takes them all,
+#'     and the model's count is the one that says what is left. A group without
+#'     replicates gives
 #'     a message, since its residual variation is lack of fit as much as
 #'     biological variation, and fewer than 5 for the model a warning;
 #'     neither with repeated individuals. For a periodic basis with one
@@ -1250,7 +1257,9 @@ compareCurves <- function(
 ## that is balanced over groups and times; a message from 2.
 ## dfResidual: the residual degrees of freedom of the model (samples minus
 ## coefficients) and per group those from replicates alone (samples minus
-## distinct rows of the design: time, batch and trend; Churchill 2002).
+## distinct rows of the design without the batch columns: time and trend;
+## Churchill 2002). The batch columns are paid for in the model's degrees
+## of freedom, once (#155).
 ## Without replicates the residual variation is lack of fit as much as
 ## biological variation (a message); fewer than 5 for the model is a
 ## warning. Neither with repeated individuals, where the individuals are
@@ -1271,8 +1280,8 @@ compareCurves <- function(
                 "no replicates in group%s %s (one sample per time%s): the residual variation is lack of fit of the curves as much as biological variation",
                 if (length(none) > 1L) "s" else "",
                 paste0("'", none, "'", collapse = ", "),
-                if (ncol(X) > nlevels(g) * (K + 1L)) {
-                    " and value of the batch or trend"
+                if (any(grepl("^trend", colnames(X)))) {
+                    " and value of the trend"
                 } else {
                     ""
                 }
@@ -1318,13 +1327,17 @@ compareCurves <- function(
 ## The residual degrees of freedom of .designReport(): of the model, and
 ## per group from replicates alone.
 .replicateDf <- function(X, nW, g) {
-    ## replicates are samples with the same row of the design (columns on
-    ## the scale of their largest value, so that rounding is relative)
+    model <- nrow(X) - ncol(X) - nW
+    ## replicates are samples with the same row of the design without the
+    ## batch columns, which the model's degrees of freedom pay for (#155;
+    ## columns on the scale of their largest value, so that rounding is
+    ## relative)
+    X <- X[, grep("^batch", colnames(X), invert = TRUE), drop = FALSE]
     Xr <- round(
         sweep(X, 2, pmax(matrixStats::colMaxs(abs(X)), 1e-300), "/"), 8
     )
     df <- c(
-        model = nrow(X) - ncol(X) - nW,
+        model = model,
         vapply(split(seq_along(g), g), \(j) {
             length(j) - nrow(unique(Xr[j, , drop = FALSE]))
         }, 0L)

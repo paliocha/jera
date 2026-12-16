@@ -2,6 +2,19 @@
 
 * Initial Bioconductor submission.
 
+* `metadata(res)$dfResidual` of `compareCurves()` counts a group's
+  replicates against its times (and the trend) alone, without the batch
+  columns, which the model's degrees of freedom already pay for. A
+  covariate with a value per sample (a genetic principal component,
+  RIN) left every group without replicates and gave the message "no
+  replicates" on every fit; a factor batch split the replicates of a
+  time by its levels. Three samples at each of six times now give 12
+  replicate degrees of freedom per group with or without a batch, and
+  no "no replicates" message. A design with one sample per time of day
+  (per time, with `trend`) keeps its message.
+  Nothing else changes: the replicate degrees of freedom enter no test
+  (#155).
+
 * `step` of `curveShift()` is checked: one positive number of at most
   half the period, otherwise an error that says so. A step above half
   the period and at most the period gave a grid of one point, so every
