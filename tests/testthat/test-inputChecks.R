@@ -15,6 +15,33 @@ test_that("timeBasis rejects impossible bases", {
     expect_identical(a$Kmax, 4L)
 })
 
+test_that("features: row names, and an error for what is not a row of res (#170)", {
+    set.seed(170)
+    res <- compareCurves(simulateCurves(60), method = "test")
+    i <- head(which(res$category %in% c("unchanged", "change")), 12L)
+    seeded <- \() BiocParallel::SerialParam(RNGseed = 1L)
+    run <- list(
+        curveShift = \(x) curveShift(res, features = x),
+        curveUncertainty = \(x) curveUncertainty(res, features = x, nsim = 20L, BPPARAM = seeded()),
+        curveTimes = \(x) suppressMessages(curveTimes(res, features = x, nsim = 20L, BPPARAM = seeded())),
+        curveValues = \(x) curveValues(res, c(0, 12), features = x),
+        clusterCurves = \(x) {
+            set.seed(1)
+            clusterCurves(res, features = x, K = 2, nstart = 1)
+        },
+        functionalPCA = \(x) functionalPCA(res, features = x)
+    )
+    lgl <- seq_len(nrow(res)) %in% i
+    for (f in names(run)) {
+        byIndex <- run[[f]](i)
+        expect_identical(run[[f]](rownames(res)[i]), byIndex, label = f)
+        expect_identical(run[[f]](lgl), byIndex, label = f)
+        expect_error(run[[f]](c(i, nrow(res) + 1L)), "'features' must identify rows of 'res'")
+        expect_error(run[[f]](c(i, NA)), "'features' must identify rows of 'res'")
+        expect_error(run[[f]](c(rownames(res)[i], "nope")), "'features' must identify rows of 'res'")
+    }
+})
+
 test_that("compareCurves names the column or argument that is wrong", {
     set.seed(501)
     se <- simulateCurves(30)

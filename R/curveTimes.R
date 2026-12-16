@@ -46,7 +46,8 @@
 #'     which `"on"` and `"off"` are defined.
 #' @param minRange Smallest range of a curve (log2 units) with events;
 #'     the default is twice the default `ampCutoff` of [compareCurves()].
-#' @param features Logical or integer index of rows of `res`; defaults to
+#' @param features Row names, or a logical or integer index, of rows of
+#'     `res`; defaults to
 #'     features with a curve in both groups.
 #' @param nsim,level,BPPARAM As in [curveUncertainty()].
 #'
@@ -93,6 +94,7 @@ curveTimes <- function(
       BPPARAM = BiocParallel::SerialParam()
 ) {
     events <- match.arg(events, c("on", "off", "rise", "fall"), several.ok = TRUE)
+    features <- .featureRows(features, res)
     b <- S4Vectors::metadata(res)$basis
     if (b$type == "fourier" && identical(b$K, 1L)) {
         message("with one harmonic every event is the peak time plus a constant")

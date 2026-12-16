@@ -2,6 +2,14 @@
 
 * Initial Bioconductor submission.
 
+* `features` of `curveShift()`, `curveUncertainty()`, `curveTimes()`,
+  `clusterCurves()` and `functionalPCA()` takes row names, as that of
+  `curveValues()` does, and all six stop with "'features' must identify
+  rows of 'res'" for a name or index that is not a row of `res` or for
+  `NA`. Names stopped with "missing values in 'row.names'" and an index
+  outside the rows with an error of BiocParallel from `chol()` (#170).
+  Logical and integer indices give what they gave.
+
 * The gap flag of `compareCurves()` (`metadata(res)$largestGap`). A
   group is flagged when its largest gap is at least 1.9 times its median
   gap (it was twice) and more than 1/8 of the period, so that one
