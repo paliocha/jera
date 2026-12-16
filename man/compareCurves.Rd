@@ -132,7 +132,9 @@ a feature that a group expresses in fewer than half its samples,
 such as a gene that is off in one group but for a few reads in a
 few samples, and that can be one of the clearest differences in
 the data. Only a group without any read counts as not expressed,
-with \code{gain} or \code{loss} for a rhythm in the other. If \code{FALSE},
+with \code{gain} or \code{loss} for a rhythm in the other (with
+\code{engine = "DESeq2"} when the level test holds as well, see
+\code{engine}). If \code{FALSE},
 features with zero counts in all samples are
 an error; sparse features are then fitted and their tests can be
 anti-conservative. A logical vector with one value per feature
