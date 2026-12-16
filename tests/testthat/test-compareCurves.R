@@ -810,11 +810,12 @@ test_that("the design report: variance inflation by batch, residual degrees of f
     m0 <- md(compareCurves(se, method = "test"))
     expect_null(m0$batchInflation)
     expect_identical(m0$dfResidual, c(model = 48L - 6L, A = 24L - 6L, B = 24L - 6L))
-    ## a balanced batch costs nothing and splits the replicate sets
+    ## a balanced batch costs nothing, and the replicates are counted
+    ## against the time alone (#155)
     se$prep <- rep_len(c("p1", "p2", "p2", "p1"), ncol(se))
     m1 <- md(compareCurves(se, batch = "prep", method = "test"))
     expect_equal(m1$batchInflation, c(level = 1, curve = 1), tolerance = 1e-10)
-    expect_identical(m1$dfResidual, c(model = 41L, A = 12L, B = 12L))
+    expect_identical(m1$dfResidual, c(model = 41L, A = 18L, B = 18L))
     ## a batch that is nearly the group: estimable, at a price in the level
     se$part <- ifelse(se$group == "B", "b2", "b1")
     se$part[c(1, 2, ncol(se))] <- c("b2", "b2", "b1")
@@ -841,13 +842,14 @@ test_that("the design report: variance inflation by batch, residual degrees of f
         md(compareCurves(se, batch = "x", method = "test"))$batchInflation,
         tolerance = 1e-8
     )
-    ## a covariate with its own value per sample leaves no replicates, and a
-    ## trend tells apart the samples that are a period apart
-    expect_message(
+    ## a covariate with its own value per sample costs the model one degree
+    ## of freedom and the replicates none (#155), and a trend tells apart
+    ## the samples that are a period apart
+    expect_no_message(
         m4 <- md(compareCurves(se, batch = "x", method = "test")),
-        "no replicates in groups 'A', 'B' \\(one sample per time and value of the batch or trend\\)"
+        message = "no replicates"
     )
-    expect_identical(m4$dfResidual, c(model = 41L, A = 0L, B = 0L))
+    expect_identical(m4$dfResidual, c(model = 41L, A = 18L, B = 18L))
     m5 <- md(compareCurves(se, method = "test", trend = TRUE))
     expect_identical(m5$dfResidual, c(model = 40L, A = 12L, B = 12L))
     ## the unit of the time plays no part either (a trend in milliseconds)
@@ -869,6 +871,17 @@ test_that("the design report: variance inflation by batch, residual degrees of f
         "no replicates in groups 'A', 'B' \\(one sample per time\\)"
     )
     expect_identical(m3$dfResidual, c(model = 6L, A = 0L, B = 0L))
+    ## with a covariate as well: still no replicates, and the trend named
+    s1$x <- seq_len(ncol(s1))
+    expect_message(
+        m6 <- md(compareCurves(s1, batch = "x", method = "test")),
+        "no replicates in groups 'A', 'B' \\(one sample per time\\)"
+    )
+    expect_identical(m6$dfResidual, c(model = 5L, A = 0L, B = 0L))
+    expect_message(
+        compareCurves(s1, method = "test", trend = TRUE),
+        "\\(one sample per time and value of the trend\\)"
+    )
     expect_warning(
         suppressMessages(compareCurves(s1, method = "test", basis = timeBasis(K = 2))),
         "only 2 residual degrees of freedom"
