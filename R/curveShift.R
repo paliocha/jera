@@ -234,7 +234,10 @@ curveShift <- function(
     }
     ok <- ok & apply(md$vcov[, j, j, drop = FALSE], 1, pd)
     use <- features[ok[features]]
-    grid <- center + seq(-P / 2, P / 2 - step, by = step)
+    ## from the count of cells, which seq() can miss by one near a divisor
+    ## (otherwise as seq() computes it, the last point clipped)
+    grid <- center +
+        pmin(-P / 2 + (0L:(as.integer(n) - 1L)) * step, P / 2 - step)
     Rm <- lapply(grid, \(t) .shiftMatrix(b, t))
     df <- md$df
     ## a worker is sent the coefficients and covariances of its features
