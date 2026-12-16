@@ -8,7 +8,10 @@
   missing time is flagged also when the times are recorded as sampled:
   of the times 0, 4.1, 8, 12.05, 16 and 19.9 h one missing time was
   flagged at one of the six positions, now at all six (#169). 1.8 would
-  flag two clusters of times (0, 1, 12 and 13 of 24 h). A flagged group
+  flag two clusters of times (0, 1, 12 and 13 of 24 h). 1.9 is a rule of
+  thumb: times recorded with more jitter can stay below it, and two
+  cycles sampled a few minutes apart at every time pool into short and
+  long gaps around a small median and are flagged. A flagged group
   has a row for each of its longest gaps, those of at least 0.95 of its
   largest; the warning names each, and `peakInGapA` and `peakInGapB` of
   `curveUncertainty()` and `curveTimes()` mark a peak or trough inside

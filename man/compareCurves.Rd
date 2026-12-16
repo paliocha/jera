@@ -273,7 +273,11 @@ evenly spaced times leaves a gap of twice the median and
 is flagged when that gap is more than 1/8 of the period, also
 when the times are recorded as sampled (0, 4.1, 8, 12.05, 16 and
 19.9 h: the gap is 1.91 to 2.08 times the median, which is why
-the factor is 1.9 and not 2); evenly
+the factor is 1.9 and not 2). The factor is a rule of thumb: times
+recorded with more jitter can stay below it, and two cycles
+sampled a few minutes apart at every time (0, 4, ..., 20 and 24.1,
+28.1, ..., 44.1 h) pool into gaps of 0.1 and 3.9 h around a median
+of 2 and are flagged; evenly
 spaced times are not. A design sampled at two rates is flagged
 as well when the short spacing makes up the median and the long
 one is at least 1.9 times as long and more than 1/8 of the period
@@ -283,7 +287,8 @@ make up the median, with two times in a cycle (0 and 4 of 24 h)
 and with two clusters of times (0, 1, 12 and 13): read \code{length}
 against the period there. A flagged group has a row for each of
 its longest gaps, those of at least 0.95 (1.9 / 2) of its largest,
-each flagged and named in the warning, and a peak or trough in any
+each flagged and named in the warning (the largest passes both
+thresholds, the others are nearly as long), and a peak or trough in any
 of them is marked; a group that is not flagged has one row, its
 largest gap (of gaps of equal length the first). There is no such
 element

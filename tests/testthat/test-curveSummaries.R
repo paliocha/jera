@@ -237,6 +237,11 @@ test_that("largestGap: each group's largest gap around the cycle, flagged by bot
     two <- suppressWarnings(gap(c(0, 6, 9.05, 12, 18, 21.1)))
     expect_identical(two$start, c(0, 12))
     expect_identical(two$flagged, c(TRUE, TRUE))
+    ## a gap of 0.95 of the largest is among the longest, one shorter not
+    expect_identical(suppressWarnings(gap(c(0, 6, 9, 12, 15, 18.3)))$start, c(0, 18.3))
+    short <- suppressWarnings(gap(c(0, 6, 9, 12, 15, 18.31)))
+    expect_identical(short$start, 0)
+    expect_true(short$flagged)
     ## a group that is not flagged keeps one row, the first largest gap
     expect_identical(nrow(gap(c(0, 4, 12, 16))), 1L)
     ## no cycle to go around
@@ -295,9 +300,9 @@ test_that("largestGap: the warning of a fit, and the peaks and troughs inside th
 ## per grid point, both groups alike) at the times `tt` (in hours of a
 ## 24-h cycle, scaled to P), two replicates; little noise, so that the
 ## fitted peak is the true one.
-gridPeaks <- function(tt, P = 24, peak = (0:95) / 96 * 24) {
-    tt <- rep(rep(tt, each = 2), 2) * P / 24
-    g <- rep(c("A", "B"), each = length(tt) / 2)
+gridPeaks <- function(tt, P = 24, peak = (0:95) / 96 * 24, ttB = tt) {
+    g <- rep(c("A", "B"), 2 * c(length(tt), length(ttB)))
+    tt <- rep(c(tt, ttB), each = 2) * P / 24
     y <- 6 + cos(2 * pi * outer(peak * P / 24, tt, \(p, t) t - p) / P) +
         matrix(stats::rnorm(length(peak) * length(tt), 0, 1e-3), length(peak))
     dimnames(y) <- list(paste0("f", seq_along(peak)), paste0("s", seq_along(tt)))
@@ -335,6 +340,17 @@ test_that("largestGap: several gaps of the largest length, a peak in any is mark
     expect_identical(S4Vectors::metadata(res)$largestGap$start, c(12, 16, 20, 12, 16, 20))
     u <- curveUncertainty(res, features = TRUE, nsim = 20L)
     expect_identical(u$peakInGapA, c(TRUE, TRUE, TRUE, FALSE))
+    ## each group its own gaps: A with gaps 9 to 15 and 18 to 0, B every
+    ## 3 h with one gap, 9 to 15
+    res <- suppressWarnings(gridPeaks(c(0, 3, 6, 9, 15, 18),
+        peak = c(21, 12), ttB = setdiff(seq(0, 21, by = 3), 12)
+    ))
+    expect_identical(S4Vectors::metadata(res)$largestGap$group, c("A", "A", "B"))
+    u <- curveUncertainty(res, features = TRUE, nsim = 20L)
+    expect_identical(u$peakInGapA, c(TRUE, TRUE))
+    expect_identical(u$peakInGapB, c(FALSE, TRUE))
+    tm <- suppressMessages(curveTimes(res, features = 1:2, nsim = 20L))
+    expect_identical(tm$peakInGapB, c(FALSE, TRUE))
 })
 
 test_that("peakInGap: the same at every unit of time (#168)", {
