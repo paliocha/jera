@@ -122,6 +122,8 @@
 #'     points is an error. A coarse grid makes the
 #'     shift coarse, and the test of a pure shift can reject when the
 #'     true shift falls between two grid points: check on a finer grid.
+#'     A grid of two points (a step above a third of the period) gives
+#'     the whole period as the interval and no test of a set.
 #' @param center Shifts are reported within half a period of `center`
 #'     (default 0: from `-period/2` to `period/2`). Set it near the
 #'     expected shift when shifts reach half a period, so that a shift of
