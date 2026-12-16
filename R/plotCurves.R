@@ -77,18 +77,18 @@ plotCurves <- function(
     cf <- md$coef[i, ]
     V <- md$vcov[i, , ]
     z <- stats::qt(1 - (1 - level) / 2, md$df[i] %||% Inf)
-    ## the NA coefficients of a group without observations (limma) do not
-    ## reach the other group's curve (0 * NA); those of a batch do
-    gc <- c(stats::na.omit(md$gcols$level), unlist(md$gcols$basis))
-    cf0 <- cf
-    cf0[intersect(gc, which(is.na(cf)))] <- 0
-    V0 <- V
-    nv <- is.na(V)
-    nv[-gc, -gc] <- FALSE
-    V0[nv] <- 0
     band <- function(X) {
-        f <- drop(X %*% cf0)
-        se <- if (is.na(level)) 0 else sqrt(rowSums((X %*% V0) * X))
+        ## the NA coefficients of a group without observations (limma)
+        ## reach only the rows that use them (0 * NA), as in curveValues()
+        if (anyNA(cf[colSums(X != 0) == 0])) {
+            nz <- colSums(X != 0) > 0
+            X <- X[, nz, drop = FALSE]
+            f <- drop(X %*% cf[nz])
+            se <- if (is.na(level)) 0 else sqrt(rowSums((X %*% V[nz, nz]) * X))
+        } else {
+            f <- drop(X %*% cf)
+            se <- if (is.na(level)) 0 else sqrt(rowSums((X %*% V) * X))
+        }
         cbind(f, f - z * se, f + z * se)
     }
     fA <- band(XA)
@@ -99,7 +99,7 @@ plotCurves <- function(
         !is.na(.estimable(md$coef[i, , drop = FALSE],
             md$vcov[i, , , drop = FALSE], 2L + (k - 1L) * K + seq_len(K)
         )[1L, 1L])
-    }, NA)
+    }, NA) & c(!anyNA(fA[, 1]), !anyNA(fB[, 1]))
     y <- md$logNorm[i, ]
     ## compareCurves(trend = TRUE): the data without the fitted drift
     tr <- grep("^trend", colnames(md$coef))

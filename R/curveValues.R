@@ -80,29 +80,18 @@ curveValues <- function(res, times, features = NULL, ref = NULL, deriv = 0L) {
         r <- match(ref, lv)
         lapply(X[-r], \(x) x - X[[r]])
     }
-    md$coef <- md$coef[i, , drop = FALSE]
-    md$vcov <- md$vcov[i, , , drop = FALSE]
     ## a group without a curve (no reads, or a curve that is not
     ## estimable, as ampA and ampB of the table are NA): NA for its curve
     ## and the differences with it, without ref for every difference
     ## (#175); on the values, since a time where the basis is zero leaves
     ## the curve's coefficients out of .curveRows()
     no <- if (!length(i)) logical(0) else vapply(md$gcols$basis, \(j) {
-        is.na(.estimable(md$coef, md$vcov, j)[, 1L])
+        is.na(.estimable(md$coef[i, , drop = FALSE],
+            md$vcov[i, , , drop = FALSE], j
+        )[, 1L])
     }, logical(length(i)))
-    ## the NA coefficients of a group without observations (limma) do not
-    ## reach the other groups (an aliased group level); those of a batch do
-    gc <- c(stats::na.omit(md$gcols$level), unlist(md$gcols$basis))
-    na <- is.na(md$coef)
-    na[, -gc] <- FALSE
-    md$coef[na] <- 0
-    nv <- is.na(md$vcov)
-    nv[, -gc, -gc] <- FALSE
-    md$vcov[nv] <- 0
-    cv <- .curveRows(md, seq_along(i), X, lv)
-    dv <- .curveRows(md, seq_along(i), D,
-        if (is.null(ref)) lv else setdiff(lv, ref)
-    )
+    cv <- .curveRows(md, i, X, lv)
+    dv <- .curveRows(md, i, D, if (is.null(ref)) lv else setdiff(lv, ref))
     no <- matrix(no, length(i), length(lv))
     no <- no[rep(seq_along(i), each = length(times)), , drop = FALSE]
     nd <- if (is.null(ref)) {

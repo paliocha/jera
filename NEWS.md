@@ -14,8 +14,10 @@
   fit with a standard error of several thousand. With limma the curve
   of the other group of such a feature was not drawn either (its band
   took the `NA` coefficients of the group without observations), nor
-  the curves of the pair when a third group had none; `curveValues()`
-  gave `NA` for the curve of B when A had no observations. A feature set
+  the curves of the pair when a third group had none; `plotCurves()`
+  uses only the coefficients that a curve needs, as `curveValues()` does.
+  The `NA` of `curveValues()` also holds at a time where the basis is zero
+  (the left end of a B-spline basis), which gave the level. A feature set
   aside by the filter stops with a message (it stopped with "need finite
   'ylim' values"). Features with an estimable curve in every group are
   drawn and returned as before (#175).

@@ -237,6 +237,8 @@ test_that("a group without a curve: no line, no band, NA values (#175)", {
         dl <- grDevices::recordPlot()[[1]]
         grDevices::dev.off()
         expect_lt(diff(usr[3:4]), 30)
+        ## the axis takes the points of A
+        expect_lte(usr[3], min(S4Vectors::metadata(res)$logNorm[f, cd$group == "A"]))
         expect_true(any(grepl("A (no curve)", unlist(lapply(dl, \(e) e[[2]])), fixed = TRUE)))
         expect_null(plotCurves(res, f, deriv = 1L))
     }
@@ -283,14 +285,23 @@ test_that("plotCurves() with limma: the curve of the group with observations (#1
     expect_equal(dc$curve[, 1], curveValues(res, dc$t, features = 1)$curve[, "A"],
         tolerance = 1e-10
     )
-    ## and the other way round: A without observations, B drawn and given
+    expect_equal(dc$upper[, 1], curveValues(res, dc$t, features = 1)$curve[, "A"] +
+        stats::qt(0.975, S4Vectors::metadata(res)$df[1]) *
+            curveValues(res, dc$t, features = 1)$curveSE[, "A"], tolerance = 1e-8)
+    ## and the other way round: A without observations leaves the level of
+    ## B aliased with the intercept, so that neither curve can be given
     y <- SummarizedExperiment::assay(.threeGroups())
     y[1, se$group == "A"] <- NA
     SummarizedExperiment::assay(se) <- y
     res <- compareCurves(se, engine = "limma", method = "test", groupVariance = FALSE)
-    dc <- .drawnCurves(res, 1)
-    cb <- curveValues(res, dc$t, features = 1)
-    expect_false(anyNA(cb$curve[, "B"]))
-    expect_true(all(is.na(cb$curve[, "A"])))
-    expect_equal(dc$curve[, 1], cb$curve[, "B"], tolerance = 1e-10)
+    cb <- curveValues(res, c(0, 6, 12), features = 1)
+    expect_true(all(is.na(cb$curve[, c("A", "B")])))
+    grDevices::pdf(NULL)
+    grDevices::dev.control("enable")
+    plotCurves(res, 1)
+    dl <- grDevices::recordPlot()[[1]]
+    grDevices::dev.off()
+    nm <- vapply(dl, \(e) e[[2]][[1]]$name %||% "", "")
+    expect_false(any(nm == "C_polygon"))
+    expect_true(any(grepl("B (no curve)", unlist(lapply(dl, \(e) e[[2]])), fixed = TRUE)))
 })
