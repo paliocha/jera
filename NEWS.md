@@ -10,7 +10,8 @@
   replicates" on every fit; a factor batch split the replicates of a
   time by its levels. Three samples at each of six times now give 12
   replicate degrees of freedom per group with or without a batch, and
-  no message. A design with one sample per time keeps its message.
+  no "no replicates" message. A design with one sample per time of day
+  (per time, with `trend`) keeps its message.
   Nothing else changes: the replicate degrees of freedom enter no test
   (#155).
 

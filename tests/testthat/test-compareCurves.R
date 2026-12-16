@@ -852,6 +852,9 @@ test_that("the design report: variance inflation by batch, residual degrees of f
     expect_identical(m4$dfResidual, c(model = 41L, A = 18L, B = 18L))
     m5 <- md(compareCurves(se, method = "test", trend = TRUE))
     expect_identical(m5$dfResidual, c(model = 40L, A = 12L, B = 12L))
+    ## a covariate and a trend: the trend still counts, the covariate not
+    m7 <- md(compareCurves(se, batch = "x", method = "test", trend = TRUE))
+    expect_identical(m7$dfResidual, c(model = 39L, A = 12L, B = 12L))
     ## the unit of the time plays no part either (a trend in milliseconds)
     ms <- se
     ms$time <- se$time * 3.6e6
