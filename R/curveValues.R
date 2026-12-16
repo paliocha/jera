@@ -30,8 +30,10 @@
 #'     `qt(1 - (1 - level) / 2, df)` standard errors, with the degrees of
 #'     freedom of the feature in `metadata(res)$df` (normal quantiles
 #'     where there are none), as the bands of [plotCurves()]. `NA` where a
-#'     group's curve is not estimable, and without `ref` then for every
-#'     difference of the feature. A selection without features gives the
+#'     group's curve is not estimable (a group without reads, or with
+#'     too few for a curve: `NA` in the table, as `ampA`), for that
+#'     group's curve and the differences with it, and without `ref` then
+#'     for every difference of the feature. A selection without features gives the
 #'     table without rows.
 #'
 #' @examples
@@ -76,6 +78,20 @@ curveValues <- function(res, times, features = NULL, ref = NULL, deriv = 0L) {
     } else {
         r <- match(ref, lv)
         lapply(X[-r], \(x) x - X[[r]])
+    }
+    ## a group without a curve (no reads, or a curve that is not
+    ## estimable, as ampA and ampB of the table are NA): its coefficients
+    ## and their covariances NA, as limma leaves those of a group without
+    ## observations, so that its curve and the differences with it are NA
+    ## (#175)
+    for (k in seq_along(lv)[length(i) > 0L]) {
+        j <- md$gcols$basis[[k]]
+        no <- i[is.na(.estimable(md$coef[i, , drop = FALSE],
+            md$vcov[i, , , drop = FALSE], j
+        )[, 1L])]
+        md$coef[no, j] <- NA
+        md$vcov[no, j, ] <- NA
+        md$vcov[no, , j] <- NA
     }
     cv <- .curveRows(md, i, X, lv)
     dv <- .curveRows(md, i, D, if (is.null(ref)) lv else setdiff(lv, ref))

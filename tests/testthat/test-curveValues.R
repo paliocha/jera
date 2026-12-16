@@ -171,3 +171,60 @@ test_that("curveValues() gives a table without rows when no feature is selected"
         }
     }
 })
+
+test_that("a group without a curve: no line, no band, NA values (#175)", {
+    set.seed(175)
+    n <- 300
+    cd <- expand.grid(rep = 1:3, time = seq(3, 23, 4), group = factor(c("A", "B", "C")))
+    amp <- stats::runif(n, 0, 1.5)
+    ph <- stats::runif(n, 0, 24)
+    lev <- stats::runif(n, 4, 10)
+    amp[1:3] <- 1.5
+    lev[1:3] <- 5
+    mu <- 2^(lev + amp * cos(2 * pi * outer(-ph, cd$time, "+") / 24))
+    mu[1:2, cd$group == "A"] <- 0
+    y <- matrix(stats::rnbinom(length(mu), mu = mu, size = 10), n,
+        dimnames = list(paste0("f", 1:n), NULL)
+    )
+    ## feature 3: reads in one sample of A only, no estimable curve (#157)
+    y[3, cd$group == "A"] <- 0
+    y[3, which(cd$group == "A")[1]] <- 40
+    se <- SummarizedExperiment::SummarizedExperiment(list(counts = y), colData = cd)
+    res <- compareCurves(se,
+        basis = timeBasis(K = 2), method = "test",
+        filter = rowSums(y) > 0
+    )
+    expect_true(all(is.na(res$ampA[1:3])))
+    expect_false(anyNA(res$ampB[1:3]))
+    ## curveValues(): NA where the table has no curve, curve and
+    ## difference, also for the derivative; the other groups as before
+    for (d in 0:1) {
+        cv <- curveValues(res, c(0, 6, 12), deriv = d)
+        noA <- rep(is.na(res$ampA), each = 3)
+        expect_identical(is.na(cv$curve[, "A"]), noA)
+        expect_identical(is.na(cv$curveSE[, "A"]), noA)
+        expect_identical(is.na(cv$diff[, "B"]), noA)
+        expect_false(anyNA(cv$curve[, c("B", "C")]))
+        w <- curveValues(res, c(0, 6, 12), ref = "B", deriv = d)
+        expect_identical(is.na(w$diff[, "A"]), noA)
+        expect_false(anyNA(w$diff[, "C"]))
+    }
+    ## plotCurves(): one line and one band, the axis from the points and
+    ## the curve of B, and the legend says so
+    for (f in c("f1", "f3")) {
+        dc <- .drawnCurves(res, f)
+        expect_identical(ncol(dc$curve), 1L)
+        expect_identical(ncol(dc$upper), 1L)
+        grDevices::pdf(NULL)
+        grDevices::dev.control("enable")
+        plotCurves(res, f)
+        usr <- graphics::par("usr")
+        dl <- grDevices::recordPlot()[[1]]
+        grDevices::dev.off()
+        expect_lt(diff(usr[3:4]), 30)
+        expect_true(any(grepl("A (no curve)", unlist(lapply(dl, \(e) e[[2]])), fixed = TRUE)))
+        expect_null(plotCurves(res, f, deriv = 1L))
+    }
+    ## a feature with two curves: both drawn
+    expect_identical(ncol(.drawnCurves(res, which(!is.na(res$ampA))[1])$curve), 2L)
+})

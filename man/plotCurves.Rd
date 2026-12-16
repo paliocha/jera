@@ -49,7 +49,10 @@ curve excludes zero (the mash probabilities are of the curve itself).}
 }
 \value{
 \code{NULL}, invisibly; called for the plot. With a batch term the
-curves are drawn for the reference batch.
+curves are drawn for the reference batch. A group without a curve
+(no reads, or too few for a curve: \code{NA} in the table, as \code{ampA})
+has its points but no line and no band, and "(no curve)" in the
+legend; the axis is taken from what is drawn.
 }
 \description{
 Plot a feature's data and fitted curves

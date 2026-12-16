@@ -33,8 +33,10 @@ the fit. A pointwise interval is the value plus or minus
 \code{qt(1 - (1 - level) / 2, df)} standard errors, with the degrees of
 freedom of the feature in \code{metadata(res)$df} (normal quantiles
 where there are none), as the bands of \code{\link[=plotCurves]{plotCurves()}}. \code{NA} where a
-group's curve is not estimable, and without \code{ref} then for every
-difference of the feature. A selection without features gives the
+group's curve is not estimable (a group without reads, or with
+too few for a curve: \code{NA} in the table, as \code{ampA}), for that
+group's curve and the differences with it, and without \code{ref} then
+for every difference of the feature. A selection without features gives the
 table without rows.
 }
 \description{
