@@ -46,6 +46,55 @@ test_that("features: row names, and an error for what is not a row of res (#170)
     }
 })
 
+test_that("curveShift: 'step' is one positive number of at most half the period (#171)", {
+    set.seed(171)
+    res <- compareCurves(simulateCurves(40), method = "test")
+    i <- head(which(res$category %in% c("unchanged", "change")), 4L)
+    msg <- "'step' must be one positive number of at most half the period"
+    for (s in list(24, 13, 0, -1, NA, NA_real_, Inf, c(1, 2), "1", numeric(0))) {
+        expect_error(curveShift(res, features = i, step = s), msg)
+    }
+    ## half the period is allowed; a step that does not divide the period
+    ## has the nearest whole number of cells
+    expect_identical(nrow(curveShift(res, features = i, step = 12)), 4L)
+    expect_identical(
+        curveShift(res, features = i, step = 5),
+        curveShift(res, features = i, step = 4.8)
+    )
+    ## the grids, against values given here
+    grid <- \(s) S4Vectors::metadata(curveShift(res, features = i, step = s))$prior$delta
+    expect_equal(grid(5), c(-12, -7.2, -2.4, 2.4, 7.2), tolerance = 1e-12)
+    expect_equal(grid(9.8), c(-12, 0), tolerance = 1e-12)
+    ## a step just off a divisor keeps every cell
+    expect_equal(grid(8.00000001), c(-12, -4, 4), tolerance = 1e-12)
+    ## a step within rounding of a divisor stays, and keeps every cell
+    g <- grid(0.10000000000008)
+    expect_identical(length(g), 240L)
+    expect_identical(g[240], 12 - 0.10000000000008)
+    expect_error(curveShift(res, features = i, step = 1e-8), "'step' is too small")
+    ## an integer step as a double (no overflow of the offsets)
+    expect_identical(grid(3L), grid(3))
+    expect_identical(grid(0.25), seq(-12, 11.75, by = 0.25))
+    expect_identical(grid(3), seq(-12, 9, by = 3))
+    ## a step whose ratio to the period is whole stays as given
+    r23 <- compareCurves(simulateCurves(40, times = seq(0, 22.4, by = 1.4)),
+        method = "test", basis = timeBasis(period = 23.8)
+    )
+    j <- head(which(r23$category %in% c("unchanged", "change")), 2L)
+    expect_identical(
+        S4Vectors::metadata(curveShift(r23, features = j, step = 1.4))$prior$delta,
+        -11.9 + seq(0, 23.8 - 1.4, by = 1.4)
+    )
+    r24 <- compareCurves(simulateCurves(40, times = seq(0, 23.1, by = 1.1)),
+        method = "test", basis = timeBasis(period = 24.2)
+    )
+    j <- head(which(r24$category %in% c("unchanged", "change")), 2L)
+    expect_identical(
+        S4Vectors::metadata(curveShift(r24, features = j, step = 1.1))$prior$delta,
+        seq(-12.1, 12.1 - 1.1, by = 1.1)
+    )
+})
+
 test_that("compareCurves names the column or argument that is wrong", {
     set.seed(501)
     se <- simulateCurves(30)

@@ -112,7 +112,18 @@
 #'     `res`; the default is the features with a time-varying curve in both
 #'     groups.
 #' @param scale Also fit the shift with a scale factor.
-#' @param step Spacing of the shift grid (time units).
+#' @param step Spacing of the shift grid (time units): one positive
+#'     number of at most half the period. It is made to divide the
+#'     period: `period / round(period / step)`, the spacing of the nearest
+#'     whole number of cells (5 h of a 24-h period becomes 4.8 h, 9.8 h
+#'     becomes 12 h), so that the grid is even around the cycle; a step
+#'     that divides the period, up to rounding, stays as it is. A step
+#'     so small that the grid would have more than `.Machine$integer.max`
+#'     points is an error. A coarse grid makes the
+#'     shift coarse, and the test of a pure shift can reject when the
+#'     true shift falls between two grid points: check on a finer grid.
+#'     A grid of two points (a step above a third of the period) gives
+#'     the whole period as the interval and no test of a set.
 #' @param center Shifts are reported within half a period of `center`
 #'     (default 0: from `-period/2` to `period/2`). Set it near the
 #'     expected shift when shifts reach half a period, so that a shift of
@@ -202,6 +213,22 @@ curveShift <- function(
     }
     features <- .featureRows(features, res)
     P <- b$period
+    if (!is.numeric(step) || length(step) != 1L || !is.finite(step) ||
+        step <= 0 || step > P / 2) {
+        stop("'step' must be one positive number of at most half the period")
+    }
+    step <- as.double(step)
+    ## a step that divides the period: the nearest whole number of cells,
+    ## and a step whose ratio is whole up to rounding as it is
+    ## (P / (P / step) can differ from step in the last bit: 23.8 / 17
+    ## for 1.4, 24.2 / 22 for 1.1)
+    n <- round(P / step)
+    if (n > .Machine$integer.max) {
+        stop("'step' is too small for the period: ", n, " grid points")
+    }
+    if (abs(P / step - n) > 1e-12 * n) {
+        step <- P / n
+    }
     iA <- md$gcols$basis[[1]]
     iB <- md$gcols$basis[[2]]
     K <- length(iA)
@@ -215,7 +242,10 @@ curveShift <- function(
     }
     ok <- ok & apply(md$vcov[, j, j, drop = FALSE], 1, pd)
     use <- features[ok[features]]
-    grid <- center + seq(-P / 2, P / 2 - step, by = step)
+    ## from the count of cells, which seq() can miss by one near a divisor
+    ## (otherwise as seq() computes it, the last point clipped)
+    grid <- center +
+        pmin(-P / 2 + (0L:(as.integer(n) - 1L)) * step, P / 2 - step)
     Rm <- lapply(grid, \(t) .shiftMatrix(b, t))
     df <- md$df
     ## a worker is sent the coefficients and covariances of its features
@@ -273,7 +303,7 @@ curveShift <- function(
         wr <- function(x) (x + P / 2) %% P - P / 2
         arc <- t(vapply(seq_along(gi), \(k) {
             d <- wr(grid[Q[k, ] <= Qmin[k] + crit[k]] - grid[gi[k]])
-            if (max(d) - min(d) >= P - 2 * step) center + c(-P / 2, P / 2) else grid[gi[k]] + range(d)
+            if (max(d) - min(d) >= P - 2 * step - 1e-8 * P) center + c(-P / 2, P / 2) else grid[gi[k]] + range(d)
         }, numeric(2)))
         out$deltaLower[r] <- arc[, 1]
         out$deltaUpper[r] <- arc[, 2]

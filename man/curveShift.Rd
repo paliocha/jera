@@ -26,7 +26,18 @@ groups.}
 
 \item{scale}{Also fit the shift with a scale factor.}
 
-\item{step}{Spacing of the shift grid (time units).}
+\item{step}{Spacing of the shift grid (time units): one positive
+number of at most half the period. It is made to divide the
+period: \code{period / round(period / step)}, the spacing of the nearest
+whole number of cells (5 h of a 24-h period becomes 4.8 h, 9.8 h
+becomes 12 h), so that the grid is even around the cycle; a step
+that divides the period, up to rounding, stays as it is. A step
+so small that the grid would have more than \code{.Machine$integer.max}
+points is an error. A coarse grid makes the
+shift coarse, and the test of a pure shift can reject when the
+true shift falls between two grid points: check on a finer grid.
+A grid of two points (a step above a third of the period) gives
+the whole period as the interval and no test of a set.}
 
 \item{center}{Shifts are reported within half a period of \code{center}
 (default 0: from \code{-period/2} to \code{period/2}). Set it near the
