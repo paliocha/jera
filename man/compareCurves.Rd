@@ -257,7 +257,8 @@ column, so a covariate with a value per sample costs one degree
 of freedom and not every replicate. The group counts are the
 replicates before the batch: a batch can take some of them, as a
 level of its own for each extra sample of a time takes them all,
-and the model's count is the one that says what is left. A group without replicates gives
+and the model's count is the one that says what is left. A group without
+replicates gives
 a message, since its residual variation is lack of fit as much as
 biological variation, and fewer than 5 for the model a warning;
 neither with repeated individuals. For a periodic basis with one
