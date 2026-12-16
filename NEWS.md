@@ -5,10 +5,13 @@
 * `features` of `curveShift()`, `curveUncertainty()`, `curveTimes()`,
   `clusterCurves()` and `functionalPCA()` takes row names, as that of
   `curveValues()` does, and all six stop with "'features' must identify
-  rows of 'res'" for a name or index that is not a row of `res` or for
-  `NA`. Names stopped with "missing values in 'row.names'" and an index
+  rows of 'res'" for a name or index that is not a row of `res` or that
+  is `NA`. Names stopped with "missing values in 'row.names'" and an index
   outside the rows with an error of BiocParallel from `chol()` (#170).
-  Logical and integer indices give what they gave.
+  Logical and integer indices give what they gave, but for three cases
+  that now follow `curveValues()`: a logical shorter than the rows is
+  recycled by `clusterCurves()` too, a logical `NA` selects no row, and
+  `NULL` selects every row.
 
 * The gap flag of `compareCurves()` (`metadata(res)$largestGap`). A
   group is flagged when its largest gap is at least 1.9 times its median

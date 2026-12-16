@@ -32,10 +32,14 @@ test_that("features: row names, and an error for what is not a row of res (#170)
         functionalPCA = \(x) functionalPCA(res, features = x)
     )
     lgl <- seq_len(nrow(res)) %in% i
+    expect_identical(rownames(curveShift(res, features = rownames(res)[rev(i)])), rownames(res)[rev(i)])
+    expect_identical(unique(curveValues(res, 0, features = rownames(res)[rev(i)])$feature), rownames(res)[rev(i)])
     for (f in names(run)) {
         byIndex <- run[[f]](i)
         expect_identical(run[[f]](rownames(res)[i]), byIndex, label = f)
         expect_identical(run[[f]](lgl), byIndex, label = f)
+        ## in the order asked for
+        expect_identical(run[[f]](rownames(res)[rev(i)]), run[[f]](rev(i)), label = f)
         expect_error(run[[f]](c(i, nrow(res) + 1L)), "'features' must identify rows of 'res'")
         expect_error(run[[f]](c(i, NA)), "'features' must identify rows of 'res'")
         expect_error(run[[f]](c(rownames(res)[i], "nope")), "'features' must identify rows of 'res'")
