@@ -117,7 +117,9 @@
 #'     period: `period / round(period / step)`, the spacing of the nearest
 #'     whole number of cells (5 h of a 24-h period becomes 4.8 h, 9.8 h
 #'     becomes 12 h), so that the grid is even around the cycle; a step
-#'     that divides the period, up to rounding, stays as it is. A coarse grid makes the
+#'     that divides the period, up to rounding, stays as it is. A step
+#'     so small that the grid would have more than `.Machine$integer.max`
+#'     points is an error. A coarse grid makes the
 #'     shift coarse, and the test of a pure shift can reject when the
 #'     true shift falls between two grid points: check on a finer grid.
 #' @param center Shifts are reported within half a period of `center`
@@ -213,6 +215,7 @@ curveShift <- function(
         step <= 0 || step > P / 2) {
         stop("'step' must be one positive number of at most half the period")
     }
+    step <- as.double(step)
     ## a step that divides the period: the nearest whole number of cells,
     ## and a step whose ratio is whole up to rounding as it is
     ## (P / (P / step) can differ from step in the last bit: 23.8 / 17

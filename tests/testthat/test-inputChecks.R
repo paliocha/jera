@@ -72,6 +72,8 @@ test_that("curveShift: 'step' is one positive number of at most half the period 
     expect_identical(length(g), 240L)
     expect_identical(g[240], 12 - 0.10000000000008)
     expect_error(curveShift(res, features = i, step = 1e-8), "'step' is too small")
+    ## an integer step as a double (no overflow of the offsets)
+    expect_identical(grid(3L), grid(3))
     expect_identical(grid(0.25), seq(-12, 11.75, by = 0.25))
     expect_identical(grid(3), seq(-12, 9, by = 3))
     ## a step whose ratio to the period is whole stays as given
