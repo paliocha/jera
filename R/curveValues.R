@@ -33,7 +33,8 @@
 #'     group's curve is not estimable (a group without reads, or with
 #'     too few for a curve: `NA` in the table, as `ampA`), for that
 #'     group's curve and the differences with it, and without `ref` then
-#'     for every difference of the feature. A selection without features gives the
+#'     for every difference of the feature. A selection without features gives
+#'     the
 #'     table without rows.
 #'
 #' @examples
