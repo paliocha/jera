@@ -240,7 +240,13 @@ test_that("a group without a curve: no line, no band, NA values (#175)", {
         ## the axis takes the points of A
         expect_lte(usr[3], min(S4Vectors::metadata(res)$logNorm[f, cd$group == "A"]))
         expect_true(any(grepl("A (no curve)", unlist(lapply(dl, \(e) e[[2]])), fixed = TRUE)))
-        expect_null(plotCurves(res, f, deriv = 1L))
+        ## the derivative: the line of B alone, its derivative
+        d1 <- .drawnCurves(res, f, deriv = 1L)
+        expect_identical(ncol(d1$curve), 1L)
+        expect_equal(d1$curve[, 1],
+            curveValues(res, d1$t, features = f, deriv = 1L)$curve[, "B"],
+            tolerance = 1e-10
+        )
     }
     ## a feature with two curves: both drawn
     expect_identical(ncol(.drawnCurves(res, which(!is.na(res$ampA))[1])$curve), 2L)
@@ -296,8 +302,9 @@ test_that("plotCurves() with limma: the curve of the group with observations (#1
     expect_equal(dc$upper[, 1], curveValues(res, dc$t, features = 1)$curve[, "A"] +
         stats::qt(0.975, S4Vectors::metadata(res)$df[1]) *
             curveValues(res, dc$t, features = 1)$curveSE[, "A"], tolerance = 1e-8)
-    ## and the other way round: A without observations leaves the level of
-    ## B aliased with the intercept, so that neither curve can be given
+    ## and the other way round: with A and C without observations, the
+    ## coefficient of B's level is aliased with the intercept, and neither
+    ## function gives B's curve (as before; their sum is estimable)
     y <- SummarizedExperiment::assay(.threeGroups())
     y[1, se$group == "A"] <- NA
     SummarizedExperiment::assay(se) <- y

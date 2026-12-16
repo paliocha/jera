@@ -36,7 +36,8 @@
 #' @return `NULL`, invisibly; called for the plot. With a batch term the
 #'     curves are drawn for the reference batch. A group without a curve
 #'     (no reads, or too few for a curve: `NA` in the table, as `ampA`)
-#'     has its points but no line and no band, and "(no curve)" in the
+#'     has its points (unless a drift of the fit is not estimable) but
+#'     no line and no band, and "(no curve)" in the
 #'     legend; the axis is taken from what is drawn.
 #'
 #' @examples
@@ -79,8 +80,11 @@ plotCurves <- function(
     z <- stats::qt(1 - (1 - level) / 2, md$df[i] %||% Inf)
     band <- function(X) {
         ## the NA coefficients of a group without observations (limma)
-        ## reach only the rows that use them (0 * NA), as in curveValues()
-        if (anyNA(cf[colSums(X != 0) == 0])) {
+        ## reach only the rows that use them (0 * NA), as in curveValues();
+        ## an NA batch coefficient keeps the curve NA, as before (the
+        ## reference batch may not be estimable)
+        zero <- colSums(X != 0) == 0
+        if (anyNA(cf[zero]) && !anyNA(cf[zero & grepl("^batch", names(cf))])) {
             nz <- colSums(X != 0) > 0
             X <- X[, nz, drop = FALSE]
             f <- drop(X %*% cf[nz])
