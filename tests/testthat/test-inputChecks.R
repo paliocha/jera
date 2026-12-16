@@ -46,6 +46,27 @@ test_that("features: row names, and an error for what is not a row of res (#170)
     }
 })
 
+test_that("curveShift: 'step' is one positive number of at most half the period (#171)", {
+    set.seed(171)
+    res <- compareCurves(simulateCurves(40), method = "test")
+    i <- head(which(res$category %in% c("unchanged", "change")), 4L)
+    msg <- "'step' must be one positive number of at most half the period"
+    for (s in list(24, 13, 0, -1, NA, NA_real_, Inf, c(1, 2), "1", numeric(0))) {
+        expect_error(curveShift(res, features = i, step = s), msg)
+    }
+    ## half the period is allowed; a step that does not divide the period
+    ## is the nearest that does
+    expect_identical(nrow(curveShift(res, features = i, step = 12)), 4L)
+    expect_identical(
+        curveShift(res, features = i, step = 5),
+        curveShift(res, features = i, step = 4.8)
+    )
+    expect_identical(
+        curveShift(res, features = i, step = 0.3),
+        curveShift(res, features = i, step = 24 / 80)
+    )
+})
+
 test_that("compareCurves names the column or argument that is wrong", {
     set.seed(501)
     se <- simulateCurves(30)

@@ -26,7 +26,10 @@ groups.}
 
 \item{scale}{Also fit the shift with a scale factor.}
 
-\item{step}{Spacing of the shift grid (time units).}
+\item{step}{Spacing of the shift grid (time units): one positive
+number of at most half the period. A step that does not divide the
+period is replaced by the nearest that does, \code{period / round(period / step)} (5 h of a 24-h period becomes 4.8 h), so that the grid is
+even around the cycle.}
 
 \item{center}{Shifts are reported within half a period of \code{center}
 (default 0: from \code{-period/2} to \code{period/2}). Set it near the

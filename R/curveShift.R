@@ -112,7 +112,11 @@
 #'     `res`; the default is the features with a time-varying curve in both
 #'     groups.
 #' @param scale Also fit the shift with a scale factor.
-#' @param step Spacing of the shift grid (time units).
+#' @param step Spacing of the shift grid (time units): one positive
+#'     number of at most half the period. A step that does not divide the
+#'     period is replaced by the nearest that does, `period / round(period
+#'     / step)` (5 h of a 24-h period becomes 4.8 h), so that the grid is
+#'     even around the cycle.
 #' @param center Shifts are reported within half a period of `center`
 #'     (default 0: from `-period/2` to `period/2`). Set it near the
 #'     expected shift when shifts reach half a period, so that a shift of
@@ -202,6 +206,15 @@ curveShift <- function(
     }
     features <- .featureRows(features, res)
     P <- b$period
+    if (!is.numeric(step) || length(step) != 1L || !is.finite(step) ||
+        step <= 0 || step > P / 2) {
+        stop("'step' must be one positive number of at most half the period")
+    }
+    ## a step that does not divide the period: the nearest that does
+    n <- round(P / step)
+    if (abs(P / step - n) > 1e-8 * n) {
+        step <- P / n
+    }
     iA <- md$gcols$basis[[1]]
     iB <- md$gcols$basis[[2]]
     K <- length(iA)
