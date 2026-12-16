@@ -21,7 +21,8 @@ curveShift(
 period.}
 
 \item{features}{Row names, or a logical or integer index, of rows of
-\code{res}; the default is the features with a time-varying curve in both groups.}
+\code{res}; the default is the features with a time-varying curve in both
+groups.}
 
 \item{scale}{Also fit the shift with a scale factor.}
 

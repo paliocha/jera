@@ -109,7 +109,8 @@
 #' @param res Output of [compareCurves()] with a Fourier basis of one
 #'     period.
 #' @param features Row names, or a logical or integer index, of rows of
-#'     `res`; the default is the features with a time-varying curve in both groups.
+#'     `res`; the default is the features with a time-varying curve in both
+#'     groups.
 #' @param scale Also fit the shift with a scale factor.
 #' @param step Spacing of the shift grid (time units).
 #' @param center Shifts are reported within half a period of `center`
