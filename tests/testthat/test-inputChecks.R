@@ -55,7 +55,7 @@ test_that("curveShift: 'step' is one positive number of at most half the period 
         expect_error(curveShift(res, features = i, step = s), msg)
     }
     ## half the period is allowed; a step that does not divide the period
-    ## is the nearest that does
+    ## has the nearest whole number of cells
     expect_identical(nrow(curveShift(res, features = i, step = 12)), 4L)
     expect_identical(
         curveShift(res, features = i, step = 5),
@@ -69,6 +69,15 @@ test_that("curveShift: 'step' is one positive number of at most half the period 
     expect_equal(grid(8.00000001), c(-12, -4, 4), tolerance = 1e-12)
     expect_identical(grid(0.25), seq(-12, 11.75, by = 0.25))
     expect_identical(grid(3), seq(-12, 9, by = 3))
+    ## a step whose ratio to the period is whole stays as given
+    r23 <- compareCurves(simulateCurves(40, times = seq(0, 22.4, by = 1.4)),
+        method = "test", basis = timeBasis(period = 23.8)
+    )
+    j <- head(which(r23$category %in% c("unchanged", "change")), 2L)
+    expect_identical(
+        S4Vectors::metadata(curveShift(r23, features = j, step = 1.4))$prior$delta,
+        -11.9 + seq(0, 23.8 - 1.4, by = 1.4)
+    )
 })
 
 test_that("compareCurves names the column or argument that is wrong", {

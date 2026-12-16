@@ -117,7 +117,8 @@
 #'     period: `period / round(period / step)`, the spacing of the nearest
 #'     whole number of cells (5 h of a 24-h period becomes 4.8 h, 9.8 h
 #'     becomes 12 h), so that the grid is even around the cycle; a step
-#'     that divides the period stays as it is.
+#'     that divides the period stays as it is. A coarse grid makes the
+#'     shift and its test coarse as well.
 #' @param center Shifts are reported within half a period of `center`
 #'     (default 0: from `-period/2` to `period/2`). Set it near the
 #'     expected shift when shifts reach half a period, so that a shift of
@@ -211,9 +212,13 @@ curveShift <- function(
         step <= 0 || step > P / 2) {
         stop("'step' must be one positive number of at most half the period")
     }
-    ## a step that divides the period, the nearest whole number of cells
-    ## (one that does is unchanged: P / (P / step) is step)
-    step <- P / round(P / step)
+    ## a step that divides the period: the nearest whole number of cells,
+    ## and a step whose ratio is whole as it is (P / (P / step) can differ
+    ## from step in the last bit: 23.8 / 17 for 1.4)
+    n <- round(P / step)
+    if (P / step != n) {
+        step <- P / n
+    }
     iA <- md$gcols$basis[[1]]
     iB <- md$gcols$basis[[2]]
     K <- length(iA)
@@ -285,7 +290,7 @@ curveShift <- function(
         wr <- function(x) (x + P / 2) %% P - P / 2
         arc <- t(vapply(seq_along(gi), \(k) {
             d <- wr(grid[Q[k, ] <= Qmin[k] + crit[k]] - grid[gi[k]])
-            if (max(d) - min(d) >= P - 2 * step) center + c(-P / 2, P / 2) else grid[gi[k]] + range(d)
+            if (max(d) - min(d) >= P - 2 * step - 1e-8 * P) center + c(-P / 2, P / 2) else grid[gi[k]] + range(d)
         }, numeric(2)))
         out$deltaLower[r] <- arc[, 1]
         out$deltaUpper[r] <- arc[, 2]
