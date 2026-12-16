@@ -288,7 +288,13 @@ test_that("a group without a curve: no line, no band, NA values (#175)", {
         filter = rowSums(y) > 0
     )
     expect_true(is.na(rb$ampA[1]))
-    expect_true(all(is.na(curveValues(rb, min(cd$time), features = 1)$curve[, "A"])))
+    b1 <- curveValues(rb, min(cd$time), features = 1)
+    expect_true(is.na(b1$curve[, "A"]) && is.na(b1$curveSE[, "A"]))
+    expect_true(all(is.na(b1$diff)) && all(is.na(b1$diffSE)))
+    bA <- curveValues(rb, min(cd$time), features = 1, ref = "A")
+    expect_true(all(is.na(bA$diff)))
+    bB <- curveValues(rb, min(cd$time), features = 1, ref = "B")
+    expect_false(is.na(bB$diff[, "C"]) || is.na(bB$diffSE[, "C"]))
 })
 
 test_that("plotCurves() with limma: the curve of the group with observations (#175)", {

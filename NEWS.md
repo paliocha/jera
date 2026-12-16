@@ -10,8 +10,10 @@
   of such a group set the axis to about -10,000 to 10,000, and the other
   curve looked flat. `curveValues()` gives `NA` for its curve and
   standard error and for the differences with it, as its help said and
-  as limma fits already gave; count fits gave the floor value of the
-  fit with a standard error of several thousand. With limma the curve
+  as limma fits already gave for a group without observations; count
+  fits gave the floor value of the fit with a standard error of several
+  thousand. A limma group whose coefficients have a standard error above
+  10 (log2) is such a group too, and its values are `NA` now. With limma the curve
   of the other group of such a feature was not drawn either (its band
   took the `NA` coefficients of the group without observations), nor
   the curves of the pair when a third group had none: the coefficients
