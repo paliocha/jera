@@ -490,9 +490,19 @@ test_that("a feature without data in the reference batch has no curve at that le
     ## no read (the count engines)
     yl[1, b == "b1"] <- NA
     yc[1, b == "b1"] <- 0
+    ## feature 3 has one sample with data there, which is enough: a value
+    ## of zero (limma), a few reads (the count engines)
+    yl[3, b == "b1"] <- NA
+    yl[3, which(b == "b1")[5]] <- 0
+    yc[3, b == "b1"] <- 0L
+    yc[3, which(b == "b1")[5]] <- 7L
     tm <- c(0, 6, 12)
-    for (e in c("limma", "edgeR", "DESeq2")) {
-        if (e == "DESeq2") skip_if_not_installed("DESeq2")
+    ## DESeq2 is suggested: without it the other engines are still tested
+    engines <- c(
+        "limma", "edgeR",
+        if (requireNamespace("DESeq2", quietly = TRUE)) "DESeq2"
+    )
+    for (e in engines) {
         y <- if (e == "limma") yl else yc
         fit <- \(b) suppressWarnings(compareCurves(mk(y, batch = b),
             engine = e, method = "test", batch = "batch",
@@ -503,6 +513,7 @@ test_that("a feature without data in the reference batch has no curve at that le
         r2 <- fit(stats::relevel(b, "b2"))
         expect_identical(md(r)$batchReference, c(FALSE, rep(TRUE, nrow(y) - 1L)))
         expect_identical(md(r2)$batchReference, rep(TRUE, nrow(y)))
+        expect_false(anyNA(curveValues(r, tm, features = 3)$curve))
         cv <- curveValues(r, tm, features = 1:2)
         cv2 <- curveValues(r2, tm, features = 1:2)
         ## the level-dependent values of feature 1 are NA for every group,
@@ -537,6 +548,22 @@ test_that("a feature without data in the reference batch has no curve at that le
             expect_identical(s$labels, character(0))
         }
     }
+    ## three groups: no curve for any of them, the differences are kept
+    g3 <- factor(rep(c("A", "B", "C"), each = 16))
+    r <- suppressWarnings(compareCurves(
+        SummarizedExperiment::SummarizedExperiment(list(y = yl),
+            colData = S4Vectors::DataFrame(
+                time = rep(rep(seq(0, 18, by = 6), each = 4), 3),
+                group = g3, batch = factor(rep(c("b1", "b2"), 24))
+            )
+        ),
+        engine = "limma", batch = "batch", groupVariance = FALSE
+    ))
+    expect_identical(md(r)$batchReference, c(FALSE, rep(TRUE, 29)))
+    cv <- curveValues(r, tm, features = 1:2, ref = "A")
+    expect_identical(dim(cv$curve), c(6L, 3L))
+    expect_true(all(is.na(cv$curve[1:3, ])) && !anyNA(cv$curve[4:6, ]))
+    expect_false(anyNA(cv$diff))
     ## no element without a factor batch variable: none at all, a numeric
     ## one (its reference is the mean), or one that was dropped whole
     num <- as.numeric(b == "b2")
