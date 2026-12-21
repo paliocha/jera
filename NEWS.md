@@ -5,8 +5,8 @@
 * `compareCurves()`: a feature that one group does not express is called
   where that absence is replicated, although a few of its samples have
   reads (the filter used to set it aside, all results `NA`). With
-  `engine = "edgeR"`, two groups, no `individual`, the default filter and
-  at least three samples of each group at every time of day, a group with
+  `engine = "edgeR"`, two groups, no repeated individuals, the default
+  filter and at least three samples of each group at every time of day, a group with
   reads in fewer than half its samples is silent when the highest of its
   medians over the times of day is at most 1/32 of that of the other
   group and the quasi-likelihood F test of the level (one common curve)

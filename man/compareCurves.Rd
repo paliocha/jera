@@ -137,8 +137,8 @@ with \code{gain} or \code{loss} for a rhythm in the other (with
 \code{engine}). A group with reads in some, but fewer than half, of its
 samples, where the other has reads in at least half of its own
 and \code{filterByExpr()} keeps the feature, counts as not expressed
-(silent) too where its absence is
-replicated: with \code{engine = "edgeR"}, two groups, no \code{individual},
+(silent) too where its absence is replicated: with
+\code{engine = "edgeR"}, two groups, no repeated individuals,
 \code{filter = TRUE} and at least three samples of each group at every
 time of day (time modulo the period; the sampled times without
 one). It is silent when the highest of its medians over the times
@@ -164,8 +164,8 @@ calls. A feature stays \code{NA} where the ratio is above 1/32 (a deep
 trough with expression at some time of day) or the level test does
 not hold, and every such feature where the rule does not apply
 (fewer than three samples of a group at a time of day,
-\code{engine = "DESeq2"}, \code{individual}, more than two groups, a filter of
-the caller's); there one message gives their number and the reason.
+\code{engine = "DESeq2"}, repeated individuals, more than two groups, a
+filter of the caller's); there one message gives their number and the reason.
 \code{metadata()$silentGroup} holds the rule (\code{cutoff}, \code{minSamples},
 \code{applied}, \code{why} not) and the \code{candidates} (\code{feature}, the sparse
 \code{group}, its \code{ratio}, whether it was \code{added}), so that the ratio

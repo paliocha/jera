@@ -594,8 +594,8 @@
 #'     `engine`). A group with reads in some, but fewer than half, of its
 #'     samples, where the other has reads in at least half of its own
 #'     and `filterByExpr()` keeps the feature, counts as not expressed
-#'     (silent) too where its absence is
-#'     replicated: with `engine = "edgeR"`, two groups, no `individual`,
+#'     (silent) too where its absence is replicated: with
+#'     `engine = "edgeR"`, two groups, no repeated individuals,
 #'     `filter = TRUE` and at least three samples of each group at every
 #'     time of day (time modulo the period; the sampled times without
 #'     one). It is silent when the highest of its medians over the times
@@ -621,8 +621,8 @@
 #'     trough with expression at some time of day) or the level test does
 #'     not hold, and every such feature where the rule does not apply
 #'     (fewer than three samples of a group at a time of day,
-#'     `engine = "DESeq2"`, `individual`, more than two groups, a filter of
-#'     the caller's); there one message gives their number and the reason.
+#'     `engine = "DESeq2"`, repeated individuals, more than two groups, a
+#'     filter of the caller's); there one message gives their number and the reason.
 #'     `metadata()$silentGroup` holds the rule (`cutoff`, `minSamples`,
 #'     `applied`, `why` not) and the `candidates` (`feature`, the sparse
 #'     `group`, its `ratio`, whether it was `added`), so that the ratio
@@ -970,7 +970,7 @@ compareCurves <- function(
     ## a group that is silent where the other expresses the feature (#173):
     ## such features join the fit as passengers of the kept ones
     sg <- .silentGroup(
-        d$y, X, ncol(W), B, tt, g, keep, basis, engine, !is.null(id), filter
+        d$y, X, ncol(W), B, tt, g, keep, basis, engine, rd$repeated, filter
     )
     if (!is.null(sg$family)) {
         y <- sg$y
