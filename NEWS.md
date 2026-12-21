@@ -12,7 +12,8 @@
   group and the quasi-likelihood F test of the level (one common curve)
   finds it lower (q < 0.05). The feature is then fitted with the reads of
   that group taken as none: `gain` or `loss` where the other group is
-  rhythmic, as for a group without reads. The new column `silentGroup`
+  rhythmic, as for a group without reads (`NA` where the other group has
+  no estimable curve either). The new column `silentGroup`
   names the group, and `metadata()$silentGroup` holds the rule and the
   candidates with their ratio. These calls are made by rule, without an
   error rate of their own. They join the fit after the other features,

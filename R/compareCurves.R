@@ -620,8 +620,12 @@
 #'     the caller's); there one message gives their number and the reason.
 #'     `metadata()$silentGroup` holds the rule (`cutoff`, `minSamples`,
 #'     `applied`, `why` not) and the `candidates` (`feature`, the sparse
-#'     `group`, its `ratio`, whether it was `added`), so that another
-#'     cutoff can be read off. If `FALSE`,
+#'     `group`, its `ratio`, whether it was `added`), so that the ratio
+#'     can be read against another cutoff (the test of the level, adjusted
+#'     over the features silent at the cutoff, would change with it). A
+#'     feature added so whose other group has no estimable curve either is
+#'     `NA`. Their log CPM in `metadata()` are of the reads as observed. If
+#'     `FALSE`,
 #'     features with zero counts in all samples are
 #'     an error; sparse features are then fitted and their tests can be
 #'     anti-conservative. A logical vector with one value per feature
@@ -974,6 +978,12 @@ compareCurves <- function(
         engine, y, X, g, groupVariance, id, rd$repeated, rd$D, rd$covered,
         individualEffect, cn$gcols, iA, iB, nthreads, sg$family
     )
+    if (!is.null(sg$family)) {
+        ## the passengers were fitted without the reads of their silent
+        ## group; their log CPM are of the reads as observed
+        f$fit$logNorm[!sg$family, ] <- sg$logNorm
+        f$fitT$logNorm <- f$fit$logNorm
+    }
     fit <- f$fit
     fitT <- f$fitT
     cf <- lapply(list(A = iA, B = iB), \(i) .estimable(fit$coef, fit$vcov, i))
@@ -1015,6 +1025,11 @@ compareCurves <- function(
         res$qDiff < compareFDR &
             pmax(eff$ampA, eff$ampB, na.rm = TRUE) >= ampCutoff
     )
+    ## a feature added by the rule of a silent group (#173) whose other
+    ## group has no estimable curve either: nothing can be said
+    if (!is.null(fit$family)) {
+        res$category[!fit$family & is.na(eff$ampA) & is.na(eff$ampB)] <- NA
+    }
     ## the difference in mean level (B minus A) and its test, the same for
     ## both methods; NA where the curve of a group is not estimable. Only
     ## the columns of the pair: a third group without observations (limma)
@@ -1436,6 +1451,10 @@ compareCurves <- function(
     z <- y
     for (k in 1:2) z[a[sp[added] == k], g == levels(g)[k]] <- 0
     out$column[a] <- levels(g)[sp[added]]
+    ## the observed reads, for the points of plots and the set tests
+    out$logNorm <- edgeR::cpm(edgeR::DGEList(y[a, , drop = FALSE],
+        lib.size = d0$samples$lib.size, norm.factors = d0$samples$norm.factors
+    ), log = TRUE)
     out$keep[a] <- TRUE
     out$family <- keep[out$keep]
     out$y <- z[out$keep, , drop = FALSE]

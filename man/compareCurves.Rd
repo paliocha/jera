@@ -163,8 +163,12 @@ not hold, and every such feature where the rule does not apply
 the caller's); there one message gives their number and the reason.
 \code{metadata()$silentGroup} holds the rule (\code{cutoff}, \code{minSamples},
 \code{applied}, \code{why} not) and the \code{candidates} (\code{feature}, the sparse
-\code{group}, its \code{ratio}, whether it was \code{added}), so that another
-cutoff can be read off. If \code{FALSE},
+\code{group}, its \code{ratio}, whether it was \code{added}), so that the ratio
+can be read against another cutoff (the test of the level, adjusted
+over the features silent at the cutoff, would change with it). A
+feature added so whose other group has no estimable curve either is
+\code{NA}. Their log CPM in \code{metadata()} are of the reads as observed. If
+\code{FALSE},
 features with zero counts in all samples are
 an error; sparse features are then fitted and their tests can be
 anti-conservative. A logical vector with one value per feature

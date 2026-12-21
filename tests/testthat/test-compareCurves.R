@@ -2271,8 +2271,11 @@ test_that(".noCurve keeps only a tested difference where a group with reads has 
 
 ## The example of #173: features 1 to 60 are on in B and off in A but for
 ## a stray read in some samples of A; 61 to 70 have reads in A only at
-## 3 h, where its median is high (a deep trough, not silence); `rep`
-## samples per time and group.
+## 3 h, where its median is high (a deep trough, not silence); 71 to 80
+## have reads in A only in replicate 1, with more reads there than B has
+## (silent by the ratio, but the level is higher in A); 81 to 90 have one
+## read in A and reads in B at 3, 7 and 11 h only (no curve in either
+## group once A is silent); `rep` samples per time and group.
 .silentData <- function(seed = 1, n = 1000, rep = 4) {
     set.seed(seed)
     on <- 1:60
@@ -2287,6 +2290,15 @@ test_that(".noCurve keeps only a tested difference where a group with reads has 
     mu[on, cd$group == "A"] <- 0.2
     mu[61:70, cd$group == "A" & cd$time != 3] <- 0
     y <- matrix(stats::rnbinom(length(mu), mu = mu, size = 10), n)
+    i <- 71:80
+    mu <- 2^(4 + cos(2 * pi * outer(-ph[i], cd$time, "+") / 24))
+    mu[, cd$group == "A"] <- rep(ifelse(cd$rep[cd$group == "A"] == 1, 2^7, 0), each = 10)
+    y[i, ] <- stats::rnbinom(length(mu), mu = mu, size = 10)
+    i <- 81:90
+    inB <- cd$group == "B"
+    y[i, ] <- 0
+    y[i, inB & cd$time < 12] <- stats::rnbinom(10 * sum(inB & cd$time < 12), mu = 2^7, size = 10)
+    y[i, which(!inB)[1]] <- 1
     rownames(y) <- sprintf("f%04d", seq_len(n))
     SummarizedExperiment::SummarizedExperiment(list(counts = y),
         colData = S4Vectors::DataFrame(cd))
@@ -2305,13 +2317,44 @@ test_that("a silent group gives gain by rule, and the other features are as with
         expect_identical(sg$cutoff, 1 / 32)
         expect_identical(as.character(r$category[1:60]), rep("gain", 60))
         expect_identical(r$silentGroup[1:60], rep("A", 60))
-        expect_true(all(is.na(r$silentGroup[-(1:60)])))
+        expect_true(all(is.na(r$silentGroup[-c(1:60, 81:90)])))
         ## the deep trough has a ratio far above the cutoff and stays NA
         cand <- sg$candidates
         expect_true(all(sprintf("f%04d", 61:70) %in% cand$feature))
         expect_true(all(cand$ratio[cand$feature %in% sprintf("f%04d", 61:70)] > 0.25))
         expect_true(all(is.na(r$category[61:70])))
-        expect_identical(sort(cand$feature[cand$added]), sprintf("f%04d", 1:60))
+        expect_identical(sort(cand$feature[cand$added]), sprintf("f%04d", c(1:60, 81:90)))
+        ## added, but without a curve in B either: no call
+        nc <- sprintf("f%04d", 81:90)
+        expect_true(all(cand$added[cand$feature %in% nc]))
+        expect_true(all(is.na(r[nc, "ampB"]) & is.na(r[nc, "category"])))
+        expect_identical(r[nc, "silentGroup"], rep("A", 10))
+        ## silent by the ratio, but higher in A: not added
+        hi <- cand$feature %in% sprintf("f%04d", 71:80)
+        expect_gt(sum(hi), 5)
+        expect_true(all(cand$ratio[hi] <= 1 / 32 & !cand$added[hi]))
+        ## the test of the level, computed here with edgeR alone
+        y <- SummarizedExperiment::assay(se)
+        kept <- !S4Vectors::metadata(r)$filtered & is.na(r$silentGroup)
+        rows <- kept | rownames(y) %in% cand$feature
+        d0 <- edgeR::normLibSizes(edgeR::DGEList(y[kept, ]))
+        w <- 2 * pi * se$time / 24
+        Xl <- cbind(1, se$group == "B", cos(w), cos(2 * w), sin(w), sin(2 * w))
+        lt <- edgeR::glmQLFTest(edgeR::glmQLFit(edgeR::DGEList(y[rows, ],
+            lib.size = d0$samples$lib.size,
+            norm.factors = d0$samples$norm.factors), Xl), coef = 2)$table
+        s <- cand$ratio <= 1 / 32
+        lt <- lt[cand$feature[s], ]
+        expect_identical(cand$added, s & cand$feature %in%
+            rownames(lt)[stats::p.adjust(lt$PValue, "BH") < 0.05 &
+                (lt$logFC > 0) == (cand$group[s] == "A")])
+        ## the log CPM of an added feature are of its reads as observed
+        expect_equal(
+            S4Vectors::metadata(r)$logNorm["f0001", ],
+            edgeR::cpm(edgeR::DGEList(y["f0001", , drop = FALSE],
+                lib.size = d0$samples$lib.size,
+                norm.factors = d0$samples$norm.factors), log = TRUE)[1, ]
+        )
         ## the same features without the rule (an own filter): every
         ## column and the fit of the other features identical
         k <- !S4Vectors::metadata(r)$filtered & is.na(r$silentGroup)
