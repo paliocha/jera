@@ -1005,7 +1005,7 @@ compareCurves <- function(
                 cf$B[!fam, , drop = FALSE], ngrid)
         )
         e <- e[order(c(which(fam), which(!fam))), , drop = FALSE]
-        rownames(e) <- NULL
+        rownames(e) <- rownames(cf$A)
         e
     }
     ## evidence of absence of a group's rhythm, for gain and loss; none for
@@ -1056,8 +1056,16 @@ compareCurves <- function(
     ## has NA coefficients
     Lm <- cn$L$level
     nz <- Lm[, 1] != 0
-    res$levelDiff <- drop(fit$coef[, nz, drop = FALSE] %*% Lm[nz, ]) |>
-        replace(is.na(cf$A[, 1]) | is.na(cf$B[, 1]), NA_real_)
+    lv <- \(i) drop(fit$coef[i, nz, drop = FALSE] %*% Lm[nz, ])
+    res$levelDiff <- lv(TRUE)
+    if (!is.null(fit$family)) {
+        ## the family on its own rows, as for the curve summaries
+        res$levelDiff[fit$family] <- lv(fit$family)
+        res$levelDiff[!fit$family] <- lv(!fit$family)
+    }
+    res$levelDiff <- replace(res$levelDiff,
+        is.na(cf$A[, 1]) | is.na(cf$B[, 1]), NA_real_
+    )
     res$pLevel <- p$level
     res$qLevel <- as.vector(.qvalue(res$pLevel, fit$family))
     ## random individuals: the Satterthwaite df of this contrast, for the
