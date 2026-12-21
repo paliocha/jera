@@ -2268,3 +2268,166 @@ test_that(".noCurve keeps only a tested difference where a group with reads has 
         c("change", NA, NA, "change", NA, "gain", NA, "unchanged", NA)
     )
 })
+
+## The example of #173: features 1 to 60 are on in B and off in A but for
+## a stray read in some samples of A; 61 to 70 have reads in A only at
+## 3 h, where its median is high (a deep trough, not silence); 71 to 80
+## have reads in A only in replicate 1, with more reads there than B has
+## (silent by the ratio, but the level is higher in A); 81 to 90 have one
+## read in A and reads in B at 3, 7 and 11 h only (no curve in either
+## group once A is silent); `rep` samples per time and group.
+.silentData <- function(seed = 1, n = 1000, rep = 4) {
+    set.seed(seed)
+    on <- 1:60
+    cd <- expand.grid(rep = seq_len(rep), time = seq(3, 23, 4), group = c("A", "B"))
+    cd$group <- factor(cd$group)
+    amp <- runif(n, 0, 1.5)
+    ph <- runif(n, 0, 24)
+    lev <- runif(n, 4, 10)
+    amp[on] <- 1.5
+    lev[on] <- 5
+    mu <- 2^(lev + amp * cos(2 * pi * outer(-ph, cd$time, "+") / 24))
+    mu[on, cd$group == "A"] <- 0.2
+    mu[61:70, cd$group == "A" & cd$time != 3] <- 0
+    y <- matrix(stats::rnbinom(length(mu), mu = mu, size = 10), n)
+    i <- 71:80
+    mu <- 2^(4 + cos(2 * pi * outer(-ph[i], cd$time, "+") / 24))
+    mu[, cd$group == "A"] <- rep(ifelse(cd$rep[cd$group == "A"] == 1, 2^7, 0), each = 10)
+    y[i, ] <- stats::rnbinom(length(mu), mu = mu, size = 10)
+    i <- 81:90
+    inB <- cd$group == "B"
+    y[i, ] <- 0
+    y[i, inB & cd$time < 12] <- stats::rnbinom(10 * sum(inB & cd$time < 12), mu = 2^7, size = 10)
+    y[i, which(!inB)[1]] <- 1
+    rownames(y) <- sprintf("f%04d", seq_len(n))
+    SummarizedExperiment::SummarizedExperiment(list(counts = y),
+        colData = S4Vectors::DataFrame(cd))
+}
+
+.silentFit <- function(se, ...) {
+    compareCurves(se, basis = timeBasis("fourier", K = 2, period = 24), ...)
+}
+
+test_that("a silent group gives gain by rule, and the other features are as without it (#173)", {
+    se <- .silentData()
+    for (m in c("test", "mash")) {
+        r <- .silentFit(se, method = m)
+        sg <- S4Vectors::metadata(r)$silentGroup
+        expect_true(sg$applied)
+        expect_identical(sg$cutoff, 1 / 32)
+        expect_identical(as.character(r$category[1:60]), rep("gain", 60))
+        expect_identical(r$silentGroup[1:60], rep("A", 60))
+        expect_true(all(is.na(r$silentGroup[-c(1:60, 81:90)])))
+        ## the deep trough has a ratio far above the cutoff and stays NA
+        cand <- sg$candidates
+        expect_true(all(sprintf("f%04d", 61:70) %in% cand$feature))
+        expect_true(all(cand$ratio[cand$feature %in% sprintf("f%04d", 61:70)] > 0.25))
+        expect_true(all(is.na(r$category[61:70])))
+        expect_identical(sort(cand$feature[cand$added]), sprintf("f%04d", c(1:60, 81:90)))
+        ## added, but without a curve in B either: no call
+        nc <- sprintf("f%04d", 81:90)
+        expect_true(all(cand$added[cand$feature %in% nc]))
+        expect_true(all(is.na(r[nc, "ampB"]) & is.na(r[nc, "category"])))
+        expect_identical(r[nc, "silentGroup"], rep("A", 10))
+        ## silent by the ratio, but higher in A: not added
+        hi <- cand$feature %in% sprintf("f%04d", 71:80)
+        expect_gt(sum(hi), 5)
+        expect_true(all(cand$ratio[hi] <= 1 / 32 & !cand$added[hi]))
+        ## the test of the level, computed here with edgeR alone
+        y <- SummarizedExperiment::assay(se)
+        kept <- !S4Vectors::metadata(r)$filtered & is.na(r$silentGroup)
+        rows <- kept | rownames(y) %in% cand$feature
+        d0 <- edgeR::normLibSizes(edgeR::DGEList(y[kept, ]))
+        w <- 2 * pi * se$time / 24
+        Xl <- cbind(1, se$group == "B", cos(w), cos(2 * w), sin(w), sin(2 * w))
+        lt <- edgeR::glmQLFTest(edgeR::glmQLFit(edgeR::DGEList(y[rows, ],
+            lib.size = d0$samples$lib.size,
+            norm.factors = d0$samples$norm.factors), Xl), coef = 2)$table
+        s <- cand$ratio <= 1 / 32
+        lt <- lt[cand$feature[s], ]
+        expect_identical(cand$added, s & cand$feature %in%
+            rownames(lt)[stats::p.adjust(lt$PValue, "BH") < 0.05 &
+                (lt$logFC > 0) == (cand$group[s] == "A")])
+        ## the log CPM of an added feature are of its reads as observed
+        expect_equal(
+            S4Vectors::metadata(r)$logNorm["f0001", ],
+            edgeR::cpm(edgeR::DGEList(y["f0001", , drop = FALSE],
+                lib.size = d0$samples$lib.size,
+                norm.factors = d0$samples$norm.factors), log = TRUE)[1, ]
+        )
+        ## the same features without the rule (an own filter): every
+        ## column and the fit of the other features identical
+        k <- !S4Vectors::metadata(r)$filtered & is.na(r$silentGroup)
+        expect_message(
+            r0 <- .silentFit(se, method = m, filter = k),
+            class = "jeraSilentGroup"
+        )
+        expect_false(S4Vectors::metadata(r0)$silentGroup$applied)
+        for (v in setdiff(names(r0), "silentGroup")) {
+            expect_identical(r[[v]][k], r0[[v]][k], info = v)
+        }
+        md <- S4Vectors::metadata(r)
+        md0 <- S4Vectors::metadata(r0)
+        expect_identical(md$coef[k, ], md0$coef[k, ])
+        expect_identical(md$vcov[k, , ], md0$vcov[k, , ])
+        expect_identical(md$pi0, md0$pi0)
+        expect_identical(md$prevalence, md0$prevalence)
+        expect_identical(md$outliers, md0$outliers)
+        expect_identical(md$bandSelect, md0$bandSelect)
+        expect_identical(md$mash$pi, md0$mash$pi)
+    }
+    ## the other direction of the contrast: loss, A still the silent group
+    r <- .silentFit(se, method = "test", contrast = c("B", "A"))
+    expect_identical(as.character(r$category[1:60]), rep("loss", 60))
+    expect_identical(r$silentGroup[1:60], rep("A", 60))
+    expect_true(all(is.na(r$ampB[1:60]) & !is.na(r$ampA[1:60])))
+    ## a time a hair below the period is the time of day 0
+    se$time <- se$time - 3
+    se$time[se$time == 0 & se$rep == 1] <- 24 - 1e-10
+    r <- .silentFit(se, method = "test")
+    expect_true(S4Vectors::metadata(r)$silentGroup$applied)
+    expect_identical(as.character(r$category[1:60]), rep("gain", 60))
+})
+
+test_that("the rule of a silent group is not applied where absence is not replicated (#173)", {
+    se <- .silentData(rep = 2)
+    expect_message(r <- .silentFit(se, method = "test"), class = "jeraSilentGroup")
+    sg <- S4Vectors::metadata(r)$silentGroup
+    expect_false(sg$applied)
+    expect_match(sg$why, "three samples")
+    ## the sparse group is named in the candidates all the same
+    i <- sg$candidates$feature %in% sprintf("f%04d", 1:60)
+    expect_gt(sum(i), 20)
+    expect_true(all(sg$candidates$group[i] == "A"))
+    expect_true(all(is.na(r$silentGroup)))
+    ## only a group without any read is a gain
+    a <- S4Vectors::metadata(r)$filtered[1:60]
+    expect_gt(sum(a), 30)
+    expect_true(all(is.na(r$category[1:60][a])))
+    se <- .silentData()
+    se$tree <- paste(se$group, se$rep)
+    expect_message(r <- .silentFit(se, method = "test", individual = "tree"),
+        class = "jeraSilentGroup")
+    expect_identical(S4Vectors::metadata(r)$silentGroup$why, "individuals")
+    expect_true(all(is.na(r$category[1:60])))
+})
+
+test_that(".qvalue reads features outside the family off its q-values", {
+    set.seed(3)
+    p <- c(runif(200)^2, 0.5, 1e-6, 0, 1)
+    fam <- c(rep(TRUE, 200), rep(FALSE, 4))
+    q <- .qvalue(p, fam)
+    q0 <- .qvalue(p[fam])
+    expect_identical(q[fam], as.vector(q0))
+    expect_identical(attr(q, "pi0"), attr(q0, "pi0"))
+    ## at the p-value of a member, its q-value
+    p2 <- c(p[fam], p[17])
+    expect_equal(.qvalue(p2, c(fam[1:200], FALSE))[201], q0[17])
+    expect_true(all(q[201:204] >= 0 & q[201:204] <= 1))
+    ## between members: pi0 m t / #{p <= t}, at t = p
+    q3 <- .qvalue(c(0.1, 0.5, 0.2), c(TRUE, TRUE, FALSE))
+    expect_equal(q3[3], 0.4 * attr(q3, "pi0"))
+    ## the q-value function at 1 is pi0
+    expect_equal(q[204], attr(q0, "pi0"))
+    expect_lte(q[203], q[202])
+})

@@ -9,6 +9,7 @@
         do.call(compareCurves, c(list(se), args, list(group = group))),
         ## the refits repeat the message about the number of splits
         jeraFewSplits = \(cnd) invokeRestart("muffleMessage"),
+        jeraSilentGroup = \(cnd) invokeRestart("muffleMessage"),
         warning = \(cnd) {
             w$messages <- c(w$messages, conditionMessage(cnd))
             invokeRestart("muffleWarning")
