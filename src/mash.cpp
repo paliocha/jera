@@ -82,13 +82,14 @@ static inline bool rowNaN(const double* x, int j, int J, int n) {
 // n uniform numbers in (0, 1) from a Mersenne Twister of its own
 // (std::mt19937_64, whose output the C++ standard fixes): the same
 // numbers for a seed on every platform, and R's random number stream is
-// not read or advanced. A missing, negative or infinite n or seed (one
-// above 2^53) is an error: its conversion to an integer is not defined.
+// not read or advanced. n and seed must be numbers from 0 to 2^53: the
+// conversion of a missing, negative or infinite number to an integer is
+// not defined, and above 2^53 not every integer is a number.
 // [[Rcpp::export(.unifStream)]]
 Rcpp::NumericVector unifStream(double n, double seed) {
     const double top = 9007199254740992.0;  // 2^53
     if (!(n >= 0 && n <= top) || !(seed >= 0 && seed <= top)) {
-        Rcpp::stop("'n' and 'seed' must be finite numbers that are not negative");
+        Rcpp::stop("'n' and 'seed' must be numbers from 0 to 2^53");
     }
     std::mt19937_64 gen((uint64_t) seed);
     Rcpp::NumericVector out((R_xlen_t) n);

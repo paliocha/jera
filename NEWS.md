@@ -10,11 +10,10 @@
   probabilities of two times of a feature are tied (a difference of one
   harmonic at two times half a period apart), the time that
   `metadata()$timeDiff` counts can be the other of the two. A missing value
-  in the input of the internal routines gives `NA` for that feature
-  where it used to give 0 (the posterior mean) or a local false sign
-  rate of 1, and is an error for the random number stream; this does
-  not reach `compareCurves()`, which passes no missing value to them
-  (#107).
+  in the input of the internal routines gives `NA` for that feature in
+  every case (a missing variance used to give a posterior mean of 0 and
+  a local false sign rate of 1), and is an error for the random number
+  stream; the results of `compareCurves()` are as before (#107).
 * An error or warning about the input that an internal function raises
   no longer names that function (`Error: colData column 'time' must be
   numeric without NAs` in place of `Error in .ccData(...)`); one raised

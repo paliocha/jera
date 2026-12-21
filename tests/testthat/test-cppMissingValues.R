@@ -24,11 +24,18 @@
     )
 }
 
-test_that(".unifStream(): a missing, negative or infinite n or seed is an error (#107)", {
-    msg <- "'n' and 'seed' must be finite numbers that are not negative"
+test_that(".unifStream(): an n or seed that is missing or not from 0 to 2^53 is an error (#107)", {
+    msg <- "'n' and 'seed' must be numbers from 0 to 2^53"
     expect_error(.unifStream(Inf, 1), msg, fixed = TRUE)
     expect_error(.unifStream(3, Inf), msg, fixed = TRUE)
+    expect_error(.unifStream(3, -Inf), msg, fixed = TRUE)
     expect_error(.unifStream(3, 2^60), msg, fixed = TRUE)
+    expect_error(.unifStream(2^60, 1), msg, fixed = TRUE)
+    ## the stream itself: in (0, 1), the same for a seed, another for another
+    u <- .unifStream(1000, 7)
+    expect_true(all(u > 0 & u < 1))
+    expect_identical(.unifStream(1000, 7), u)
+    expect_false(identical(.unifStream(1000, 8), u))
     expect_error(.unifStream(NA_real_, 1), msg, fixed = TRUE)
     expect_error(.unifStream(3, NA_real_), msg, fixed = TRUE)
     expect_error(.unifStream(-1, 1), msg, fixed = TRUE)
@@ -198,8 +205,7 @@ test_that(".mixLfsr() agrees with R's pnorm() for one coordinate and one compone
     far <- .mixLfsr(matrix(0), array(1, c(1, 1, 1)), array(1, c(1, 1, 1)),
         matrix(1), matrix(1), delta = 9 / sqrt(2)
     )$exceed
-    expect_equal(drop(far), 2 * stats::pnorm(-9), tolerance = 1e-12)
-    expect_lt(drop(far), 1e-18)
+    expect_equal(drop(far) / (2 * stats::pnorm(-9)), 1, tolerance = 1e-10)
 })
 
 test_that("the saddlepoint of .equivP() agrees with one written with R's pnorm() and dnorm() (#107)", {
