@@ -165,7 +165,8 @@ trough with expression at some time of day) or the level test does
 not hold, and every such feature where the rule does not apply
 (fewer than three samples of a group at a time of day,
 \code{engine = "DESeq2"}, repeated individuals, more than two groups, a
-filter of the caller's); there one message gives their number and the reason.
+filter of the caller's); there one message gives their number and
+the reason.
 \code{metadata()$silentGroup} holds the rule (\code{cutoff}, \code{minSamples},
 \code{applied}, \code{why} not) and the \code{candidates} (\code{feature}, the sparse
 \code{group}, its \code{ratio}, whether it was \code{added}), so that the ratio
@@ -283,8 +284,8 @@ p-values (\code{pRhythm}, \code{pA}, \code{pB}, \code{pDiff}, \code{pLevel}; Sto
 \code{qRhythm}, \code{qDiff}, \code{qLevel}), the difference in mean level
 \code{levelDiff}, the curve summaries and \code{silentGroup} (the group that
 is silent in a feature added by the rule of \code{filter}, \code{NA}
-otherwise). \code{metadata()} holds the fit, including the per-feature covariance
-of the log2 coefficients (\code{vcov}, features x p x p), used by
+otherwise). \code{metadata()} holds the fit, including the per-feature
+covariance of the log2 coefficients (\code{vcov}, features x p x p), used by
 \code{\link[=plotCurves]{plotCurves()}}, \code{\link[=curveUncertainty]{curveUncertainty()}} and \code{\link[=functionalPCA]{functionalPCA()}}, the
 degrees of freedom per feature (\code{df}, where the engine has them),
 and the design matrix (\code{design}), with the batch columns that

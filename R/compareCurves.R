@@ -622,7 +622,8 @@
 #'     not hold, and every such feature where the rule does not apply
 #'     (fewer than three samples of a group at a time of day,
 #'     `engine = "DESeq2"`, repeated individuals, more than two groups, a
-#'     filter of the caller's); there one message gives their number and the reason.
+#'     filter of the caller's); there one message gives their number and
+#'     the reason.
 #'     `metadata()$silentGroup` holds the rule (`cutoff`, `minSamples`,
 #'     `applied`, `why` not) and the `candidates` (`feature`, the sparse
 #'     `group`, its `ratio`, whether it was `added`), so that the ratio
@@ -644,8 +645,8 @@
 #'     `qRhythm`, `qDiff`, `qLevel`), the difference in mean level
 #'     `levelDiff`, the curve summaries and `silentGroup` (the group that
 #'     is silent in a feature added by the rule of `filter`, `NA`
-#'     otherwise). `metadata()` holds the fit, including the per-feature covariance
-#'     of the log2 coefficients (`vcov`, features x p x p), used by
+#'     otherwise). `metadata()` holds the fit, including the per-feature
+#'     covariance of the log2 coefficients (`vcov`, features x p x p), used by
 #'     [plotCurves()], [curveUncertainty()] and [functionalPCA()], the
 #'     degrees of freedom per feature (`df`, where the engine has them),
 #'     and the design matrix (`design`), with the batch columns that
@@ -1400,8 +1401,9 @@ compareCurves <- function(
     nz <- matrix(vapply(levels(g), \(l) {
         rowMeans(y[, g == l, drop = FALSE] > 0)
     }, numeric(nrow(y))), nrow(y))
+    X0 <- X[, seq_len(ncol(X) - nW), drop = FALSE]
     i <- which(!keep & rowSums(nz > 0 & nz < 0.5) > 0 & rowSums(nz >= 0.5) > 0 &
-        edgeR::filterByExpr(y, design = X[, seq_len(ncol(X) - nW), drop = FALSE]))
+        edgeR::filterByExpr(y, design = X0))
     tod <- if (.periodic(basis)) {
         round(tt %% basis$period, 6) %% basis$period
     } else {
@@ -1436,10 +1438,11 @@ compareCurves <- function(
             ),
             length(i), why
         )
-        message(structure(
+        cnd <- structure(
             class = c("jeraSilentGroup", "message", "condition"),
             list(message = txt, call = NULL)
-        ))
+        )
+        message(cnd)
     }
     if (!is.null(why) || !length(i)) {
         return(out)
@@ -1464,7 +1467,8 @@ compareCurves <- function(
         ## the level: one common curve and the group, on the real counts
         rows <- keep | seq_along(keep) %in% i
         dl <- edgeR::DGEList(y[rows, , drop = FALSE],
-            lib.size = d0$samples$lib.size, norm.factors = d0$samples$norm.factors
+            lib.size = d0$samples$lib.size,
+            norm.factors = d0$samples$norm.factors
         )
         Xl <- cbind(X[, 1:2], B, X[, -seq_len(2L + 2L * ncol(B)), drop = FALSE])
         lt <- edgeR::glmQLFTest(edgeR::glmQLFit(dl, Xl), coef = 2)$table
@@ -1484,7 +1488,8 @@ compareCurves <- function(
     out$column[a] <- levels(g)[sp[added]]
     ## the observed reads, for the points of plots and the set tests
     out$logNorm <- edgeR::cpm(edgeR::DGEList(y[a, , drop = FALSE],
-        lib.size = d0$samples$lib.size, norm.factors = d0$samples$norm.factors
+        lib.size = d0$samples$lib.size,
+        norm.factors = d0$samples$norm.factors
     ), log = TRUE)
     out$keep[a] <- TRUE
     out$family <- keep[out$keep]
@@ -1703,7 +1708,9 @@ compareCurves <- function(
     compareFDR, ampCutoff, nthreads) {
     G <- nlevels(g)
     ## the prior from the family only: passengers (#173) get the rows NA
-    ms <- .mashJoint(.familyRows(fit), basis, gcols$basis, ngrid, nthreads, levels(g), ampCutoff)
+    ms <- .mashJoint(.familyRows(fit), basis, gcols$basis, ngrid, nthreads,
+        levels(g), ampCutoff
+    )
     if (!is.null(fit$family)) ms <- .padMash(ms, fit$family, rownames(fit$coef))
     ## no posterior statement where the curve of a group is not estimable
     ## (no counts): the mash input of that group has a huge variance, so
@@ -1806,7 +1813,9 @@ compareCurves <- function(
             res[[paste0("pA", s)]] <- fit$test(I[, jA, drop = FALSE])
             res[[paste0("pB", s)]] <- fit$test(I[, jB, drop = FALSE])
             res[[paste0("pDiff", s)]] <- fit$test(I[, jB, drop = FALSE] - I[, jA, drop = FALSE])
-            res[[paste0("qDiff", s)]] <- as.vector(.qvalue(res[[paste0("pDiff", s)]], fit$family))
+            res[[paste0("qDiff", s)]] <- res[[paste0("pDiff", s)]] |>
+                .qvalue(fit$family) |>
+                as.vector()
         }
     }
     res
@@ -2281,8 +2290,8 @@ compareCurves <- function(
     xor(none(g == levels(g)[1]), none(X[, 2] == 1))
 }
 
-.engine <- function(engine, y, X, nthreads = 1L, g = NULL, groupVariance = FALSE,
-    family = NULL) {
+.engine <- function(engine, y, X, nthreads = 1L, g = NULL,
+    groupVariance = FALSE, family = NULL) {
     if (engine == "limma") {
         return(.limmaEngine(y, X, nthreads, g, groupVariance))
     }
@@ -2416,7 +2425,9 @@ compareCurves <- function(
     if (length(dp) > 1L) dp <- dp[a]
     df <- pmin(dp + qu$df.residual.adj[a], sum(qu$df.residual))
     qa <- qu
-    for (v in c("coefficients", "fitted.values")) qa[[v]] <- qu[[v]][a, , drop = FALSE]
+    for (v in c("coefficients", "fitted.values")) {
+        qa[[v]] <- qu[[v]][a, , drop = FALSE]
+    }
     qa$s2.post <- qu$s2.post[a]
     if (is.matrix(disp)) qa$dispersion <- disp[a, , drop = FALSE]
     .edgeRParts(qa, du[a, ], add, X, nthreads, df)
@@ -2487,7 +2498,9 @@ compareCurves <- function(
         z
     }
     for (v in c("prob", "l2Shrunk", "lfsr", "dGrid")) ms[[v]] <- pad(ms[[v]])
-    for (v in c("lfsr", "exceed", "posteriorDiff")) ms$mash[[v]] <- pad(ms$mash[[v]])
+    for (v in c("lfsr", "exceed", "posteriorDiff")) {
+        ms$mash[[v]] <- pad(ms$mash[[v]])
+    }
     ms
 }
 
