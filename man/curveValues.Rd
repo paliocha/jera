@@ -36,9 +36,13 @@ where there are none), as the bands of \code{\link[=plotCurves]{plotCurves()}}. 
 group's curve is not estimable (a group without reads, or with
 too few for a curve: \code{NA} in the table, as \code{ampA}), for that
 group's curve and the differences with it, and without \code{ref} then
-for every difference of the feature. A selection without features gives
-the
-table without rows.
+for every difference of the feature. With a factor batch variable,
+the curves are at its reference (first) level: for a feature
+without data there (\code{metadata(res)$batchReference} is \code{FALSE}) that
+level is not identified, and \code{curve} and \code{curveSE} are \code{NA} for
+every group, while the differences, and with \code{deriv} of 1 or more
+the derivatives of the curves, do not depend on it and are given.
+A selection without features gives the table without rows.
 }
 \description{
 The fitted curve of every group at the times asked for, with pointwise
