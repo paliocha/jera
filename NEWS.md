@@ -2,6 +2,13 @@
 
 * Initial Bioconductor submission.
 
+* An error or warning about the input that an internal function raises
+  no longer names that function (`Error: colData column 'time' must be
+  numeric without NAs` in place of `Error in .ccData(...)`); one raised
+  by the exported function itself keeps its call. The messages are as
+  before. `permuteIndividuals()` and `leaveOneOut()` catch the error of
+  a refit only: it is reported with the refits left out, as before, and
+  an error of another step is no longer taken for a failed refit (#102).
 * `curveValues()` and `plotCurves()`: a feature without data in the
   reference (first) level of a factor batch variable has no curve at that
   level. Its batch coefficient is not identified: with `engine = "limma"`

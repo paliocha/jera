@@ -290,6 +290,9 @@ comparePeriods <- function(
         D <- drop((sin(th) * th) %*% a - (cos(th) * th) %*% bs) / P[j]
         J <- cbind(X, D)
         p <- ncol(J)
+        ## solve() stops on a singular J'J (the derivative in the period
+        ## lies in the span of the harmonics at the sampled times): no
+        ## standard error of the period
         V <- tryCatch(solve(crossprod(J)), error = \(e) matrix(NA, p, p)) *
             sum(r^2) / (n - p)
         amp <- if (K == 1L) sqrt(a^2 + bs^2) else diff(range(Hg %*% c(a, bs))) / 2

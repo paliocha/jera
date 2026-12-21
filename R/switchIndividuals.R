@@ -129,8 +129,7 @@ switchIndividuals <- function(res, B = 20L, minIndividuals = 8L,
     if (minIndividuals < 8L) {
         warning(
             "'minIndividuals' is below the default of 8: with so few ",
-            "individuals the bootstrap calibration of the test is uncertain",
-            call. = FALSE
+            "individuals the bootstrap calibration of the test is uncertain"
         )
     }
     J <- dim(rd$coef)[1]

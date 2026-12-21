@@ -213,6 +213,8 @@ clusterCurves <- function(
     out$pMisfit <- stats::pchisq(out$misfit, R, lower.tail = FALSE)
 
     z <- stats::qnorm((1 + level) / 2)
+    ## solve() stops on a singular information matrix (a cluster that the
+    ## features do not determine): no standard error for that cluster
     Finv <- lapply(o, \(i) tryCatch(solve(fit$Fc[, , i]), error = \(e) NULL))
     se <- vapply(seq_len(k), \(i) {
         if (is.null(Finv[[i]])) {
