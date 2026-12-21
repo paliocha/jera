@@ -88,9 +88,12 @@
 #' these summaries `NA`; `gain` and `loss` become `change` where `qDiff`
 #' is below `compareFDR` (with the minimum amplitude) and `NA` otherwise;
 #' `unchanged` and `arrhythmic` become `NA` ("no claim", not "no
-#' difference"). The p-values and q-values are reported as for any other
-#' feature. `method = "mash"` needs the curve estimates and so calls none
-#' of these features (`category` `NA`); use `"test"` for them.
+#' difference"). Their tests are as they were: the p-values and q-values
+#' are reported, and those that need the curve stay `NA` (`qFlatA` or
+#' `qFlatB` of the group, `pEquiv`, `qSame`). `method = "mash"` needs the
+#' curve estimates and so calls none of these features (`category` `NA`;
+#' `qDiff` is `NA` as well); use `"test"` for them. A feature with a group
+#' of the pair without any read is called as before.
 #' `unchanged` (the `same` of Pelikan et al. and of compareRhythms) means
 #' that no change was detected, and `arrhythmic` that no variation over
 #' time was detected; the evidence that a curve is flat is in `qFlatA`
@@ -958,9 +961,14 @@ compareCurves <- function(
     ## a group with reads but without an estimable curve: only a tested
     ## difference keeps its category (#157). After the calls, so that the
     ## bands and hoursDiff of the other features are as they were
+    none <- \(l) rowSums(if (engine == "limma") {
+        !is.na(y[, g == l, drop = FALSE])
+    } else {
+        y[, g == l, drop = FALSE] > 0
+    }) == 0
     res$category <- .noCurve(
         res$category, is.na(eff$ampA) | is.na(eff$ampB),
-        fit$absent %||% .absentGroup(y, X, g),
+        none(levels(g)[1]) | none(levels(g)[2]),
         res$qDiff < compareFDR &
             pmax(eff$ampA, eff$ampB, na.rm = TRUE) >= ampCutoff
     )
@@ -1927,15 +1935,16 @@ compareCurves <- function(
 
 ## A group with reads (or observations) whose curve is not estimable, as
 ## with no counts over part of the cycle (a log-scale curve without a
-## finite trough; ne: either group of the pair, absent: a group of the
-## pair without any read): its rhythm cannot be assessed, so only a tested
-## difference is a claim (#157). change stays (its summaries are NA);
-## gain and loss, which say "no rhythm" in one group, become change where
-## the difference holds (diff) and NA otherwise; unchanged and arrhythmic
-## become NA. The tests and q-values are kept.
-.noCurve <- function(category, ne, absent, diff) {
+## finite trough; ne: either group of the pair; none: either group of the
+## pair without any read or observation, a feature that keeps its call):
+## its rhythm cannot be assessed, so only a tested difference is a claim
+## (#157). change stays (its summaries are NA); gain and loss, which say
+## "no rhythm" in one group, become change where the difference holds
+## (diff) and NA otherwise; unchanged and arrhythmic become NA. The tests
+## and q-values are kept.
+.noCurve <- function(category, ne, none, diff) {
     call <- as.character(category)
-    held <- ne & !(absent %in% TRUE)
+    held <- ne & !none
     call[held & call %in% c("unchanged", "arrhythmic")] <- NA
     gl <- held & call %in% c("gain", "loss")
     call[gl] <- ifelse(diff[gl] %in% TRUE, "change", NA)
