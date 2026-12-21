@@ -2,6 +2,18 @@
 
 * Initial Bioconductor submission.
 
+* `src/mash.cpp`: the routines that run in threads no longer call R's
+  normal distribution function and density there (`std::erfc()` and
+  `std::exp()` take their place in the saddlepoint of the equivalence
+  test and in the local false sign rates): p-values and local false sign
+  rates can move in their last digits, no call changes. Where the
+  probabilities of two times of a feature are tied (a difference of one
+  harmonic at two times half a period apart), the time that
+  `metadata()$timeDiff` counts can be the other of the two. A missing value
+  in the input of the internal routines gives `NA` for that feature in
+  every case (a missing variance used to give a posterior mean of 0 and
+  a local false sign rate of 1), and is an error for the random number
+  stream; the results of `compareCurves()` are as before (#107).
 * An error or warning about the input that an internal function raises
   no longer names that function (`Error: colData column 'time' must be
   numeric without NAs` in place of `Error in .ccData(...)`); one raised

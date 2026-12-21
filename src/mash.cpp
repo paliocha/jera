@@ -55,12 +55,42 @@ static void cholSolve(const double* l, double* b, int R, bool full) {
     }
 }
 
+// The standard normal distribution function and density from the C++
+// library: R's pnorm() and dnorm() are part of R's API, which is not
+// called in a thread (#107). pnormStd(-x) is the upper tail.
+static inline double pnormStd(double x) {
+    return 0.5 * std::erfc(-x * M_SQRT1_2);
+}
+static inline double dnormStd(double x) {
+    return M_1_SQRT_2PI * std::exp(-0.5 * x * x);
+}
+
+// Whether any of the n values is NaN (R's NA is one).
+static inline bool anyNaN(const double* x, int n) {
+    for (int k = 0; k < n; ++k)
+        if (std::isnan(x[k])) return true;
+    return false;
+}
+
+// the same for row j of a J x n matrix
+static inline bool rowNaN(const double* x, int j, int J, int n) {
+    for (int k = 0; k < n; ++k)
+        if (std::isnan(x[j + (size_t) k * J])) return true;
+    return false;
+}
+
 // n uniform numbers in (0, 1) from a Mersenne Twister of its own
 // (std::mt19937_64, whose output the C++ standard fixes): the same
 // numbers for a seed on every platform, and R's random number stream is
-// not read or advanced.
+// not read or advanced. n and seed must be numbers from 0 to 2^53: the
+// conversion of a missing, negative or infinite number to an integer is
+// not defined, and above 2^53 not every integer is a number.
 // [[Rcpp::export(.unifStream)]]
 Rcpp::NumericVector unifStream(double n, double seed) {
+    const double top = 9007199254740992.0;  // 2^53
+    if (!(n >= 0 && n <= top) || !(seed >= 0 && seed <= top)) {
+        Rcpp::stop("'n' and 'seed' must be numbers from 0 to 2^53");
+    }
     std::mt19937_64 gen((uint64_t) seed);
     Rcpp::NumericVector out((R_xlen_t) n);
     for (double& x : out) x = ((gen() >> 11) + 0.5) / 9007199254740992.0;  // 2^53
@@ -106,7 +136,8 @@ Rcpp::NumericMatrix mixLoglik(const Rcpp::NumericMatrix& Z,
 }
 
 // Posterior mean sum_p W_jp U_p (U_p + V_j)^-1 z_j, skipping components
-// with negligible posterior weight W_jp.
+// with negligible posterior weight W_jp. NA for a feature with a missing
+// value in z_j, V_j or its weights.
 // [[Rcpp::export(.mixPosteriorMean)]]
 Rcpp::NumericMatrix mixPosteriorMean(const Rcpp::NumericMatrix& Z,
                                      const Rcpp::NumericVector& V,
@@ -118,12 +149,19 @@ Rcpp::NumericMatrix mixPosteriorMean(const Rcpp::NumericMatrix& Z,
                  *wp = W.begin();
     Rcpp::NumericMatrix out(J, R);
     double* op = out.begin();
+    const double na = NA_REAL;
 #pragma omp parallel num_threads(nthreads)
     {
         std::vector<double> a(RR), x(R);
 #pragma omp for schedule(static)
         for (int j = 0; j < J; ++j) {
             const double* vj = vp + (size_t) j * RR;
+            // a missing value: NA, and not what the components that are
+            // skipped or have no variance would leave
+            if (anyNaN(vj, RR) || rowNaN(zp, j, J, R) || rowNaN(wp, j, J, P)) {
+                for (int r = 0; r < R; ++r) op[j + (size_t) r * J] = na;
+                continue;
+            }
             for (int p = 0; p < P; ++p) {
                 const double w = wp[j + (size_t) p * J];
                 if (w < 1e-10) continue;
@@ -240,7 +278,8 @@ static double imhofUpper(const double* lam, const double* b2, int n, double x) {
 }
 
 // Saddlepoint (Lugannani-Rice; Kuonen 1999) CDF of sum lam_i (x_i + b_i)^2,
-// x_i iid N(0, 1), b2 = b^2: fast, absolute error up to ~0.02.
+// x_i iid N(0, 1), b2 = b^2: fast, absolute error up to ~0.02. Calls
+// nothing of R's API, so it may run in a thread.
 static double spaCdf(const double* lam, const double* b2, int n, double x) {
     if (x <= 0) return 0;
     double lmax = 0, mean = 0;
@@ -280,7 +319,7 @@ static double spaCdf(const double* lam, const double* b2, int n, double x) {
         return 0.5 + k3 / (6 * std::sqrt(2 * M_PI) * std::pow(k2, 1.5));
     }
     const double w = (s > 0 ? 1 : -1) * std::sqrt(2 * (s * x - k)), u = s * std::sqrt(k2);
-    const double p = R::pnorm(w, 0, 1, 1, 0) + R::dnorm(w, 0, 1, 0) * (1 / w - 1 / u);
+    const double p = pnormStd(w) + dnormStd(w) * (1 / w - 1 / u);
     return p < 0 ? 0 : (p > 1 ? 1 : p);
 }
 
@@ -374,7 +413,7 @@ Rcpp::NumericVector equivP(const Rcpp::NumericMatrix& Z,
 #pragma omp for schedule(static)
         for (int j = 0; j < J; ++j) {
             double o = 0;
-            bool ok = true;
+            bool ok = !std::isnan(delta2);  // a missing bound: NA
             for (int r = 0; r < R; ++r) {
                 const double z = zp[j + (size_t) r * J];
                 o += z * z;
@@ -425,7 +464,14 @@ Rcpp::NumericVector equivP(const Rcpp::NumericMatrix& Z,
     // Serially, because both call R's API: the noncentral chi-square of a
     // feature with one eigenvalue (pnchisq checks for interrupts and may
     // warn), and Imhof's integral (R's QUADPACK) for the few features on
-    // which the series gave up
+    // which the series gave up. pnchisq stays (#107): with one degree of
+    // freedom it is Phi(a - b) - Phi(-a - b), a^2 the statistic and b^2
+    // the noncentrality, which agrees with it to a relative 2e-11 for
+    // statistics from 1e-8 to 1e4 (on a grid of noncentralities up to
+    // 1e4, probabilities near the smallest number apart: 0.4% at
+    // 5e-308), but the difference cancels in the lower tail of smaller
+    // statistics (a relative 1e-9 at 1e-11 and 4e-5 at 1e-20), where
+    // pnchisq keeps its relative accuracy
     std::vector<double> b2(R);
     for (int j = 0; j < J; ++j) {
         const int n = neig[j];
@@ -450,7 +496,9 @@ Rcpp::NumericVector equivP(const Rcpp::NumericMatrix& Z,
 // m = U_p (U_p + V_j)^-1 z_j, S = U_p - U_p (U_p + V_j)^-1 U_p:
 // lfsr_jt = min(P(a_t' theta <= 0), P(a_t' theta >= 0)), with a point mass
 // at 0 counted on both sides, and exceed_jt = P(|a_t' theta| > delta), the
-// point mass counted as 0. Returns both, J x T.
+// point mass counted as 0. Returns both, J x T. NA for a feature with a
+// missing value in z_j, V_j or its weights, and for exceed with a missing
+// delta.
 // [[Rcpp::export(.mixLfsr)]]
 Rcpp::List mixLfsr(const Rcpp::NumericMatrix& Z,
                    const Rcpp::NumericVector& V,
@@ -464,12 +512,21 @@ Rcpp::List mixLfsr(const Rcpp::NumericMatrix& Z,
                  *wp = W.begin(), *ap = A.begin();
     Rcpp::NumericMatrix out(J, T), exc(J, T);
     double *op = out.begin(), *xp = exc.begin();
+    const double na = NA_REAL;
 #pragma omp parallel num_threads(nthreads)
     {
         std::vector<double> a(RR), x(R), m(R), e(R), sp(RR), pos(T), neg(T), big(T);
 #pragma omp for schedule(static)
         for (int j = 0; j < J; ++j) {
             const double* vj = vp + (size_t) j * RR;
+            // a missing value: NA, and not what the components that are
+            // skipped or have no variance would leave
+            if (anyNaN(vj, RR) || rowNaN(zp, j, J, R) || rowNaN(wp, j, J, P)) {
+                for (int t = 0; t < T; ++t) {
+                    op[j + (size_t) t * J] = xp[j + (size_t) t * J] = na;
+                }
+                continue;
+            }
             std::fill(pos.begin(), pos.end(), 0.0);
             std::fill(neg.begin(), neg.end(), 0.0);
             std::fill(big.begin(), big.end(), 0.0);
@@ -515,11 +572,11 @@ Rcpp::List mixLfsr(const Rcpp::NumericMatrix& Z,
                     if (std::fabs(mu) <= 1e-8 * std::sqrt(vref)) mu = 0;
                     if (v > 1e-12 * vref) {
                         const double sd = std::sqrt(v);
-                        const double pp = R::pnorm(mu / sd, 0, 1, 1, 0);
+                        const double pp = pnormStd(mu / sd);
                         pos[t] += w * pp;
                         neg[t] += w * (1 - pp);
-                        big[t] += w * (R::pnorm((-delta - mu) / sd, 0, 1, 1, 0) +
-                                       R::pnorm((delta - mu) / sd, 0, 1, 0, 0));
+                        big[t] += w * (pnormStd((-delta - mu) / sd) +
+                                       pnormStd((mu - delta) / sd));
                     } else {
                         if (mu > 0) {
                             pos[t] += w;
@@ -533,7 +590,7 @@ Rcpp::List mixLfsr(const Rcpp::NumericMatrix& Z,
             // P(<= 0) = wsum - pos, P(>= 0) = wsum - neg
             for (int t = 0; t < T; ++t) {
                 op[j + (size_t) t * J] = std::min(wsum - pos[t], wsum - neg[t]) / wsum;
-                xp[j + (size_t) t * J] = big[t] / wsum;
+                xp[j + (size_t) t * J] = std::isnan(delta) ? na : big[t] / wsum;
             }
         }
     }
