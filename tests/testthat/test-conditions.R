@@ -241,7 +241,7 @@ test_that("the error of a failed refit reaches the user, with each engine (#102)
             }
         )
         ## the warning names the refits and gives the error of the refit
-        w <- grepv("refits failed", w)
+        w <- grepv("refits failed", w, fixed = TRUE)
         expect_length(w, 1L)
         expect_match(w,
             "2 of 6 refits failed and are left out (A2, A3): ",
