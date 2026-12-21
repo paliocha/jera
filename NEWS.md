@@ -2,6 +2,20 @@
 
 * Initial Bioconductor submission.
 
+* `curveValues()` and `plotCurves()`: a feature without data in the
+  reference (first) level of a factor batch variable has no curve at that
+  level. Its batch coefficient is not identified: with `engine = "limma"`
+  (no value there) the curve sat at the level of another batch, with
+  edgeR and DESeq2 (no read there) at the floor of zero reads, with a
+  standard error in the thousands (edgeR) or a small one (DESeq2).
+  `curveValues()` now gives `NA` for `curve` and `curveSE` of every group
+  and keeps the differences between the groups and the derivatives, which
+  do not depend on that level where another batch holds data of every
+  group; `plotCurves()` draws the points without
+  curves, with "(no curve)" in the legend. `compareCurves()` records the
+  features in the new `metadata()$batchReference`. The table of
+  `compareCurves()` is as before; a numeric batch column is centred and
+  not concerned (#186).
 * `compareCurves()`: a feature that one group does not express is called
   where that absence is replicated, although a few of its samples have
   reads (the filter used to set it aside, all results `NA`). With

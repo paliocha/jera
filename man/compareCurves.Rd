@@ -295,7 +295,15 @@ none), the factor by which the batch term multiplies the variance
 of the difference between the groups in \code{level} and in the \code{curve}
 (\code{batchInflation}: a generalised variance inflation factor of the
 design after Fox and Monette 1992, 1 for a batch that is balanced
-over groups and times; \code{NULL} without batch columns), and the
+over groups and times; \code{NULL} without batch columns), whether
+the reference (first) level of every factor batch variable of the
+model has data for the feature (\code{batchReference}, a logical value
+per feature: a value that is not \code{NA} with \code{engine = "limma"}, at
+least one read with the count engines; \code{NA} for a feature set
+aside by the filter and \code{NULL} without a factor batch variable;
+where it is \code{FALSE} the level of the curves is not identified for
+the reference batch, and \code{\link[=curveValues]{curveValues()}} and \code{\link[=plotCurves]{plotCurves()}} give
+no curve), and the
 residual degrees of freedom of the design (\code{dfResidual}: \code{model},
 the samples minus the coefficients, and per group those from
 replicates alone, the samples minus their distinct times (with

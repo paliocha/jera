@@ -38,7 +38,12 @@
 #'     (no reads, or too few for a curve: `NA` in the table, as `ampA`)
 #'     has its points (unless its own drift is not estimable) but
 #'     no line and no band, and "(no curve)" in the
-#'     legend; the axis is taken from what is drawn.
+#'     legend; the axis is taken from what is drawn. The same holds for
+#'     both groups of a feature without data in the reference level of a
+#'     factor batch variable (`metadata(res)$batchReference` is `FALSE`):
+#'     the level of its curves is not identified there, so the points are
+#'     drawn without curves; their derivatives (`deriv` of 1 or more) are
+#'     drawn.
 #'
 #' @examples
 #' set.seed(1)
@@ -96,7 +101,10 @@ plotCurves <- function(
         !is.na(.estimable(md$coef[i, , drop = FALSE],
             md$vcov[i, , , drop = FALSE], 2L + (k - 1L) * K + seq_len(K)
         )[1L, 1L])
-    }, NA) & c(!anyNA(fA[, 1]), !anyNA(fB[, 1]))
+    }, NA) & c(!anyNA(fA[, 1]), !anyNA(fB[, 1])) &
+        ## nor a curve whose level is not identified: no data in the
+        ## reference level of a batch (#186); its derivatives are drawn
+        !(deriv == 0 && isFALSE(md$batchReference[i]))
     y <- md$logNorm[i, ]
     ## compareCurves(trend = TRUE): the data without the fitted drift of
     ## each sample's own group; another group's drift (NA, aliased) is not
