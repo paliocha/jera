@@ -17,7 +17,7 @@
   standard error in the thousands (edgeR) or a small one (DESeq2).
   `curveValues()` now gives `NA` for `curve` and `curveSE` of every group
   and keeps the differences between the groups and the derivatives, which
-  do not depend on that level where every batch holds samples of every
+  do not depend on that level where another batch holds data of every
   group; `plotCurves()` draws the points without
   curves, with "(no curve)" in the legend. `compareCurves()` records the
   features in the new `metadata()$batchReference`. The table of
