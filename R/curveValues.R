@@ -38,7 +38,11 @@
 #'     without data there (`metadata(res)$batchReference` is `FALSE`) that
 #'     level is not identified, and `curve` and `curveSE` are `NA` for
 #'     every group, while the differences, and with `deriv` of 1 or more
-#'     the derivatives of the curves, do not depend on it and are given.
+#'     the derivatives of the curves, are given: they do not depend on
+#'     that level where every batch holds samples of every group (with a
+#'     batch nested in the groups, the difference in level between two
+#'     groups is one between their reference batches, and is given as
+#'     fitted).
 #'     A selection without features gives the table without rows.
 #'
 #' @examples
