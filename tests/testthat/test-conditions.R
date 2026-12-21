@@ -1,0 +1,299 @@
+## Conditions (#102). An error or warning about the user's input has no
+## call when an internal helper raises it, so that the message does not
+## name a function the user never called, and keeps the call of the
+## exported function when that function raises it. The messages keep
+## their words.
+
+## the error or warning that an expression raises
+.cnd <- function(expr) tryCatch(expr, error = identity, warning = identity)
+
+## the message of a condition raised by a helper: it has no call
+.helperMessage <- function(expr) {
+    cnd <- .cnd(expr)
+    expect_s3_class(cnd, "condition")
+    expect_null(conditionCall(cnd))
+    conditionMessage(cnd)
+}
+
+test_that("every stop() and warning(): call. = FALSE in an internal helper, the call kept in an exported function (#102)", {
+    ns <- asNamespace("jera")
+    exported <- getNamespaceExports(ns)
+    ## for each stop() or warning() in an expression, whether it has
+    ## call. = FALSE
+    noCall <- function(x) {
+        if (!is.call(x)) {
+            return(logical(0))
+        }
+        own <- if (is.name(x[[1L]]) &&
+            as.character(x[[1L]]) %in% c("stop", "warning")) {
+            isFALSE(x[["call."]])
+        }
+        for (el in as.list(x)) if (!missing(el)) own <- c(own, noCall(el))
+        own
+    }
+    fns <- Filter(is.function, mget(ls(ns, all.names = TRUE), envir = ns))
+    nc <- lapply(fns, \(f) noCall(body(f)))
+    ## the walk finds them: 61 stop() and 17 warning() when this was written
+    expect_gte(sum(lengths(nc)), 70L)
+    isExported <- names(nc) %in% exported
+    expect_gte(sum(lengths(nc[isExported])), 25L)
+    expect_identical(
+        names(nc)[!isExported & !vapply(nc, all, NA)], character(0)
+    )
+    expect_identical(
+        names(nc)[isExported & vapply(nc, any, NA)], character(0)
+    )
+})
+
+test_that("the input checks of compareCurves() have no call and keep their words, with each engine (#102)", {
+    set.seed(102)
+    se <- simulateCurves(30, nRep = 3, individualSD = 0.1)
+    lg <- se
+    SummarizedExperiment::assay(lg) <- log2(SummarizedExperiment::assay(lg) + 1)
+    for (e in c("limma", "edgeR", "DESeq2")) {
+        if (e == "DESeq2") skip_if_not_installed("DESeq2")
+        s <- if (e == "limma") lg else se
+        cc <- \(se, ...) compareCurves(se, engine = e, method = "test", ...)
+        msg <- \(expr) .helperMessage(expr)
+        expect_identical(msg(cc(1)), "'se' must be a SummarizedExperiment")
+        expect_identical(
+            msg(cc(s, contrast = c("A", "A"))),
+            "'contrast' must name two different levels of 'group'"
+        )
+        chr <- s
+        chr$time <- as.character(chr$time)
+        expect_identical(
+            msg(cc(chr)), "colData column 'time' must be numeric without NAs"
+        )
+        one <- s
+        one$group <- "A"
+        expect_identical(
+            msg(cc(one)), "colData column 'group' must have two or more levels"
+        )
+        expect_identical(
+            msg(cc(s, batch = "nope")),
+            "colData column 'nope' must exist without NAs"
+        )
+        bad <- s
+        SummarizedExperiment::assay(bad)[1, 1] <- if (e == "limma") Inf else -1L
+        expect_identical(msg(cc(bad)), if (e == "limma") {
+            "the assay must contain finite log-scale values or NA"
+        } else {
+            "the assay must contain non-negative integer counts"
+        })
+        expect_identical(
+            msg(cc(s, individual = "nope")),
+            "colData column 'nope' must exist without NAs"
+        )
+        s$both <- rep_len(c("i1", "i2", "i3"), ncol(s))
+        expect_identical(
+            msg(cc(s, individual = "both")),
+            "individuals must be nested in the groups"
+        )
+        expect_identical(
+            msg(cc(s, individual = "individual", batch = "individual")),
+            "'batch' must not be the same factor as 'individual'"
+        )
+        s$two <- ifelse(s$group == "A", "A1", "B1")
+        expect_identical(
+            msg(cc(s, individual = "two")),
+            "random individual curves need at least three individuals"
+        )
+        ## one individual with its own curve in each group
+        half <- s[, !(s$individual %in% c("A1", "A2", "B1", "B2") &
+            s$time %% 24 >= 12)]
+        expect_match(
+            msg(suppressWarnings(cc(half, individual = "individual"))),
+            "random individual curves need two individuals with their own curve (sampled over the whole course at 3 or more distinct times) in a group",
+            fixed = TRUE
+        )
+        expect_identical(
+            msg(cc(s, basis = timeBasis("bspline", df = 5), trend = TRUE)),
+            "trend = TRUE is redundant with a B-spline basis, whose curves already contain linear drifts"
+        )
+        expect_identical(
+            msg(cc(s, filter = "yes")),
+            "'filter' must be TRUE, FALSE or a logical vector with one value per feature"
+        )
+        zero <- s
+        SummarizedExperiment::assay(zero)[1, ] <- if (e == "limma") NA else 0L
+        expect_identical(
+            msg(cc(zero, filter = FALSE)),
+            "remove features with zero counts (limma: no values) in all samples"
+        )
+        expect_match(
+            msg(cc(s, individual = "individual", ruv = 1)),
+            "'ruv' cannot be used with repeated individuals",
+            fixed = TRUE
+        )
+    }
+    ## no value at all (limma)
+    SummarizedExperiment::assay(lg)[] <- NA_real_
+    expect_identical(
+        .helperMessage(compareCurves(lg, engine = "limma")),
+        "no feature passes the filter: too few counts"
+    )
+})
+
+test_that("the input checks of the other helpers have no call, those of the exported functions keep theirs (#102)", {
+    set.seed(102)
+    se <- simulateCurves(30, nRep = 3, individualSD = 0.1)
+    r <- compareCurves(se, method = "test")
+    msg <- \(expr) .helperMessage(expr)
+    expect_identical(
+        msg(curveValues(r, 0, features = "nope")),
+        "'features' must identify rows of 'res'"
+    )
+    expect_identical(
+        msg(functionalPCA(r, curves = "mash")),
+        "curves = \"mash\" needs method = \"mash\""
+    )
+    expect_identical(
+        msg(permuteIndividuals(se, "nope")),
+        "colData column 'nope' must exist without NAs"
+    )
+    one <- se
+    one$group <- "A"
+    expect_identical(
+        msg(permuteIndividuals(one, "individual")),
+        "colData column 'group' must have two or more levels"
+    )
+    se$both <- rep_len(c("i1", "i2", "i3"), ncol(se))
+    expect_identical(
+        msg(leaveOneOut(se, "both")), "individuals must be nested in the groups"
+    )
+    expect_identical(
+        msg(simulateCurves(10, waveform = \(x) 1)),
+        "'waveform' must return one number for each phase angle"
+    )
+    expect_identical(
+        msg(simulateCurves(10, waveform = \(x) 0 * x)),
+        "'waveform' must be a non-constant function of the phase angle"
+    )
+    ## four groups: the contrasts of compareResponses()
+    se4 <- simulateCurves(30)
+    se4$group <- factor(paste0(se4$group, rep_len(1:2, ncol(se4))))
+    r4 <- suppressWarnings(compareCurves(se4, method = "test"))
+    expect_identical(
+        msg(compareResponses(r4, c("A1", "B1", "A1", "X"))),
+        "group levels not in the fit: X"
+    )
+    expect_identical(
+        msg(compareResponses(r4, c("A1", "A1", "A2", "B2"), res2 = r4)),
+        "with res2, A and B (and C and D) must differ"
+    )
+    ## raised by the exported function: its call is kept
+    kept <- function(expr, f, message) {
+        cnd <- .cnd(expr)
+        expect_identical(conditionMessage(cnd), message)
+        expect_identical(conditionCall(cnd)[[1L]], as.name(f))
+    }
+    kept(timeBasis("bspline", df = 2), "timeBasis", "'df' must be at least 3")
+    kept(
+        curveValues(r, 0, ref = "Z"), "curveValues",
+        "'ref' must be one level of the groups: A, B"
+    )
+    kept(
+        plotCurves(r, "nope"), "plotCurves",
+        "'feature' must identify one row of 'res'"
+    )
+    kept(
+        simulateCurves(20, prop = c(arrhythmic = 0.5, same = 0.5)),
+        "simulateCurves",
+        "the category `same` is now `unchanged`: rename it in `prop`"
+    )
+    kept(
+        leaveOneOut(simulateCurves(30, nRep = 2, individualSD = 0.1), "individual"),
+        "leaveOneOut",
+        "leaving out an individual would leave fewer than 2 in a group"
+    )
+    kept(
+        compareResponses(r4, c("A1", "B1")), "compareResponses",
+        "contrast must be four group levels c(A, B, C, D)"
+    )
+    kept(
+        switchIndividuals(r), "switchIndividuals",
+        "needs a fit of compareCurves(individual = ) with random individual curves"
+    )
+})
+
+test_that("the error of a failed refit reaches the user, with each engine (#102)", {
+    set.seed(1)
+    ## only A2 and A3 have their own curve: a refit that parts them, or
+    ## leaves one of them out, cannot be fitted with random curves
+    se <- simulateCurves(60, nRep = 3, individualSD = 0.3)
+    se <- se[, !(se$individual %in% c("A1", "B1", "B2", "B3") &
+        se$time %% 24 >= 12)]
+    lg <- se
+    SummarizedExperiment::assay(lg) <- log2(SummarizedExperiment::assay(lg) + 1)
+    why <- "random individual curves need two individuals with their own curve"
+    for (e in c("limma", "edgeR", "DESeq2")) {
+        if (e == "DESeq2") skip_if_not_installed("DESeq2")
+        s <- if (e == "limma") lg else se
+        w <- NULL
+        r <- withCallingHandlers(
+            leaveOneOut(s, "individual",
+                method = "test", ruv = FALSE, random = TRUE, engine = e
+            ),
+            warning = \(cnd) {
+                w <<- c(w, conditionMessage(cnd))
+                invokeRestart("muffleWarning")
+            }
+        )
+        ## the warning names the refits and gives the error of the refit
+        w <- grepv("refits failed", w)
+        expect_length(w, 1L)
+        expect_match(w,
+            "2 of 6 refits failed and are left out (A2, A3): ",
+            fixed = TRUE
+        )
+        expect_match(w, why, fixed = TRUE)
+        expect_identical(S4Vectors::metadata(r)$failed, c("A2", "A3"))
+    }
+    ## the real design fails: its error, as the user's own call gives it
+    ## (A3 alone has its own curve in A)
+    e1 <- .cnd(suppressWarnings(permuteIndividuals(
+        se[, !(se$individual == "A2" & se$time %% 24 >= 12)], "individual",
+        method = "test", ruv = FALSE, random = TRUE, nmax = 3L
+    )))
+    expect_s3_class(e1, "error")
+    expect_match(conditionMessage(e1), why, fixed = TRUE)
+    expect_null(conditionCall(e1))
+})
+
+test_that("only the refit is caught: an error of the steps around it is not a failed refit (#102)", {
+    set.seed(1)
+    se <- simulateCurves(30, nRep = 3, individualSD = 0.1)
+    real <- compareCurves
+    calls <- new.env()
+    calls$n <- 0L
+    ## the second refit stops
+    local_mocked_bindings(
+        compareCurves = function(...) {
+            calls$n <- calls$n + 1L
+            if (calls$n == 2L) stop("this refit cannot be fitted")
+            real(...)
+        },
+        .package = "jera"
+    )
+    w <- .cnd(permuteIndividuals(se, "individual", method = "test", nmax = 3L))
+    expect_s3_class(w, "warning")
+    expect_match(conditionMessage(w),
+        "^1 of 2 refits failed and are left out \\(.*\\): this refit cannot be fitted$"
+    )
+    ## the second refit returns a table that cannot be read: an error of
+    ## jera's own step after the refit, which is not left out with a warning
+    calls$n <- 0L
+    local_mocked_bindings(
+        compareCurves = function(...) {
+            calls$n <- calls$n + 1L
+            res <- real(...)
+            if (calls$n == 2L) res <- list(category = 1:3, qDiff = 1:2)
+            res
+        },
+        .package = "jera"
+    )
+    e <- .cnd(permuteIndividuals(se, "individual", method = "test", nmax = 3L))
+    expect_s3_class(e, "error")
+    expect_no_match(conditionMessage(e), "refits failed")
+})
