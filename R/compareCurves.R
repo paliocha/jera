@@ -992,7 +992,22 @@ compareCurves <- function(
     fit <- f$fit
     fitT <- f$fitT
     cf <- lapply(list(A = iA, B = iB), \(i) .estimable(fit$coef, fit$vcov, i))
-    eff <- .curveEffects(basis, cf$A, cf$B, ngrid)
+    eff <- if (is.null(fit$family)) {
+        .curveEffects(basis, cf$A, cf$B, ngrid)
+    } else {
+        ## the features of the family on their own rows, as without the
+        ## rule: a BLAS may round a row by the number of rows (OpenBLAS)
+        fam <- fit$family
+        e <- rbind(
+            .curveEffects(basis, cf$A[fam, , drop = FALSE],
+                cf$B[fam, , drop = FALSE], ngrid),
+            .curveEffects(basis, cf$A[!fam, , drop = FALSE],
+                cf$B[!fam, , drop = FALSE], ngrid)
+        )
+        e <- e[order(c(which(fam), which(!fam))), , drop = FALSE]
+        rownames(e) <- NULL
+        e
+    }
     ## evidence of absence of a group's rhythm, for gain and loss; none for
     ## a group whose curve is not estimable (no counts)
     qFlat <- Map(\(i, cf) {
