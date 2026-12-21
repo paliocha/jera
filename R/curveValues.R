@@ -39,10 +39,10 @@
 #'     level is not identified, and `curve` and `curveSE` are `NA` for
 #'     every group, while the differences, and with `deriv` of 1 or more
 #'     the derivatives of the curves, are given: they do not depend on
-#'     that level where every batch holds samples of every group (with a
-#'     batch nested in the groups, the difference in level between two
-#'     groups is one between their reference batches, and is given as
-#'     fitted).
+#'     that level where the feature has data of every group in one of
+#'     the other batches (with a batch nested in the groups no batch
+#'     holds two groups: the difference in level between two groups then
+#'     depends on their reference batches, and is given as fitted).
 #'     A selection without features gives the table without rows.
 #'
 #' @examples
