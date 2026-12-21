@@ -450,3 +450,116 @@ test_that("plotCurves() with limma: an estimable curve and its points are drawn 
         tolerance = 1e-8
     )
 })
+
+test_that("a feature without data in the reference batch has no curve at that level, with each engine (#186)", {
+    ## what plotCurves() draws: the points, lines, bands and legend labels
+    shown <- function(res, feature, ...) {
+        grDevices::pdf(NULL)
+        on.exit(grDevices::dev.off())
+        grDevices::dev.control("enable")
+        plotCurves(res, feature, lfsrLevel = NA, ...)
+        dl <- grDevices::recordPlot()[[1]]
+        nm <- vapply(dl, \(e) e[[2]][[1]]$name %||% "", "")
+        xy <- lapply(dl[nm == "C_plotXY"], \(e) e[[2]])
+        pts <- Filter(\(a) identical(a[[3]], "p"), xy)
+        list(
+            points = sum(is.finite(pts[[1]][[2]]$y)),
+            lines = sum(vapply(xy, \(a) identical(a[[3]], "l"), NA)),
+            bands = sum(nm == "C_polygon"),
+            labels = unique(grepv("(no curve)", unlist(lapply(dl, \(e) e[[2]])),
+                fixed = TRUE
+            ))
+        )
+    }
+    md <- S4Vectors::metadata
+    tt <- rep(rep(seq(0, 20, by = 4), each = 4), 2)
+    g <- factor(rep(c("A", "B"), each = 24))
+    b <- factor(rep(rep(c("b1", "b2"), 12), 2))
+    mk <- \(y, ...) SummarizedExperiment::SummarizedExperiment(list(y = y),
+        colData = S4Vectors::DataFrame(time = tt, group = g, ...)
+    )
+    set.seed(186)
+    yl <- matrix(8 + 0.5 * rep(cos(2 * pi * tt / 24), each = 30) +
+        stats::rnorm(30 * 48, 0, 0.3), 30,
+    dimnames = list(paste0("f", 1:30), NULL)
+    )
+    yc <- matrix(stats::rnbinom(60 * 48,
+        mu = 200 * 2^(0.5 * rep(cos(2 * pi * tt / 24), each = 60)), size = 20
+    ), 60, dimnames = list(paste0("f", 1:60), NULL))
+    ## feature 1 has nothing in the reference batch b1: no value (limma),
+    ## no read (the count engines)
+    yl[1, b == "b1"] <- NA
+    yc[1, b == "b1"] <- 0
+    tm <- c(0, 6, 12)
+    for (e in c("limma", "edgeR", "DESeq2")) {
+        if (e == "DESeq2") skip_if_not_installed("DESeq2")
+        y <- if (e == "limma") yl else yc
+        fit <- \(b) suppressWarnings(compareCurves(mk(y, batch = b),
+            engine = e, method = "test", batch = "batch",
+            groupVariance = FALSE
+        ))
+        r <- fit(b)
+        ## the same data with b2 as the reference: its level has data
+        r2 <- fit(stats::relevel(b, "b2"))
+        expect_identical(md(r)$batchReference, c(FALSE, rep(TRUE, nrow(y) - 1L)))
+        expect_identical(md(r2)$batchReference, rep(TRUE, nrow(y)))
+        cv <- curveValues(r, tm, features = 1:2)
+        cv2 <- curveValues(r2, tm, features = 1:2)
+        ## the level-dependent values of feature 1 are NA for every group,
+        ## those of feature 2 are given
+        expect_true(all(is.na(cv$curve[1:3, ])) && all(is.na(cv$curveSE[1:3, ])))
+        expect_false(anyNA(cv$curve[4:6, ]) || anyNA(cv$curveSE[4:6, ]))
+        expect_false(anyNA(cv2$curve) || anyNA(cv2$curveSE))
+        ## the differences are kept and are those of the fit whose
+        ## reference batch has data, as are the derivatives
+        expect_false(anyNA(cv$diff) || anyNA(cv$diffSE))
+        expect_equal(cv$diff, cv2$diff, tolerance = 1e-6)
+        expect_equal(cv$diffSE, cv2$diffSE, tolerance = 1e-6)
+        expect_equal(curveValues(r, tm, features = 1, ref = "A")$diff,
+            curveValues(r2, tm, features = 1, ref = "A")$diff,
+            tolerance = 1e-6
+        )
+        d1 <- curveValues(r, tm, features = 1, deriv = 1L)
+        d2 <- curveValues(r2, tm, features = 1, deriv = 1L)
+        expect_false(anyNA(d1$curve) || anyNA(d1$curveSE) || anyNA(d1$diff))
+        expect_gt(max(abs(d1$curve)), 0)
+        for (v in c("curve", "curveSE", "diff", "diffSE")) {
+            expect_equal(d1[[v]], d2[[v]], tolerance = 1e-6)
+        }
+        ## plotCurves(): the points, no line and no band, and the legend
+        ## says so for both groups; the derivative and feature 2 are drawn
+        s <- shown(r, "f1")
+        expect_identical(s$points, sum(!is.na(y[1, ])))
+        expect_identical(c(s$lines, s$bands), c(0L, 0L))
+        expect_identical(s$labels, c("A (no curve)", "B (no curve)"))
+        for (s in list(shown(r, "f1", deriv = 1L), shown(r, "f2"), shown(r2, "f1"))) {
+            expect_identical(c(s$lines, s$bands), c(2L, 2L))
+            expect_identical(s$labels, character(0))
+        }
+    }
+    ## no element without a factor batch variable: none at all, a numeric
+    ## one (its reference is the mean), or one that was dropped whole
+    num <- as.numeric(b == "b2")
+    lim <- \(se, ...) suppressWarnings(compareCurves(se, engine = "limma",
+        method = "test", groupVariance = FALSE, ...
+    ))
+    expect_null(md(lim(mk(yl)))$batchReference)
+    r <- lim(mk(yl, x = num), batch = "x")
+    expect_null(md(r)$batchReference)
+    expect_false(anyNA(curveValues(r, tm, features = 1)$curve))
+    expect_null(md(lim(mk(yl, lane = g), batch = "lane"))$batchReference)
+    ## every factor batch variable counts, a numeric one beside it does
+    ## not, and a feature set aside by the filter has NA
+    b2 <- factor(rep(c("p", "q", "q", "p"), 12))
+    yl[2, b2 == "p"] <- NA
+    r <- lim(mk(yl, batch = b, prep = b2, x = stats::rnorm(48)),
+        batch = c("batch", "prep", "x"), filter = seq_len(30) != 3L
+    )
+    expect_identical(
+        md(r)$batchReference,
+        c(FALSE, FALSE, NA, rep(TRUE, 27))
+    )
+    cv <- curveValues(r, tm, features = c(2, 4))
+    expect_true(all(is.na(cv$curve[1:3, ])) && !anyNA(cv$curve[4:6, ]))
+    expect_false(anyNA(cv$diff))
+})
