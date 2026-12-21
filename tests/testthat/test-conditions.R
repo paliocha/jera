@@ -7,12 +7,17 @@
 ## the error or warning that an expression raises
 .cnd <- function(expr) tryCatch(expr, error = identity, warning = identity)
 
-## the message of a condition raised by a helper: it has no call
+## the message of an error raised by a helper: it has no call
 .helperMessage <- function(expr) {
     cnd <- .cnd(expr)
-    expect_s3_class(cnd, "condition")
+    expect_s3_class(cnd, "error")
     expect_null(conditionCall(cnd))
     conditionMessage(cnd)
+}
+
+## DESeq2 is suggested: without it the other engines are still tested
+.engines <- function() {
+    c("limma", "edgeR", if (requireNamespace("DESeq2", quietly = TRUE)) "DESeq2")
 }
 
 test_that("every stop() and warning(): call. = FALSE in an internal helper, the call kept in an exported function (#102)", {
@@ -24,15 +29,18 @@ test_that("every stop() and warning(): call. = FALSE in an internal helper, the 
         if (!is.call(x)) {
             return(logical(0))
         }
-        own <- if (is.name(x[[1L]]) &&
-            as.character(x[[1L]]) %in% c("stop", "warning")) {
+        own <- if (deparse(x[[1L]])[1L] %in%
+            c("stop", "warning", "base::stop", "base::warning")) {
             isFALSE(x[["call."]])
         }
         for (el in as.list(x)) if (!missing(el)) own <- c(own, noCall(el))
         own
     }
     fns <- Filter(is.function, mget(ls(ns, all.names = TRUE), envir = ns))
-    nc <- lapply(fns, \(f) noCall(body(f)))
+    ## the body and the default values of the arguments
+    nc <- lapply(fns, \(f) {
+        unlist(lapply(c(as.list(formals(f)), body(f)), noCall))
+    })
     ## the walk finds them: 61 stop() and 17 warning() when this was written
     expect_gte(sum(lengths(nc)), 70L)
     isExported <- names(nc) %in% exported
@@ -50,8 +58,7 @@ test_that("the input checks of compareCurves() have no call and keep their words
     se <- simulateCurves(30, nRep = 3, individualSD = 0.1)
     lg <- se
     SummarizedExperiment::assay(lg) <- log2(SummarizedExperiment::assay(lg) + 1)
-    for (e in c("limma", "edgeR", "DESeq2")) {
-        if (e == "DESeq2") skip_if_not_installed("DESeq2")
+    for (e in .engines()) {
         s <- if (e == "limma") lg else se
         cc <- \(se, ...) compareCurves(se, engine = e, method = "test", ...)
         msg <- \(expr) .helperMessage(expr)
@@ -183,9 +190,10 @@ test_that("the input checks of the other helpers have no call, those of the expo
         "with res2, A and B (and C and D) must differ"
     )
     ## raised by the exported function: its call is kept
-    kept <- function(expr, f, message) {
+    kept <- function(expr, f, message, class = "error") {
         cnd <- .cnd(expr)
-        expect_identical(conditionMessage(cnd), message)
+        expect_s3_class(cnd, class)
+        expect_match(conditionMessage(cnd), message, fixed = TRUE)
         expect_identical(conditionCall(cnd)[[1L]], as.name(f))
     }
     kept(timeBasis("bspline", df = 2), "timeBasis", "'df' must be at least 3")
@@ -215,6 +223,18 @@ test_that("the input checks of the other helpers have no call, those of the expo
         switchIndividuals(r), "switchIndividuals",
         "needs a fit of compareCurves(individual = ) with random individual curves"
     )
+    ## a warning of an exported function keeps its call too
+    lg <- se
+    SummarizedExperiment::assay(lg) <- log2(SummarizedExperiment::assay(lg) + 1)
+    small <- compareCurves(lg,
+        individual = "individual", engine = "limma", method = "test",
+        ruv = FALSE, groupVariance = FALSE
+    )
+    kept(
+        switchIndividuals(small, B = 1L, minIndividuals = 6L),
+        "switchIndividuals", "'minIndividuals' is below the default of 8",
+        class = "warning"
+    )
 })
 
 test_that("the error of a failed refit reaches the user, with each engine (#102)", {
@@ -227,8 +247,7 @@ test_that("the error of a failed refit reaches the user, with each engine (#102)
     lg <- se
     SummarizedExperiment::assay(lg) <- log2(SummarizedExperiment::assay(lg) + 1)
     why <- "random individual curves need two individuals with their own curve"
-    for (e in c("limma", "edgeR", "DESeq2")) {
-        if (e == "DESeq2") skip_if_not_installed("DESeq2")
+    for (e in .engines()) {
         s <- if (e == "limma") lg else se
         w <- NULL
         r <- withCallingHandlers(
@@ -293,7 +312,18 @@ test_that("only the refit is caught: an error of the steps around it is not a fa
         },
         .package = "jera"
     )
-    e <- .cnd(permuteIndividuals(se, "individual", method = "test", nmax = 3L))
-    expect_s3_class(e, "error")
-    expect_no_match(conditionMessage(e), "refits failed")
+    ## (it reaches the user through BiocParallel, with its own words)
+    for (f in list(
+        \() permuteIndividuals(se, "individual", method = "test", nmax = 3L),
+        \() leaveOneOut(se, "individual", method = "test")
+    )) {
+        calls$n <- 0L
+        e <- .cnd(f())
+        expect_s3_class(e, "error")
+        expect_no_match(conditionMessage(e), "refits failed")
+        expect_match(conditionMessage(e),
+            "different row counts implied by arguments",
+            fixed = TRUE
+        )
+    }
 })
