@@ -340,3 +340,94 @@ test_that("plotCurves() with limma: the curve of the group with observations (#1
     expect_false(any(nm == "C_polygon"))
     expect_true(any(grepl("B (no curve)", unlist(lapply(dl, \(e) e[[2]])), fixed = TRUE)))
 })
+
+test_that("plotCurves() with limma: an estimable curve and its points are drawn past an NA of another group (#184)", {
+    ## the data points of the first point call (the samples) and the labels
+    shown <- function(res, feature) {
+        grDevices::pdf(NULL)
+        on.exit(grDevices::dev.off())
+        grDevices::dev.control("enable")
+        plotCurves(res, feature, lfsrLevel = NA)
+        dl <- grDevices::recordPlot()[[1]]
+        nm <- vapply(dl, \(e) e[[2]][[1]]$name %||% "", "")
+        xy <- lapply(dl[nm == "C_plotXY"], \(e) e[[2]])
+        pts <- Filter(\(a) identical(a[[3]], "p"), xy)
+        labs <- unlist(lapply(dl, \(e) e[[2]]))
+        list(
+            y = pts[[1]][[2]]$y,
+            points = sum(is.finite(pts[[1]][[2]]$y)),
+            lines = sum(vapply(xy, \(a) identical(a[[3]], "l"), NA)),
+            labels = grepv("(no curve)", labs, fixed = TRUE)
+        )
+    }
+    set.seed(184)
+    tt <- rep(rep(seq(0, 20, by = 4), each = 3), 3)
+    g <- factor(rep(c("A", "B", "C"), each = 18))
+    y <- matrix(8 + 0.5 * rep(cos(2 * pi * tt / 24), each = 40) +
+        stats::rnorm(40 * 54, 0, 0.3), 40,
+    dimnames = list(paste0("f", 1:40), NULL)
+    )
+    cd <- S4Vectors::DataFrame(time = tt, group = g)
+    pair <- g != "C"
+
+    ## three groups, limma: A without reads in feature 1; the curve and the
+    ## points of B are drawn, and only A has no curve
+    y1 <- y
+    y1[1, g == "A"] <- NA
+    r1 <- compareCurves(SummarizedExperiment::SummarizedExperiment(list(y = y1),
+        colData = cd
+    ), engine = "limma", method = "test", groupVariance = FALSE)
+    expect_false(anyNA(curveValues(r1, c(0, 6, 12), features = 1)$curve[, "B"]))
+    s1 <- shown(r1, 1)
+    expect_identical(s1$lines, 1L)
+    expect_identical(s1$points, 18L)
+    expect_true("A (no curve)" %in% s1$labels)
+    expect_false("B (no curve)" %in% s1$labels)
+    d1 <- .drawnCurves(r1, 1)
+    expect_equal(unname(d1$curve[, 1]),
+        unname(curveValues(r1, d1$t, features = 1)$curve[, "B"]),
+        tolerance = 1e-10
+    )
+
+    ## trend = TRUE, limma: C without reads in feature 1; the points of A and
+    ## B are drawn, each without the drift of its own group
+    y2 <- y
+    y2[1, g == "C"] <- NA
+    r2 <- compareCurves(SummarizedExperiment::SummarizedExperiment(list(y = y2),
+        colData = cd
+    ), engine = "limma", method = "test", trend = TRUE, groupVariance = FALSE)
+    s2 <- shown(r2, 1)
+    expect_identical(s2$lines, 2L)
+    expect_identical(s2$points, 36L)
+    md2 <- S4Vectors::metadata(r2)
+    drift <- drop(md2$design[pair, c("trendA", "trendB")] %*%
+        md2$coef[1, c("trendA", "trendB")])
+    expect_equal(unname(s2$y[pair]), unname(md2$logNorm[1, pair] - drift),
+        tolerance = 1e-10
+    )
+
+    ## trend = TRUE, limma: feature 1 has reads in B at three times only, so
+    ## its drift is NA. The curve of B is estimable and drawn; the points of B
+    ## are not (their drift is not), and A is drawn with its points.
+    tt3 <- rep(rep(seq(0, 20, by = 4), each = 3), 2)
+    g3 <- factor(rep(c("A", "B"), each = 18))
+    y3 <- matrix(8 + 0.5 * rep(cos(2 * pi * tt3 / 24), each = 40) +
+        stats::rnorm(40 * 36, 0, 0.3), 40,
+    dimnames = list(paste0("f", 1:40), NULL)
+    )
+    y3[1, g3 == "B" & !(tt3 %in% c(0, 8, 16))] <- NA
+    r3 <- compareCurves(SummarizedExperiment::SummarizedExperiment(list(y = y3),
+        colData = S4Vectors::DataFrame(time = tt3, group = g3)
+    ), engine = "limma", method = "test", basis = timeBasis(K = 1),
+    trend = TRUE, groupVariance = FALSE)
+    expect_false(anyNA(curveValues(r3, c(0, 6, 12), features = 1)$curve))
+    s3 <- shown(r3, 1)
+    expect_identical(s3$lines, 2L)
+    expect_identical(s3$points, 18L)
+    expect_identical(length(s3$labels), 0L)
+    d3 <- .drawnCurves(r3, 1)
+    expect_equal(unname(d3$curve),
+        unname(curveValues(r3, d3$t, features = 1)$curve[, c("A", "B")]),
+        tolerance = 1e-10
+    )
+})
