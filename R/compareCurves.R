@@ -80,8 +80,9 @@
 #' `NA`, with its rows of `metadata(res)$mash`, and it is not in the family
 #' of the Bayesian FDRs. With more than two groups `qDiffAny` and `pattern`
 #' are `NA` where any group has no estimable curve.
-#' A group with reads can still lack an estimable curve, when it has no or
-#' almost no counts over part of the cycle (a complete off-phase: the
+#' A group with reads can still lack an estimable curve: a coefficient of
+#' its curve has a standard error above 10 (log2) or none, as when it has no
+#' or almost no counts over part of the cycle (a complete off-phase, whose
 #' log-scale curve has no finite trough). Its amplitude and peak, `l2`,
 #' `shift` and `levelDiff` are then `NA`, and its rhythm cannot be
 #' assessed, so only a tested difference is called: `change` stays, with

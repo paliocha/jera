@@ -2230,9 +2230,28 @@ test_that("a group with reads but no curve: only a tested difference is called (
         } else {
             ## mash needs the curve estimates
             expect_true(all(is.na(call)))
+            expect_true(all(is.na(r$qDiff[ne])))
         }
         ## features with both curves keep their calls
         expect_false(anyNA(r$category[!ne & fitted]))
+    }
+})
+
+test_that("no read in either group of the pair: the call of main stays (#157)", {
+    ## three groups; features 1 to 10 have reads in C only
+    set.seed(157)
+    cd <- expand.grid(rep = 1:3, time = seq(0, 20, 4), group = c("A", "B", "C"))
+    mu <- 2^(runif(300, 4, 9) + runif(300, 0, 1.5) *
+        cos(2 * pi * outer(-runif(300, 0, 24), cd$time, "+") / 24))
+    mu[1:10, cd$group != "C"] <- 0
+    y <- matrix(stats::rnbinom(length(mu), mu = mu, size = 10), 300)
+    se <- SummarizedExperiment::SummarizedExperiment(list(counts = y),
+        colData = S4Vectors::DataFrame(cd))
+    for (ct in list(c("A", "B"), c("B", "A"))) {
+        r <- suppressMessages(compareCurves(se, method = "test", contrast = ct,
+            basis = timeBasis("fourier", K = 2, period = 24)))
+        expect_true(all(is.na(r$ampA[1:10]) & is.na(r$ampB[1:10])))
+        expect_identical(as.character(r$category[1:10]), rep("arrhythmic", 10))
     }
 })
 

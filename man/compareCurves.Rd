@@ -417,8 +417,9 @@ posterior statement: \code{pArrhythmic}, \code{pSame}, \code{pGain}, \code{pLoss
 \code{NA}, with its rows of \code{metadata(res)$mash}, and it is not in the family
 of the Bayesian FDRs. With more than two groups \code{qDiffAny} and \code{pattern}
 are \code{NA} where any group has no estimable curve.
-A group with reads can still lack an estimable curve, when it has no or
-almost no counts over part of the cycle (a complete off-phase: the
+A group with reads can still lack an estimable curve: a coefficient of
+its curve has a standard error above 10 (log2) or none, as when it has no
+or almost no counts over part of the cycle (a complete off-phase, whose
 log-scale curve has no finite trough). Its amplitude and peak, \code{l2},
 \code{shift} and \code{levelDiff} are then \code{NA}, and its rhythm cannot be
 assessed, so only a tested difference is called: \code{change} stays, with

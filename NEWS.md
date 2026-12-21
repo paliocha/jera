@@ -2,9 +2,9 @@
 
 * Initial Bioconductor submission.
 
-* `compareCurves()`: where a group has reads but no estimable curve (no or
-  almost no counts over part of the cycle, so that its log-scale curve has
-  no finite trough; `ampA` or `ampB` is `NA`), only a tested difference is
+* `compareCurves()`: where a group has reads but no estimable curve (a
+  coefficient standard error above 10 in log2, as with no or almost no
+  counts over part of the cycle; `ampA` or `ampB` is `NA`), only a tested difference is
   called. `change` stays, with `NA` summaries; `gain` and `loss`, which
   claimed no rhythm in a group whose rhythm could not be assessed, become
   `change` where `qDiff` is below `compareFDR` and `NA` otherwise;
