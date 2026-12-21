@@ -592,7 +592,9 @@
 #'     with `gain` or `loss` for a rhythm in the other (with
 #'     `engine = "DESeq2"` when the level test holds as well, see
 #'     `engine`). A group with reads in some, but fewer than half, of its
-#'     samples counts as not expressed (silent) too where its absence is
+#'     samples, where the other has reads in at least half of its own
+#'     and `filterByExpr()` keeps the feature, counts as not expressed
+#'     (silent) too where its absence is
 #'     replicated: with `engine = "edgeR"`, two groups, no `individual`,
 #'     `filter = TRUE` and at least three samples of each group at every
 #'     time of day (time modulo the period; the sampled times without
@@ -612,7 +614,10 @@
 #'     dispersion and RUV factors, and their q-values are read off the
 #'     families of the other features without joining them (as is the
 #'     mash prior), so the results of the other features are as without
-#'     them. A feature stays `NA` where the ratio is above 1/32 (a deep
+#'     them. The share of rhythmic features (`metadata()$prevalence`) and
+#'     the selection of the bands (`bandSelect`) count the other features
+#'     only, and the coverage of the bands does not extend to these
+#'     calls. A feature stays `NA` where the ratio is above 1/32 (a deep
 #'     trough with expression at some time of day) or the level test does
 #'     not hold, and every such feature where the rule does not apply
 #'     (fewer than three samples of a group at a time of day,
@@ -1374,7 +1379,11 @@ compareCurves <- function(
     }, numeric(nrow(y))), nrow(y))
     i <- which(!keep & rowSums(nz > 0 & nz < 0.5) > 0 & rowSums(nz >= 0.5) > 0 &
         edgeR::filterByExpr(y, design = X[, seq_len(ncol(X) - nW), drop = FALSE]))
-    tod <- if (.periodic(basis)) round(tt %% basis$period, 6) else tt
+    tod <- if (.periodic(basis)) {
+        round(tt %% basis$period, 6) %% basis$period
+    } else {
+        tt
+    }
     why <- if (engine != "edgeR") {
         sprintf("engine = \"%s\"", engine)
     } else if (nlevels(g) > 2L) {
@@ -1391,7 +1400,7 @@ compareCurves <- function(
         why = why %||% NA_character_,
         candidates = data.frame(
             feature = if (is.null(rownames(y))) i else rownames(y)[i],
-            group = rep(NA_character_, length(i)),
+            group = levels(g)[max.col(-nz[i, , drop = FALSE], "first")],
             ratio = rep(NA_real_, length(i)), added = rep(FALSE, length(i))
         )
     )
@@ -1412,7 +1421,7 @@ compareCurves <- function(
     if (!is.null(why) || !length(i)) {
         return(out)
     }
-    sp <- ifelse(nz[i, 1] < nz[i, 2], 1L, 2L)
+    sp <- match(out$info$candidates$group, levels(g))
     d0 <- edgeR::normLibSizes(edgeR::DGEList(y[keep, , drop = FALSE]))
     cp <- edgeR::cpm(y[i, , drop = FALSE],
         lib.size = d0$samples$lib.size * d0$samples$norm.factors
@@ -1441,7 +1450,6 @@ compareCurves <- function(
         added[added] <- stats::p.adjust(lt$PValue[k], "BH") < 0.05 &
             up == (sp[added] == 1L)
     }
-    out$info$candidates$group <- levels(g)[sp]
     out$info$candidates$ratio <- ratio
     out$info$candidates$added <- added
     if (!any(added)) {

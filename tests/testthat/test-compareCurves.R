@@ -2376,6 +2376,17 @@ test_that("a silent group gives gain by rule, and the other features are as with
         expect_identical(md$bandSelect, md0$bandSelect)
         expect_identical(md$mash$pi, md0$mash$pi)
     }
+    ## the other direction of the contrast: loss, A still the silent group
+    r <- .silentFit(se, method = "test", contrast = c("B", "A"))
+    expect_identical(as.character(r$category[1:60]), rep("loss", 60))
+    expect_identical(r$silentGroup[1:60], rep("A", 60))
+    expect_true(all(is.na(r$ampB[1:60]) & !is.na(r$ampA[1:60])))
+    ## a time a hair below the period is the time of day 0
+    se$time <- se$time - 3
+    se$time[se$time == 0 & se$rep == 1] <- 24 - 1e-10
+    r <- .silentFit(se, method = "test")
+    expect_true(S4Vectors::metadata(r)$silentGroup$applied)
+    expect_identical(as.character(r$category[1:60]), rep("gain", 60))
 })
 
 test_that("the rule of a silent group is not applied where absence is not replicated (#173)", {
@@ -2384,6 +2395,10 @@ test_that("the rule of a silent group is not applied where absence is not replic
     sg <- S4Vectors::metadata(r)$silentGroup
     expect_false(sg$applied)
     expect_match(sg$why, "three samples")
+    ## the sparse group is named in the candidates all the same
+    i <- sg$candidates$feature %in% sprintf("f%04d", 1:60)
+    expect_gt(sum(i), 20)
+    expect_true(all(sg$candidates$group[i] == "A"))
     expect_true(all(is.na(r$silentGroup)))
     ## only a group without any read is a gain
     a <- S4Vectors::metadata(r)$filtered[1:60]
@@ -2409,6 +2424,9 @@ test_that(".qvalue reads features outside the family off its q-values", {
     p2 <- c(p[fam], p[17])
     expect_equal(.qvalue(p2, c(fam[1:200], FALSE))[201], q0[17])
     expect_true(all(q[201:204] >= 0 & q[201:204] <= 1))
+    ## between members: pi0 m t / #{p <= t}, at t = p
+    q3 <- .qvalue(c(0.1, 0.5, 0.2), c(TRUE, TRUE, FALSE))
+    expect_equal(q3[3], 0.4 * attr(q3, "pi0"))
     ## the q-value function at 1 is pi0
     expect_equal(q[204], attr(q0, "pi0"))
     expect_lte(q[203], q[202])

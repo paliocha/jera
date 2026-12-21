@@ -135,7 +135,9 @@ the data. A group without any read counts as not expressed,
 with \code{gain} or \code{loss} for a rhythm in the other (with
 \code{engine = "DESeq2"} when the level test holds as well, see
 \code{engine}). A group with reads in some, but fewer than half, of its
-samples counts as not expressed (silent) too where its absence is
+samples, where the other has reads in at least half of its own
+and \code{filterByExpr()} keeps the feature, counts as not expressed
+(silent) too where its absence is
 replicated: with \code{engine = "edgeR"}, two groups, no \code{individual},
 \code{filter = TRUE} and at least three samples of each group at every
 time of day (time modulo the period; the sampled times without
@@ -155,7 +157,10 @@ the fit after the other features, with their normalisation, NB
 dispersion and RUV factors, and their q-values are read off the
 families of the other features without joining them (as is the
 mash prior), so the results of the other features are as without
-them. A feature stays \code{NA} where the ratio is above 1/32 (a deep
+them. The share of rhythmic features (\code{metadata()$prevalence}) and
+the selection of the bands (\code{bandSelect}) count the other features
+only, and the coverage of the bands does not extend to these
+calls. A feature stays \code{NA} where the ratio is above 1/32 (a deep
 trough with expression at some time of day) or the level test does
 not hold, and every such feature where the rule does not apply
 (fewer than three samples of a group at a time of day,
