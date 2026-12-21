@@ -2158,3 +2158,113 @@ test_that(".sliceDiag reads the diagonal of the matrix of every feature", {
     )
     expect_identical(dim(jera:::.sliceDiag(A[, , 0, drop = FALSE])), c(0L, 3L))
 })
+
+## Two groups, six times, three replicates (#157). Features 1 to m: B has
+## no reads at 8, 12 and 16 h and reads at the other times, so its
+## log-scale curve has no finite trough and is not estimable; A varies.
+## m + 1 to 2 m: A so, lower, and B rhythmic; 2 m + 1 to 3 m the mirror.
+## 3 m + 1 to 3 m + 20: no read in B, A rhythmic. The rest: the same
+## curve in both groups.
+.offPhaseData <- function(seed, n = 600, m = 100) {
+    set.seed(seed)
+    cd <- expand.grid(rep = 1:3, time = seq(0, 20, 4), group = c("A", "B"))
+    cd$group <- factor(cd$group)
+    inA <- cd$group == "A"
+    off <- cd$time %in% c(8, 12, 16)
+    amp <- runif(n, 0, 1.5)
+    ph <- runif(n, 0, 24)
+    lev <- runif(n, 4, 9)
+    cosine <- \(i, a, p, at) 2^(lev[i] + a * cos(2 * pi * outer(-p, at, "+") / 24))
+    mu <- cosine(seq_len(n), amp, ph, cd$time)
+    mu[seq_len(m), !inA & off] <- 0
+    for (b in 1:2) {
+        i <- b * m + seq_len(m)
+        on <- if (b == 1) !inA else inA
+        mu[i, on] <- cosine(i, 1.5, ph[i], cd$time[on])
+        mu[i, !on] <- cosine(i, amp[i], ph[i] + runif(m, -6, 6),
+            cd$time[!on]) / 2^runif(m, 0, 3)
+        mu[i, !on & off] <- 0
+    }
+    i <- 3 * m + 1:20
+    mu[i, inA] <- cosine(i, 1.5, ph[i], cd$time[inA])
+    mu[i, !inA] <- 0
+    y <- matrix(stats::rnbinom(length(mu), mu = mu, size = 10), n)
+    SummarizedExperiment::SummarizedExperiment(list(counts = y),
+        colData = S4Vectors::DataFrame(cd))
+}
+
+test_that("a group with reads but no curve: only a tested difference is called (#157)", {
+    se <- .offPhaseData(1)
+    none <- 3 * 100 + 1:20
+    for (m in c("test", "mash")) {
+        r <- suppressMessages(compareCurves(se,
+            basis = timeBasis("fourier", K = 2, period = 24), method = m))
+        fitted <- !S4Vectors::metadata(r)$filtered
+        ## a group without any read: called as before, loss
+        expect_true(all(is.na(r$ampB[none])))
+        expect_identical(as.character(r$category[none]), rep("loss", 20))
+        ne <- (is.na(r$ampA) | is.na(r$ampB)) & fitted
+        ne[none] <- FALSE
+        expect_gt(sum(ne), 250)
+        call <- as.character(r$category[ne])
+        ## the tests are kept
+        expect_false(anyNA(r$pRhythm[ne]))
+        expect_false(anyNA(r$qRhythm[ne]))
+        if (m == "test") {
+            expect_false(anyNA(r$qDiff[ne]))
+            ## change exactly where the difference holds, at two thresholds
+            for (th in list(c(0.05, 0.25), c(0.01, 0.5))) {
+                if (th[1] != 0.05) {
+                    r <- suppressMessages(compareCurves(se,
+                        basis = timeBasis("fourier", K = 2, period = 24),
+                        method = m, compareFDR = th[1], ampCutoff = th[2]))
+                    call <- as.character(r$category[ne])
+                }
+                diff <- (r$qDiff < th[1] &
+                    pmax(r$ampA, r$ampB, na.rm = TRUE) >= th[2])[ne] %in% TRUE
+                expect_true(all(call %in% c("change", NA)))
+                expect_identical(call %in% "change", diff)
+                expect_gt(sum(diff), 5)
+                expect_gt(sum(!diff), 150)
+            }
+        } else {
+            ## mash needs the curve estimates
+            expect_true(all(is.na(call)))
+            expect_true(all(is.na(r$qDiff[ne])))
+        }
+        ## features with both curves keep their calls
+        expect_false(anyNA(r$category[!ne & fitted]))
+    }
+})
+
+test_that("no read in either group of the pair: the call of main stays (#157)", {
+    ## three groups; features 1 to 10 have reads in C only
+    set.seed(157)
+    cd <- expand.grid(rep = 1:3, time = seq(0, 20, 4), group = c("A", "B", "C"))
+    mu <- 2^(runif(300, 4, 9) + runif(300, 0, 1.5) *
+        cos(2 * pi * outer(-runif(300, 0, 24), cd$time, "+") / 24))
+    mu[1:10, cd$group != "C"] <- 0
+    y <- matrix(stats::rnbinom(length(mu), mu = mu, size = 10), 300)
+    se <- SummarizedExperiment::SummarizedExperiment(list(counts = y),
+        colData = S4Vectors::DataFrame(cd))
+    for (ct in list(c("A", "B"), c("B", "A"))) {
+        r <- suppressMessages(compareCurves(se, method = "test", contrast = ct,
+            basis = timeBasis("fourier", K = 2, period = 24)))
+        expect_true(all(is.na(r$ampA[1:10]) & is.na(r$ampB[1:10])))
+        expect_identical(as.character(r$category[1:10]), rep("arrhythmic", 10))
+    }
+})
+
+test_that(".noCurve keeps only a tested difference where a group with reads has no curve", {
+    call <- factor(c(
+        "change", "unchanged", "arrhythmic", "gain", "loss", "gain", "loss",
+        "unchanged", NA
+    ), .categories)
+    ne <- c(rep(TRUE, 7), FALSE, TRUE)
+    absent <- c(rep(FALSE, 5), TRUE, FALSE, FALSE, FALSE)
+    diff <- c(TRUE, FALSE, FALSE, TRUE, FALSE, FALSE, NA, FALSE, TRUE)
+    expect_identical(
+        as.character(.noCurve(call, ne, absent, diff)),
+        c("change", NA, NA, "change", NA, "gain", NA, "unchanged", NA)
+    )
+})

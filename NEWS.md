@@ -2,6 +2,18 @@
 
 * Initial Bioconductor submission.
 
+* `compareCurves()`: where a group has reads but no estimable curve (a
+  coefficient standard error above 10 in log2, as with no or almost no
+  counts over part of the cycle; `ampA` or `ampB` is `NA`), only a tested difference is
+  called. `change` stays, with `NA` summaries; `gain` and `loss`, which
+  claimed no rhythm in a group whose rhythm could not be assessed, become
+  `change` where `qDiff` is below `compareFDR` and `NA` otherwise;
+  `unchanged` and `arrhythmic` become `NA`. With `method = "mash"` all
+  of these features are `NA` (mash needs the curve estimates). Every
+  p-value, q-value and estimate is as before (those that need the curve
+  stay `NA`), and a feature with a group without any read is called as
+  before (#157).
+
 * A group without a curve (no reads, or too few for a curve: `ampA` or
   `ampB` is `NA` in the table, as for a `gain` or a `loss` of a group
   without reads).
