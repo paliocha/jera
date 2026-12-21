@@ -153,7 +153,9 @@ compareResponses <- function(res, contrast, res2 = NULL, method = c("test", "mas
     cols <- function(m, lev) {
         k <- match(lev, levels(m$group))
         if (anyNA(k)) {
-            stop(sprintf("group levels not in the fit: %s", paste(lev[is.na(k)], collapse = ", ")))
+            stop(sprintf("group levels not in the fit: %s", paste(lev[is.na(k)], collapse = ", ")),
+                call. = FALSE
+            )
         }
         m$gcols$basis[k]
     }
@@ -168,12 +170,14 @@ compareResponses <- function(res, contrast, res2 = NULL, method = c("test", "mas
         df <- md$df
     } else {
         m2 <- S4Vectors::metadata(res2)
-        if (!isTRUE(all.equal(basis, m2$basis))) stop("res and res2 need the same basis")
+        if (!isTRUE(all.equal(basis, m2$basis))) {
+            stop("res and res2 need the same basis", call. = FALSE)
+        }
         if (contrast[1] == contrast[2] || contrast[3] == contrast[4]) {
-            stop("with res2, A and B (and C and D) must differ")
+            stop("with res2, A and B (and C and D) must differ", call. = FALSE)
         }
         ids <- intersect(rownames(res), rownames(res2))
-        if (!length(ids)) stop("res and res2 share no row names")
+        if (!length(ids)) stop("res and res2 share no row names", call. = FALSE)
         i1 <- match(ids, rownames(res))
         i2 <- match(ids, rownames(res2))
         c1 <- unlist(cols(md, contrast[1:2]))

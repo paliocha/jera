@@ -656,7 +656,15 @@
 #'     of the difference between the groups in `level` and in the `curve`
 #'     (`batchInflation`: a generalised variance inflation factor of the
 #'     design after Fox and Monette 1992, 1 for a batch that is balanced
-#'     over groups and times; `NULL` without batch columns), and the
+#'     over groups and times; `NULL` without batch columns), whether
+#'     the reference (first) level of every factor batch variable of the
+#'     model has data for the feature (`batchReference`, a logical value
+#'     per feature: a value that is not `NA` with `engine = "limma"`, at
+#'     least one read with the count engines; `NA` for a feature set
+#'     aside by the filter and `NULL` without a factor batch variable;
+#'     where it is `FALSE` the level of the curves is not identified for
+#'     the reference batch, and [curveValues()] and [plotCurves()] give
+#'     no curve), and the
 #'     residual degrees of freedom of the design (`dfResidual`: `model`,
 #'     the samples minus the coefficients, and per group those from
 #'     replicates alone, the samples minus their distinct times (with
@@ -977,6 +985,9 @@ compareCurves <- function(
         y <- sg$y
         keep <- sg$keep
     }
+    info$batchReference <- .batchReference(
+        y, cd, setdiff(batch, whole), engine
+    )
     cn <- .ccContrasts(X, K, G, basis)
     iA <- cn$iA
     iB <- cn$iB
@@ -1091,7 +1102,9 @@ compareCurves <- function(
     contrast <- contrast %||% levels(g)[1:2]
     if (length(contrast) != 2L || !all(contrast %in% levels(g)) ||
         contrast[1] == contrast[2]) {
-        stop("'contrast' must name two different levels of '", group, "'")
+        stop("'contrast' must name two different levels of '", group, "'",
+            call. = FALSE
+        )
     }
     contrast
 }
@@ -1099,21 +1112,27 @@ compareCurves <- function(
 ## The assay, time and groups, checked; the contrast pair first.
 .ccData <- function(se, time, group, batch, contrast, engine, assay) {
     if (!inherits(se, "SummarizedExperiment")) {
-        stop("'se' must be a SummarizedExperiment")
+        stop("'se' must be a SummarizedExperiment", call. = FALSE)
     }
     cd <- SummarizedExperiment::colData(se)
     y <- as.matrix(SummarizedExperiment::assay(se, assay))
     tt <- cd[[time]]
     g <- factor(cd[[group]])
     if (!is.numeric(tt) || anyNA(tt)) {
-        stop("colData column '", time, "' must be numeric without NAs")
+        stop("colData column '", time, "' must be numeric without NAs",
+            call. = FALSE
+        )
     }
     if (nlevels(g) < 2L || anyNA(g)) {
-        stop("colData column '", group, "' must have two or more levels")
+        stop("colData column '", group, "' must have two or more levels",
+            call. = FALSE
+        )
     }
     for (v in batch) {
         if (is.null(cd[[v]]) || anyNA(cd[[v]])) {
-            stop("colData column '", v, "' must exist without NAs")
+            stop("colData column '", v, "' must exist without NAs",
+                call. = FALSE
+            )
         }
     }
     contrast <- .contrastPair(contrast, g, group)
@@ -1121,10 +1140,14 @@ compareCurves <- function(
     g <- factor(g, c(contrast, setdiff(levels(g), contrast)))
     if (engine == "limma") {
         if (!is.numeric(y) || any(is.infinite(y))) {
-            stop("the assay must contain finite log-scale values or NA")
+            stop("the assay must contain finite log-scale values or NA",
+                call. = FALSE
+            )
         }
     } else if (anyNA(y) || any(y < 0) || any(y != round(y))) {
-        stop("the assay must contain non-negative integer counts")
+        stop("the assay must contain non-negative integer counts",
+            call. = FALSE
+        )
     }
     list(cd = cd, y = y, tt = tt, g = g, contrast = contrast)
 }
@@ -1134,20 +1157,26 @@ compareCurves <- function(
     id <- NULL
     if (!is.null(individual)) {
         if (is.null(cd[[individual]]) || anyNA(cd[[individual]])) {
-            stop("colData column '", individual, "' must exist without NAs")
+            stop("colData column '", individual, "' must exist without NAs",
+                call. = FALSE
+            )
         }
         id <- factor(cd[[individual]])
         if (any(rowSums(table(id, g) > 0) > 1)) {
-            stop("individuals must be nested in the groups")
+            stop("individuals must be nested in the groups", call. = FALSE)
         }
         for (v in batch) {
             if (!is.numeric(cd[[v]]) && nlevels(id) == nlevels(factor(cd[[v]])) &&
                 nlevels(interaction(id, cd[[v]], drop = TRUE)) == nlevels(id)) {
-                stop("'batch' must not be the same factor as 'individual'")
+                stop("'batch' must not be the same factor as 'individual'",
+                    call. = FALSE
+                )
             }
         }
         if (nlevels(id) < 3L) {
-            stop("random individual curves need at least three individuals")
+            stop("random individual curves need at least three individuals",
+                call. = FALSE
+            )
         }
     }
     id
@@ -1188,7 +1217,9 @@ compareCurves <- function(
         covered <- TRUE
         nOwn <- tapply(rep(TRUE, nlevels(id)), g[match(levels(id), id)], sum)
         if (sum(pmax(nOwn - 1L, 0L)) < 1L) {
-            stop("a random level per individual needs two individuals in a group")
+            stop("a random level per individual needs two individuals in a group",
+                call. = FALSE
+            )
         }
     } else if (repeated) {
         ## once K is known: the individuals with their own curve
@@ -1211,7 +1242,7 @@ compareCurves <- function(
             stop(sprintf(
                 "random individual curves need two individuals with their own curve (sampled over the whole course at %d or more distinct times) in a group; there are %s",
                 ncol(D), counts
-            ))
+            ), call. = FALSE)
         }
         if (any(nOwn < 2L) || dfB < 2L) {
             warning(sprintf(
@@ -1260,11 +1291,15 @@ compareCurves <- function(
     ## a linear drift per group, as a nuisance: over a cycle or two in free
     ## running conditions (LL, DD) a drift otherwise reads as a rhythm
     if (trend && basis$type == "bspline") {
-        stop("trend = TRUE is redundant with a B-spline basis, whose curves already contain linear drifts")
+        stop("trend = TRUE is redundant with a B-spline basis, whose curves already contain linear drifts",
+            call. = FALSE
+        )
     }
     if (trend) X <- cbind(X, .trendCols(tt, g))
     if (qr(X)$rank < ncol(X)) {
-        stop("design is not of full rank: lower K/df or check 'batch'")
+        stop("design is not of full rank: lower K/df or check 'batch'",
+            call. = FALSE
+        )
     }
     attr(X, "batchDropped") <- dropped
     X
@@ -1349,7 +1384,9 @@ compareCurves <- function(
 .ccFilter <- function(y, X, g, filter, engine) {
     own <- !is.logical(filter) || length(filter) != 1L
     if (own && (!is.logical(filter) || length(filter) != nrow(y) || anyNA(filter))) {
-        stop("'filter' must be TRUE, FALSE or a logical vector with one value per feature")
+        stop("'filter' must be TRUE, FALSE or a logical vector with one value per feature",
+            call. = FALSE
+        )
     }
     keep <- if (own) {
         filter & (if (engine == "limma") rowSums(!is.na(y)) > 0 else rowSums(y) > 0)
@@ -1367,9 +1404,13 @@ compareCurves <- function(
         rowSums(y) > 0
     }
     if (!own && !filter && !all(keep)) {
-        stop("remove features with zero counts (limma: no values) in all samples")
+        stop("remove features with zero counts (limma: no values) in all samples",
+            call. = FALSE
+        )
     }
-    if (!any(keep)) stop("no feature passes the filter: too few counts")
+    if (!any(keep)) {
+        stop("no feature passes the filter: too few counts", call. = FALSE)
+    }
     keep
 }
 
@@ -1868,6 +1909,7 @@ compareCurves <- function(
         ),
         harmonics = harmonics, outliers = outliers, design = X,
         batchDropped = info$batchDropped,
+        batchReference = info$batchReference[i],
         batchInflation = info$batchInflation, dfResidual = info$dfResidual,
         largestGap = info$largestGap, permutation = info$permutation,
         contrast = contrast, gcols = gcols, band = band, ampCutoff = ampCutoff,
@@ -2210,6 +2252,10 @@ compareCurves <- function(
         q[ok] <- p[ok]
         return(structure(q, pi0 = 1))
     }
+    ## qvalue() stops where it cannot estimate pi0: an estimate at or
+    ## below 0 (p-values that are all small) or its smoother over lambda
+    ## failing (few p-values). Then pi0 = 1, the q-values of Benjamini and
+    ## Hochberg
     fit <- tryCatch(qvalue::qvalue(p[ok]),
         error = \(e) qvalue::qvalue(p[ok], pi0 = 1)
     )
@@ -2754,4 +2800,24 @@ compareCurves <- function(
         colnames(m) <- paste0("batch", if (length(batch) > 1L) paste0(v, "_"), levels(b)[-1])
         m
     }))
+}
+
+## Per feature (rows of y, the data as fitted), whether the reference
+## (first) level of every factor batch variable has data: a value that is
+## not NA (limma) or a read (#186). Without data there, the level of the
+## curves at the reference batch is not identified: limma gives the batch
+## coefficient as NA and the curve at the level of another batch, the
+## count engines a curve at the floor of zero reads. NULL without a factor
+## batch variable (a numeric one is centred: its reference is the mean).
+.batchReference <- function(y, cd, batch, engine) {
+    fb <- Filter(\(v) !is.numeric(cd[[v]]), unname(batch))
+    if (!length(fb)) {
+        return(NULL)
+    }
+    obs <- if (engine == "limma") !is.na(y) else y > 0
+    has <- vapply(fb, \(v) {
+        b <- factor(cd[[v]])
+        rowSums(obs[, b == levels(b)[1L], drop = FALSE]) > 0
+    }, logical(nrow(y)))
+    unname(rowSums(matrix(has, nrow(y))) == length(fb))
 }

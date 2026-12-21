@@ -33,9 +33,17 @@
 #'     group's curve is not estimable (a group without reads, or with
 #'     too few for a curve: `NA` in the table, as `ampA`), for that
 #'     group's curve and the differences with it, and without `ref` then
-#'     for every difference of the feature. A selection without features gives
-#'     the
-#'     table without rows.
+#'     for every difference of the feature. With a factor batch variable,
+#'     the curves are at its reference (first) level: for a feature
+#'     without data there (`metadata(res)$batchReference` is `FALSE`) that
+#'     level is not identified, and `curve` and `curveSE` are `NA` for
+#'     every group, while the differences, and with `deriv` of 1 or more
+#'     the derivatives of the curves, are given: they do not depend on
+#'     that level where the feature has data of every group in one of
+#'     the other batches (with a batch nested in the groups no batch
+#'     holds two groups: the difference in level between two groups then
+#'     depends on their reference batches, and is given as fitted).
+#'     A selection without features gives the table without rows.
 #'
 #' @examples
 #' set.seed(1)
@@ -80,7 +88,7 @@ curveValues <- function(res, times, features = NULL, ref = NULL, deriv = 0L) {
         r <- match(ref, lv)
         lapply(X[-r], \(x) x - X[[r]])
     }
-    cd <- .curveValueRows(md, i, X, D, lv, ref, length(times))
+    cd <- .curveValueRows(md, i, X, D, lv, ref, length(times), deriv)
     cv <- cd$cv
     dv <- cd$dv
     out <- S4Vectors::DataFrame(
@@ -100,8 +108,12 @@ curveValues <- function(res, times, features = NULL, ref = NULL, deriv = 0L) {
 ## (no reads, or a curve that is not estimable, as ampA and ampB of the
 ## table are NA): NA for its curve and the differences with it, without
 ## ref for every difference (#175); on the values, since a time where the
-## basis is zero leaves the curve's coefficients out of .curveRows()
-.curveValueRows <- function(md, i, X, D, lv, ref, nt) {
+## basis is zero leaves the curve's coefficients out of .curveRows(). A
+## feature without data in the reference level of a factor batch variable
+## (md$batchReference FALSE, #186): NA for the curve of every group, whose
+## level is not identified there; the differences and the derivatives do
+## not use that level and are kept
+.curveValueRows <- function(md, i, X, D, lv, ref, nt, deriv = 0L) {
     no <- if (!length(i)) logical(0) else vapply(md$gcols$basis, \(j) {
         is.na(.estimable(md$coef[i, , drop = FALSE],
             md$vcov[i, , , drop = FALSE], j
@@ -116,6 +128,8 @@ curveValues <- function(res, times, features = NULL, ref = NULL, deriv = 0L) {
     } else {
         no[, -match(ref, lv), drop = FALSE] | no[, match(ref, lv)]
     }
+    nb <- md$batchReference[i] %in% FALSE
+    if (!deriv && any(nb)) no[rep(nb, each = nt), ] <- TRUE
     cv$value[no] <- NA
     cv$se[no] <- NA
     dv$value[nd] <- NA
@@ -136,7 +150,7 @@ curveValues <- function(res, times, features = NULL, ref = NULL, deriv = 0L) {
         seq_len(nrow(res))[features]
     }
     if (anyNA(i) || any(i < 1L | i > nrow(res))) {
-        stop("'features' must identify rows of 'res'")
+        stop("'features' must identify rows of 'res'", call. = FALSE)
     }
     i
 }

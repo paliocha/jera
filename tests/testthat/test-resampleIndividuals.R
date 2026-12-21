@@ -115,3 +115,44 @@ test_that("leaveOneOut: qDiffMax is the largest qDiff of the fits without one in
     expect_equal(res$qDiffMax, vapply(seq_len(60), \(j) max(q[j, ]), 0))
     expect_gt(sum(res$qDiffMax < 0.05, na.rm = TRUE), 0)
 })
+
+test_that("a misspelled argument in ... stops with a message that names it, with each engine (#106)", {
+    set.seed(1)
+    se <- simulateCurves(30, nRep = 3, individualSD = 0.1)
+    msg <- "unused argument (metod = \"test\")"
+    for (e in c("limma", "edgeR", "DESeq2")) {
+        for (random in c(FALSE, TRUE)) {
+            expect_error(
+                permuteIndividuals(se, "individual",
+                    metod = "test", engine = e, random = random, nmax = 3L
+                ),
+                msg,
+                fixed = TRUE
+            )
+            expect_error(
+                leaveOneOut(se, "individual",
+                    metod = "test", engine = e, random = random
+                ),
+                msg,
+                fixed = TRUE
+            )
+        }
+    }
+    ## an argument of compareCurves() given by an abbreviation is an
+    ## argument that is matched, not a misspelling: it is not reported,
+    ## and it reaches the refits (the result is that of method = "test",
+    ## which is not that of the default method)
+    ## (the same seed: permuteIndividuals() draws its splits)
+    for (f in list(
+        \(...) permuteIndividuals(se, "individual", nmax = 2L, ...),
+        \(...) leaveOneOut(se, "individual", ...)
+    )) {
+        g <- \(...) {
+            set.seed(106)
+            suppressWarnings(f(...))
+        }
+        r <- g(method = "test")
+        expect_identical(g(meth = "test"), r)
+        expect_false(identical(g(), r))
+    }
+})

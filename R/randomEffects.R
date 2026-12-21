@@ -207,7 +207,9 @@
     ## the whole course, per group
     sh <- .shapeSigma0(ic$coef, ic$cov, ok, gi, nlevels(g), s2)
     if (is.null(sh)) {
-        stop("fewer than three individuals with enough distinct times for random individual curves")
+        stop("fewer than three individuals with enough distinct times for random individual curves",
+            call. = FALSE
+        )
     }
     S0 <- sh$S0
     sc <- .rcScale(ic, gi, g, S0, s2, avg, nthreads)

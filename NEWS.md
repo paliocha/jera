@@ -6,12 +6,36 @@
   normal distribution function and density there (`std::erfc()` and
   `std::exp()` take their place in the saddlepoint of the equivalence
   test and in the local false sign rates): p-values and local false sign
-  rates can move in their last digits, no call changes. A missing value
+  rates can move in their last digits, no call changes. Where the
+  probabilities of two times of a feature are tied (a difference of one
+  harmonic at two times half a period apart), the time that
+  `metadata()$timeDiff` counts can be the other of the two. A missing value
   in the input of the internal routines gives `NA` for that feature
   where it used to give 0 (the posterior mean) or a local false sign
   rate of 1, and is an error for the random number stream; the results
   of `compareCurves()` do not change, since it passes no missing value
   to them (#107).
+* An error or warning about the input that an internal function raises
+  no longer names that function (`Error: colData column 'time' must be
+  numeric without NAs` in place of `Error in .ccData(...)`); one raised
+  by the exported function itself keeps its call. The messages are as
+  before. `permuteIndividuals()` and `leaveOneOut()` catch the error of
+  a refit only: it is reported with the refits left out, as before, and
+  an error of another step is no longer taken for a failed refit (#102).
+* `curveValues()` and `plotCurves()`: a feature without data in the
+  reference (first) level of a factor batch variable has no curve at that
+  level. Its batch coefficient is not identified: with `engine = "limma"`
+  (no value there) the curve sat at the level of another batch, with
+  edgeR and DESeq2 (no read there) at the floor of zero reads, with a
+  standard error in the thousands (edgeR) or a small one (DESeq2).
+  `curveValues()` now gives `NA` for `curve` and `curveSE` of every group
+  and keeps the differences between the groups and the derivatives, which
+  do not depend on that level where another batch holds data of every
+  group; `plotCurves()` draws the points without
+  curves, with "(no curve)" in the legend. `compareCurves()` records the
+  features in the new `metadata()$batchReference`. The table of
+  `compareCurves()` is as before; a numeric batch column is centred and
+  not concerned (#186).
 * `compareCurves()`: a feature that one group does not express is called
   where that absence is replicated, although a few of its samples have
   reads (the filter used to set it aside, all results `NA`). With

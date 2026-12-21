@@ -53,7 +53,12 @@ curves are drawn for the reference batch. A group without a curve
 (no reads, or too few for a curve: \code{NA} in the table, as \code{ampA})
 has its points (unless its own drift is not estimable) but
 no line and no band, and "(no curve)" in the
-legend; the axis is taken from what is drawn.
+legend; the axis is taken from what is drawn. The same holds for
+both groups of a feature without data in the reference level of a
+factor batch variable (\code{metadata(res)$batchReference} is \code{FALSE}):
+the level of its curves is not identified there, so the points are
+drawn without curves; their derivatives (\code{deriv} of 1 or more) are
+drawn.
 }
 \description{
 Plot a feature's data and fitted curves
