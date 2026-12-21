@@ -55,6 +55,12 @@
   'ylim' values"). Features with an estimable curve in every group and
   no `NA` coefficient are drawn and returned as before (#175).
 
+* `plotCurves()` with `engine = "limma"`: a curve that `curveValues()`
+  gives is drawn when a coefficient of another group, or of another group's
+  drift, is `NA` (an aliased column); before, one such `NA` dropped a curve
+  that `curveValues()` gives, or the points of both groups with `trend = TRUE`.
+  The points of a group are not drawn when its own drift is `NA` (#184).
+
 * `?compareCurves` (argument `filter`) says that a feature the filter
   sets aside has `NA` in every column, that this means "not tested" and
   not "no difference", and that a group with reads in fewer than half

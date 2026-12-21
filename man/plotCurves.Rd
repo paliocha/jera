@@ -51,7 +51,7 @@ curve excludes zero (the mash probabilities are of the curve itself).}
 \code{NULL}, invisibly; called for the plot. With a batch term the
 curves are drawn for the reference batch. A group without a curve
 (no reads, or too few for a curve: \code{NA} in the table, as \code{ampA})
-has its points (unless a drift of the fit is not estimable) but
+has its points (unless its own drift is not estimable) but
 no line and no band, and "(no curve)" in the
 legend; the axis is taken from what is drawn.
 }

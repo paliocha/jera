@@ -36,7 +36,7 @@
 #' @return `NULL`, invisibly; called for the plot. With a batch term the
 #'     curves are drawn for the reference batch. A group without a curve
 #'     (no reads, or too few for a curve: `NA` in the table, as `ampA`)
-#'     has its points (unless a drift of the fit is not estimable) but
+#'     has its points (unless its own drift is not estimable) but
 #'     no line and no band, and "(no curve)" in the
 #'     legend; the axis is taken from what is drawn.
 #'
@@ -78,35 +78,14 @@ plotCurves <- function(
     cf <- md$coef[i, ]
     V <- md$vcov[i, , ]
     z <- stats::qt(1 - (1 - level) / 2, md$df[i] %||% Inf)
-    ## the columns of the groups without a curve (level, curve, drift):
-    ## their NA coefficients (limma, a group without observations) do not
-    ## reach the other group's curve (0 * NA); any other NA coefficient
-    ## (a batch, a group's own aliased drift) keeps the curve NA
-    lv <- levels(md$group)
-    trn <- c("trendA", "trendB", make.names(sprintf("trend_%s", lv[-(1:2)])))
-    free <- unlist(lapply(seq_along(lv), \(k) {
-        j <- md$gcols$basis[[k]]
-        if (!is.na(.estimable(md$coef[i, , drop = FALSE],
-            md$vcov[i, , , drop = FALSE], j
-        )[1L, 1L])) {
-            return(NULL)
-        }
-        c(stats::na.omit(md$gcols$level[k]), j,
-            which(colnames(md$coef) == trn[k])
-        )
-    }))
+    ## a curve uses only the columns where its design is not zero: an NA
+    ## coefficient (limma, an aliased column) reaches it only through those,
+    ## as in curveValues() (#184)
     band <- function(X) {
-        zero <- colSums(X != 0) == 0
-        unused <- which(zero & is.na(cf))
-        if (length(unused) && all(unused %in% free)) {
-            nz <- colSums(X != 0) > 0
-            X <- X[, nz, drop = FALSE]
-            f <- drop(X %*% cf[nz])
-            se <- if (is.na(level)) 0 else sqrt(rowSums((X %*% V[nz, nz]) * X))
-        } else {
-            f <- drop(X %*% cf)
-            se <- if (is.na(level)) 0 else sqrt(rowSums((X %*% V) * X))
-        }
+        nz <- colSums(X != 0) > 0
+        X <- X[, nz, drop = FALSE]
+        f <- drop(X %*% cf[nz])
+        se <- if (is.na(level)) 0 else sqrt(rowSums((X %*% V[nz, nz]) * X))
         cbind(f, f - z * se, f + z * se)
     }
     fA <- band(XA)
@@ -119,9 +98,16 @@ plotCurves <- function(
         )[1L, 1L])
     }, NA) & c(!anyNA(fA[, 1]), !anyNA(fB[, 1]))
     y <- md$logNorm[i, ]
-    ## compareCurves(trend = TRUE): the data without the fitted drift
+    ## compareCurves(trend = TRUE): the data without the fitted drift of
+    ## each sample's own group; another group's drift (NA, aliased) is not
+    ## used for these samples (#184)
     tr <- grep("^trend", colnames(md$coef))
-    if (length(tr)) y <- y - drop(md$design[, tr, drop = FALSE] %*% md$coef[i, tr])
+    if (length(tr)) {
+        g <- as.integer(md$group)
+        y <- y - rowSums(vapply(seq_along(tr), \(k) {
+            ifelse(g == k, md$design[, tr[k]] * md$coef[i, tr[k]], 0)
+        }, numeric(length(y))))
+    }
     if (deriv) y[] <- NA
     ## the samples of the contrast pair (the first two groups)
     pair <- as.integer(md$group) <= 2L
