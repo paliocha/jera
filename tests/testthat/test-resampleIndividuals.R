@@ -139,8 +139,20 @@ test_that("a misspelled argument in ... stops with a message that names it, with
         }
     }
     ## an argument of compareCurves() given by an abbreviation is an
-    ## argument that is matched, not a misspelling: it is not reported
-    expect_no_error(
-        permuteIndividuals(se, "individual", meth = "test", nmax = 2L)
-    )
+    ## argument that is matched, not a misspelling: it is not reported,
+    ## and it reaches the refits (the result is that of method = "test",
+    ## which is not that of the default method)
+    ## (the same seed: permuteIndividuals() draws its splits)
+    for (f in list(
+        \(...) permuteIndividuals(se, "individual", nmax = 2L, ...),
+        \(...) leaveOneOut(se, "individual", ...)
+    )) {
+        g <- \(...) {
+            set.seed(106)
+            suppressWarnings(f(...))
+        }
+        r <- g(method = "test")
+        expect_identical(g(meth = "test"), r)
+        expect_false(identical(g(), r))
+    }
 })
