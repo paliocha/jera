@@ -656,7 +656,15 @@
 #'     of the difference between the groups in `level` and in the `curve`
 #'     (`batchInflation`: a generalised variance inflation factor of the
 #'     design after Fox and Monette 1992, 1 for a batch that is balanced
-#'     over groups and times; `NULL` without batch columns), and the
+#'     over groups and times; `NULL` without batch columns), whether
+#'     the reference (first) level of every factor batch variable of the
+#'     model has data for the feature (`batchReference`, a logical value
+#'     per feature: a value that is not `NA` with `engine = "limma"`, at
+#'     least one read with the count engines; `NA` for a feature set
+#'     aside by the filter and `NULL` without a factor batch variable;
+#'     where it is `FALSE` the level of the curves is not identified for
+#'     the reference batch, and [curveValues()] and [plotCurves()] give
+#'     no curve), and the
 #'     residual degrees of freedom of the design (`dfResidual`: `model`,
 #'     the samples minus the coefficients, and per group those from
 #'     replicates alone, the samples minus their distinct times (with
@@ -977,6 +985,9 @@ compareCurves <- function(
         y <- sg$y
         keep <- sg$keep
     }
+    info$batchReference <- .batchReference(
+        y, cd, setdiff(batch, whole), engine
+    )
     cn <- .ccContrasts(X, K, G, basis)
     iA <- cn$iA
     iB <- cn$iB
@@ -1868,6 +1879,7 @@ compareCurves <- function(
         ),
         harmonics = harmonics, outliers = outliers, design = X,
         batchDropped = info$batchDropped,
+        batchReference = info$batchReference[i],
         batchInflation = info$batchInflation, dfResidual = info$dfResidual,
         largestGap = info$largestGap, permutation = info$permutation,
         contrast = contrast, gcols = gcols, band = band, ampCutoff = ampCutoff,
@@ -2754,4 +2766,24 @@ compareCurves <- function(
         colnames(m) <- paste0("batch", if (length(batch) > 1L) paste0(v, "_"), levels(b)[-1])
         m
     }))
+}
+
+## Per feature (rows of y, the data as fitted), whether the reference
+## (first) level of every factor batch variable has data: a value that is
+## not NA (limma) or a read (#186). Without data there, the level of the
+## curves at the reference batch is not identified: limma gives the batch
+## coefficient as NA and the curve at the level of another batch, the
+## count engines a curve at the floor of zero reads. NULL without a factor
+## batch variable (a numeric one is centred: its reference is the mean).
+.batchReference <- function(y, cd, batch, engine) {
+    fb <- Filter(\(v) !is.numeric(cd[[v]]), unname(batch))
+    if (!length(fb)) {
+        return(NULL)
+    }
+    obs <- if (engine == "limma") !is.na(y) else y > 0
+    has <- vapply(fb, \(v) {
+        b <- factor(cd[[v]])
+        rowSums(obs[, b == levels(b)[1L], drop = FALSE]) > 0
+    }, logical(nrow(y)))
+    unname(rowSums(matrix(has, nrow(y))) == length(fb))
 }
