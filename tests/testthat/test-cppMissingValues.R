@@ -24,8 +24,11 @@
     )
 }
 
-test_that(".unifStream(): a missing or negative n or seed is an error (#107)", {
-    msg <- "'n' and 'seed' must be numbers that are not negative"
+test_that(".unifStream(): a missing, negative or infinite n or seed is an error (#107)", {
+    msg <- "'n' and 'seed' must be finite numbers that are not negative"
+    expect_error(.unifStream(Inf, 1), msg, fixed = TRUE)
+    expect_error(.unifStream(3, Inf), msg, fixed = TRUE)
+    expect_error(.unifStream(3, 2^60), msg, fixed = TRUE)
     expect_error(.unifStream(NA_real_, 1), msg, fixed = TRUE)
     expect_error(.unifStream(3, NA_real_), msg, fixed = TRUE)
     expect_error(.unifStream(-1, 1), msg, fixed = TRUE)
@@ -117,6 +120,30 @@ test_that(".mixLfsr(): NA for a feature with a missing effect, variance or weigh
     }
 })
 
+test_that("a missing value gives NA also where no component has a variance or a weight (#107)", {
+    d <- .cppInputs()
+    ## the point mass at zero alone: no variance along any contrast
+    U0 <- array(0, c(2L, 2L, 1L))
+    W1 <- matrix(1, d$J, 1L)
+    ref <- .mixLfsr(d$Z, d$V, U0, W1, d$A, 0.2)
+    expect_identical(unique(c(ref$lfsr)), 1)
+    expect_identical(unique(c(ref$exceed)), 0)
+    for (nt in c(1L, 4L)) {
+        lf <- .mixLfsr(d$Zn, d$V, U0, W1, d$A, 0.2, nt)
+        for (v in c("lfsr", "exceed")) {
+            expect_true(all(is.na(lf[[v]][2L, ])))
+            expect_identical(lf[[v]][-2L, ], ref[[v]][-2L, ])
+        }
+        l0 <- .mixLfsr(d$Z, d$V, U0, W1, d$A, NA_real_, nt)
+        expect_true(all(is.na(l0$exceed)))
+        expect_identical(l0$lfsr, ref$lfsr)
+        ## every weight below the cut: the mean is 0, NA with a missing effect
+        pm <- .mixPosteriorMean(d$Zn, d$V, d$U, 0 * d$W, nt)
+        expect_true(all(is.na(pm[2L, ])))
+        expect_identical(unique(c(pm[-2L, ])), 0)
+    }
+})
+
 test_that(".xdStep(): a feature with a missing effect or variance takes no part (#107)", {
     d <- .cppInputs()
     Mu <- matrix(c(0, 0, 1, -1), 2L)
@@ -166,6 +193,13 @@ test_that(".mixLfsr() agrees with R's pnorm() for one coordinate and one compone
             stats::pnorm((0.4 - m) / s, lower.tail = FALSE),
         tolerance = 1e-13
     )
+    ## a small probability in relative terms: the upper tail is computed
+    ## as such, not as one minus the lower tail (2.3e-19 here)
+    far <- .mixLfsr(matrix(0), array(1, c(1, 1, 1)), array(1, c(1, 1, 1)),
+        matrix(1), matrix(1), delta = 9 / sqrt(2)
+    )$exceed
+    expect_equal(drop(far), 2 * stats::pnorm(-9), tolerance = 1e-12)
+    expect_lt(drop(far), 1e-18)
 })
 
 test_that("the saddlepoint of .equivP() agrees with one written with R's pnorm() and dnorm() (#107)", {

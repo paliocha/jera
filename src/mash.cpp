@@ -72,15 +72,23 @@ static inline bool anyNaN(const double* x, int n) {
     return false;
 }
 
+// the same for row j of a J x n matrix
+static inline bool rowNaN(const double* x, int j, int J, int n) {
+    for (int k = 0; k < n; ++k)
+        if (std::isnan(x[j + (size_t) k * J])) return true;
+    return false;
+}
+
 // n uniform numbers in (0, 1) from a Mersenne Twister of its own
 // (std::mt19937_64, whose output the C++ standard fixes): the same
 // numbers for a seed on every platform, and R's random number stream is
-// not read or advanced. A missing or negative n or seed is an error: its
-// conversion to an integer is not defined.
+// not read or advanced. A missing, negative or infinite n or seed (one
+// above 2^53) is an error: its conversion to an integer is not defined.
 // [[Rcpp::export(.unifStream)]]
 Rcpp::NumericVector unifStream(double n, double seed) {
-    if (!(n >= 0) || !(seed >= 0)) {
-        Rcpp::stop("'n' and 'seed' must be numbers that are not negative");
+    const double top = 9007199254740992.0;  // 2^53
+    if (!(n >= 0 && n <= top) || !(seed >= 0 && seed <= top)) {
+        Rcpp::stop("'n' and 'seed' must be finite numbers that are not negative");
     }
     std::mt19937_64 gen((uint64_t) seed);
     Rcpp::NumericVector out((R_xlen_t) n);
@@ -147,7 +155,9 @@ Rcpp::NumericMatrix mixPosteriorMean(const Rcpp::NumericMatrix& Z,
 #pragma omp for schedule(static)
         for (int j = 0; j < J; ++j) {
             const double* vj = vp + (size_t) j * RR;
-            if (anyNaN(vj, RR)) {  // no component is skipped for it
+            // a missing value: NA, and not what the components that are
+            // skipped or have no variance would leave
+            if (anyNaN(vj, RR) || rowNaN(zp, j, J, R) || rowNaN(wp, j, J, P)) {
                 for (int r = 0; r < R; ++r) op[j + (size_t) r * J] = na;
                 continue;
             }
@@ -456,9 +466,11 @@ Rcpp::NumericVector equivP(const Rcpp::NumericMatrix& Z,
     // which the series gave up. pnchisq stays (#107): with one degree of
     // freedom it is Phi(a - b) - Phi(-a - b), a^2 the statistic and b^2
     // the noncentrality, which agrees with it to a relative 2e-11 for
-    // statistics from 1e-8 to 1e4, but the difference cancels in the
-    // lower tail of smaller statistics (a relative 1e-9 at 1e-11 and
-    // 4e-5 at 1e-20), where pnchisq keeps its relative accuracy
+    // statistics from 1e-8 to 1e4 (on a grid of noncentralities up to
+    // 1e4, probabilities near the smallest number apart: 0.4% at
+    // 5e-308), but the difference cancels in the lower tail of smaller
+    // statistics (a relative 1e-9 at 1e-11 and 4e-5 at 1e-20), where
+    // pnchisq keeps its relative accuracy
     std::vector<double> b2(R);
     for (int j = 0; j < J; ++j) {
         const int n = neig[j];
@@ -484,7 +496,8 @@ Rcpp::NumericVector equivP(const Rcpp::NumericMatrix& Z,
 // lfsr_jt = min(P(a_t' theta <= 0), P(a_t' theta >= 0)), with a point mass
 // at 0 counted on both sides, and exceed_jt = P(|a_t' theta| > delta), the
 // point mass counted as 0. Returns both, J x T. NA for a feature with a
-// missing value in z_j, V_j or its weights.
+// missing value in z_j, V_j or its weights, and for exceed with a missing
+// delta.
 // [[Rcpp::export(.mixLfsr)]]
 Rcpp::List mixLfsr(const Rcpp::NumericMatrix& Z,
                    const Rcpp::NumericVector& V,
@@ -505,7 +518,9 @@ Rcpp::List mixLfsr(const Rcpp::NumericMatrix& Z,
 #pragma omp for schedule(static)
         for (int j = 0; j < J; ++j) {
             const double* vj = vp + (size_t) j * RR;
-            if (anyNaN(vj, RR)) {  // no component is skipped for it
+            // a missing value: NA, and not what the components that are
+            // skipped or have no variance would leave
+            if (anyNaN(vj, RR) || rowNaN(zp, j, J, R) || rowNaN(wp, j, J, P)) {
                 for (int t = 0; t < T; ++t) {
                     op[j + (size_t) t * J] = xp[j + (size_t) t * J] = na;
                 }
@@ -574,7 +589,7 @@ Rcpp::List mixLfsr(const Rcpp::NumericMatrix& Z,
             // P(<= 0) = wsum - pos, P(>= 0) = wsum - neg
             for (int t = 0; t < T; ++t) {
                 op[j + (size_t) t * J] = std::min(wsum - pos[t], wsum - neg[t]) / wsum;
-                xp[j + (size_t) t * J] = big[t] / wsum;
+                xp[j + (size_t) t * J] = std::isnan(delta) ? na : big[t] / wsum;
             }
         }
     }
