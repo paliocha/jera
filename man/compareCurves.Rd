@@ -131,10 +131,40 @@ means "not tested", not "no difference": the filter sets aside
 a feature that a group expresses in fewer than half its samples,
 such as a gene that is off in one group but for a few reads in a
 few samples, and that can be one of the clearest differences in
-the data. Only a group without any read counts as not expressed,
+the data. A group without any read counts as not expressed,
 with \code{gain} or \code{loss} for a rhythm in the other (with
 \code{engine = "DESeq2"} when the level test holds as well, see
-\code{engine}). If \code{FALSE},
+\code{engine}). A group with reads in some, but fewer than half, of its
+samples counts as not expressed (silent) too where its absence is
+replicated: with \code{engine = "edgeR"}, two groups, no \code{individual},
+\code{filter = TRUE} and at least three samples of each group at every
+time of day (time modulo the period; the sampled times without
+one). It is silent when the highest of its medians over the times
+of day (counts per million) is at most 1/32 of that of the other
+group and the level is lower in it: the quasi-likelihood F test of
+the group with one common curve (edgeR, on the real counts) at
+q < 0.05, Benjamini-Hochberg over the silent features. Such a
+feature is fitted with the reads of that group taken as none, so it
+is \code{gain} or \code{loss} where the other group is rhythmic, and the
+column \code{silentGroup} names the group. These calls are made by rule
+and carry no error rate of their own: the test of the level is a
+condition, not a reported q-value, since the features were selected
+for the difference it tests, and for the same reason any size of
+their difference read from the data is overestimated. They join
+the fit after the other features, with their normalisation, NB
+dispersion and RUV factors, and their q-values are read off the
+families of the other features without joining them (as is the
+mash prior), so the results of the other features are as without
+them. A feature stays \code{NA} where the ratio is above 1/32 (a deep
+trough with expression at some time of day) or the level test does
+not hold, and every such feature where the rule does not apply
+(fewer than three samples of a group at a time of day,
+\code{engine = "DESeq2"}, \code{individual}, more than two groups, a filter of
+the caller's); there one message gives their number and the reason.
+\code{metadata()$silentGroup} holds the rule (\code{cutoff}, \code{minSamples},
+\code{applied}, \code{why} not) and the \code{candidates} (\code{feature}, the sparse
+\code{group}, its \code{ratio}, whether it was \code{added}), so that another
+cutoff can be read off. If \code{FALSE},
 features with zero counts in all samples are
 an error; sparse features are then fitted and their tests can be
 anti-conservative. A logical vector with one value per feature
@@ -242,8 +272,9 @@ beyond rounding.}
 A \code{DataFrame} with one row per feature: \code{category}, test
 p-values (\code{pRhythm}, \code{pA}, \code{pB}, \code{pDiff}, \code{pLevel}; Storey q-values
 \code{qRhythm}, \code{qDiff}, \code{qLevel}), the difference in mean level
-\code{levelDiff}, and the curve summaries.
-\code{metadata()} holds the fit, including the per-feature covariance
+\code{levelDiff}, the curve summaries and \code{silentGroup} (the group that
+is silent in a feature added by the rule of \code{filter}, \code{NA}
+otherwise). \code{metadata()} holds the fit, including the per-feature covariance
 of the log2 coefficients (\code{vcov}, features x p x p), used by
 \code{\link[=plotCurves]{plotCurves()}}, \code{\link[=curveUncertainty]{curveUncertainty()}} and \code{\link[=functionalPCA]{functionalPCA()}}, the
 degrees of freedom per feature (\code{df}, where the engine has them),

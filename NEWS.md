@@ -2,6 +2,24 @@
 
 * Initial Bioconductor submission.
 
+* `compareCurves()`: a feature that one group does not express is called
+  where that absence is replicated, although a few of its samples have
+  reads (the filter used to set it aside, all results `NA`). With
+  `engine = "edgeR"`, two groups, no `individual`, the default filter and
+  at least three samples of each group at every time of day, a group with
+  reads in fewer than half its samples is silent when the highest of its
+  medians over the times of day is at most 1/32 of that of the other
+  group and the quasi-likelihood F test of the level (one common curve)
+  finds it lower (q < 0.05). The feature is then fitted with the reads of
+  that group taken as none: `gain` or `loss` where the other group is
+  rhythmic, as for a group without reads. The new column `silentGroup`
+  names the group, and `metadata()$silentGroup` holds the rule and the
+  candidates with their ratio. These calls are made by rule, without an
+  error rate of their own. They join the fit after the other features,
+  with their normalisation, dispersion, RUV factors, q-value families and
+  mash prior, so every result of the other features is as before.
+  Elsewhere such features stay `NA`, with one message that gives their
+  number and the reason (#173).
 * `compareCurves()`: where a group has reads but no estimable curve (a
   coefficient standard error above 10 in log2, as with no or almost no
   counts over part of the cycle; `ampA` or `ampB` is `NA`), only a tested difference is

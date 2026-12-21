@@ -588,10 +588,40 @@
 #'     a feature that a group expresses in fewer than half its samples,
 #'     such as a gene that is off in one group but for a few reads in a
 #'     few samples, and that can be one of the clearest differences in
-#'     the data. Only a group without any read counts as not expressed,
+#'     the data. A group without any read counts as not expressed,
 #'     with `gain` or `loss` for a rhythm in the other (with
 #'     `engine = "DESeq2"` when the level test holds as well, see
-#'     `engine`). If `FALSE`,
+#'     `engine`). A group with reads in some, but fewer than half, of its
+#'     samples counts as not expressed (silent) too where its absence is
+#'     replicated: with `engine = "edgeR"`, two groups, no `individual`,
+#'     `filter = TRUE` and at least three samples of each group at every
+#'     time of day (time modulo the period; the sampled times without
+#'     one). It is silent when the highest of its medians over the times
+#'     of day (counts per million) is at most 1/32 of that of the other
+#'     group and the level is lower in it: the quasi-likelihood F test of
+#'     the group with one common curve (edgeR, on the real counts) at
+#'     q < 0.05, Benjamini-Hochberg over the silent features. Such a
+#'     feature is fitted with the reads of that group taken as none, so it
+#'     is `gain` or `loss` where the other group is rhythmic, and the
+#'     column `silentGroup` names the group. These calls are made by rule
+#'     and carry no error rate of their own: the test of the level is a
+#'     condition, not a reported q-value, since the features were selected
+#'     for the difference it tests, and for the same reason any size of
+#'     their difference read from the data is overestimated. They join
+#'     the fit after the other features, with their normalisation, NB
+#'     dispersion and RUV factors, and their q-values are read off the
+#'     families of the other features without joining them (as is the
+#'     mash prior), so the results of the other features are as without
+#'     them. A feature stays `NA` where the ratio is above 1/32 (a deep
+#'     trough with expression at some time of day) or the level test does
+#'     not hold, and every such feature where the rule does not apply
+#'     (fewer than three samples of a group at a time of day,
+#'     `engine = "DESeq2"`, `individual`, more than two groups, a filter of
+#'     the caller's); there one message gives their number and the reason.
+#'     `metadata()$silentGroup` holds the rule (`cutoff`, `minSamples`,
+#'     `applied`, `why` not) and the `candidates` (`feature`, the sparse
+#'     `group`, its `ratio`, whether it was `added`), so that another
+#'     cutoff can be read off. If `FALSE`,
 #'     features with zero counts in all samples are
 #'     an error; sparse features are then fitted and their tests can be
 #'     anti-conservative. A logical vector with one value per feature
@@ -603,8 +633,9 @@
 #' @return A `DataFrame` with one row per feature: `category`, test
 #'     p-values (`pRhythm`, `pA`, `pB`, `pDiff`, `pLevel`; Storey q-values
 #'     `qRhythm`, `qDiff`, `qLevel`), the difference in mean level
-#'     `levelDiff`, and the curve summaries.
-#'     `metadata()` holds the fit, including the per-feature covariance
+#'     `levelDiff`, the curve summaries and `silentGroup` (the group that
+#'     is silent in a feature added by the rule of `filter`, `NA`
+#'     otherwise). `metadata()` holds the fit, including the per-feature covariance
 #'     of the log2 coefficients (`vcov`, features x p x p), used by
 #'     [plotCurves()], [curveUncertainty()] and [functionalPCA()], the
 #'     degrees of freedom per feature (`df`, where the engine has them),
@@ -927,12 +958,21 @@ compareCurves <- function(
     info$largestGap <- .largestGap(tt, g, basis)
     info$permutation <- .permutationFloor(id, g)
     X <- cbind(X, W)
+    ## a group that is silent where the other expresses the feature (#173):
+    ## such features join the fit as passengers of the kept ones
+    sg <- .silentGroup(
+        d$y, X, ncol(W), B, tt, g, keep, basis, engine, !is.null(id), filter
+    )
+    if (!is.null(sg$family)) {
+        y <- sg$y
+        keep <- sg$keep
+    }
     cn <- .ccContrasts(X, K, G, basis)
     iA <- cn$iA
     iB <- cn$iB
     f <- .ccFit(
         engine, y, X, g, groupVariance, id, rd$repeated, rd$D, rd$covered,
-        individualEffect, cn$gcols, iA, iB, nthreads
+        individualEffect, cn$gcols, iA, iB, nthreads, sg$family
     )
     fit <- f$fit
     fitT <- f$fitT
@@ -943,11 +983,13 @@ compareCurves <- function(
     qFlat <- Map(\(i, cf) {
         .flatP(fitT, basis, i, ampCutoff, nthreads) |>
             replace(is.na(cf[, 1]), NA_real_) |>
-            .qvalue()
+            .qvalue(fit$family)
     }, list(A = iA, B = iB), cf)
     ## the Wald tests that both methods use, and the shares they imply
     p <- lapply(cn$L, fit$test)
-    prevalence <- .prevalence(p[c("rhythm", "A", "B", "diff")])
+    prevalence <- .prevalence(lapply(
+        p[c("rhythm", "A", "B", "diff")], \(x) x[fit$family %||% TRUE]
+    ))
     res <- if (method == "mash") {
         .ccMash(
             fit, p, basis, cn$gcols, g, eff, qFlat, ngrid,
@@ -982,16 +1024,19 @@ compareCurves <- function(
     res$levelDiff <- drop(fit$coef[, nz, drop = FALSE] %*% Lm[nz, ]) |>
         replace(is.na(cf$A[, 1]) | is.na(cf$B[, 1]), NA_real_)
     res$pLevel <- p$level
-    res$qLevel <- as.vector(.qvalue(res$pLevel))
+    res$qLevel <- as.vector(.qvalue(res$pLevel, fit$family))
     ## random individuals: the Satterthwaite df of this contrast, for the
     ## interval of curveUncertainty()
     if (!is.null(fit$satt)) f$random$dfLevel <- fit$satt(Lm)
     res <- .ccComponents(res, fit, basis, iA, iB, cn$I)
-    .ccAssemble(
+    out <- .ccAssemble(
         se, res, eff, fit, f$random, keep, basis, tt, g, id, X, W, b$harmonics,
         d$contrast, cn$gcols, rd$gr, method, engine, band, ampCutoff,
         individualEffect, prevalence, info
     )
+    out$silentGroup <- sg$column
+    S4Vectors::metadata(out)$silentGroup <- sg$info
+    out
 }
 
 ## The steps of compareCurves(), in the order they run.
@@ -1284,6 +1329,119 @@ compareCurves <- function(
     keep
 }
 
+## A group that does not express a feature that the other expresses
+## (#173). The filter sets aside a feature with reads in at least half the
+## samples of one group and in some, but fewer than half, of the other
+## (`edgeR::filterByExpr()` passing it): a candidate. The sparse group is
+## silent when the highest of its medians over the times of day (counts
+## per million, normalised as the kept features are; time modulo the
+## period, the sampled times without one) is at most 1/32 of that of the
+## other group, and the level differs in that direction: the
+## quasi-likelihood F test of the group with one common curve, on the real
+## counts of the kept features and the candidates, q < 0.05 by
+## Benjamini-Hochberg over the silent ones. Absence counts only where it is
+## replicated: edgeR, two groups, no individuals, the default filter and at
+## least three samples of each group at every time of day; otherwise one
+## message when there are candidates. A silent feature joins the fit with
+## the reads of its silent group taken as none, as a passenger of the kept
+## features (family). X: the design with the nW RUV factors last.
+.silentGroup <- function(y, X, nW, B, tt, g, keep, basis, engine,
+    individual, filter) {
+    cutoff <- 1 / 32
+    least <- 3L
+    out <- list(keep = keep, column = rep(NA_character_, nrow(y)))
+    ## log-scale data: nothing is set aside for a sparse group
+    if (engine == "limma") {
+        return(out)
+    }
+    nz <- matrix(vapply(levels(g), \(l) {
+        rowMeans(y[, g == l, drop = FALSE] > 0)
+    }, numeric(nrow(y))), nrow(y))
+    i <- which(!keep & rowSums(nz > 0 & nz < 0.5) > 0 & rowSums(nz >= 0.5) > 0 &
+        edgeR::filterByExpr(y, design = X[, seq_len(ncol(X) - nW), drop = FALSE]))
+    tod <- if (.periodic(basis)) round(tt %% basis$period, 6) else tt
+    why <- if (engine != "edgeR") {
+        sprintf("engine = \"%s\"", engine)
+    } else if (nlevels(g) > 2L) {
+        "more than two groups"
+    } else if (individual) {
+        "individuals"
+    } else if (!isTRUE(filter)) {
+        "a filter of the caller's"
+    } else if (any(table(tod, g) < least)) {
+        "fewer than three samples of a group at a time of day"
+    }
+    out$info <- list(
+        cutoff = cutoff, minSamples = least, applied = is.null(why),
+        why = why %||% NA_character_,
+        candidates = data.frame(
+            feature = if (is.null(rownames(y))) i else rownames(y)[i],
+            group = rep(NA_character_, length(i)),
+            ratio = rep(NA_real_, length(i)), added = rep(FALSE, length(i))
+        )
+    )
+    if (!is.null(why) && length(i)) {
+        txt <- sprintf(
+            paste(
+                "%d features with a group that has reads in fewer than half",
+                "its samples are set aside (NA); whether that group is",
+                "silent is not judged with %s (metadata()$silentGroup)\n"
+            ),
+            length(i), why
+        )
+        message(structure(
+            class = c("jeraSilentGroup", "message", "condition"),
+            list(message = txt, call = NULL)
+        ))
+    }
+    if (!is.null(why) || !length(i)) {
+        return(out)
+    }
+    sp <- ifelse(nz[i, 1] < nz[i, 2], 1L, 2L)
+    d0 <- edgeR::normLibSizes(edgeR::DGEList(y[keep, , drop = FALSE]))
+    cp <- edgeR::cpm(y[i, , drop = FALSE],
+        lib.size = d0$samples$lib.size * d0$samples$norm.factors
+    )
+    top <- matrix(vapply(1:2, \(k) {
+        j <- which(g == levels(g)[k])
+        m <- vapply(split(j, tod[j]), \(s) {
+            matrixStats::rowMedians(cp, cols = s)
+        }, numeric(length(i)))
+        matrixStats::rowMaxs(matrix(m, length(i)))
+    }, numeric(length(i))), length(i))
+    lo <- top[cbind(seq_along(i), sp)]
+    hi <- top[cbind(seq_along(i), 3L - sp)]
+    ratio <- ifelse(hi > 0, lo / hi, 1)
+    added <- ratio <= cutoff
+    if (any(added)) {
+        ## the level: one common curve and the group, on the real counts
+        rows <- keep | seq_along(keep) %in% i
+        dl <- edgeR::DGEList(y[rows, , drop = FALSE],
+            lib.size = d0$samples$lib.size, norm.factors = d0$samples$norm.factors
+        )
+        Xl <- cbind(X[, 1:2], B, X[, -seq_len(2L + 2L * ncol(B)), drop = FALSE])
+        lt <- edgeR::glmQLFTest(edgeR::glmQLFit(dl, Xl), coef = 2)$table
+        k <- match(i[added], which(rows))
+        up <- lt$logFC[k] > 0
+        added[added] <- stats::p.adjust(lt$PValue[k], "BH") < 0.05 &
+            up == (sp[added] == 1L)
+    }
+    out$info$candidates$group <- levels(g)[sp]
+    out$info$candidates$ratio <- ratio
+    out$info$candidates$added <- added
+    if (!any(added)) {
+        return(out)
+    }
+    a <- i[added]
+    z <- y
+    for (k in 1:2) z[a[sp[added] == k], g == levels(g)[k]] <- 0
+    out$column[a] <- levels(g)[sp[added]]
+    out$keep[a] <- TRUE
+    out$family <- keep[out$keep]
+    out$y <- z[out$keep, , drop = FALSE]
+    out
+}
+
 ## What the design X (before the RUV factors, of which there are nW) says
 ## about the comparison, for metadata() and as messages.
 ## batchInflation: the factor by which the batch columns multiply the
@@ -1460,8 +1618,10 @@ compareCurves <- function(
 
 ## The fit, with random individual curves or levels when sampled repeatedly.
 .ccFit <- function(engine, y, X, g, groupVariance, id, repeated, D, covered,
-    individualEffect, gcols, iA, iB, nthreads) {
-    fit <- .engine(engine, y, X, nthreads, g, groupVariance && engine != "DESeq2")
+    individualEffect, gcols, iA, iB, nthreads, family = NULL) {
+    fit <- .engine(
+        engine, y, X, nthreads, g, groupVariance && engine != "DESeq2", family
+    )
     random <- NULL
     if (!is.null(id)) {
         if (!repeated) {
@@ -1492,7 +1652,9 @@ compareCurves <- function(
 .ccMash <- function(fit, p, basis, gcols, g, eff, qFlat, ngrid, rhythmFDR,
     compareFDR, ampCutoff, nthreads) {
     G <- nlevels(g)
-    ms <- .mashJoint(fit, basis, gcols$basis, ngrid, nthreads, levels(g), ampCutoff)
+    ## the prior from the family only: passengers (#173) get the rows NA
+    ms <- .mashJoint(.familyRows(fit), basis, gcols$basis, ngrid, nthreads, levels(g), ampCutoff)
+    if (!is.null(fit$family)) ms <- .padMash(ms, fit$family, rownames(fit$coef))
     ## no posterior statement where the curve of a group is not estimable
     ## (no counts): the mash input of that group has a huge variance, so
     ## the posterior is the prior and says nothing about the feature (as
@@ -1506,7 +1668,7 @@ compareCurves <- function(
     for (k in c("lfsr", "exceed", "posteriorDiff")) ms$mash[[k]][ne, ] <- NA
     r <- .byMash(
         ms$prob, p, eff, rhythmFDR, compareFDR, ampCutoff,
-        qFlat, fit$absent, ms$null
+        qFlat, fit$absent, ms$null, fit$family
     )
     if (G > 2L) {
         ## any difference among all groups, and the most probable pattern
@@ -1557,7 +1719,8 @@ compareCurves <- function(
     ## at the false coverage rate adjusted level of the R DiffR features
     ## selected among m (Benjamini and Yekutieli 2005)
     dr <- r$category %in% c("change", "gain", "loss")
-    sel <- max(sum(dr), 1) / nrow(r)
+    fam <- fit$family %||% rep(TRUE, nrow(r))
+    sel <- max(sum(dr[fam]), 1) / sum(fam)
     tg <- .grid(basis, ngrid)
     ## t critical values with the df of the Wald tests, so not also the
     ## inflated covariance of the equivalence tests
@@ -1593,7 +1756,7 @@ compareCurves <- function(
             res[[paste0("pA", s)]] <- fit$test(I[, jA, drop = FALSE])
             res[[paste0("pB", s)]] <- fit$test(I[, jB, drop = FALSE])
             res[[paste0("pDiff", s)]] <- fit$test(I[, jB, drop = FALSE] - I[, jA, drop = FALSE])
-            res[[paste0("qDiff", s)]] <- as.vector(.qvalue(res[[paste0("pDiff", s)]]))
+            res[[paste0("qDiff", s)]] <- as.vector(.qvalue(res[[paste0("pDiff", s)]], fit$family))
         }
     }
     res
@@ -1603,7 +1766,7 @@ compareCurves <- function(
 .ccAssemble <- function(se, res, eff, fit, random, keep, basis, tt, g, id, X, W,
     harmonics, contrast, gcols, gr, method, engine, band,
     ampCutoff, individualEffect, prevalence, info = NULL) {
-    outliers <- .outlierLibraries(fit, X)
+    outliers <- .outlierLibraries(.familyRows(fit), X)
     outlierIndividuals <- NULL
     if (!is.null(random$tau2)) {
         res$sdIndividual <- random$sdIndividual
@@ -1834,14 +1997,14 @@ compareCurves <- function(
 ## pEquiv, says which of them are shown to be the same.
 .byTest <- function(fit, p, L, eff, rhythmFDR, compareFDR, ampCutoff, qFlat,
     pEquiv) {
-    q <- lapply(p, .qvalue)
+    q <- lapply(p, .qvalue, fit$family)
     ## all q-values over all features: a difference between curves implies
     ## time variation in at least one group, so DiffR needs no rhythm
     ## prefilter, whose selection would make Storey q-values
     ## anti-conservative (the prefilter statistic contains the difference;
     ## stage-wise confirmation does not help either, as almost every gene
     ## passes the screen in rhythmic tissues)
-    q$same <- .qvalue(pEquiv)
+    q$same <- .qvalue(pEquiv, fit$family)
     ## Schwarz: the flat model of a group wins when its likelihood ratio
     ## statistic is below df log n
     pen <- ncol(L$A) * log(ncol(fit$logNorm))
@@ -1870,9 +2033,9 @@ compareCurves <- function(
 ## rhythm tests. Time variation is called from the rhythm test's Storey
 ## q-values, as in "test".
 .byMash <- function(prob, p, eff, rhythmFDR, compareFDR, ampCutoff,
-    qFlat, absent = NULL, null = NULL) {
+    qFlat, absent = NULL, null = NULL, family = NULL) {
     pRhythm <- p$rhythm
-    q <- lapply(p[c("rhythm", "A", "B", "level")], .qvalue)
+    q <- lapply(p[c("rhythm", "A", "B", "level")], .qvalue, family)
     ## a difference: not below the plug-in FDR of null draws (.nullDraws)
     q$diff <- .lfdrQ(prob[, "arrhythmic"] + prob[, "same"], null)
     q$same <- .lfdrQ(1 - prob[, "same"])
@@ -1956,7 +2119,28 @@ compareCurves <- function(
 ## (qvalue package), returned with attribute "pi0"; NAs are kept. When
 ## pi0 cannot be estimated (too few p-values above lambda, e.g. for small
 ## sets) pi0 = 1 is used, which is identical to Benjamini-Hochberg.
-.qvalue <- function(p) {
+## With `family` (logical), the q-values are those of p[family], and the
+## others are read off that family without joining it: the q-value
+## function of the family, min over t >= p of pi0 m t / #{p_k <= t} (#173).
+.qvalue <- function(p, family = NULL) {
+    if (!is.null(family) && !all(family)) {
+        qf <- .qvalue(p[family])
+        q <- rep(NA_real_, length(p))
+        q[family] <- qf
+        pf <- p[family][!is.na(qf)]
+        qs <- sort(qf[!is.na(qf)])
+        pf <- sort(pf)
+        i <- which(!family & !is.na(p))
+        if (length(i) && length(pf)) {
+            k <- findInterval(p[i], pf)
+            j <- findInterval(p[i], pf, left.open = TRUE) + 1L
+            q[i] <- pmin(
+                1, ifelse(k > 0, attr(qf, "pi0") * length(pf) * p[i] / k, Inf),
+                c(qs, Inf)[j]
+            )
+        }
+        return(structure(q, pi0 = attr(qf, "pi0")))
+    }
     q <- rep(NA_real_, length(p))
     ok <- !is.na(p)
     if (!any(ok)) {
@@ -2047,19 +2231,27 @@ compareCurves <- function(
     xor(none(g == levels(g)[1]), none(X[, 2] == 1))
 }
 
-.engine <- function(engine, y, X, nthreads = 1L, g = NULL, groupVariance = FALSE) {
+.engine <- function(engine, y, X, nthreads = 1L, g = NULL, groupVariance = FALSE,
+    family = NULL) {
     if (engine == "limma") {
         return(.limmaEngine(y, X, nthreads, g, groupVariance))
     }
     if (engine == "edgeR") {
-        return(.edgeREngine(y, X, nthreads, g, groupVariance))
+        return(.edgeREngine(y, X, nthreads, g, groupVariance, family))
     }
     .deseq2Engine(y, X)
 }
 
 ## The fit of .engine() for counts with edgeR (quasi-likelihood), with one
-## negative binomial dispersion per group when `groupVariance`.
-.edgeREngine <- function(y, X, nthreads = 1L, g = NULL, groupVariance = FALSE) {
+## negative binomial dispersion per group when `groupVariance`. With
+## `family` (logical over the rows of y) the rows outside it are passengers
+## (#173): the rows of the family are fitted alone, and the passengers with
+## the library sizes, normalisation factors, NB dispersion and group factors
+## of that fit, so that they move nothing of the family's.
+.edgeREngine <- function(y, X, nthreads = 1L, g = NULL, groupVariance = FALSE,
+    family = NULL) {
+    yAll <- y
+    if (!is.null(family)) y <- y[family, , drop = FALSE]
     d <- edgeR::normLibSizes(edgeR::DGEList(y))
     ## edgeR >= 4 estimates the quasi-likelihood dispersion itself
     qf <- edgeR::glmQLFit(d, X)
@@ -2093,19 +2285,24 @@ compareCurves <- function(
         }
         gf <- stats::setNames(stats::median(base) * rho, levels(g))
     }
-    pw <- d$weights %||% 1
-    coef <- qf$coefficients / log(2)
-    coef[, 1] <- coef[, 1] + log2(1e6)
-    ## edgeR >= 4 fits with dispersion / average.ql.dispersion, which
-    ## s2.post is relative to, but reports the unscaled dispersion
-    disp <- qf$dispersion / (qf$average.ql.dispersion %||% 1)
     ## residual + prior df of the quasi-likelihood variances
-    df <- edgeR::glmQLFTest(qf, coef = 2)$df.total
-    V <- .nbVcov(X, qf$fitted.values, disp, qf$s2.post, nthreads, pw)
+    out <- .edgeRParts(qf, d, y, X, nthreads,
+        edgeR::glmQLFTest(qf, coef = 2)$df.total
+    )
+    if (!is.null(family)) {
+        pa <- .edgeRPassengers(
+            yAll[!family, , drop = FALSE], y, d, qf, X, g, nthreads,
+            if (groupVariance) base * rho
+        )
+        out <- .joinRows(out, pa, family)
+    }
+    coef <- out$coef
+    V <- out$vcov
+    df <- out$df
     return(list(
-        coef = coef, logNorm = edgeR::cpm(d, log = TRUE), groupFactors = gf,
-        df = df, vcov = V, work = .nbWork(y, qf$fitted.values, disp, pw),
-        absent = .absentGroup(y, X, g),
+        coef = coef, logNorm = out$logNorm, groupFactors = gf,
+        df = df, vcov = V, work = out$work, family = family,
+        absent = .absentGroup(yAll, X, g),
         ## Wald F-tests on the coefficients and V with the quasi-likelihood
         ## df, as for random individuals and the mash inputs. edgeR's QL F
         ## test (a deviance ratio) was anti-conservative on sparse features:
@@ -2113,6 +2310,135 @@ compareCurves <- function(
         ## p-values below 0.01 among features with more than 75% zeros
         test = \(L) .waldTest(coef, V, df, L, nthreads)
     ))
+}
+
+## Coefficients (log2 CPM), log CPM, covariances, working quantities and
+## df of an edgeR quasi-likelihood fit qf of counts y (DGEList d).
+.edgeRParts <- function(qf, d, y, X, nthreads, df) {
+    pw <- d$weights %||% 1
+    coef <- qf$coefficients / log(2)
+    coef[, 1] <- coef[, 1] + log2(1e6)
+    ## edgeR >= 4 fits with dispersion / average.ql.dispersion, which
+    ## s2.post is relative to, but reports the unscaled dispersion
+    disp <- qf$dispersion / (qf$average.ql.dispersion %||% 1)
+    list(
+        coef = coef, logNorm = edgeR::cpm(d, log = TRUE), df = df,
+        vcov = .nbVcov(X, qf$fitted.values, disp, qf$s2.post, nthreads, pw),
+        work = .nbWork(y, qf$fitted.values, disp, pw)
+    )
+}
+
+## The passengers `add` of an edgeR fit qf of the counts y (DGEList d): one
+## fit of y and add with the library sizes, normalisation factors and NB
+## dispersion of qf (`D`: the dispersion of each group, with
+## groupVariance; the excess above 4 goes into weights, as in the fit of
+## y), of which the rows of add are taken. edgeR sets the average
+## quasi-likelihood dispersion and the prior of the quasi-likelihood
+## variances from the rows it is given, so those of the passengers are of
+## this joint fit; the rows of y are not used. Returns .edgeRParts() of
+## the passengers.
+.edgeRPassengers <- function(add, y, d, qf, X, g, nthreads, D = NULL) {
+    du <- edgeR::DGEList(rbind(y, add),
+        lib.size = d$samples$lib.size, norm.factors = d$samples$norm.factors
+    )
+    a <- nrow(y) + seq_len(nrow(add))
+    disp <- qf$dispersion
+    if (!is.null(D)) {
+        Dm <- matrix(D[g], nrow(du), ncol(du), byrow = TRUE)
+        disp <- pmin(Dm, 4)
+        du$weights <- rbind(
+            d$weights %||% matrix(1, nrow(y), ncol(y)),
+            matrix(1, nrow(add), ncol(y))
+        )
+    }
+    qu <- edgeR::glmQLFit(du, X, dispersion = disp)
+    if (!is.null(D) && any(D > 4)) {
+        ## the weights of the passengers at their fitted means, as the
+        ## family's are at theirs
+        mu <- qu$fitted.values[a, , drop = FALSE]
+        du$weights[a, ] <- ifelse(Dm[a, ] > 4 & mu > 0,
+            (mu + disp[a, ] * mu^2) / (mu + Dm[a, ] * mu^2), 1
+        )
+        qu <- edgeR::glmQLFit(du, X, dispersion = disp)
+    }
+    ## as glmQLFTest(): prior + adjusted residual df, at most their sum
+    dp <- qu$df.prior
+    if (length(dp) > 1L) dp <- dp[a]
+    df <- pmin(dp + qu$df.residual.adj[a], sum(qu$df.residual))
+    qa <- qu
+    for (v in c("coefficients", "fitted.values")) qa[[v]] <- qu[[v]][a, , drop = FALSE]
+    qa$s2.post <- qu$s2.post[a]
+    if (is.matrix(disp)) qa$dispersion <- disp[a, , drop = FALSE]
+    .edgeRParts(qa, du[a, ], add, X, nthreads, df)
+}
+
+## The rows of a (family) and b (the others) back in the order of
+## `family`: vectors, matrices and arrays by their first dimension, lists
+## element by element; each row keeps its name.
+.joinRows <- function(a, b, family) {
+    if (is.list(a)) {
+        return(Map(\(x, z) .joinRows(x, z, family), a, b))
+    }
+    nm <- function(x, y) {
+        if (is.null(x)) {
+            return(NULL)
+        }
+        out <- character(length(family))
+        out[family] <- x
+        out[!family] <- y %||% ""
+        out
+    }
+    if (is.null(dim(a))) {
+        z <- rep(NA_real_, length(family))
+        z[family] <- a
+        z[!family] <- b
+        names(z) <- nm(names(a), names(b))
+        return(z)
+    }
+    z <- array(NA_real_, c(length(family), dim(a)[-1]))
+    i <- rep(list(TRUE), length(dim(a)) - 1L)
+    z <- do.call(`[<-`, c(list(z, family), i, list(value = a)))
+    z <- do.call(`[<-`, c(list(z, !family), i, list(value = b)))
+    dn <- dimnames(a)
+    if (!is.null(dn)) {
+        dimnames(z) <- c(list(nm(dn[[1]], dimnames(b)[[1]])), dn[-1])
+    }
+    z
+}
+
+## The rows of the family of a fit (#173; all rows without one), for what
+## is learnt from the features together: the mash prior, the outliers.
+.familyRows <- function(fit) {
+    fam <- fit$family
+    if (is.null(fam)) {
+        return(fit)
+    }
+    fit$coef <- fit$coef[fam, , drop = FALSE]
+    fit$vcov <- fit$vcov[fam, , , drop = FALSE]
+    fit$logNorm <- fit$logNorm[fam, , drop = FALSE]
+    if (length(fit$df) > 1L) fit$df <- fit$df[fam]
+    fit$family <- NULL
+    fit
+}
+
+## The results of .mashJoint() on the family rows, with NA rows for the
+## passengers (rows outside `family`; rn: the names of all rows).
+.padMash <- function(ms, family, rn) {
+    pad <- function(x) {
+        if (is.null(dim(x))) {
+            z <- rep(NA_real_, length(family))
+            z[family] <- x
+        } else {
+            z <- matrix(NA_real_, length(family), ncol(x),
+                dimnames = list(rn, colnames(x))
+            )
+            z[family, ] <- x
+        }
+        z
+    }
+    for (v in c("prob", "l2Shrunk", "lfsr", "dGrid")) ms[[v]] <- pad(ms[[v]])
+    for (v in c("lfsr", "exceed", "posteriorDiff")) ms$mash[[v]] <- pad(ms$mash[[v]])
+    ms
 }
 
 ## The fit of .engine() for counts with DESeq2.
