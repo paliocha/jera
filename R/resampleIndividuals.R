@@ -1,12 +1,21 @@
 ## Fits compareCurves() on `se` with the group column relabelled (`labels`)
 ## and/or the columns `keep`; returns only category and qDiff, and the
-## messages of its warnings as the attribute "warnings"
+## messages of its warnings as the attribute "warnings". A refit that
+## fails is returned as its error, for .keepFits()
 .refitLabels <- function(se, args, group, labels = NULL, keep = NULL) {
     if (!is.null(keep)) se <- se[, keep]
     if (!is.null(labels)) se[[group]] <- labels
     w <- new.env()
     res <- withCallingHandlers(
-        do.call(compareCurves, c(list(se), args, list(group = group))),
+        ## the failure meant: compareCurves() stops on the design of this
+        ## refit (e.g. a split that leaves a group without two individuals
+        ## with their own curve) or on an argument in `...`. Only its call
+        ## is caught: an error of the steps around it is not a failed
+        ## refit and reaches the user as it is
+        tryCatch(
+            do.call(compareCurves, c(list(se), args, list(group = group))),
+            error = identity
+        ),
         ## the refits repeat the message about the number of splits
         jeraFewSplits = \(cnd) invokeRestart("muffleMessage"),
         jeraSilentGroup = \(cnd) invokeRestart("muffleMessage"),
@@ -15,6 +24,9 @@
             invokeRestart("muffleWarning")
         }
     )
+    if (inherits(res, "error")) {
+        return(res)
+    }
     out <- S4Vectors::DataFrame(
         category = res$category, qDiff = res$qDiff, l2 = res$l2,
         row.names = rownames(res)
@@ -24,13 +36,11 @@
 }
 
 ## The worker of permuteIndividuals() and leaveOneOut(): the refit of an
-## item (new group labels, or the columns to keep); an error is returned
-## for .keepFits(). A top-level function, so that a worker is not sent the
-## calling frame.
+## item (new group labels, or the columns to keep); the error of a refit
+## that failed is returned for .keepFits(). A top-level function, so that
+## a worker is not sent the calling frame.
 .refitItem <- function(it, se, args, group) {
-    tryCatch(.refitLabels(se, args, group, it$labels, it$keep),
-        error = identity
-    )
+    .refitLabels(se, args, group, it$labels, it$keep)
 }
 
 ## The refits of a diagnostic: the first (the real design) must succeed;
@@ -40,7 +50,9 @@
 .keepFits <- function(fits, labels) {
     bad <- vapply(fits, inherits, TRUE, "error")
     if (bad[1L]) stop(conditionMessage(fits[[1L]]), call. = FALSE)
-    if (all(bad[-1L])) stop("all refits failed: ", conditionMessage(fits[[2L]]), call. = FALSE)
+    if (all(bad[-1L])) {
+        stop("all refits failed: ", conditionMessage(fits[[2L]]), call. = FALSE)
+    }
     if (any(bad)) {
         warning(sprintf(
             "%d of %d refits failed and are left out (%s): %s", sum(bad),
@@ -58,15 +70,19 @@
 .units <- function(se, individual, group, contrast = NULL) {
     cd <- SummarizedExperiment::colData(se)
     if (is.null(cd[[individual]]) || anyNA(cd[[individual]])) {
-        stop("colData column '", individual, "' must exist without NAs")
+        stop("colData column '", individual, "' must exist without NAs",
+            call. = FALSE
+        )
     }
     ind <- factor(cd[[individual]])
     g <- factor(cd[[group]])
     if (nlevels(g) < 2L || anyNA(g)) {
-        stop("colData column '", group, "' must have two or more levels")
+        stop("colData column '", group, "' must have two or more levels",
+            call. = FALSE
+        )
     }
     if (any(rowSums(table(ind, g) > 0) > 1)) {
-        stop("individuals must be nested in the groups")
+        stop("individuals must be nested in the groups", call. = FALSE)
     }
     contrast <- .contrastPair(contrast, g, group)
     ug <- g[match(levels(ind), ind)]

@@ -170,7 +170,9 @@ functionalPCA <- function(
     cf <- md$coef[features, , drop = FALSE]
     V <- md$vcov[features, , , drop = FALSE]
     if (curves == "mash") {
-        if (is.null(md$mash)) stop("curves = \"mash\" needs method = \"mash\"")
+        if (is.null(md$mash)) {
+            stop("curves = \"mash\" needs method = \"mash\"", call. = FALSE)
+        }
         ## posterior means are already shrunk: no further denoising
         cf[, iB] <- md$mash$posteriorDiff[features, ]
         cf[, iA] <- 0

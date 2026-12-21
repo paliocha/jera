@@ -445,7 +445,8 @@ curveShift <- function(
                 j <- k - 1L + seq_len(M)
                 p[j] <- p[j] + ik[k] * pN[k] * pD - pN[k] * ik * pD
             }
-            ## without roots (the root finder can fail) an even grid
+            ## polyroot() stops when its iteration does not converge
+            ## ("root finding code failed"): without roots an even grid
             ph <- tryCatch(
                 (Arg(polyroot(p)) %% (2 * pi)) / 2,
                 error = \(e) seq(0, pi / 2, length.out = 4L * K + 3L)

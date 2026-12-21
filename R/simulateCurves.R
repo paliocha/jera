@@ -197,11 +197,15 @@ simulateCurves <- function(
     x <- seq(0, 2 * pi, length.out = 1025L)[-1025L]
     v <- waveform(x)
     if (!is.numeric(v) || length(v) != length(x)) {
-        stop("'waveform' must return one number for each phase angle")
+        stop("'waveform' must return one number for each phase angle",
+            call. = FALSE
+        )
     }
     r <- range(v)
     if (!all(is.finite(r)) || r[2] <= r[1]) {
-        stop("'waveform' must be a non-constant function of the phase angle")
+        stop("'waveform' must be a non-constant function of the phase angle",
+            call. = FALSE
+        )
     }
     \(x) {
         x[] <- (waveform(x) - (r[1] + r[2]) / 2) / ((r[2] - r[1]) / 2)

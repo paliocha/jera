@@ -146,7 +146,7 @@ curveValues <- function(res, times, features = NULL, ref = NULL, deriv = 0L) {
         seq_len(nrow(res))[features]
     }
     if (anyNA(i) || any(i < 1L | i > nrow(res))) {
-        stop("'features' must identify rows of 'res'")
+        stop("'features' must identify rows of 'res'", call. = FALSE)
     }
     i
 }

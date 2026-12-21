@@ -315,6 +315,9 @@
     Vr <- Vd
     Wm <- rep(NA_real_, nrow(Z))
     for (j in which(rowSums(is.finite(Z[, idx, drop = FALSE])) == length(idx))) {
+        ## solve() stops on a singular matrix, here the covariance of the
+        ## feature and below the information on its shared curve: the
+        ## feature is then not rotated and has no statistic
         Vi <- tryCatch(solve(V[idx, idx, j]), error = \(e) NULL)
         if (is.null(Vi) || !all(is.finite(Vi))) next
         Im <- crossprod(X, Vi %*% X)
