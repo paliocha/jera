@@ -384,9 +384,14 @@ test_that("plotCurves() with limma: an estimable curve and its points are drawn 
     expect_true("A (no curve)" %in% s1$labels)
     expect_false("B (no curve)" %in% s1$labels)
     d1 <- .drawnCurves(r1, 1)
-    expect_equal(unname(d1$curve[, 1]),
-        unname(curveValues(r1, d1$t, features = 1)$curve[, "B"]),
+    c1 <- curveValues(r1, d1$t, features = 1)
+    expect_equal(unname(d1$curve[, 1]), unname(c1$curve[, "B"]),
         tolerance = 1e-10
+    )
+    z1 <- stats::qt(0.975, S4Vectors::metadata(r1)$df[1])
+    expect_equal(unname(d1$upper[, 1]),
+        unname(c1$curve[, "B"] + z1 * c1$curveSE[, "B"]),
+        tolerance = 1e-8
     )
 
     ## trend = TRUE, limma: C without reads in feature 1; the points of A and
@@ -425,9 +430,23 @@ test_that("plotCurves() with limma: an estimable curve and its points are drawn 
     expect_identical(s3$lines, 2L)
     expect_identical(s3$points, 18L)
     expect_identical(length(s3$labels), 0L)
-    d3 <- .drawnCurves(r3, 1)
-    expect_equal(unname(d3$curve),
-        unname(curveValues(r3, d3$t, features = 1)$curve[, c("A", "B")]),
+    ## B's points are hidden; A's are its data without A's own drift
+    md3 <- S4Vectors::metadata(r3)
+    isA <- g3 == "A"
+    expect_true(all(is.na(s3$y[!isA])))
+    expect_equal(unname(s3$y[isA]),
+        unname(md3$logNorm[1, isA] -
+            md3$design[isA, "trendA"] * md3$coef[1, "trendA"]),
         tolerance = 1e-10
+    )
+    d3 <- .drawnCurves(r3, 1)
+    c3 <- curveValues(r3, d3$t, features = 1)
+    expect_equal(unname(d3$curve), unname(c3$curve[, c("A", "B")]),
+        tolerance = 1e-10
+    )
+    expect_equal(unname(d3$upper),
+        unname(c3$curve[, c("A", "B")] + stats::qt(0.975, md3$df[1]) *
+            c3$curveSE[, c("A", "B")]),
+        tolerance = 1e-8
     )
 })
