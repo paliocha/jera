@@ -2158,3 +2158,76 @@ test_that(".sliceDiag reads the diagonal of the matrix of every feature", {
     )
     expect_identical(dim(jera:::.sliceDiag(A[, , 0, drop = FALSE])), c(0L, 3L))
 })
+
+## Two groups, six times, three replicates (#157). Features 1 to m: B has
+## no reads at 8, 12 and 16 h and reads at the other times, so its
+## log-scale curve has no finite trough and is not estimable; A varies.
+## m + 1 to 2 m: A so, lower, and B rhythmic; 2 m + 1 to 3 m the mirror.
+## The rest: the same curve in both groups.
+.offPhaseData <- function(seed, n = 600, m = 100) {
+    set.seed(seed)
+    cd <- expand.grid(rep = 1:3, time = seq(0, 20, 4), group = c("A", "B"))
+    cd$group <- factor(cd$group)
+    inA <- cd$group == "A"
+    off <- cd$time %in% c(8, 12, 16)
+    amp <- runif(n, 0, 1.5)
+    ph <- runif(n, 0, 24)
+    lev <- runif(n, 4, 9)
+    cosine <- \(i, a, p, at) 2^(lev[i] + a * cos(2 * pi * outer(-p, at, "+") / 24))
+    mu <- cosine(seq_len(n), amp, ph, cd$time)
+    mu[seq_len(m), !inA & off] <- 0
+    for (b in 1:2) {
+        i <- b * m + seq_len(m)
+        on <- if (b == 1) !inA else inA
+        mu[i, on] <- cosine(i, 1.5, ph[i], cd$time[on])
+        mu[i, !on] <- cosine(i, amp[i], ph[i] + runif(m, -6, 6),
+            cd$time[!on]) / 2^runif(m, 0, 3)
+        mu[i, !on & off] <- 0
+    }
+    y <- matrix(stats::rnbinom(length(mu), mu = mu, size = 10), n)
+    SummarizedExperiment::SummarizedExperiment(list(counts = y),
+        colData = S4Vectors::DataFrame(cd))
+}
+
+test_that("a group with reads but no curve: only a tested difference is called (#157)", {
+    se <- .offPhaseData(1)
+    for (m in c("test", "mash")) {
+        r <- suppressMessages(compareCurves(se,
+            basis = timeBasis("fourier", K = 2, period = 24), method = m))
+        fitted <- !S4Vectors::metadata(r)$filtered
+        ne <- (is.na(r$ampA) | is.na(r$ampB)) & fitted
+        expect_gt(sum(ne), 250)
+        call <- as.character(r$category[ne])
+        ## the tests are kept
+        expect_false(anyNA(r$pRhythm[ne]))
+        expect_false(anyNA(r$qRhythm[ne]))
+        if (m == "test") {
+            expect_false(anyNA(r$qDiff[ne]))
+            expect_true(all(call %in% c("change", NA)))
+            expect_true(all(r$qDiff[ne][call %in% "change"] < 0.05))
+            expect_gt(sum(call %in% "change"), 20)
+            expect_gt(sum(is.na(call)), 200)
+        } else {
+            ## mash needs the curve estimates
+            expect_true(all(is.na(call)))
+        }
+        ## features with both curves keep their calls
+        expect_false(anyNA(r$category[!ne & fitted]))
+    }
+})
+
+test_that(".noCurve keeps only a tested difference where a group with reads has no curve", {
+    call <- factor(c(
+        "change", "unchanged", "arrhythmic", "gain", "loss", "gain", "loss",
+        "unchanged", NA
+    ), .categories)
+    ne <- c(rep(TRUE, 7), FALSE, TRUE)
+    absent <- c(rep(FALSE, 5), TRUE, FALSE, FALSE, FALSE)
+    diff <- c(TRUE, FALSE, FALSE, TRUE, FALSE, FALSE, NA, FALSE, TRUE)
+    expect_identical(
+        as.character(.noCurve(call, ne, absent, diff)),
+        c("change", NA, NA, "change", NA, "gain", NA, "unchanged", NA)
+    )
+    ## DESeq2 has no `absent`: computed from the counts
+    expect_identical(levels(.noCurve(call, ne, NULL, diff)), .categories)
+})

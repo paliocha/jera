@@ -80,6 +80,17 @@
 #' `NA`, with its rows of `metadata(res)$mash`, and it is not in the family
 #' of the Bayesian FDRs. With more than two groups `qDiffAny` and `pattern`
 #' are `NA` where any group has no estimable curve.
+#' A group with reads can still lack an estimable curve, when it has no or
+#' almost no counts over part of the cycle (a complete off-phase: the
+#' log-scale curve has no finite trough). Its amplitude and peak, `l2`,
+#' `shift` and `levelDiff` are then `NA`, and its rhythm cannot be
+#' assessed, so only a tested difference is called: `change` stays, with
+#' these summaries `NA`; `gain` and `loss` become `change` where `qDiff`
+#' is below `compareFDR` (with the minimum amplitude) and `NA` otherwise;
+#' `unchanged` and `arrhythmic` become `NA` ("no claim", not "no
+#' difference"). The p-values and q-values are reported as for any other
+#' feature. `method = "mash"` needs the curve estimates and so calls none
+#' of these features (`category` `NA`); use `"test"` for them.
 #' `unchanged` (the `same` of Pelikan et al. and of compareRhythms) means
 #' that no change was detected, and `arrhythmic` that no variation over
 #' time was detected; the evidence that a curve is flat is in `qFlatA`
@@ -944,6 +955,15 @@ compareCurves <- function(
             qFlat, band, ngrid, rhythmFDR, compareFDR, ampCutoff, nthreads
         )
     }
+    ## a group with reads but without an estimable curve: only a tested
+    ## difference keeps its category (#157). After the calls, so that the
+    ## bands and hoursDiff of the other features are as they were
+    res$category <- .noCurve(
+        res$category, is.na(eff$ampA) | is.na(eff$ampB),
+        fit$absent %||% .absentGroup(y, X, g),
+        res$qDiff < compareFDR &
+            pmax(eff$ampA, eff$ampB, na.rm = TRUE) >= ampCutoff
+    )
     ## the difference in mean level (B minus A) and its test, the same for
     ## both methods; NA where the curve of a group is not estimable. Only
     ## the columns of the pair: a third group without observations (limma)
@@ -1903,6 +1923,23 @@ compareCurves <- function(
     call[is.na(eff$ampB) & !is.na(eff$ampA) & rhyA & level] <- "loss"
     call[is.na(eff$ampA) & !is.na(eff$ampB) & rhyB & level] <- "gain"
     call
+}
+
+## A group with reads (or observations) whose curve is not estimable, as
+## with no counts over part of the cycle (a log-scale curve without a
+## finite trough; ne: either group of the pair, absent: a group of the
+## pair without any read): its rhythm cannot be assessed, so only a tested
+## difference is a claim (#157). change stays (its summaries are NA);
+## gain and loss, which say "no rhythm" in one group, become change where
+## the difference holds (diff) and NA otherwise; unchanged and arrhythmic
+## become NA. The tests and q-values are kept.
+.noCurve <- function(category, ne, absent, diff) {
+    call <- as.character(category)
+    held <- ne & !(absent %in% TRUE)
+    call[held & call %in% c("unchanged", "arrhythmic")] <- NA
+    gl <- held & call %in% c("gain", "loss")
+    call[gl] <- ifelse(diff[gl] %in% TRUE, "change", NA)
+    factor(call, .categories)
 }
 
 ## Storey q-values with pi0 estimated from the p-value distribution

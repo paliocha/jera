@@ -417,6 +417,17 @@ posterior statement: \code{pArrhythmic}, \code{pSame}, \code{pGain}, \code{pLoss
 \code{NA}, with its rows of \code{metadata(res)$mash}, and it is not in the family
 of the Bayesian FDRs. With more than two groups \code{qDiffAny} and \code{pattern}
 are \code{NA} where any group has no estimable curve.
+A group with reads can still lack an estimable curve, when it has no or
+almost no counts over part of the cycle (a complete off-phase: the
+log-scale curve has no finite trough). Its amplitude and peak, \code{l2},
+\code{shift} and \code{levelDiff} are then \code{NA}, and its rhythm cannot be
+assessed, so only a tested difference is called: \code{change} stays, with
+these summaries \code{NA}; \code{gain} and \code{loss} become \code{change} where \code{qDiff}
+is below \code{compareFDR} (with the minimum amplitude) and \code{NA} otherwise;
+\code{unchanged} and \code{arrhythmic} become \code{NA} ("no claim", not "no
+difference"). The p-values and q-values are reported as for any other
+feature. \code{method = "mash"} needs the curve estimates and so calls none
+of these features (\code{category} \code{NA}); use \code{"test"} for them.
 \code{unchanged} (the \code{same} of Pelikan et al. and of compareRhythms) means
 that no change was detected, and \code{arrhythmic} that no variation over
 time was detected; the evidence that a curve is flat is in \code{qFlatA}
