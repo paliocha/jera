@@ -2,6 +2,28 @@
 ## (metadata(res)$mash$piDecide), and the table of outlying libraries says
 ## what a flagged library does to the calls (#139, the last part of #131).
 
+## A fit, and what compareCurves() hands to the report of a flagged library
+## (dw) and to each pass of the mixtures (the rows left out of the weights).
+.withDecide <- function(fit) {
+    dw <- NULL
+    left <- list()
+    report <- jera:::.libraryInfluence
+    without <- jera:::.ccWithout
+    testthat::local_mocked_bindings(
+        .libraryInfluence = function(o, dw, tt, g, nthreads = 1L) {
+            dw <<- dw
+            report(o, dw, tt, g, nthreads)
+        },
+        .ccWithout = function(dw, rows, nthreads = 1L) {
+            left <<- c(left, list(rows))
+            without(dw, rows, nthreads)
+        },
+        .package = "jera"
+    )
+    res <- suppressWarnings(suppressMessages(fit()))
+    list(res = res, dw = dw, rows = left)
+}
+
 test_that("mixture weights fitted without some features: .mixFit(fitRows = )", {
     set.seed(139)
     J <- 400L
@@ -131,20 +153,25 @@ test_that("metadata()$mash$piDecide holds the weights of the deciding mixtures",
             cos(2 * pi * (tt - i - 3 * (g == "B" & i <= 20)) / 12.42) +
             rnorm(length(tt), 0, 0.4)
     }, numeric(length(tt))))
-    two <- suppressMessages(compareCurves(
-        SummarizedExperiment::SummarizedExperiment(
-            list(expr = y),
-            colData = S4Vectors::DataFrame(time = tt, group = g)
-        ),
-        engine = "limma",
-        basis = timeBasis("fourier", K = c(1, 1), period = c(24, 12.42))
-    ))
+    two2 <- .withDecide(\() {
+        compareCurves(
+            SummarizedExperiment::SummarizedExperiment(
+                list(expr = y),
+                colData = S4Vectors::DataFrame(time = tt, group = g)
+            ),
+            engine = "limma",
+            basis = timeBasis("fourier", K = c(1, 1), period = c(24, 12.42))
+        )
+    })
+    two <- two2$res
     pt <- S4Vectors::metadata(two)$mash$piDecide
     expect_gt(length(pt$contrast), 3L)
     for (w in Filter(Negate(is.null), pt)) {
         expect_identical(names(w), c("null", sprintf("class%d", seq_along(w[-1]))))
         expect_equal(sum(w), 1, tolerance = 1e-8)
     }
+    ## and the same names from a pass of the mixtures
+    expect_identical(jera:::.ccWithout(two2$dw, integer(0))$piDecide, pt)
     ## a basis that is not Fourier: the mixture on the change decides alone
     bs <- suppressWarnings(suppressMessages(compareCurves(
         se[1:200, ],
@@ -250,16 +277,19 @@ test_that("a flagged library: the false calls it adds, and what the table says",
 })
 
 test_that("the report: libraries of a cell together, lost and gained calls", {
-    n <- 20L
+    n <- 30L
     o <- data.frame(
         library = paste0("s", seq_len(n)),
-        flagged = seq_len(n) %in% c(2L, 3L, 11L, 15L)
+        flagged = seq_len(n) %in% c(2L, 3L, 11L, 15L, 16L)
     )
     ## libraries 2 and 3 are of one group and time, and their odd features
-    ## overlap in part; library 11 is flagged without an odd feature
-    attr(o, "odd") <- list(`2` = 1:4, `3` = 3:6, `11` = integer(0), `15` = 9:10)
-    tt <- replace(seq_len(n), 3L, 2L)
-    g <- factor(rep("A", n))
+    ## overlap in part; library 11 is flagged without an odd feature;
+    ## libraries 15 and 16 are of one time and of two groups
+    attr(o, "odd") <- list(
+        `2` = 1:4, `3` = 3:6, `11` = integer(0), `15` = 9:10, `16` = 11:12
+    )
+    tt <- replace(seq_len(n), c(3L, 16L), c(2L, 15L))
+    g <- factor(replace(rep("A", n), 16L, "B"))
     base <- factor(
         rep(c("change", "unchanged"), c(6, 6)),
         c("arrhythmic", "unchanged", "change", "gain", "loss")
@@ -290,10 +320,12 @@ test_that("the report: libraries of a cell together, lost and gained calls", {
     )
     r <- jera:::.libraryInfluence(o, dw, tt, g)
     ## one pass per cell with odd features, on the union of the cell
-    expect_identical(asked[order(vapply(asked, min, 1L))], list(1:6, 9:10))
+    expect_identical(
+        asked[order(vapply(asked, min, 1L))], list(1:6, 9:10, 11:12)
+    )
     new <- c("odd", "calls", "callsLost", "nullContrast", "nullRhythmic", "nullArrhythmic")
     expect_true(all(is.na(r[!o$flagged, new])))
-    expect_identical(r$odd[c(2, 3, 11, 15)], c(6L, 6L, 0L, 2L))
+    expect_identical(r$odd[c(2, 3, 11, 15, 16)], c(6L, 6L, 0L, 2L, 2L))
     ## five calls are decided by the mixtures in the fit; in the cell of 2
     ## and 3 three of them are lost and two others gained
     expect_identical(r$callsLost[c(2, 3, 11, 15)], c(3L, 3L, 0L, 0L))
@@ -327,16 +359,10 @@ test_that("the calls again: passengers and features without a decision", {
         colData = S4Vectors::DataFrame(cd)
     )
     ## the data of the report, as compareCurves() hands them over
-    dw <- NULL
-    keepIt <- jera:::.libraryInfluence
-    testthat::local_mocked_bindings(
-        .libraryInfluence = function(o, dw, tt, g, nthreads = 1L) {
-            dw <<- dw
-            keepIt(o, dw, tt, g, nthreads)
-        },
-        .package = "jera"
-    )
-    res <- suppressWarnings(suppressMessages(compareCurves(se)))
+    wd <- .withDecide(\() compareCurves(se))
+    res <- wd$res
+    dw <- wd$dw
+    expect_length(wd$rows, 0L)
     expect_false(is.null(dw))
     ## the fitted features (the filter drops some), in the order of the fit
     res <- res[dw$rn, ]
@@ -365,6 +391,22 @@ test_that("the calls again: passengers and features without a decision", {
         sum(isCall(res$category) & dw$decided)
     )
     expect_gt(part$piDecide$contrast[["null"]], all$piDecide$contrast[["null"]])
+    ## a library that is high in 40 of the features: it is flagged, and the
+    ## features left out of the weights are these, by their rows in the
+    ## family (the passengers come first in the fit, so rows of the whole
+    ## fit would name other features)
+    hit <- seq(60L, 340L, length.out = 40L)
+    y[hit, 6L] <- y[hit, 6L] * 8L + 50L
+    SummarizedExperiment::assay(se) <- y
+    wo <- .withDecide(\() compareCurves(se))
+    o <- S4Vectors::metadata(wo$res)$outliers
+    expect_true(o$flagged[6L])
+    expect_length(wo$rows, 1L)
+    left <- wo$dw$rn[wo$dw$family][wo$rows[[1L]]]
+    expect_gt(mean(left %in% rownames(y)[hit]), 0.8)
+    expect_gt(mean(rownames(y)[hit] %in% left), 0.8)
+    expect_identical(o$odd[6L], length(left))
+    expect_false(anyNA(o[6L, c("calls", "callsLost", "nullContrast")]))
 })
 
 test_that("the report of a flagged library: when there is none", {

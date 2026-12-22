@@ -515,6 +515,10 @@
     ## arrhythmic or same, and gain, loss or change.
     Dp <- rbind(-S, S, matrix(0, (G - 2L) * K, K))
     harm <- if (basis$type == "fourier") K %/% 2L else 0L
+    ## with several periods the coordinates are in blocks per period, not
+    ## cos1..cosH, sin1..sinH: the classes of piDecide keep their order,
+    ## without the names of harmonics, amplitude and phase
+    numbered <- length(basis$period) > 1L
     md <- .mashContrast(Z, cc$V, Dp, Ul, fit$df, nthreads, harm)
     prob <- .shareProb(prob, md$lfdr)
     dpost <- md$posteriorMean
@@ -529,23 +533,11 @@
         ## what .mashWithout() needs to decide again with other weights
         decide = list(
             Z = Z, V = cc$V, D = Dp, Ul = Ul, df = fit$df, harm = harm,
-            prob = pr$prob
+            numbered = numbered, prob = pr$prob
         ),
         mash = list(
             pi = tapply(m$pi, factor(comp, lev), sum),
-            ## with several periods the coordinates are in blocks per
-            ## period, not cos1..cosH, sin1..sinH: the classes keep their
-            ## order, without the names of harmonics, amplitude and phase
-            piDecide = if (length(basis$period) > 1L) {
-                lapply(md$piDecide, \(w) {
-                    if (!is.null(w)) {
-                        names(w)[-1L] <- sprintf("class%d", seq_along(w[-1L]))
-                    }
-                    w
-                })
-            } else {
-                md$piDecide
-            },
+            piDecide = .piNames(md$piDecide, numbered),
             lfsr = lfsr, exceed = exceed,
             lfsrTime = tg,
             posteriorDiff = `dimnames<-`(
@@ -600,8 +592,20 @@
     )
     list(
         prob = .shareProb(dc$prob, md$lfdr), null = md$null,
-        piDecide = md$piDecide
+        piDecide = .piNames(md$piDecide, dc$numbered)
     )
+}
+
+## The weights by class of the deciding mixtures pd (.mashContrast()),
+## with the classes numbered in place of their names when `numbered`.
+.piNames <- function(pd, numbered) {
+    if (!numbered) {
+        return(pd)
+    }
+    lapply(pd, \(w) {
+        if (!is.null(w)) names(w)[-1L] <- sprintf("class%d", seq_along(w[-1L]))
+        w
+    })
 }
 
 ## The joint fit m and the posterior probabilities of the five categories
