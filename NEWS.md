@@ -2,6 +2,25 @@
 
 * Initial Bioconductor submission.
 
+* `compareCurves(method = "mash")` reports what a flagged library does to
+  the calls. A library that is odd in a minority of features bends the
+  curve of its group at its time in these features, the mixtures that
+  decide whether curves differ learn a lower null weight from them, and
+  calls are added among all features, which were false calls in
+  simulation (2,000 features, six times, one library high in 5% of the
+  features: 3.1 false calls against 1.1 before the library was made odd,
+  means of 10 data sets). `metadata(res)$outliers` has six new columns for
+  a flagged library, `NA` otherwise: with the weights of these mixtures
+  fitted without the features in which the library lies beyond 3 SD,
+  `odd` (the number of these features), `calls`, `callsLost` (calls of the
+  fit that are no calls then) and the null weights `nullContrast`,
+  `nullRhythmic` and `nullArrhythmic`. `metadata(res)$mash` has a new
+  element `piDecide` with the weights of these three mixtures in the fit.
+  This is a report: no result of a fit changes, and a fit without a
+  flagged library takes no longer. Each flagged group and time adds one
+  pass of the mixtures (about a fifth of the time of the fit with 2,000
+  features). A library that is odd and not flagged gets no report (#139,
+  the last part of #131).
 * `clusterCurves()`: the band of the mean curve of a cluster changed, so
   `metadata()$lower` and `upper` differ from earlier results. The features
   of a cluster share the samples (and with `individual` the individuals),

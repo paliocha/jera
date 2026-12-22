@@ -231,7 +231,34 @@ by a robust z-score on the log scale (\code{z} and \code{p}, \code{zTail} and
 \code{pTail}); a library is \code{flagged} when, for either score, it is at
 least 2 times the median library and p < 0.05 / samples.
 RUV removes deviations several libraries share; this flags single
-ones (degraded RNA, a failed library).}
+ones (degraded RNA, a failed library).
+With \code{method = "mash"} the table also says what a flagged library
+does to the calls. A library that is odd in some features bends
+the curve of its group at its time in these features; the
+mixtures that decide whether curves differ learn from them that
+differences are common (a lower null weight), and that adds calls
+among all features, which were false calls in simulation. For
+each flagged library the weights of these mixtures are fitted
+once more without the features in which the library lies beyond
+3 SD (these features keep their place and are judged with the
+weights of the others; the counts are not fitted again): \code{odd}
+is the number of these features, \code{calls} the number of features
+called different (\code{gain}, \code{loss} or \code{change}) with these weights,
+\code{callsLost} the calls of the fit that are no calls with them, and
+\code{nullContrast}, \code{nullRhythmic} and \code{nullArrhythmic} the null
+weights of the three mixtures, to be read against those of the
+fit in \code{metadata(res)$mash$piDecide}. Flagged libraries of one
+group and time are taken together and have the same values (two
+libraries of a cell mirror each other's residuals, so both are
+flagged). The columns are \code{NA} for a library that is not flagged,
+and for all when more than a fifth of the libraries are flagged
+(a shared factor, not single libraries). Features without a
+decision of the mixtures (no estimable curve in a group) are not
+counted. This is a report: the calls of the fit stay as they
+are, and a library that is odd without being flagged gets none.
+A fit without a flagged library takes no longer; each flagged
+group and time adds one pass of these mixtures, about a fifth of
+the time of the fit in simulated data of 2,000 features.}
 
 \item{trend}{If \code{TRUE}, a linear drift of each group over the time
 course enters the model as a nuisance and is left out of the curves,
@@ -284,7 +311,26 @@ p-values (\code{pRhythm}, \code{pA}, \code{pB}, \code{pDiff}, \code{pLevel}; Sto
 \code{qRhythm}, \code{qDiff}, \code{qLevel}), the difference in mean level
 \code{levelDiff}, the curve summaries and \code{silentGroup} (the group that
 is silent in a feature added by the rule of \code{filter}, \code{NA}
-otherwise). \code{metadata()} holds the fit, including the per-feature
+otherwise). \code{metadata()} holds the fit, including, with
+\code{method = "mash"}, the weights of the mixtures (\code{mash}: \code{pi},
+the weights of the five categories in the joint mixture of the
+curves, and \code{piDecide}, a list of the weights of the three
+mixtures on the change of the curve that decide whether the
+curves of the pair differ, each a vector with the weight of no
+change first (\code{null}) and then the classes of change, summed over
+their scales: \code{contrast}, the mixture of all features, which
+gives the posterior change curve and its sign rates, and
+\code{rhythmic} and \code{arrhythmic}, the mixtures of the features with
+and without a rhythm shared by the groups, which give the
+probability of no difference behind \code{qDiff}; a stratum of fewer
+than 50 features is decided by one mixture of all features, whose
+weights it then holds, and both are \code{NULL} for a basis that is
+not Fourier, where \code{contrast} decides. The classes are those of
+the joint mixture projected on the change (\code{class1}, a change of
+any shape, and further ones), a change in one harmonic
+(\code{harmonic1}, ...), and in the two strata a change of amplitude
+or of phase of the shared curve (\code{amplitude}, \code{phase}, and
+per harmonic \code{amplitude1}, \code{phase1}, ...)), the per-feature
 covariance of the log2 coefficients (\code{vcov}, features x p x p), used by
 \code{\link[=plotCurves]{plotCurves()}}, \code{\link[=curveUncertainty]{curveUncertainty()}} and \code{\link[=functionalPCA]{functionalPCA()}}, the
 degrees of freedom per feature (\code{df}, where the engine has them),
