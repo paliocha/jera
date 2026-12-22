@@ -225,14 +225,17 @@
 ## mixtures are fitted once more without the features in which it lies
 ## beyond 3 SD (.ccWithout()): `odd` such features, `calls` features called
 ## different with these weights, of which `callsLost` calls of the fit are
-## not, and the null weights of the three mixtures. Flagged libraries of
-## one group and time are taken together (the residuals of two libraries
-## of a cell mirror each other, so both are flagged), with the same values
-## in their rows. NA without a flag, and when more than a fifth of the
-## libraries are flagged: a shared factor, not single libraries
-## (.outlierWarn()). dw: the element `decide` of .ccMash(). Features
-## without a decision of the mixtures (no estimable curve in a group,
-## passengers) are not counted.
+## not, and the null weights of the three mixtures (NA for a mixture of
+## which no feature is left to learn from). Flagged libraries of one group
+## and time are taken together (where the design leaves few degrees of
+## freedom per time the residuals of two libraries of a cell are nearly
+## opposite, and both are flagged), with the same values in their rows. NA
+## without a flag, and when more than a fifth of the libraries are flagged:
+## a shared factor, not single libraries (.outlierWarn()). dw: the
+## attribute `decide` of the result of .ccMash(). `calls` and `callsLost`
+## count the features that the mixtures decide (not those without an
+## estimable curve in a group, nor passengers); `odd` counts every feature
+## left out of the weights.
 .libraryInfluence <- function(o, dw, tt, g, nthreads = 1L) {
     odd <- attr(o, "odd")
     for (v in c("odd", "calls", "callsLost")) o[[v]] <- NA_integer_

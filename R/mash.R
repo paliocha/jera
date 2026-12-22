@@ -268,9 +268,12 @@
 
 ## The weights of a fitted mixture m (.mixFit) by class, summed over the
 ## scales: the point mass first (`null`), then the classes Ulist by name.
+## NA where the weights were to be fitted without some features and none
+## was left (m$noFit).
 .piClasses <- function(m, Ulist) {
     w <- tapply(m$pi, factor(m$comp, c(0L, seq_along(Ulist))), sum)
     w[is.na(w)] <- 0
+    if (isTRUE(m$noFit)) w[] <- NA_real_
     stats::setNames(as.vector(w), c("null", names(Ulist)))
 }
 
@@ -530,7 +533,19 @@
         ),
         mash = list(
             pi = tapply(m$pi, factor(comp, lev), sum),
-            piDecide = md$piDecide,
+            ## with several periods the coordinates are in blocks per
+            ## period, not cos1..cosH, sin1..sinH: the classes keep their
+            ## order, without the names of harmonics, amplitude and phase
+            piDecide = if (length(basis$period) > 1L) {
+                lapply(md$piDecide, \(w) {
+                    if (!is.null(w)) {
+                        names(w)[-1L] <- sprintf("class%d", seq_along(w[-1L]))
+                    }
+                    w
+                })
+            } else {
+                md$piDecide
+            },
             lfsr = lfsr, exceed = exceed,
             lfsrTime = tg,
             posteriorDiff = `dimnames<-`(
@@ -834,11 +849,14 @@
     isNull <- comp == 0L | comp %in% null
     ## fitRows (logical over the rows of Z, #139): the features that take
     ## part in fitting the weights; the others get their posterior under
-    ## the weights of these. All take part when none of them is left.
+    ## the weights of these. When none of them is left the weights cannot
+    ## be learned without the others: all take part, and `noFit` says so.
     likAll <- lik
+    noFit <- FALSE
     if (!is.null(fitRows)) {
         fr <- fitRows[which(ok)[use]]
-        if (any(fr)) lik <- lik[fr, , drop = FALSE]
+        noFit <- !any(fr)
+        if (!noFit) lik <- lik[fr, , drop = FALSE]
     }
     A <- rbind(as.numeric(isNull), lik)
     w <- c(nullweight - 1, rep(1, nrow(lik)))
@@ -872,7 +890,21 @@
     }
     lik <- likAll
     W <- lik * rep(pi, each = nrow(lik))
-    W <- W / rowSums(W)
+    sw <- rowSums(W)
+    if (!is.null(fitRows) && !all(sw > 0)) {
+        ## a feature outside the fit can lie far from every component that
+        ## the others gave weight, so that its likelihoods relative to its
+        ## best component are all 0: on the log scale, among the components
+        ## with weight
+        bad <- which(!(sw > 0))
+        on <- pi > 0
+        lw <- ll[use, on, drop = FALSE][bad, , drop = FALSE] +
+            rep(log(pi[on]), each = length(bad))
+        W[bad, ] <- 0
+        W[bad, on] <- exp(lw - matrixStats::rowMaxs(lw))
+        sw[bad] <- rowSums(W[bad, , drop = FALSE])
+    }
+    W <- W / sw
     idx <- which(ok)[use]
     Zu <- Zo[use, , drop = FALSE]
     Vu <- Vo[, , use, drop = FALSE]
@@ -880,8 +912,10 @@
     lfdr[idx] <- W[, 1]
     post <- matrix(NA_real_, J, R, dimnames = dimnames(Z))
     post[idx, ] <- .mixPosteriorMean(Zu, Vu, U, W, nthreads)
-    list(
+    out <- list(
         lfdr = lfdr, pi = pi, posteriorMean = post, W = W, idx = idx,
         comp = comp, U = U, Zu = Zu, Vu = Vu
     )
+    if (noFit) out$noFit <- TRUE
+    out
 }

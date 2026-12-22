@@ -563,15 +563,19 @@
 #'     `callsLost` the calls of the fit that are no calls with them, and
 #'     `nullContrast`, `nullRhythmic` and `nullArrhythmic` the null
 #'     weights of the three mixtures, to be read against those of the
-#'     fit in `metadata(res)$mash$piDecide`. Flagged libraries of one
-#'     group and time are taken together and have the same values (two
-#'     libraries of a cell mirror each other's residuals, so both are
-#'     flagged). The columns are `NA` for a library that is not flagged,
-#'     and for all when more than a fifth of the libraries are flagged
-#'     (a shared factor, not single libraries). Features without a
-#'     decision of the mixtures (no estimable curve in a group) are not
-#'     counted. This is a report: the calls of the fit stay as they
-#'     are, and a library that is odd without being flagged gets none.
+#'     fit in `metadata(res)$mash$piDecide` (`NA` for a mixture that
+#'     the fit does not have, `NULL` there, and for one of which no
+#'     feature is left to learn the weights from). Flagged libraries
+#'     of one group and time are taken together and have the same values
+#'     (where a design leaves few degrees of freedom per time, the two
+#'     libraries of a group and time have nearly opposite residuals and
+#'     both can be flagged). The columns are `NA` for a library that is
+#'     not flagged, and for all when more than a fifth of the libraries
+#'     are flagged (a shared factor, not single libraries). `calls` and
+#'     `callsLost` count the features that the mixtures decide, not
+#'     those without an estimable curve in a group. This is a report:
+#'     the calls of the fit stay as they are, and a library that is odd
+#'     without being flagged gets none.
 #'     A fit without a flagged library takes no longer; each flagged
 #'     group and time adds one pass of these mixtures, about a fifth of
 #'     the time of the fit in simulated data of 2,000 features.
@@ -691,7 +695,9 @@
 #'     any shape, and further ones), a change in one harmonic
 #'     (`harmonic1`, ...), and in the two strata a change of amplitude
 #'     or of phase of the shared curve (`amplitude`, `phase`, and
-#'     per harmonic `amplitude1`, `phase1`, ...)), the per-feature
+#'     per harmonic `amplitude1`, `phase1`, ...); a class that equals
+#'     an earlier one is left out, and with several periods the classes
+#'     are numbered only), the per-feature
 #'     covariance of the log2 coefficients (`vcov`, features x p x p), used by
 #'     [plotCurves()], [curveUncertainty()] and [functionalPCA()], the
 #'     degrees of freedom per feature (`df`, where the engine has them),
