@@ -16,6 +16,7 @@ clusterCurves(
   nstart = 3L,
   minProb = 0.8,
   level = 0.95,
+  band = c("samples", "features"),
   BPPARAM = BiocParallel::SerialParam()
 )
 }
@@ -53,9 +54,13 @@ normalised (\code{shape = TRUE}).}
 \item{minProb}{Smallest posterior probability for a feature to be
 given a cluster; below it \code{cluster} is \code{NA}.}
 
-\item{level}{Level of the pointwise bands of the mean curves (normal
-quantiles: the standard errors come from the information of the
-mixture fit over the features, which has no degrees of freedom).}
+\item{level}{Level of the pointwise bands of the mean curves.}
+
+\item{band}{Which band the mean curves get: \code{"samples"} (the default),
+from the residuals of the fit, with the individuals of the fit, or
+otherwise its samples, as the units and t quantiles; or \code{"features"},
+from the information of the mixture fit alone, with normal
+quantiles, which is conditional on the samples (see Details).}
 
 \item{BPPARAM}{A \link[BiocParallel:BiocParallelParam]{BiocParallel::BiocParallelParam}; its number of
 workers is the number of OpenMP threads, as in \code{\link[=compareCurves]{compareCurves()}}.}
@@ -69,6 +74,9 @@ the posterior probability of every cluster), \code{misfit} and
 \code{centers} (clusters x coordinates) and \code{coef} (mean curves as basis
 coefficients), \code{cov} (the covariance \eqn{T_k} of the true curves),
 \code{pi}, \code{grid}, \code{meanCurve}, \code{lower} and \code{upper} (grid x clusters),
+\code{band} (the band of every cluster, \code{"samples"} or \code{"features"}) and
+\code{bandDf} (grid x clusters, the degrees of freedom of the t quantiles;
+\code{NA} for a band of \code{"features"}),
 \code{spread} (pointwise standard deviation of the true curves in the
 cluster), \code{criteria} (log-likelihood, BIC and ICL per \code{K}, on the
 subsample), \code{members} (IDs with probability of at least
@@ -124,11 +132,56 @@ clusters fit, at most about a fraction \eqn{\alpha} of curves fall
 below \eqn{\alpha}: in simulations with three clusters 1-2.4\% fell
 below 0.05, as each curve is measured from the cluster it fits best.
 
-The bands of the mean curves are pointwise and use the information
-\eqn{\sum_j r_{jk} (T_k + V_j)^{-1}} given the assignments, so they
-ignore uncertainty in the assignments themselves and are somewhat
-narrow. Shape is not separated from size and curves are not aligned in
-time; see \code{\link[=compareCurves]{compareCurves()}} for phase shifts. Errors are taken as
+The bands of the mean curves are pointwise. The features of a cluster
+share the samples, and with \code{individual} the individuals, so their
+errors are not independent. With \code{band = "samples"} (the default) the
+band therefore comes from the residuals of the fit. Each unit \eqn{i}
+(an individual where the fit has \code{individual}, otherwise a sample) adds
+\eqn{d_i = F^{-1} \sum_j W_j M^\top (X^\top X)^{-1} X_i^\top A_i
+e_{ji}} to the mean curve of cluster \eqn{k}, with \eqn{W_j = r_{jk}
+(T_k + V_j)^{-1}} and \eqn{F = \sum_j W_j} the information given the
+assignments \eqn{r_{jk}}, \eqn{X} the design, \eqn{e_{ji}} the
+least-squares residuals of \code{metadata(res)$logNorm} of feature \eqn{j}
+in the samples of the unit, \eqn{M} the map from the coefficients to
+the coordinates of the curve, and \eqn{A_i = (I - H_{ii})^{-1/2}} the
+adjustment of Bell and McCaffrey (2002) for the part of the unit that
+the fit has absorbed. The covariance of the mean curve is \eqn{F^{-1}
+[\sum_j W_j T_k (T_k + V_j)^{-1}] F^{-1}}, the part of the spread of the
+true curves, plus \eqn{\sum_i d_i d_i^\top}. The band has t quantiles
+on the degrees of freedom of Bell and McCaffrey for the curve at each
+time, with the first part taken as known (\code{metadata()$bandDf}). The same
+form serves individuals that are sampled over the whole course and
+designs with one sample per individual (destructive sampling), where
+every sample is a unit.
+
+This band says where the mean curve would be for new individuals of the
+same source under the same conditions. Study organisms are usually
+standardised to keep unwanted variation small (the seeds of one
+accession, the animals of one strain), and the band speaks of further
+individuals of that source: it is not a statement about the species at
+large. \code{band = "features"} is the band from \eqn{F^{-1}} alone, with
+normal quantiles. It takes the errors as independent between features
+and so is conditional on the samples: it says how well the curve is
+known for the samples at hand, and is much narrower where the features
+of a cluster share what a sample or an individual adds.
+
+The curve of a group rests on the units of that group, and a difference
+curve on those of both; nothing is pooled over the groups, as a
+treatment can change how much individuals differ. With three individuals
+per group that are sampled at every time, the band of a difference
+curve has about 4 degrees of freedom (a t quantile of 2.8 at \code{level = 0.95}) and that of the curve of a group about 2 (4.3), so expect wide
+bands from few units. The band is pointwise: it does not hold the whole
+curve with the stated level, and the time of a peak is not read from
+it. Two approximations are made: the residuals are those of least
+squares on \code{logNorm}, not of the count model, and the weights
+\eqn{W_j} are taken as fixed, so the band ignores the uncertainty of
+the assignments. A cluster for which this band cannot be computed
+(missing values in \code{logNorm} of its features, a fit without residual
+degrees of freedom) gets the band of \code{"features"}, with a message;
+\code{metadata()$band} names the band of every cluster.
+
+Shape is not separated from size and curves are not aligned in time; see
+\code{\link[=compareCurves]{compareCurves()}} for phase shifts. The mixture takes the errors as
 independent between features. Like mash, the method uses the curves'
 estimates and covariances only, not their posterior (shrunk) versions.
 }
@@ -142,11 +195,15 @@ matplot(md$grid, md$meanCurve, type = "l", xlab = "time")
 
 }
 \references{
-Bovy J, Hogg DW, Roweis ST (2011). Extreme deconvolution:
+Bell RM, McCaffrey DF (2002). Bias reduction in standard
+errors for linear regression with multi-stage samples. Surv Methodol
+28:169-181.
+
+\if{html}{\out{<div class="sourceCode">}}\preformatted{Bovy J, Hogg DW, Roweis ST (2011). Extreme deconvolution:
 inferring complete distribution functions from noisy, heterogeneous
 and incomplete observations. Ann Appl Stat 5:1657-1677.
 
-\if{html}{\out{<div class="sourceCode">}}\preformatted{Chiou JM, Li PL (2007). Functional clustering and identifying
+Chiou JM, Li PL (2007). Functional clustering and identifying
 substructures of longitudinal data. J R Stat Soc B 69:679-699.
 
 James GM, Sugar CA (2003). Clustering for sparsely sampled

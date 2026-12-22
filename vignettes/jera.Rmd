@@ -269,6 +269,11 @@ matplot(cm$grid, cm$meanCurve,
 )
 ```
 
+`metadata(cl)$lower` and `$upper` are a pointwise band around each mean
+curve from the residuals of the fit, with the samples as units: it says
+where the curve would be for new plants of the same accession under the
+same conditions (`band = "features"` gives the narrower band that is
+conditional on the samples at hand).
 `metadata(cl)$members` lists the gene IDs of each cluster and `$universe`
 the background, ready for GO enrichment. `functionalPCA()` gives the main
 modes of variation of the same curves.

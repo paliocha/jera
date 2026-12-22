@@ -2,6 +2,23 @@
 
 * Initial Bioconductor submission.
 
+* `clusterCurves()`: the band of the mean curve of a cluster changed, so
+  `metadata()$lower` and `upper` differ from earlier results. The features
+  of a cluster share the samples (and with `individual` the individuals),
+  and the earlier band took their errors as independent: on real data
+  without a difference it held the true difference curve of a set at 0.36
+  to 0.64 of the times. The new argument `band = c("samples",
+  "features")` has the default `"samples"`: the band from the residuals of
+  the fit, with the individuals of the fit, or otherwise its samples, as
+  the units (adjustment and degrees of freedom of Bell and McCaffrey
+  2002, t quantiles). It says where the curve would be for new individuals
+  of the same source under the same conditions. `band = "features"` gives
+  the earlier band, which is conditional on the samples. `metadata()` has
+  two new elements, `band` (the band of every cluster) and `bandDf` (the
+  degrees of freedom at each time). A cluster for which the new band
+  cannot be computed (missing values in `logNorm`, no residual degrees of
+  freedom) keeps the earlier one, with a message. The mean curves, the
+  clusters and all other results are as before (#132).
 * `clusterCurves()` no longer stops on a fit with a B-spline basis whose
   time range does not hold 0 (`the 'x' data must be in the range ...`): it
   took the names of the basis functions from an evaluation of the basis at
