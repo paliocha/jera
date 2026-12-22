@@ -965,6 +965,8 @@ compareCurves <- function(
     g <- d$g
     G <- nlevels(g)
     id <- .ccIndividual(cd, individual, g, batch)
+    ## too few features as given (#198): before K = "auto" normalises
+    .ccFewFeatures(nrow(d$y), engine, method)
     b <- .ccBasis(basis, d$y, tt, g, cd, batch, trend, engine)
     basis <- b$basis
     B <- .evalBasis(basis, tt)
@@ -974,7 +976,8 @@ compareCurves <- function(
     batchDropped <- attr(X, "batchDropped")
     attr(X, "batchDropped") <- NULL
     keep <- .ccFilter(d$y, X, g, filter, engine)
-    ## before anything is normalised over the features (#198)
+    ## too few features left by the filter, before the kept ones are
+    ## normalised (#198)
     .ccFewFeatures(sum(keep), engine, method)
     y <- d$y[keep, , drop = FALSE]
     ## a batch that was dropped whole takes no part in the replicate sets
@@ -1437,8 +1440,9 @@ compareCurves <- function(
 ## message about too few individuals). DESeq2's size factor of one
 ## feature is its count over the geometric mean of its counts, flat as
 ## well; DESeq2 stopped in estimateDispersions() with one feature and in
-## locfit with two. Called before the first normalisation (.ccRuv()),
-## which stopped on a library without counts.
+## locfit with two. Called on the features as given, before the choice of
+## K = "auto" normalises them, and on those the filter leaves, before
+## .ccRuv() does: both stopped on a library without counts.
 .ccFewFeatures <- function(n, engine, method) {
     has <- if (n == 1L) {
         "; the fit has 1 feature"

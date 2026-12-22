@@ -136,6 +136,17 @@ test_that("the features that count are those left by the filter", {
         "engine = \"edgeR\" needs more than one feature",
         fixed = TRUE
     )
+    ## and one feature as given, before K = "auto" normalises it
+    for (engine in c("edgeR", "DESeq2")) {
+        expect_error(
+            suppressMessages(compareCurves(zero[1, ],
+                basis = timeBasis("fourier", K = "auto", Kmax = 3, period = 24),
+                method = "test", engine = engine, filter = FALSE
+            )),
+            sprintf("engine = \"%s\" needs", engine),
+            fixed = TRUE
+        )
+    }
 })
 
 test_that("a feature that joins by the rule of a silent group does not count", {
@@ -213,6 +224,10 @@ test_that("one feature on the log scale is the least squares fit of that feature
     resG <- fewFit(se, method = "test", engine = "limma")
     expect_named(S4Vectors::metadata(resG)$groupFactors, c("A", "B"))
     expect_identical(resG$ampA, res$ampA)
+    ## limma estimates the factors across the features: with one they are 1
+    ## and the fit is the one without them
+    expect_equal(unname(S4Vectors::metadata(resG)$groupFactors), c(1, 1))
+    expect_equal(resG$pDiff, res$pDiff)
     y <- SummarizedExperiment::assay(se)
     y[1, c(4, 20)] <- NA
     SummarizedExperiment::assay(se) <- y
