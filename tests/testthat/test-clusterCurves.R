@@ -176,8 +176,9 @@ test_that("a B-spline basis whose time range does not hold 0 is clustered (#192)
     md <- S4Vectors::metadata(cl)
     expect_identical(colnames(md$coef), paste0("s", 1:4))
     expect_identical(range(md$grid), c(14, 58))
-    ## the coefficients are those of the mean curves on the grid
-    B <- jera:::.evalBasis(S4Vectors::metadata(res)$basis, md$grid)
-    cu <- B %*% t(md$coef)
-    expect_equal(unname(sweep(cu, 2, colMeans(cu))), unname(sweep(md$meanCurve, 2, colMeans(md$meanCurve))), tolerance = 1e-10)
+    ## the coefficients are those of the mean curves on the grid: the basis
+    ## functions centred over the time range, as the curves are
+    b <- S4Vectors::metadata(res)$basis
+    cu <- sweep(jera:::.evalBasis(b, md$grid), 2, jera:::.centredGram(b)$m) %*% t(md$coef)
+    expect_equal(unname(cu), unname(md$meanCurve), tolerance = 1e-10)
 })
