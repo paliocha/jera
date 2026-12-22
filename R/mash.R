@@ -230,7 +230,7 @@
 ## nothing about the shared curve (Patterson and Thompson 1971; Harville
 ## 1974).
 .mashContrast <- function(Z, V, D, Ul, df, nthreads = 1L, harm = 0L,
-    full = TRUE) {
+    full = TRUE, fitRows = NULL) {
     Zd <- Z %*% D
     Vd <- aperm(.sandwich(aperm(V, c(3, 1, 2)), t(D)), c(2, 3, 1))
     Ud <- .mcClasses(D, Ul, harm)
@@ -239,21 +239,42 @@
     ## full = FALSE: only lfdr and null are wanted, which the rotated fits
     ## below give alone; the unrotated fit is then skipped
     m <- if (full || !rotate) {
-        .mixFit(Zd, .tInflate(Zd, Vd, df, nthreads), Ud, nthreads = nthreads)
+        .mixFit(Zd, .tInflate(Zd, Vd, df, nthreads), Ud,
+            nthreads = nthreads, fitRows = fitRows
+        )
     } else {
         list()
     }
+    ## the weights of the mixtures that decide on a difference, by class
+    ## (#139): the mixture on the changes, and below those of the two strata
+    pd <- list(contrast = NULL, rhythmic = NULL, arrhythmic = NULL)
+    if (length(m$pi)) pd["contrast"] <- list(.piClasses(m, Ud))
+    m$piDecide <- pd
     if (!rotate) {
         m$null <- .mcPool(list(.nullDraws(m, Vd, df, nthreads, rownames(Z))))
         return(m)
     }
     r <- .mcRotate(Z, V, Zd, Vd, D, harm)
-    dec <- .mcDecide(Z, r$Zr, r$Vr, r$Wm, Ud, D, df, harm, nthreads)
+    dec <- .mcDecide(
+        Z, r$Zr, r$Vr, r$Wm, Ud, D, df, harm, nthreads, fitRows
+    )
     ## a singular joint covariance (no shared-curve estimate) leaves the
     ## difference undecided, as for any untestable difference
     m$lfdr <- dec$lfdr
     m$null <- dec$null
+    m$piDecide[names(dec$pi)] <- dec$pi
     m
+}
+
+## The weights of a fitted mixture m (.mixFit) by class, summed over the
+## scales: the point mass first (`null`), then the classes Ulist by name.
+## NA where the weights were to be fitted without some features and none
+## was left (m$noFit).
+.piClasses <- function(m, Ulist) {
+    w <- tapply(m$pi, factor(m$comp, c(0L, seq_along(Ulist))), sum)
+    w[is.na(w)] <- 0
+    if (isTRUE(m$noFit)) w[] <- NA_real_
+    stats::setNames(as.vector(w), c("null", names(Ulist)))
 }
 
 ## The steps of .mashContrast(), in the order they run.
@@ -263,6 +284,11 @@
 .mcClasses <- function(D, Ul, harm) {
     Ud <- lapply(Ul, \(u) crossprod(D, u %*% D))
     Ud <- lapply(Ud[vapply(Ud, \(u) max(diag(u)) > 1e-8, TRUE)], \(u) u / max(diag(u)))
+    ## names for the weights by class (.piClasses): the projected classes
+    ## in their order (the first is a change of any shape), then the
+    ## harmonics
+    Ud <- unname(Ud[!duplicated(lapply(Ud, round, 8))])
+    names(Ud) <- sprintf("class%d", seq_along(Ud))
     ## changes in one harmonic only (harm: harmonics per curve, coordinates
     ## cos1..cosH, sin1..sinH): the projector on (cos h, sin h), invariant to
     ## the origin of time. A change confined to one harmonic was otherwise
@@ -271,9 +297,11 @@
     ## on the Stipeae and Melica LD vs SD fits, 35 -> 38 false calls on their
     ## 36 null splits)
     if (harm > 1L) {
-        Ud <- c(Ud, lapply(seq_len(harm), \(h) {
+        Uh <- lapply(seq_len(harm), \(h) {
             kronecker(diag(ncol(D) %/% (2L * harm)), diag(as.numeric(seq_len(2L * harm) %in% c(h, harm + h))))
-        }))
+        })
+        names(Uh) <- sprintf("harmonic%d", seq_len(harm))
+        Ud <- c(Ud, Uh)
     }
     Ud <- Ud[!duplicated(lapply(Ud, round, 8))]
     Ud
@@ -340,11 +368,20 @@
 ## The decision in the rotated frame, with mixture weights per stratum
 ## (a shared rhythm, or none): the lfdr of every feature and the pooled
 ## null draws.
-.mcDecide <- function(Z, Zr, Vr, Wm, Ud, D, df, harm, nthreads) {
+.mcDecide <- function(Z, Zr, Vr, Wm, Ud, D, df, harm, nthreads,
+    fitRows = NULL) {
     K <- 2L * harm
     B <- ncol(D) %/% K
     e <- function(i) kronecker(diag(B), diag(as.numeric(seq_len(K) %in% i), K))
-    Ur <- c(Ud, list(e(seq_len(harm)), e(harm + seq_len(harm))), if (harm > 1L) lapply(seq_len(K), e))
+    ## in the frame of the shared curve the cos coordinates are changes of
+    ## amplitude and the sin coordinates changes of phase
+    h <- seq_len(harm)
+    Ur <- c(Ud, list(amplitude = e(h), phase = e(harm + h)))
+    if (harm > 1L) {
+        Uk <- lapply(seq_len(K), e)
+        names(Uk) <- c(sprintf("amplitude%d", h), sprintf("phase%d", h))
+        Ur <- c(Ur, Uk)
+    }
     Ur <- Ur[!duplicated(lapply(Ur, round, 8))]
     Vt <- .tInflate(Zr, Vr, df, nthreads)
     rh <- .rhythmGate(Wm, K, df)
@@ -354,20 +391,28 @@
     ## the stratum come from the shared curve, so they stay as they are in
     ## the null draws of the change
     decide <- function(i, rows = i) {
-        mi <- .mixFit(Zr[rows, , drop = FALSE], Vt[, , rows, drop = FALSE], Ur, nthreads = nthreads)
+        mi <- .mixFit(Zr[rows, , drop = FALSE], Vt[, , rows, drop = FALSE], Ur,
+            nthreads = nthreads, fitRows = fitRows[rows]
+        )
+        pi <- .piClasses(mi, Ur)
         at <- match(i, rows)
         lfdr <- mi$lfdr[at]
         mi$idx <- intersect(mi$idx, at)
-        list(lfdr = lfdr, draws = .nullDraws(
+        list(lfdr = lfdr, pi = pi, draws = .nullDraws(
             mi, Vr[, , rows, drop = FALSE], if (length(df) > 1L) df[rows] else df,
             nthreads, rownames(Z)[rows]
         ))
     }
-    for (i in list(which(rh), which(!rh))) {
+    ## the weights by class of the mixture that decides each stratum (#139)
+    strata <- list(rhythmic = which(rh), arrhythmic = which(!rh))
+    pd <- list(rhythmic = NULL, arrhythmic = NULL)
+    for (s in names(strata)) {
+        i <- strata[[s]]
         if (length(i) >= 50L) {
             d <- decide(i)
             lf[i] <- d$lfdr
             nd <- c(nd, list(d$draws))
+            pd[s] <- list(d$pi)
         }
     }
     ## too few features for a stratum of their own: the pooled rotated fit
@@ -376,8 +421,11 @@
         d <- decide(i, seq_len(nrow(Z)))
         lf[i] <- d$lfdr
         nd <- c(nd, list(d$draws))
+        for (s in names(strata)) {
+            if (is.null(pd[[s]]) && length(strata[[s]])) pd[s] <- list(d$pi)
+        }
     }
-    list(lfdr = lf, null = .mcPool(nd))
+    list(lfdr = lf, null = .mcPool(nd), pi = pd)
 }
 
 ## Joint multivariate adaptive shrinkage of all group curves. Each
@@ -465,15 +513,14 @@
     ## The covariance of the change stays right then (as a pooled variance
     ## does for a balanced comparison). The joint fit splits each side:
     ## arrhythmic or same, and gain, loss or change.
-    md <- .mashContrast(
-        Z, cc$V, rbind(-S, S, matrix(0, (G - 2L) * K, K)), Ul, fit$df, nthreads, if (basis$type == "fourier") K %/% 2L else 0L
-    )
-    share <- function(p, total) {
-        w <- p / rowSums(p)
-        w[is.nan(w)] <- 1 / ncol(p)
-        w * total
-    }
-    prob[] <- cbind(share(prob[, 1:2], md$lfdr), share(prob[, 3:5], 1 - md$lfdr))
+    Dp <- rbind(-S, S, matrix(0, (G - 2L) * K, K))
+    harm <- if (basis$type == "fourier") K %/% 2L else 0L
+    ## with several periods the coordinates are in blocks per period, not
+    ## cos1..cosH, sin1..sinH: the classes of piDecide keep their order,
+    ## without the names of harmonics, amplitude and phase
+    numbered <- length(basis$period) > 1L
+    md <- .mashContrast(Z, cc$V, Dp, Ul, fit$df, nthreads, harm)
+    prob <- .shareProb(prob, md$lfdr)
     dpost <- md$posteriorMean
     gd <- .mjGrid(Z, md, basis, gr, ngrid, delta, nthreads)
     tg <- gd$tg
@@ -483,8 +530,14 @@
     out <- list(
         prob = prob, l2Shrunk = sqrt(rowSums(dpost^2)), lfsr = lfsr, tg = tg,
         dGrid = dGrid, null = md$null,
+        ## what .mashWithout() needs to decide again with other weights
+        decide = list(
+            Z = Z, V = cc$V, D = Dp, Ul = Ul, df = fit$df, harm = harm,
+            numbered = numbered, prob = pr$prob
+        ),
         mash = list(
             pi = tapply(m$pi, factor(comp, lev), sum),
+            piDecide = .piNames(md$piDecide, numbered),
             lfsr = lfsr, exceed = exceed,
             lfsrTime = tg,
             posteriorDiff = `dimnames<-`(
@@ -508,6 +561,52 @@
 }
 
 ## The steps of .mashJoint(), in the order they run.
+
+## The probabilities of the five categories of the joint fit (prob), with
+## the decision of the mixtures on the change: arrhythmic and same share
+## lfdr, the probability of no difference, and gain, loss and change the
+## rest, each in the proportions of the joint fit.
+.shareProb <- function(prob, lfdr) {
+    share <- function(p, total) {
+        w <- p / rowSums(p)
+        w[is.nan(w)] <- 1 / ncol(p)
+        w * total
+    }
+    prob[] <- cbind(
+        share(prob[, 1:2, drop = FALSE], lfdr),
+        share(prob[, 3:5, drop = FALSE], 1 - lfdr)
+    )
+    prob
+}
+
+## The decision on a difference when the weights of the deciding mixtures
+## are fitted without the features `rows` (#139; dc: the element `decide`
+## of .mashJoint()). These features keep their place in the mixtures and
+## are decided under the weights that the other features give. One more
+## pass of the mixtures on the changes; the joint fit and the fit of the
+## counts stay as they are.
+.mashWithout <- function(dc, rows, nthreads = 1L) {
+    md <- .mashContrast(
+        dc$Z, dc$V, dc$D, dc$Ul, dc$df, nthreads, dc$harm,
+        fitRows = !(seq_len(nrow(dc$Z)) %in% rows)
+    )
+    list(
+        prob = .shareProb(dc$prob, md$lfdr), null = md$null,
+        piDecide = .piNames(md$piDecide, dc$numbered)
+    )
+}
+
+## The weights by class of the deciding mixtures pd (.mashContrast()),
+## with the classes numbered in place of their names when `numbered`.
+.piNames <- function(pd, numbered) {
+    if (!numbered) {
+        return(pd)
+    }
+    lapply(pd, \(w) {
+        if (!is.null(w)) names(w)[-1L] <- sprintf("class%d", seq_along(w[-1L]))
+        w
+    })
+}
 
 ## The joint fit m and the posterior probabilities of the five categories
 ## of the pair (levels lev; comp: the category of each component).
@@ -693,7 +792,7 @@
 ## or not positive definite) get NA. prune: the number of components above
 ## which EM steps choose those that mixsqp fits.
 .mixFit <- function(Z, V, Ulist, nullweight = 10, null = integer(0),
-    calibrate = TRUE, nthreads = 1L, prune = 2000L) {
+    calibrate = TRUE, nthreads = 1L, prune = 2000L, fitRows = NULL) {
     J <- nrow(Z)
     R <- ncol(Z)
     S <- sqrt(.sliceDiag(V))
@@ -752,6 +851,17 @@
     P <- ncol(lik)
     ## penalty (nullweight - 1) log(sum of the null weights) as one extra row
     isNull <- comp == 0L | comp %in% null
+    ## fitRows (logical over the rows of Z, #139): the features that take
+    ## part in fitting the weights; the others get their posterior under
+    ## the weights of these. When none of them is left the weights cannot
+    ## be learned without the others: all take part, and `noFit` says so.
+    likAll <- lik
+    noFit <- FALSE
+    if (!is.null(fitRows)) {
+        fr <- fitRows[which(ok)[use]]
+        noFit <- !any(fr)
+        if (!noFit) lik <- lik[fr, , drop = FALSE]
+    }
     A <- rbind(as.numeric(isNull), lik)
     w <- c(nullweight - 1, rep(1, nrow(lik)))
     ## exact likelihood matrix: the truncated SVD only saves time with
@@ -782,8 +892,23 @@
             pi <- ifelse(isNull, pi * pi0 / p0, pi * (1 - pi0) / (1 - p0))
         }
     }
+    lik <- likAll
     W <- lik * rep(pi, each = nrow(lik))
-    W <- W / rowSums(W)
+    sw <- rowSums(W)
+    if (!is.null(fitRows) && !all(sw > 0)) {
+        ## a feature outside the fit can lie far from every component that
+        ## the others gave weight, so that its likelihoods relative to its
+        ## best component are all 0: on the log scale, among the components
+        ## with weight
+        bad <- which(!(sw > 0))
+        on <- pi > 0
+        lw <- ll[use, on, drop = FALSE][bad, , drop = FALSE] +
+            rep(log(pi[on]), each = length(bad))
+        W[bad, ] <- 0
+        W[bad, on] <- exp(lw - matrixStats::rowMaxs(lw))
+        sw[bad] <- rowSums(W[bad, , drop = FALSE])
+    }
+    W <- W / sw
     idx <- which(ok)[use]
     Zu <- Zo[use, , drop = FALSE]
     Vu <- Vo[, , use, drop = FALSE]
@@ -791,8 +916,10 @@
     lfdr[idx] <- W[, 1]
     post <- matrix(NA_real_, J, R, dimnames = dimnames(Z))
     post[idx, ] <- .mixPosteriorMean(Zu, Vu, U, W, nthreads)
-    list(
+    out <- list(
         lfdr = lfdr, pi = pi, posteriorMean = post, W = W, idx = idx,
         comp = comp, U = U, Zu = Zu, Vu = Vu
     )
+    if (noFit) out$noFit <- TRUE
+    out
 }

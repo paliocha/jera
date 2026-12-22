@@ -208,9 +208,72 @@
     tFlag <- which(pT < alpha / n & tl >= ratio * stats::median(sh))
     tFlag <- setdiff(tFlag, flag)
     .outlierWarn(lib, flag, tFlag, tl, ratio)
-    data.frame(library = lib, leverage = h, distance = d, z = z, p = p,
+    out <- data.frame(library = lib, leverage = h, distance = d, z = z, p = p,
         tail = tl, zTail = zT, pTail = pT,
         flagged = seq_len(n) %in% c(flag, tFlag))
+    ## for .libraryInfluence() (#139): the features (rows of fit$coef) in
+    ## which each flagged library lies beyond 3 SD, by its position
+    fl <- sort(c(flag, tFlag))
+    rows <- which(ok)[v > 0]
+    attr(out, "odd") <- lapply(match(fl, which(keep)), \(j) {
+        rows[Z2[, j] > 9 / stats::qchisq(0.5, 1)]
+    }) |> stats::setNames(fl)
+    out
+}
+
+## The influence of each flagged library on the calls of method = "mash"
+## (#139), as columns of the table o of .outlierLibraries(). An odd
+## library bends the curve of its group at its time in the features in
+## which it is odd; their Wald evidence of a difference rises, and the
+## mixtures that decide on a difference learn a lower null weight from
+## them, which adds calls among all features (#138; the extra calls were
+## false in simulation). For each flagged library the weights of these
+## mixtures are fitted once more without the features in which it lies
+## beyond 3 SD (.ccWithout()): `odd` such features, `calls` features called
+## different with these weights, of which `callsLost` calls of the fit are
+## not, and the null weights of the three mixtures (NA for a mixture of
+## which no feature is left to learn from). Flagged libraries of one group
+## and time are taken together (where the design leaves few degrees of
+## freedom per time the residuals of two libraries of a cell are nearly
+## opposite, and both are flagged), with the same values in their rows. NA
+## without a flag, and when more than a fifth of the libraries are flagged:
+## a shared factor, not single libraries (.outlierWarn()). dw: the
+## attribute `decide` of the result of .ccMash(). `calls` and `callsLost`
+## count the features that the mixtures decide (not those without an
+## estimable curve in a group, nor passengers); `odd` counts every feature
+## left out of the weights.
+.libraryInfluence <- function(o, dw, tt, g, nthreads = 1L) {
+    odd <- attr(o, "odd")
+    for (v in c("odd", "calls", "callsLost")) o[[v]] <- NA_integer_
+    for (v in c("nullContrast", "nullRhythmic", "nullArrhythmic")) {
+        o[[v]] <- NA_real_
+    }
+    fl <- which(o$flagged)
+    if (!length(fl) || length(fl) > nrow(o) / 5) {
+        return(o)
+    }
+    isCall <- \(x) x %in% c("gain", "loss", "change")
+    nulls <- \(pd) {
+        vapply(pd, \(w) if (is.null(w)) NA_real_ else w[["null"]], 0)
+    }
+    for (cell in split(fl, paste(g[fl], tt[fl]))) {
+        rows <- sort(unique(unlist(odd[as.character(cell)])))
+        w <- if (length(rows)) {
+            .ccWithout(dw, rows, nthreads)
+        } else {
+            list(category = dw$category, piDecide = dw$piDecide)
+        }
+        o$odd[cell] <- length(rows)
+        o$calls[cell] <- sum(isCall(w$category) & dw$decided)
+        o$callsLost[cell] <- sum(
+            isCall(dw$category) & !isCall(w$category) & dw$decided
+        )
+        nl <- nulls(w$piDecide)
+        o$nullContrast[cell] <- nl[["contrast"]]
+        o$nullRhythmic[cell] <- nl[["rhythmic"]]
+        o$nullArrhythmic[cell] <- nl[["arrhythmic"]]
+    }
+    o
 }
 
 ## The warnings of .outlierLibraries(): libraries flagged by the median

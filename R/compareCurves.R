@@ -558,6 +558,38 @@
 #'     least 2 times the median library and p < 0.05 / samples.
 #'     RUV removes deviations several libraries share; this flags single
 #'     ones (degraded RNA, a failed library).
+#'     With `method = "mash"` the table also says what a flagged library
+#'     does to the calls. A library that is odd in some features bends
+#'     the curve of its group at its time in these features; the
+#'     mixtures that decide whether curves differ learn from them that
+#'     differences are common (a lower null weight), and that adds calls
+#'     among all features, which were false calls in simulation. For
+#'     each flagged library the weights of these mixtures are fitted
+#'     once more without the features in which the library lies beyond
+#'     3 SD (these features keep their place and are judged with the
+#'     weights of the others; the counts are not fitted again): `odd`
+#'     is the number of these features, `calls` the number of features
+#'     called different (`gain`, `loss` or `change`) with these weights,
+#'     `callsLost` the calls of the fit that are no calls with them, and
+#'     `nullContrast`, `nullRhythmic` and `nullArrhythmic` the null
+#'     weights of the three mixtures, to be read against those of the
+#'     fit in `metadata(res)$mash$piDecide` (`NA` for a mixture that
+#'     the fit does not have, `NULL` there, and for one of which no
+#'     feature is left to learn the weights from). Flagged libraries
+#'     of one group and time are taken together and have the same values
+#'     (where a design leaves few degrees of freedom per time, the two
+#'     libraries of a group and time have nearly opposite residuals and
+#'     both can be flagged). The columns are `NA` for a library that is
+#'     not flagged, and for all when more than a fifth of the libraries
+#'     are flagged (a shared factor, not single libraries). `calls` and
+#'     `callsLost` count the features that the mixtures decide, not
+#'     those without an estimable curve in a group. This is a report:
+#'     the calls of the fit stay as they are, and a library that is odd
+#'     without being flagged gets none.
+#'     A fit without a flagged library takes no longer; each flagged
+#'     group and time adds one pass of these mixtures, about a quarter
+#'     of the time of the fit in simulated data of 2,000 and of 10,000
+#'     features.
 #' @param trend If `TRUE`, a linear drift of each group over the time
 #'     course enters the model as a nuisance and is left out of the curves,
 #'     their tests and summaries. Use it when the samples span only one or
@@ -655,7 +687,28 @@
 #'     `qRhythm`, `qDiff`, `qLevel`), the difference in mean level
 #'     `levelDiff`, the curve summaries and `silentGroup` (the group that
 #'     is silent in a feature added by the rule of `filter`, `NA`
-#'     otherwise). `metadata()` holds the fit, including the per-feature
+#'     otherwise). `metadata()` holds the fit, including, with
+#'     `method = "mash"`, the weights of the mixtures (`mash`: `pi`,
+#'     the weights of the five categories in the joint mixture of the
+#'     curves, and `piDecide`, a list of the weights of the three
+#'     mixtures on the change of the curve that decide whether the
+#'     curves of the pair differ, each a vector with the weight of no
+#'     change first (`null`) and then the classes of change, summed over
+#'     their scales: `contrast`, the mixture of all features, which
+#'     gives the posterior change curve and its sign rates, and
+#'     `rhythmic` and `arrhythmic`, the mixtures of the features with
+#'     and without a rhythm shared by the groups, which give the
+#'     probability of no difference behind `qDiff`; a stratum of fewer
+#'     than 50 features is decided by one mixture of all features, whose
+#'     weights it then holds, and both are `NULL` for a basis that is
+#'     not Fourier, where `contrast` decides. The classes are those of
+#'     the joint mixture projected on the change (`class1`, a change of
+#'     any shape, and further ones), a change in one harmonic
+#'     (`harmonic1`, ...), and in the two strata a change of amplitude
+#'     or of phase of the shared curve (`amplitude`, `phase`, and
+#'     per harmonic `amplitude1`, `phase1`, ...); a class that equals
+#'     an earlier one is left out, and with several periods the classes
+#'     are numbered only), the per-feature
 #'     covariance of the log2 coefficients (`vcov`, features x p x p), used by
 #'     [plotCurves()], [curveUncertainty()] and [functionalPCA()], the
 #'     degrees of freedom per feature (`df`, where the engine has them),
@@ -1102,7 +1155,7 @@ compareCurves <- function(
     out <- .ccAssemble(
         se, res, eff, fit, f$random, keep, basis, tt, g, id, X, W, b$harmonics,
         d$contrast, cn$gcols, rd$gr, method, engine, band, ampCutoff,
-        individualEffect, prevalence, info
+        individualEffect, prevalence, info, nthreads
     )
     out$silentGroup <- sg$column
     S4Vectors::metadata(out)$silentGroup <- sg$info
@@ -1829,6 +1882,15 @@ compareCurves <- function(
         ms$prob, p, eff, rhythmFDR, compareFDR, ampCutoff,
         qFlat, fit$absent, ms$null, fit$family
     )
+    ## what .ccWithout() needs to call the categories again with other
+    ## weights of the deciding mixtures (#139), and the calls as they are
+    attr(r, "decide") <- list(
+        dc = ms$decide, ne = ne, p = p, eff = eff, qFlat = qFlat,
+        absent = fit$absent, family = fit$family, rn = rownames(fit$coef),
+        rhythmFDR = rhythmFDR, compareFDR = compareFDR, ampCutoff = ampCutoff,
+        category = r$category, decided = !is.na(ms$prob[, 1L]),
+        piDecide = ms$mash$piDecide
+    )
     if (G > 2L) {
         ## any difference among all groups, and the most probable pattern
         neAny <- rowSums(vapply(
@@ -1854,6 +1916,26 @@ compareCurves <- function(
     attr(r, "timeDiff") <- ch$timeDiff
     attr(r, "mash") <- ms$mash
     r
+}
+
+## The categories of .ccMash() when the weights of the mixtures that decide
+## on a difference are fitted without the features `rows` (rows of the
+## family; #139). dw: the attribute `decide` of the result of .ccMash().
+.ccWithout <- function(dw, rows, nthreads = 1L) {
+    w <- .mashWithout(dw$dc, rows, nthreads)
+    prob <- w$prob
+    if (!is.null(dw$family)) {
+        prob <- matrix(NA_real_, length(dw$family), ncol(prob),
+            dimnames = list(dw$rn, colnames(prob))
+        )
+        prob[dw$family, ] <- w$prob
+    }
+    prob[dw$ne, ] <- NA
+    r <- .byMash(
+        prob, dw$p, dw$eff, dw$rhythmFDR, dw$compareFDR, dw$ampCutoff,
+        dw$qFlat, dw$absent, w$null, dw$family
+    )
+    list(category = r$category, piDecide = w$piDecide)
 }
 
 ## method = "test": the table of calls, with timeDiff and bandSelect as
@@ -1926,8 +2008,16 @@ compareCurves <- function(
 ## The DataFrame with a row per feature of `se` and its metadata.
 .ccAssemble <- function(se, res, eff, fit, random, keep, basis, tt, g, id, X, W,
     harmonics, contrast, gcols, gr, method, engine, band,
-    ampCutoff, individualEffect, prevalence, info = NULL) {
+    ampCutoff, individualEffect, prevalence, info = NULL, nthreads = 1L) {
     outliers <- .outlierLibraries(.familyRows(fit), X)
+    if (!is.null(outliers)) {
+        if (method == "mash") {
+            outliers <- .libraryInfluence(
+                outliers, attr(res, "decide"), tt, g, nthreads
+            )
+        }
+        attr(outliers, "odd") <- NULL
+    }
     outlierIndividuals <- NULL
     if (!is.null(random$tau2)) {
         res$sdIndividual <- random$sdIndividual
