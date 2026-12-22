@@ -83,10 +83,12 @@
 #' The curve of a group rests on the units of that group, and a difference
 #' curve on those of both; nothing is pooled over the groups, as a
 #' treatment can change how much individuals differ. With three individuals
-#' per group that are sampled at every time, the band of a difference
-#' curve has about 4 degrees of freedom (a t quantile of 2.8 at `level =
-#' 0.95`) and that of the curve of a group about 2 (4.3), so expect wide
-#' bands from few units. The band is pointwise: it does not hold the whole
+#' per group that are sampled at every time, the variation between the
+#' units has 4 degrees of freedom for a difference curve and 2 for the
+#' curve of a group (t quantiles of 2.8 and 4.3 at `level = 0.95`). The
+#' band has these where the units dominate its variance, and more where
+#' the spread of the true curves does: expect wide bands from few units.
+#' The band is pointwise: it does not hold the whole
 #' curve with the stated level, and the time of a peak is not read from
 #' it. Two approximations are made: the residuals are those of least
 #' squares on `logNorm`, not of the count model, and the weights
