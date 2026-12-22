@@ -1,4 +1,4 @@
-# jēra <img src="man/figures/logo.png" align="right" height="139" alt="jēra logo: the year rune" />
+# jēra <img src="man/figures/logo.png" align="right" height="139" alt="jēra logo: the name above two curves with their Fourier components, and the year rune" />
 
 [![Test R-universe](https://github.com/paliocha/jera/actions/workflows/r-universe.yaml/badge.svg)](https://github.com/paliocha/jera/actions/workflows/r-universe.yaml)
 
