@@ -507,9 +507,12 @@ test_that("one cluster without the band of the samples leaves the other with it 
     expect_identical(mn$lower[, 1], mf$lower[, 1])
     expect_identical(mn$upper[, 1], mf$upper[, 1])
     expect_true(all(is.na(mn$bandDf[, 1])))
-    expect_identical(mn$lower[, 2], ms$lower[, 2])
-    expect_identical(mn$upper[, 2], ms$upper[, 2])
-    expect_identical(mn$bandDf[, 2], ms$bandDf[, 2])
+    ## equal, not identical: with a missing value in a matrix R computes
+    ## its products itself and not by the BLAS, and the residuals of the
+    ## other features can differ in their last bit
+    expect_equal(mn$lower[, 2], ms$lower[, 2], tolerance = 1e-12)
+    expect_equal(mn$upper[, 2], ms$upper[, 2], tolerance = 1e-12)
+    expect_equal(mn$bandDf[, 2], ms$bandDf[, 2], tolerance = 1e-12)
 })
 
 test_that("a group with one individual has no band of the samples; a design on another scale has (#132)", {
