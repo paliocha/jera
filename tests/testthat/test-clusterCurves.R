@@ -167,3 +167,18 @@ test_that("misfit uses the flat component and skips gated curves", {
     b <- clusterCurves(f$res, K = 2:4, shape = TRUE, nstart = 1)
     expect_identical(is.na(b$misfit), b$cluster %in% "0")
 })
+
+test_that("a B-spline basis whose time range does not hold 0 is clustered (#192)", {
+    set.seed(192)
+    se <- simulateCurves(200, times = seq(14, 58, by = 4))
+    res <- compareCurves(se, basis = timeBasis("bspline", df = 4), method = "test")
+    cl <- clusterCurves(res, K = 2, features = res$category != "arrhythmic", nstart = 1)
+    md <- S4Vectors::metadata(cl)
+    expect_identical(colnames(md$coef), paste0("s", 1:4))
+    expect_identical(range(md$grid), c(14, 58))
+    ## the coefficients are those of the mean curves on the grid: the basis
+    ## functions centred over the time range, as the curves are
+    b <- S4Vectors::metadata(res)$basis
+    cu <- sweep(jera:::.evalBasis(b, md$grid), 2, jera:::.centredGram(b)$m) %*% t(md$coef)
+    expect_equal(unname(cu), unname(md$meanCurve), tolerance = 1e-10)
+})

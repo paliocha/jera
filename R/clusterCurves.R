@@ -185,7 +185,8 @@ clusterCurves <- function(
     ## clusters in order of the peak time of their mean curve
     k <- ncol(fit$mu)
     tg <- .grid(b, 96L)
-    H <- sweep(.evalBasis(b, tg), 2, gr$m) %*% gr$Ghi %*% E
+    Bg <- .evalBasis(b, tg)
+    H <- sweep(Bg, 2, gr$m) %*% gr$Ghi %*% E
     meanCurve <- H %*% fit$mu
     o <- order(tg[max.col(t(meanCurve), ties.method = "first")])
     lab <- c(if (flat || shape) "0", seq_len(k))
@@ -231,7 +232,7 @@ clusterCurves <- function(
     nm <- function(m) `colnames<-`(m, lab1)
     S4Vectors::metadata(out) <- list(
         centers = `rownames<-`(t(mu) * sc, lab1),
-        coef = `dimnames<-`(t(gr$Ghi %*% E %*% mu) * sc, list(lab1, colnames(.evalBasis(b, 0)))),
+        coef = `dimnames<-`(t(gr$Ghi %*% E %*% mu) * sc, list(lab1, colnames(Bg))),
         cov = `dimnames<-`(Tk, list(NULL, NULL, lab1)),
         pi = `names<-`(if (shape) {
             g <- sum(gated) / sum(ok | gated)
