@@ -64,7 +64,10 @@
 #' [\sum_j W_j T_k (T_k + V_j)^{-1}] F^{-1}}, the part of the spread of the
 #' true curves, plus \eqn{\sum_i d_i d_i^\top}. The band has t quantiles
 #' on the degrees of freedom of Bell and McCaffrey for the curve at each
-#' time, with the first part taken as known (`metadata()$bandDf`). The same
+#' time, with the first part taken as known (`metadata()$bandDf`). With
+#' `shape = TRUE` the residuals of a feature are divided by the norm of its
+#' curve, as the curve and its covariance are, and the band is scaled with
+#' the mean curve to unit norm. The same
 #' form serves individuals that are sampled over the whole course and
 #' designs with one sample per individual (destructive sampling), where
 #' every sample is a unit.
@@ -157,7 +160,7 @@
 #'     `band` (the band of every cluster, `"samples"` or `"features"`;
 #'     `NA` for a cluster without a band, whose information matrix is
 #'     singular) and `bandDf` (grid x clusters, the degrees of freedom of
-#'     the t quantiles; `NA` for a band of `"features"`),
+#'     the t quantiles; `NA` where the band is not that of `"samples"`),
 #'     `spread` (pointwise standard deviation of the true curves in the
 #'     cluster), `criteria` (log-likelihood, BIC and ICL per `K`, on the
 #'     subsample), `members` (IDs with probability of at least
@@ -360,8 +363,7 @@ clusterCurves <- function(
 ##
 ## .clBands(): the half-width of the band and its degrees of freedom for
 ## every cluster (grid x clusters), and `why` a cluster has none (NA where
-## it has one, and where its information is singular, which leaves the
-## half-width NA), with one message for the clusters without. rows: the
+## it has one), with one message for the clusters without. rows: the
 ## clustered rows of the fit; V, fit: their covariances and the mixture; o:
 ## the order of the clusters; Finv: the inverse of the information of each
 ## (NULL: singular); H: the grid in coordinates; norm: the norms of the
@@ -371,9 +373,9 @@ clusterCurves <- function(
     hw <- df <- matrix(NA_real_, nrow(H), k)
     d <- .clBandDesign(md, rows, M, H, norm)
     why <- rep(d$why %||% NA_character_, k)
+    why[vapply(Finv, is.null, NA)] <-
+        "a singular information matrix, which leaves no band at all"
     for (i in which(is.na(why))) {
-        ## a singular information matrix: no band of either kind (NA)
-        if (is.null(Finv[[i]])) next
         b <- .clBandCluster(
             d, V, fit$resp[, o[i]], fit$Tc[, , o[i]], Finv[[i]], H, nthreads
         )
@@ -387,8 +389,8 @@ clusterCurves <- function(
     if (!all(is.na(why))) {
         txt <- sprintf(
             paste(
-                "%d of %d clusters have the band of band = \"features\"",
-                "(%s); see metadata()$band\n"
+                "%d of %d clusters have no band from the samples (%s);",
+                "see metadata()$band\n"
             ),
             sum(!is.na(why)), k, toString(unique(why[!is.na(why)]))
         )
@@ -406,9 +408,7 @@ clusterCurves <- function(
 ## P_i' e_ji; E (features x samples): the residuals; u: the unit of every
 ## sample; df: the degrees of freedom of Bell and McCaffrey for the curve
 ## at each time of the grid, tr(G)^2 / tr(G^2) with G_ih = g_i' (I - H)_ih
-## g_h and g_i = P_i H_t' (the traces without the units x units matrix:
-## with U = (X_1' g_1, ...) and B = (X'X)^-1, G = diag(g_i' g_i) - U' B U
-## and tr((U' B U)^2) = tr((B U U')^2)). `why` when there is no band.
+## g_h (units x units) and g_i = P_i H_t'. `why` when there is no band.
 .clBandDesign <- function(md, rows, M, H, norm = NULL) {
     X <- md$design
     Y <- md$logNorm
@@ -419,53 +419,52 @@ clusterCurves <- function(
         )))
     }
     n <- nrow(X)
-    ## the columns on one scale (M with them): X'X of a design with a
-    ## trend over times in milliseconds is otherwise numerically singular
+    ## the columns on one scale and the QR decomposition, not X'X: a trend
+    ## over times in milliseconds or nearly dependent covariates make the
+    ## normal equations numerically singular
     sc <- sqrt(colSums(X^2))
-    X <- X / rep(sc, each = n)
-    M <- M / sc
-    rk <- if (all(sc > 0)) qr(X)$rank else 0L
-    if (rk < ncol(X) || n - rk < 1L) {
+    qx <- if (all(sc > 0)) qr(X / rep(sc, each = n))
+    if (is.null(qx) || qx$rank < ncol(X) || n - qx$rank < 1L) {
         return(list(why = "no residual degrees of freedom"))
     }
-    XtXi <- solve(crossprod(X))
-    XB <- X %*% XtXi
+    Q <- qr.Q(qx)
+    IH <- diag(n) - tcrossprod(Q)
     Y <- Y[rows, , drop = FALSE]
-    E <- Y - tcrossprod(Y %*% XB, X)
+    E <- Y - tcrossprod(Y %*% Q, Q)
     if (!is.null(norm)) E <- E / norm
     id <- md$individual %||% seq_len(n)
     u <- match(id, unique(id))
-    P <- XB %*% M
+    ## X (X'X)^-1 M = Q R^-T M, with M in the scale and order of the columns
+    P <- (M / sc)[qx$pivot, , drop = FALSE] |>
+        backsolve(r = qr.R(qx), transpose = TRUE)
+    P <- Q %*% P
     ## the variance of the curve at each time under independent errors, in
     ## units of the error variance
     v0 <- colSums(tcrossprod(P, H)^2)
     ## A_i of a unit with one sample: 1 / sqrt(1 - leverage)
     one <- tabulate(u)[u] == 1L
-    h <- 1 - rowSums(XB * X)
+    h <- diag(IH)
     P[one, ] <- P[one, , drop = FALSE] *
-        ifelse(h[one] > 1e-8, 1 / sqrt(h[one]), 0)
+        (h[one] > 1e-8) / sqrt(pmax(h[one], 1e-8))
     for (i in unique(u[!one])) {
         s <- which(u == i)
-        Xs <- X[s, , drop = FALSE]
-        e <- eigen(diag(length(s)) - tcrossprod(XB[s, , drop = FALSE], Xs),
-            symmetric = TRUE
-        )
+        e <- eigen(IH[s, s], symmetric = TRUE)
         v <- e$vectors[, e$values > 1e-8, drop = FALSE]
         A <- v %*% (t(v) / sqrt(e$values[e$values > 1e-8]))
         P[s, ] <- A %*% P[s, , drop = FALSE]
     }
     a <- tcrossprod(P, H)
-    dg <- rowsum(a^2, u)
-    tr <- vapply(seq_len(nrow(H)), \(t) {
-        U <- t(rowsum(X * a[, t], u))
-        BU <- XtXi %*% U
-        q <- colSums(U * BU)
-        BS <- tcrossprod(BU, U)
-        c(
-            sum(dg[, t]) - sum(q),
-            sum(dg[, t]^2) - 2 * sum(dg[, t] * q) + sum(BS * t(BS))
-        )
-    }, c(0, 0))
+    ## tr(G) and tr(G^2) of every time, from G itself (sums of terms of
+    ## one sign: the short forms of the traces cancel where a sample has
+    ## a leverage near 1). Units of one sample: G = (I - H) * a a'
+    tr <- if (all(one)) {
+        rbind(colSums(h * a^2), colSums(a^2 * (IH^2 %*% a^2)))
+    } else {
+        vapply(seq_len(nrow(H)), \(t) {
+            G <- rowsum(t(rowsum(IH * a[, t], u)) * a[, t], u)
+            c(sum(diag(G)), sum(G^2))
+        }, c(0, 0))
+    }
     ## tr(G) is the expectation of sum_i (g_i' e_i)^2 and equals v0 when
     ## every I - H_ii has an inverse. Where a unit determines a part of the
     ## curve alone (the one individual of a group, a sample with leverage

@@ -237,7 +237,9 @@ bandByHand <- function(res, cl, level = 0.95, k = 1L) {
     e <- stats::lm.fit(X, t(md$logNorm[rows, ]))$residuals / rep(nrm, each = nrow(X))
     id <- if (is.null(md$individual)) seq_len(nrow(X)) else as.character(md$individual)
     Tk <- mc$cov[, , k]
+    ## as the mixture, without the features below a probability of 1e-8
     r <- cl$prob[inC, as.character(k)]
+    r[r < 1e-8] <- 0
     W <- lapply(seq_along(rows), \(j) r[j] * solve(Tk + V[, , j]))
     Finv <- solve(Reduce(`+`, W))
     CT <- Finv %*% Reduce(`+`, lapply(seq_along(rows), \(j) W[[j]] %*% Tk %*% solve(Tk + V[, , j]))) %*% Finv
@@ -372,7 +374,8 @@ test_that("band = \"features\" is the band from the information of the mixture (
     V <- jera:::.tInflate(cc$Z, cc$V, md$df[rows])
     H <- sweep(jera:::.evalBasis(md$basis, mc$grid), 2, gr$m) %*% gr$Ghi %*% E
     for (k in 1:2) {
-        Fk <- Reduce(`+`, lapply(seq_along(rows), \(j) cl$prob[j, k + 1L] * solve(mc$cov[, , k] + V[, , j])))
+        r <- ifelse(cl$prob[, k + 1L] < 1e-8, 0, cl$prob[, k + 1L])
+        Fk <- Reduce(`+`, lapply(seq_along(rows), \(j) r[j] * solve(mc$cov[, , k] + V[, , j])))
         se <- sqrt(diag(H %*% solve(Fk) %*% t(H)))
         expect_equal(mc$upper[, k], mc$meanCurve[, k] + qnorm(0.975) * se, tolerance = 1e-8)
         expect_equal(mc$lower[, k], mc$meanCurve[, k] - qnorm(0.975) * se, tolerance = 1e-8)
@@ -406,7 +409,10 @@ test_that("the band of the samples is wide where features share deviations and a
     ## the curve of a group at least 2
     df <- band(res)$bandDf
     expect_true(all(df >= 4 & df < 4.5), info = toString(range(df)))
-    expect_true(all(band(res, curves = "A")$bandDf >= 2))
+    ## (more at the times where the units differ little: the part taken
+    ## as known then makes up the variance)
+    df <- band(res, curves = "A")$bandDf
+    expect_true(all(df >= 2) && min(df) < 2.5, info = toString(range(df)))
     ## six per group with deviations drawn per feature: about the band of
     ## "features" (0.81 to 1.15 over eight seeds for the difference curve)
     res <- fit(6, FALSE)
@@ -426,7 +432,7 @@ test_that("a cluster without the band of the samples gets that of the features, 
     set.seed(6)
     expect_message(
         cl <- clusterCurves(na, K = 2, features = ft, nstart = 1),
-        "2 of 2 clusters have the band of band = \"features\" \\(missing values",
+        "2 of 2 clusters have no band from the samples \\(missing values",
         class = "jeraClusterBand"
     )
     expect_identical(S4Vectors::metadata(cl), ref)
@@ -492,7 +498,7 @@ test_that("one cluster without the band of the samples leaves the other with it 
     S4Vectors::metadata(na)$logNorm[only[1], 3] <- NA
     expect_message(
         cn <- clusterCurves(na, K = 2, features = 1:120, flat = FALSE, nstart = 1),
-        "1 of 2 clusters have the band of band = \"features\" \\(missing values",
+        "1 of 2 clusters have no band from the samples \\(missing values",
         class = "jeraClusterBand"
     )
     mn <- S4Vectors::metadata(cn)
@@ -530,6 +536,35 @@ test_that("a group with one individual has no band of the samples; a design on a
     }
     expect_no_message(cl <- clusterCurves(res, K = 1, curves = "B", features = 1:100, flat = FALSE, nstart = 1))
     expect_identical(S4Vectors::metadata(cl)$band, c("1" = "samples"))
+    ## samples as units. Group A with one sample at each of three times
+    ## (leverage 1): no band of the samples, and no warning. Group A at 0,
+    ## 0, 6, 12 and 12.001 h (the sample at 6 h has a leverage of
+    ## 1 - 3e-8): the degrees of freedom are those of the matrix G written
+    ## out, where the short forms of its traces cancel
+    lev <- \(tA) {
+        tt <- c(tA, rep(seq(0, 18, 6), 3))
+        y <- 8 + outer(runif(60, 0.5, 1.5), cos(2 * pi * tt / 24 - 1)) + rnorm(60 * length(tt), 0, 0.2)
+        dimnames(y) <- list(paste0("f", 1:60), paste0("s", seq_along(tt)))
+        se <- SummarizedExperiment::SummarizedExperiment(list(expr = y),
+            colData = S4Vectors::DataFrame(time = tt, group = factor(rep(c("A", "B"), c(length(tA), 12))))
+        )
+        suppressWarnings(suppressMessages(compareCurves(se,
+            method = "test", engine = "limma", basis = timeBasis("fourier", K = 1, period = 24)
+        )))
+    }
+    res <- lev(c(0, 8, 16))
+    expect_no_warning(expect_message(
+        cl <- clusterCurves(res, K = 1, curves = "A", features = 1:60, flat = FALSE, nstart = 1),
+        "a unit that determines a part of the curve alone",
+        class = "jeraClusterBand"
+    ))
+    expect_identical(S4Vectors::metadata(cl)$band, c("1" = "features"))
+    res <- lev(c(0, 0, 6, 12, 12.001))
+    for (cv in c("difference", "A")) {
+        cl <- clusterCurves(res, K = 1, curves = cv, features = 1:60, flat = FALSE, nstart = 1)
+        expect_identical(S4Vectors::metadata(cl)$band, c("1" = "samples"))
+        expect_equal(S4Vectors::metadata(cl)$bandDf[, 1], bandByHand(res, cl)$df, tolerance = 1e-6)
+    }
     ## times in milliseconds with a trend: the columns of the design differ
     ## by eight orders of magnitude, and the band is that of the hours
     set.seed(10)

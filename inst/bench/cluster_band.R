@@ -21,7 +21,8 @@
 # "independent" drawn per feature. The counts are negative binomial draws
 # from these means (dispersion 0.05). limma gets log2 counts per million.
 #
-# Per simulation: compareCurves(individual =, method = "test", K = 1), then
+# Per simulation: compareCurves(individual =, method = "test") with one
+# harmonic, then
 # clusterCurves(K = 1, features = the set, flat = FALSE) for the difference
 # curve and for group A with both bands. Reported per arm and curve: the
 # share of the grid at which the 95% band holds the true mean curve (mean

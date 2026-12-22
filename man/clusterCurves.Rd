@@ -77,7 +77,7 @@ coefficients), \code{cov} (the covariance \eqn{T_k} of the true curves),
 \code{band} (the band of every cluster, \code{"samples"} or \code{"features"};
 \code{NA} for a cluster without a band, whose information matrix is
 singular) and \code{bandDf} (grid x clusters, the degrees of freedom of
-the t quantiles; \code{NA} for a band of \code{"features"}),
+the t quantiles; \code{NA} where the band is not that of \code{"samples"}),
 \code{spread} (pointwise standard deviation of the true curves in the
 cluster), \code{criteria} (log-likelihood, BIC and ICL per \code{K}, on the
 subsample), \code{members} (IDs with probability of at least
@@ -150,7 +150,10 @@ the fit has absorbed. The covariance of the mean curve is \eqn{F^{-1}
 [\sum_j W_j T_k (T_k + V_j)^{-1}] F^{-1}}, the part of the spread of the
 true curves, plus \eqn{\sum_i d_i d_i^\top}. The band has t quantiles
 on the degrees of freedom of Bell and McCaffrey for the curve at each
-time, with the first part taken as known (\code{metadata()$bandDf}). The same
+time, with the first part taken as known (\code{metadata()$bandDf}). With
+\code{shape = TRUE} the residuals of a feature are divided by the norm of its
+curve, as the curve and its covariance are, and the band is scaled with
+the mean curve to unit norm. The same
 form serves individuals that are sampled over the whole course and
 designs with one sample per individual (destructive sampling), where
 every sample is a unit.
