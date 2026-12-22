@@ -193,7 +193,8 @@ much more than those of the other, a difference curve has fewer than
 are used, down to those of that group alone. A cluster for which this
 band cannot be computed gets the band of \code{"features"}, with a message,
 and \code{metadata()$band} names the band of every cluster. This is the
-case with missing values in \code{logNorm} of its features, without residual
+case for a fit without \code{logNorm} and its design in \code{metadata()}, with
+missing values in \code{logNorm} of its features, without residual
 degrees of freedom, and where a unit determines a part of the curve
 alone, as the one individual of a group does: the variation between
 units cannot be estimated then.

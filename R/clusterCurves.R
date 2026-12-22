@@ -107,7 +107,8 @@
 #' are used, down to those of that group alone. A cluster for which this
 #' band cannot be computed gets the band of `"features"`, with a message,
 #' and `metadata()$band` names the band of every cluster. This is the
-#' case with missing values in `logNorm` of its features, without residual
+#' case for a fit without `logNorm` and its design in `metadata()`, with
+#' missing values in `logNorm` of its features, without residual
 #' degrees of freedom, and where a unit determines a part of the curve
 #' alone, as the one individual of a group does: the variation between
 #' units cannot be estimated then.
