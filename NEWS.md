@@ -2,6 +2,10 @@
 
 * Initial Bioconductor submission.
 
+* `clusterCurves()` no longer stops on a fit with a B-spline basis whose
+  time range does not hold 0 (`the 'x' data must be in the range ...`): it
+  took the names of the basis functions from an evaluation of the basis at
+  time 0. Results are as before (#192).
 * `src/mash.cpp`: the routines that run in threads no longer call R's
   normal distribution function and density there (`std::erfc()` and
   `std::exp()` take their place in the saddlepoint of the equivalence
