@@ -84,7 +84,8 @@
 #' treatment can change how much individuals differ: the curve of a group
 #' rests on the units of that group and a difference curve on those of
 #' both, except for what columns of the design that the groups share (a
-#' batch, a trend) carry from one group to the other. In a balanced design
+#' batch, the hidden factors of `ruv`) carry from one group to the other.
+#' In a balanced design
 #' without such columns and with three individuals per group that are
 #' sampled at every time, the variation between the units has 4 degrees of
 #' freedom for a difference curve and 2 for the curve of a group (t
@@ -92,13 +93,18 @@
 #' the units dominate its variance, and more where the spread of the true
 #' curves does: expect wide bands from few units. The band is pointwise:
 #' it does not hold the whole curve with the stated level, and the time of
-#' a peak is not read from it. Two approximations are made: the residuals
-#' are those of least squares on `logNorm`, not of the count model, and
-#' the weights \eqn{W_j} are taken as fixed, so the band ignores the
-#' uncertainty of the assignments. A cluster for which this band cannot be
-#' computed gets the band of `"features"`, with a message, and
-#' `metadata()$band` names the band of every cluster. This is the case
-#' with missing values in `logNorm` of its features, without residual
+#' a peak is not read from it. Three approximations are made: the
+#' residuals are those of least squares on `logNorm`, not of the count
+#' model; the weights \eqn{W_j} are taken as fixed, so the band ignores
+#' the uncertainty of the assignments; and the degrees of freedom are
+#' those for units that vary equally and add the same to every feature of
+#' the cluster (the working model of Bell and McCaffrey, with errors
+#' shared by the features), so where the individuals of one group differ
+#' much more than those of the other, a difference curve has fewer than
+#' are used, down to those of that group alone. A cluster for which this
+#' band cannot be computed gets the band of `"features"`, with a message,
+#' and `metadata()$band` names the band of every cluster. This is the
+#' case with missing values in `logNorm` of its features, without residual
 #' degrees of freedom, and where a unit determines a part of the curve
 #' alone, as the one individual of a group does: the variation between
 #' units cannot be estimated then.
@@ -148,20 +154,17 @@
 #'     `centers` (clusters x coordinates) and `coef` (mean curves as basis
 #'     coefficients), `cov` (the covariance \eqn{T_k} of the true curves),
 #'     `pi`, `grid`, `meanCurve`, `lower` and `upper` (grid x clusters),
-#'     `band` (the band of every cluster, `"samples"` or `"features"`) and
-#'     `bandDf` (grid x clusters, the degrees of freedom of the t quantiles;
-#'     `NA` for a band of `"features"`),
+#'     `band` (the band of every cluster, `"samples"` or `"features"`;
+#'     `NA` for a cluster without a band, whose information matrix is
+#'     singular) and `bandDf` (grid x clusters, the degrees of freedom of
+#'     the t quantiles; `NA` for a band of `"features"`),
 #'     `spread` (pointwise standard deviation of the true curves in the
 #'     cluster), `criteria` (log-likelihood, BIC and ICL per `K`, on the
 #'     subsample), `members` (IDs with probability of at least
 #'     `minProb` per cluster) and `universe` (all clustered IDs). For GO
 #'     enrichment use `members` against `universe`, not the genome.
 #'
-#' @references Bell RM, McCaffrey DF (2002). Bias reduction in standard
-#'     errors for linear regression with multi-stage samples. Surv Methodol
-#'     28:169-181.
-#'
-#'     Bovy J, Hogg DW, Roweis ST (2011). Extreme deconvolution:
+#' @references Bovy J, Hogg DW, Roweis ST (2011). Extreme deconvolution:
 #'     inferring complete distribution functions from noisy, heterogeneous
 #'     and incomplete observations. Ann Appl Stat 5:1657-1677.
 #'
@@ -178,6 +181,10 @@
 #'     Biernacki C, Celeux G, Govaert G (2000). Assessing a mixture model
 #'     for clustering with the integrated completed likelihood. IEEE Trans
 #'     Pattern Anal Mach Intell 22:719-725.
+#'
+#'     Bell RM, McCaffrey DF (2002). Bias reduction in standard errors for
+#'     linear regression with multi-stage samples. Surv Methodol
+#'     28:169-181.
 #'
 #' @examples
 #' set.seed(1)
@@ -307,6 +314,7 @@ clusterCurves <- function(
         bandK[got] <- "samples"
         bandDf[, got] <- bs$df[, got]
     }
+    bandK[vapply(Finv, is.null, NA)] <- NA
     Tk <- fit$Tc[, , o, drop = FALSE]
     mu <- fit$mu[, o, drop = FALSE]
     ## shape: the mean of unit directions is shorter than 1; report the
@@ -352,7 +360,8 @@ clusterCurves <- function(
 ##
 ## .clBands(): the half-width of the band and its degrees of freedom for
 ## every cluster (grid x clusters), and `why` a cluster has none (NA where
-## it has one), with one message for the clusters without. rows: the
+## it has one, and where its information is singular, which leaves the
+## half-width NA), with one message for the clusters without. rows: the
 ## clustered rows of the fit; V, fit: their covariances and the mixture; o:
 ## the order of the clusters; Finv: the inverse of the information of each
 ## (NULL: singular); H: the grid in coordinates; norm: the norms of the
@@ -363,10 +372,8 @@ clusterCurves <- function(
     d <- .clBandDesign(md, rows, M, H, norm)
     why <- rep(d$why %||% NA_character_, k)
     for (i in which(is.na(why))) {
-        if (is.null(Finv[[i]])) {
-            why[i] <- "a singular information matrix"
-            next
-        }
+        ## a singular information matrix: no band of either kind (NA)
+        if (is.null(Finv[[i]])) next
         b <- .clBandCluster(
             d, V, fit$resp[, o[i]], fit$Tc[, , o[i]], Finv[[i]], H, nthreads
         )

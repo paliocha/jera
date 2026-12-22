@@ -222,16 +222,22 @@ bandByHand <- function(res, cl, level = 0.95, k = 1L) {
     iA <- 2 + seq_len(Kb)
     if (mc$curves != "B") M[iA, ] <- if (mc$curves == "A") GE else -GE
     if (mc$curves != "A") M[iA + Kb, ] <- GE
-    rows <- match(rownames(cl), rownames(res))[!is.na(cl$maxProb)]
+    ## the clustered features (with shape = TRUE not those of cluster 0)
+    inC <- !is.na(cl$maxProb) & !(mc$shape & cl$prob[, 1] == 1)
+    rows <- match(rownames(cl), rownames(res))[inC]
     Z <- md$coef[rows, ] %*% M
     V <- jera:::.tInflate(Z, aperm(jera:::.sandwich(md$vcov[rows, , ], t(M)), c(2, 3, 1)), md$df[rows])
+    ## shape = TRUE: curve, covariance and residuals over the norm of the curve
+    nrm <- if (mc$shape) sqrt(rowSums(Z^2)) else rep(1, length(rows))
+    Z <- Z / nrm
+    V <- V / rep(nrm^2, each = R^2)
     H <- sweep(jera:::.evalBasis(md$basis, mc$grid), 2, gr$m) %*% gr$Ghi %*% E
     X <- md$design
     XtXi <- solve(crossprod(X))
-    e <- stats::lm.fit(X, t(md$logNorm[rows, ]))$residuals
+    e <- stats::lm.fit(X, t(md$logNorm[rows, ]))$residuals / rep(nrm, each = nrow(X))
     id <- if (is.null(md$individual)) seq_len(nrow(X)) else as.character(md$individual)
     Tk <- mc$cov[, , k]
-    r <- cl$prob[!is.na(cl$maxProb), as.character(k)]
+    r <- cl$prob[inC, as.character(k)]
     W <- lapply(seq_along(rows), \(j) r[j] * solve(Tk + V[, , j]))
     Finv <- solve(Reduce(`+`, W))
     CT <- Finv %*% Reduce(`+`, lapply(seq_along(rows), \(j) W[[j]] %*% Tk %*% solve(Tk + V[, , j]))) %*% Finv
@@ -260,6 +266,11 @@ bandByHand <- function(res, cl, level = 0.95, k = 1L) {
     }, 0)
     df <- (vT + vI)^2 / (vI^2 / df)
     hw <- stats::qt((1 + level) / 2, df) * sqrt(vT + vI)
+    ## shape = TRUE: the band is scaled as the mean curve is, to unit norm
+    if (mc$shape) {
+        mu <- Finv %*% Reduce(`+`, lapply(seq_along(rows), \(j) W[[j]] %*% Z[j, ]))
+        hw <- hw / sqrt(sum(mu^2))
+    }
     list(lower = mc$meanCurve[, k] - hw, upper = mc$meanCurve[, k] + hw, df = df)
 }
 
@@ -289,6 +300,24 @@ test_that("band = \"samples\" is the band from the residuals of the fit, written
         hand <- bandByHand(res, cl, k = k)
         expect_equal(list(mc$lower[, k], mc$upper[, k], mc$bandDf[, k]), unname(hand), tolerance = 1e-6)
     }
+    ## units of one, two and three samples
+    mix <- res
+    n <- ncol(S4Vectors::metadata(res)$logNorm)
+    S4Vectors::metadata(mix)$individual <- factor(paste(S4Vectors::metadata(res)$group, rep_len(c(1, 1, 2, 3, 3, 3, 4), n)))
+    cl <- clusterCurves(mix, K = 1, features = !is.na(res$category), flat = FALSE, nstart = 1)
+    expect_equal(one(cl), unname(bandByHand(mix, cl)), tolerance = 1e-8)
+    expect_false(isTRUE(all.equal(one(cl), one(clusterCurves(res, K = 1, features = !is.na(res$category), flat = FALSE, nstart = 1)))))
+    ## shape = TRUE: the residuals over the norm of the curve, the band
+    ## scaled as the mean curve (the mean of the mixture is that of the
+    ## weights up to the tolerance of its fit)
+    set.seed(135)
+    res <- suppressWarnings(suppressMessages(compareCurves(bandData(100, 3, TRUE),
+        individual = "individual", method = "test", engine = "limma",
+        basis = timeBasis("fourier", K = 1, period = 24)
+    )))
+    cl <- clusterCurves(res, K = 1, curves = "A", features = 1:100, shape = TRUE, nstart = 1)
+    expect_gt(sum(cl$cluster %in% "1"), 50)
+    expect_equal(one(cl), unname(bandByHand(res, cl)), tolerance = 1e-3)
     ## a B-spline basis with times that start above 0 (limma), individuals
     se <- bandData(60, 3, TRUE)
     se$time <- se$time + 14
@@ -406,6 +435,15 @@ test_that("a cluster without the band of the samples gets that of the features, 
     ## samples, with linearly independent rows)
     X <- S4Vectors::metadata(res)$design
     keep <- qr(t(X))$pivot[seq_len(ncol(X))]
+    none <- res
+    S4Vectors::metadata(none)$logNorm <- NULL
+    set.seed(6)
+    expect_message(
+        cl <- clusterCurves(none, K = 2, features = ft, nstart = 1),
+        "no 'logNorm' and 'design'",
+        class = "jeraClusterBand"
+    )
+    expect_identical(S4Vectors::metadata(cl), ref)
     cases <- list(
         list(X[, -1], NULL, "no 'logNorm' and 'design'"),
         list(cbind(X[, -1], X[, 2]), NULL, "no residual degrees of freedom"),
