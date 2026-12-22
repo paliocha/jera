@@ -467,7 +467,17 @@
 #'     samples) counts as not expressed, so a rhythm in the other group is
 #'     `loss` or `gain`. `filter` only drops features without
 #'     observations. With a few features (e.g. a qPCR panel) use
-#'     `"test"`: `"mash"` learns its prior from many features.
+#'     `"test"`: `"mash"` learns its prior from many features, and
+#'     stops with fewer than three. A single feature (one reporter, one
+#'     qPCR target) is fitted with `"limma"` and `"test"` only. Counts
+#'     are normalised across the features that are fitted (`"edgeR"`:
+#'     the library size, the sum of a sample's counts over them, with a
+#'     TMM factor; `"DESeq2"`: the median of the ratios to each
+#'     feature's geometric mean), and with one feature the normalised
+#'     counts are constant. So `"edgeR"` needs more than one feature and
+#'     `"DESeq2"` at least three (its dispersion trend is fitted across
+#'     features), and the curves of a handful of features are relative
+#'     to those few, not to the library they were counted in.
 #'     `"DESeq2"` needs the DESeq2 package (in Suggests). Its tests are
 #'     chi-square likelihood ratio tests (`DESeq2::nbinomLRT()`) at
 #'     dispersions estimated once under the full design. The fit has no
@@ -955,6 +965,8 @@ compareCurves <- function(
     g <- d$g
     G <- nlevels(g)
     id <- .ccIndividual(cd, individual, g, batch)
+    ## too few features as given (#198): before K = "auto" normalises
+    .ccFewFeatures(nrow(d$y), engine, method)
     b <- .ccBasis(basis, d$y, tt, g, cd, batch, trend, engine)
     basis <- b$basis
     B <- .evalBasis(basis, tt)
@@ -964,6 +976,9 @@ compareCurves <- function(
     batchDropped <- attr(X, "batchDropped")
     attr(X, "batchDropped") <- NULL
     keep <- .ccFilter(d$y, X, g, filter, engine)
+    ## too few features left by the filter, before the kept ones are
+    ## normalised (#198)
+    .ccFewFeatures(sum(keep), engine, method)
     y <- d$y[keep, , drop = FALSE]
     ## a batch that was dropped whole takes no part in the replicate sets
     whole <- batchDropped$batch[batchDropped$dropped == batchDropped$columns]
@@ -1412,6 +1427,52 @@ compareCurves <- function(
         stop("no feature passes the filter: too few counts", call. = FALSE)
     }
     keep
+}
+
+## Too few features for the engine or the method (#198). n: the features
+## that are fitted on their own (kept by the filter; the passengers of
+## #173 join later and do not count). edgeR normalises by the library
+## size, the sum of a sample's counts over these features (times a TMM
+## factor, 1 for one feature): with one feature it is the count itself,
+## every fitted mean equals its count and the curve is flat by
+## construction (its residuals are all 0, so the noise variance of the
+## individuals' curves was missing and .randomCurves() stopped with a
+## message about too few individuals). DESeq2's size factor of one
+## feature is its count over the geometric mean of its counts, flat as
+## well; DESeq2 stopped in estimateDispersions() with one feature and in
+## locfit with two. Called on the features as given, before the choice of
+## K = "auto" normalises them, and on those the filter leaves, before
+## .ccRuv() does: both stopped on a library without counts.
+.ccFewFeatures <- function(n, engine, method) {
+    has <- if (n == 1L) {
+        "; the fit has 1 feature"
+    } else {
+        sprintf("; the fit has %d features", n)
+    }
+    if (engine == "DESeq2" && n < 3L) {
+        stop("engine = \"DESeq2\" needs at least three features: its size ",
+            "factors and its dispersion trend are estimated across the ",
+            "features", has,
+            call. = FALSE
+        )
+    }
+    if (engine == "edgeR" && n < 2L) {
+        stop("engine = \"edgeR\" needs more than one feature: the library ",
+            "size of a sample is the sum of its counts over the features, so ",
+            "the counts of one feature alone hold no curve", has,
+            ". For a single reporter give values on the log scale with ",
+            "engine = \"limma\" and method = \"test\"",
+            call. = FALSE
+        )
+    }
+    if (method == "mash" && n < 3L) {
+        stop("method = \"mash\" needs at least three features: the weights ",
+            "of its mixtures are learned across the features", has,
+            ". Use method = \"test\"",
+            call. = FALSE
+        )
+    }
+    invisible(NULL)
 }
 
 ## A group that does not express a feature that the other expresses
