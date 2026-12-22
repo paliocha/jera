@@ -367,7 +367,11 @@
         h <- h - a * ti * rowSums(w[, s, drop = FALSE] * z[, s, drop = FALSE])
     }
     Gi <- aperm(.cholInverse(array(t(G), c(p, p, J)), nthreads), c(3, 1, 2))
-    b <- vapply(seq_len(p), \(a) rowSums(matrix(Gi[, a, ], J) * h), numeric(J))
+    ## (a matrix also for one feature, #198)
+    b <- matrix(
+        vapply(seq_len(p), \(a) rowSums(matrix(Gi[, a, ], J) * h), numeric(J)),
+        J
+    )
     ok1 <- use & is.finite(rowSums(b))
     fit$coef[ok1, ] <- b[ok1, ]
     V[ok1, , ] <- Gi[ok1, , , drop = FALSE] * s2[ok1]

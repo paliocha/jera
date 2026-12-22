@@ -42,6 +42,12 @@
     s <- sqrt(rowSums(R^2) / dfRes)
     ok <- s > 0
     R <- R[ok, , drop = FALSE]
+    ## no more factors than features that vary within the replicate sets
+    ## (#198: two factors from one feature stopped in solve())
+    kmax <- min(kmax, nrow(R))
+    if (kmax < 1) {
+        return(none("no feature varies within the replicate sets"))
+    }
     if (identical(k, "auto")) {
         k <- .ruvNumber(R, s, ok, cr, kmax, nperm)
     }
