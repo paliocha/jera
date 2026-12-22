@@ -37,6 +37,26 @@ test_that("mixture weights fitted without some features: .mixFit(fitRows = )", {
     expect_identical(jera:::.mixFit(Z, V, Ul, fitRows = rep(FALSE, J)), all)
 })
 
+test_that("the decision is shared among the categories, also for one feature", {
+    lev <- c("arrhythmic", "same", "gain", "loss", "change")
+    prob <- matrix(c(0.1, 0.3, 0.3, 0.2, 0.1, 0, 0, 0.5, 0.5, 0),
+        2, 5,
+        byrow = TRUE, dimnames = list(c("f1", "f2"), lev)
+    )
+    p <- jera:::.shareProb(prob, c(0.8, 0.4))
+    expect_identical(dimnames(p), dimnames(prob))
+    ## arrhythmic and same share the probability of no difference in the
+    ## proportions of the joint fit (evenly where it gives them none), and
+    ## gain, loss and change the rest
+    expect_equal(unname(p[1, ]), c(0.2, 0.6, 0.1, 0.2 / 3, 0.1 / 3), tolerance = 1e-12)
+    expect_equal(unname(p[2, ]), c(0.2, 0.2, 0.3, 0.3, 0), tolerance = 1e-12)
+    ## one feature: a matrix of one row, not a vector (#198)
+    p1 <- jera:::.shareProb(prob[1, , drop = FALSE], 0.8)
+    expect_identical(dim(p1), c(1L, 5L))
+    expect_equal(p1[1, ], p[1, ], tolerance = 1e-12)
+    expect_equal(sum(p1), 1, tolerance = 1e-12)
+})
+
 test_that("metadata()$mash$piDecide holds the weights of the deciding mixtures", {
     set.seed(11)
     se <- simulateCurves(600)
