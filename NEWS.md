@@ -2,6 +2,22 @@
 
 * Initial Bioconductor submission.
 
+* `compareCurves()` with one or two features stops with a message that
+  names the cause, where it stopped with an internal message (`'x' must be
+  an array of at least two dimensions`, `newsplit: out of vertex space`) or
+  with a wrong one (`fewer than three individuals with enough distinct
+  times`, for three individuals per group at 12 times). `method = "mash"`
+  needs at least three features, because the weights of its mixtures are
+  learned across the features; the message points to `method = "test"`.
+  `engine = "DESeq2"` needs at least three features and `engine = "edgeR"`
+  more than one: the library size of a sample is the sum of its counts over
+  the features, so with one feature every fitted mean equals its count.
+  The fit of one feature with edgeR and `method = "test"`, which ran, gave
+  a flat curve by construction (amplitude 0, `pRhythm` 1) and is now an
+  error too. A single reporter (a luciferase series, one qPCR target) is
+  fitted on the log scale with `engine = "limma"` and `method = "test"`.
+  The features counted are those left by `filter`. Fits of three or more
+  features are as before (#198).
 * `clusterCurves()`: the band of the mean curve of a cluster changed, so
   `metadata()$lower` and `upper` differ from earlier results. The features
   of a cluster share the samples (and with `individual` the individuals),

@@ -467,7 +467,13 @@
 #'     samples) counts as not expressed, so a rhythm in the other group is
 #'     `loss` or `gain`. `filter` only drops features without
 #'     observations. With a few features (e.g. a qPCR panel) use
-#'     `"test"`: `"mash"` learns its prior from many features.
+#'     `"test"`: `"mash"` learns its prior from many features, and
+#'     stops with fewer than three. A single feature (one reporter, one
+#'     qPCR target) is fitted with `"limma"` and `"test"` only: for
+#'     counts the library size of a sample is the sum of its counts
+#'     over the features of `se`, so `"edgeR"` needs more than one
+#'     feature and `"DESeq2"` at least three, and with a handful of
+#'     features the fitted curves are those of their shares of that sum.
 #'     `"DESeq2"` needs the DESeq2 package (in Suggests). Its tests are
 #'     chi-square likelihood ratio tests (`DESeq2::nbinomLRT()`) at
 #'     dispersions estimated once under the full design. The fit has no
@@ -991,6 +997,9 @@ compareCurves <- function(
     cn <- .ccContrasts(X, K, G, basis)
     iA <- cn$iA
     iB <- cn$iB
+    .ccFewFeatures(
+        if (is.null(sg$family)) nrow(y) else sum(sg$family), engine, method
+    )
     f <- .ccFit(
         engine, y, X, g, groupVariance, id, rd$repeated, rd$D, rd$covered,
         individualEffect, cn$gcols, iA, iB, nthreads, sg$family
@@ -1412,6 +1421,47 @@ compareCurves <- function(
         stop("no feature passes the filter: too few counts", call. = FALSE)
     }
     keep
+}
+
+## Too few features for the engine or the method (#198). n: the features
+## that are fitted on their own (after the filter, without the passengers
+## of #173). The library size of a sample is the sum of its counts over
+## these features: with one feature it is the count itself, every fitted
+## mean equals its count and the curve is flat by construction (edgeR; its
+## residuals are all 0, so the noise variance of the individuals' curves
+## was missing and .randomCurves() stopped with a message about too few
+## individuals). DESeq2 stopped in estimateDispersions() with one feature
+## and in locfit with two.
+.ccFewFeatures <- function(n, engine, method) {
+    has <- if (n == 1L) {
+        "; the fit has 1 feature"
+    } else {
+        sprintf("; the fit has %d features", n)
+    }
+    if (engine == "DESeq2" && n < 3L) {
+        stop("engine = \"DESeq2\" needs at least three features: its size ",
+            "factors and its dispersion trend are estimated across the ",
+            "features", has,
+            call. = FALSE
+        )
+    }
+    if (engine == "edgeR" && n < 2L) {
+        stop("engine = \"edgeR\" needs more than one feature: the library ",
+            "size of a sample is the sum of its counts over the features, so ",
+            "the counts of one feature alone hold no curve", has,
+            ". For a single reporter give values on the log scale with ",
+            "engine = \"limma\" and method = \"test\"",
+            call. = FALSE
+        )
+    }
+    if (method == "mash" && n < 3L) {
+        stop("method = \"mash\" needs at least three features: the weights ",
+            "of its mixtures are learned across the features", has,
+            ". Use method = \"test\"",
+            call. = FALSE
+        )
+    }
+    invisible(NULL)
 }
 
 ## A group that does not express a feature that the other expresses
