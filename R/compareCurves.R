@@ -587,8 +587,9 @@
 #'     the calls of the fit stay as they are, and a library that is odd
 #'     without being flagged gets none.
 #'     A fit without a flagged library takes no longer; each flagged
-#'     group and time adds one pass of these mixtures, about a fifth of
-#'     the time of the fit in simulated data of 2,000 features.
+#'     group and time adds one pass of these mixtures, about a quarter
+#'     of the time of the fit in simulated data of 2,000 and of 10,000
+#'     features.
 #' @param trend If `TRUE`, a linear drift of each group over the time
 #'     course enters the model as a nuisance and is left out of the curves,
 #'     their tests and summaries. Use it when the samples span only one or

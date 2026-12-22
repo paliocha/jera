@@ -8,9 +8,11 @@
   decide whether curves differ learn a lower null weight from them, and
   calls are added among all features, which were false calls in
   simulation (2,000 features, six times, one library high in 5% of the
-  features: 3.1 false calls against 1.1 before the library was made odd,
-  means of 10 data sets). `metadata(res)$outliers` has six new columns for
-  a flagged library, `NA` otherwise: with the weights of these mixtures
+  features, means of 10 data sets: 3.1 false calls with edgeR against 1.1
+  before the library was made odd, 2.5 against 1.3 with DESeq2, and no
+  rise with limma, 1.0 against 1.0). `metadata(res)$outliers` has six new
+  columns for a flagged library, `NA` otherwise: with the weights of these
+  mixtures
   fitted without the features in which the library lies beyond 3 SD,
   `odd` (the number of these features), `calls`, `callsLost` (calls of the
   fit that are no calls then) and the null weights `nullContrast`,
@@ -18,9 +20,10 @@
   element `piDecide` with the weights of these three mixtures in the fit.
   This is a report: no result of a fit changes, and a fit without a
   flagged library takes no longer. Each flagged group and time adds one
-  pass of the mixtures (about a fifth of the time of the fit with 2,000
-  features). A library that is odd and not flagged gets no report (#139,
-  the last part of #131).
+  pass of the mixtures (about a quarter of the time of the fit, with 2,000
+  and with 10,000 features). A library that is odd and not flagged gets no
+  report, and none is given when more than a fifth of the libraries are
+  flagged (#139, the last part of #131).
 * `compareCurves()` with one or two features stops with a message that
   names the cause, where it stopped with an internal message (`'x' must be
   an array of at least two dimensions`, `newsplit: out of vertex space`) or

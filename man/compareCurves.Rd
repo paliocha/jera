@@ -271,8 +271,9 @@ those without an estimable curve in a group. This is a report:
 the calls of the fit stay as they are, and a library that is odd
 without being flagged gets none.
 A fit without a flagged library takes no longer; each flagged
-group and time adds one pass of these mixtures, about a fifth of
-the time of the fit in simulated data of 2,000 features.}
+group and time adds one pass of these mixtures, about a quarter
+of the time of the fit in simulated data of 2,000 and of 10,000
+features.}
 
 \item{trend}{If \code{TRUE}, a linear drift of each group over the time
 course enters the model as a nuisance and is left out of the curves,
