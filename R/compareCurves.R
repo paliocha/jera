@@ -469,11 +469,15 @@
 #'     observations. With a few features (e.g. a qPCR panel) use
 #'     `"test"`: `"mash"` learns its prior from many features, and
 #'     stops with fewer than three. A single feature (one reporter, one
-#'     qPCR target) is fitted with `"limma"` and `"test"` only: for
-#'     counts the library size of a sample is the sum of its counts
-#'     over the features of `se`, so `"edgeR"` needs more than one
-#'     feature and `"DESeq2"` at least three, and with a handful of
-#'     features the fitted curves are those of their shares of that sum.
+#'     qPCR target) is fitted with `"limma"` and `"test"` only. Counts
+#'     are normalised across the features that are fitted (`"edgeR"`:
+#'     the library size, the sum of a sample's counts over them, with a
+#'     TMM factor; `"DESeq2"`: the median of the ratios to each
+#'     feature's geometric mean), and with one feature the normalised
+#'     counts are constant. So `"edgeR"` needs more than one feature and
+#'     `"DESeq2"` at least three (its dispersion trend is fitted across
+#'     features), and the curves of a handful of features are relative
+#'     to those few, not to the library they were counted in.
 #'     `"DESeq2"` needs the DESeq2 package (in Suggests). Its tests are
 #'     chi-square likelihood ratio tests (`DESeq2::nbinomLRT()`) at
 #'     dispersions estimated once under the full design. The fit has no
@@ -970,6 +974,8 @@ compareCurves <- function(
     batchDropped <- attr(X, "batchDropped")
     attr(X, "batchDropped") <- NULL
     keep <- .ccFilter(d$y, X, g, filter, engine)
+    ## before anything is normalised over the features (#198)
+    .ccFewFeatures(sum(keep), engine, method)
     y <- d$y[keep, , drop = FALSE]
     ## a batch that was dropped whole takes no part in the replicate sets
     whole <- batchDropped$batch[batchDropped$dropped == batchDropped$columns]
@@ -997,9 +1003,6 @@ compareCurves <- function(
     cn <- .ccContrasts(X, K, G, basis)
     iA <- cn$iA
     iB <- cn$iB
-    .ccFewFeatures(
-        if (is.null(sg$family)) nrow(y) else sum(sg$family), engine, method
-    )
     f <- .ccFit(
         engine, y, X, g, groupVariance, id, rd$repeated, rd$D, rd$covered,
         individualEffect, cn$gcols, iA, iB, nthreads, sg$family
@@ -1424,14 +1427,18 @@ compareCurves <- function(
 }
 
 ## Too few features for the engine or the method (#198). n: the features
-## that are fitted on their own (after the filter, without the passengers
-## of #173). The library size of a sample is the sum of its counts over
-## these features: with one feature it is the count itself, every fitted
-## mean equals its count and the curve is flat by construction (edgeR; its
-## residuals are all 0, so the noise variance of the individuals' curves
-## was missing and .randomCurves() stopped with a message about too few
-## individuals). DESeq2 stopped in estimateDispersions() with one feature
-## and in locfit with two.
+## that are fitted on their own (kept by the filter; the passengers of
+## #173 join later and do not count). edgeR normalises by the library
+## size, the sum of a sample's counts over these features (times a TMM
+## factor, 1 for one feature): with one feature it is the count itself,
+## every fitted mean equals its count and the curve is flat by
+## construction (its residuals are all 0, so the noise variance of the
+## individuals' curves was missing and .randomCurves() stopped with a
+## message about too few individuals). DESeq2's size factor of one
+## feature is its count over the geometric mean of its counts, flat as
+## well; DESeq2 stopped in estimateDispersions() with one feature and in
+## locfit with two. Called before the first normalisation (.ccRuv()),
+## which stopped on a library without counts.
 .ccFewFeatures <- function(n, engine, method) {
     has <- if (n == 1L) {
         "; the fit has 1 feature"

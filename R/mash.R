@@ -473,10 +473,7 @@
         w[is.nan(w)] <- 1 / ncol(p)
         w * total
     }
-    prob[] <- cbind(
-        share(prob[, 1:2, drop = FALSE], md$lfdr),
-        share(prob[, 3:5, drop = FALSE], 1 - md$lfdr)
-    )
+    prob[] <- cbind(share(prob[, 1:2], md$lfdr), share(prob[, 3:5], 1 - md$lfdr))
     dpost <- md$posteriorMean
     gd <- .mjGrid(Z, md, basis, gr, ngrid, delta, nthreads)
     tg <- gd$tg

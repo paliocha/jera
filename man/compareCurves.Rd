@@ -95,11 +95,15 @@ samples) counts as not expressed, so a rhythm in the other group is
 observations. With a few features (e.g. a qPCR panel) use
 \code{"test"}: \code{"mash"} learns its prior from many features, and
 stops with fewer than three. A single feature (one reporter, one
-qPCR target) is fitted with \code{"limma"} and \code{"test"} only: for
-counts the library size of a sample is the sum of its counts
-over the features of \code{se}, so \code{"edgeR"} needs more than one
-feature and \code{"DESeq2"} at least three, and with a handful of
-features the fitted curves are those of their shares of that sum.
+qPCR target) is fitted with \code{"limma"} and \code{"test"} only. Counts
+are normalised across the features that are fitted (\code{"edgeR"}:
+the library size, the sum of a sample's counts over them, with a
+TMM factor; \code{"DESeq2"}: the median of the ratios to each
+feature's geometric mean), and with one feature the normalised
+counts are constant. So \code{"edgeR"} needs more than one feature and
+\code{"DESeq2"} at least three (its dispersion trend is fitted across
+features), and the curves of a handful of features are relative
+to those few, not to the library they were counted in.
 \code{"DESeq2"} needs the DESeq2 package (in Suggests). Its tests are
 chi-square likelihood ratio tests (\code{DESeq2::nbinomLRT()}) at
 dispersions estimated once under the full design. The fit has no

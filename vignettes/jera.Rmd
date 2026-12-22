@@ -418,7 +418,7 @@ other group is called `loss` or `gain`. With a small panel of genes use
 `method = "test"`; `"mash"` learns its prior from many genes. A single
 gene, such as a luciferase reporter, is fitted this way too. Counts of
 one gene cannot be fitted, because the library size of a sample is the
-sum of its counts over the genes.
+sum of its counts over the genes that are fitted.
 
 The log counts of 20 simulated genes stand in for a panel here, with two
 values missing.
