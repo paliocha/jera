@@ -208,8 +208,8 @@ bandData <- function(J, n, shared) {
 
 ## The band of band = "samples" written out feature by feature and unit by
 ## unit from lm.fit() residuals: lower and upper, and the degrees of
-## freedom (cl: clusterCurves(K = 1, flat = FALSE) on the fit res).
-bandByHand <- function(res, cl, level = 0.95) {
+## freedom of cluster k (cl: clusterCurves() on the fit res).
+bandByHand <- function(res, cl, level = 0.95, k = 1L) {
     md <- S4Vectors::metadata(res)
     mc <- S4Vectors::metadata(cl)
     gr <- jera:::.centredGram(md$basis)
@@ -230,8 +230,9 @@ bandByHand <- function(res, cl, level = 0.95) {
     XtXi <- solve(crossprod(X))
     e <- stats::lm.fit(X, t(md$logNorm[rows, ]))$residuals
     id <- if (is.null(md$individual)) seq_len(nrow(X)) else as.character(md$individual)
-    Tk <- mc$cov[, , 1]
-    W <- lapply(seq_along(rows), \(j) cl$prob[!is.na(cl$maxProb), 1][j] * solve(Tk + V[, , j]))
+    Tk <- mc$cov[, , k]
+    r <- cl$prob[!is.na(cl$maxProb), as.character(k)]
+    W <- lapply(seq_along(rows), \(j) r[j] * solve(Tk + V[, , j]))
     Finv <- solve(Reduce(`+`, W))
     CT <- Finv %*% Reduce(`+`, lapply(seq_along(rows), \(j) W[[j]] %*% Tk %*% solve(Tk + V[, , j]))) %*% Finv
     ## A_i X_i (X'X)^-1 M of every unit, stacked over the samples
@@ -259,7 +260,7 @@ bandByHand <- function(res, cl, level = 0.95) {
     }, 0)
     df <- (vT + vI)^2 / (vI^2 / df)
     hw <- stats::qt((1 + level) / 2, df) * sqrt(vT + vI)
-    list(lower = mc$meanCurve[, 1] - hw, upper = mc$meanCurve[, 1] + hw, df = df)
+    list(lower = mc$meanCurve[, k] - hw, upper = mc$meanCurve[, k] + hw, df = df)
 }
 
 test_that("band = \"samples\" is the band from the residuals of the fit, written out (#132)", {
@@ -276,12 +277,18 @@ test_that("band = \"samples\" is the band from the residuals of the fit, written
         expect_equal(one(cl), unname(bandByHand(res, cl, 0.9)), tolerance = 1e-8)
         expect_identical(S4Vectors::metadata(cl)$band, c("1" = "samples"))
     }
-    ## one sample per individual (DESeq2): the units are the samples
-    se <- simulateCurves(80, nRep = 3)
-    res <- suppressWarnings(suppressMessages(compareCurves(se, method = "test", engine = "DESeq2")))
-    expect_null(S4Vectors::metadata(res)$individual)
-    cl <- clusterCurves(res, K = 1, curves = "B", features = !is.na(res$category), flat = FALSE, nstart = 1)
-    expect_equal(one(cl), unname(bandByHand(res, cl)), tolerance = 1e-8)
+    ## two clusters and the flat component: every feature enters every
+    ## cluster with its probability, and the clusters are in their order
+    set.seed(133)
+    res <- suppressWarnings(suppressMessages(compareCurves(simulateCurves(150, nRep = 3), method = "test")))
+    cl <- clusterCurves(res, K = 2, nstart = 1)
+    pr <- cl$prob[, c("1", "2")]
+    expect_gt(sum(pr > 0.01 & pr < 0.99), 10)
+    mc <- S4Vectors::metadata(cl)
+    for (k in 1:2) {
+        hand <- bandByHand(res, cl, k = k)
+        expect_equal(list(mc$lower[, k], mc$upper[, k], mc$bandDf[, k]), unname(hand), tolerance = 1e-6)
+    }
     ## a B-spline basis with times that start above 0 (limma), individuals
     se <- bandData(60, 3, TRUE)
     se$time <- se$time + 14
@@ -290,6 +297,21 @@ test_that("band = \"samples\" is the band from the residuals of the fit, written
     )))
     cl <- clusterCurves(res, K = 1, features = 1:60, flat = FALSE, nstart = 1)
     expect_equal(one(cl), unname(bandByHand(res, cl)), tolerance = 1e-8)
+})
+
+test_that("band = \"samples\" with one sample per individual: the units are the samples (#132)", {
+    skip_if_not_installed("DESeq2")
+    set.seed(134)
+    se <- simulateCurves(80, nRep = 3)
+    res <- suppressWarnings(suppressMessages(compareCurves(se, method = "test", engine = "DESeq2")))
+    expect_null(S4Vectors::metadata(res)$individual)
+    cl <- clusterCurves(res, K = 1, curves = "B", features = !is.na(res$category), flat = FALSE, nstart = 1)
+    mc <- S4Vectors::metadata(cl)
+    expect_equal(list(mc$lower[, 1], mc$upper[, 1], mc$bandDf[, 1]), unname(bandByHand(res, cl)), tolerance = 1e-8)
+    ## the same band when every sample is named as its own individual
+    id <- res
+    S4Vectors::metadata(id)$individual <- factor(colnames(se))
+    expect_equal(S4Vectors::metadata(clusterCurves(id, K = 1, curves = "B", features = !is.na(res$category), flat = FALSE, nstart = 1)), mc)
 })
 
 test_that("band = \"features\" is the band from the information of the mixture (#132)", {
@@ -379,16 +401,26 @@ test_that("a cluster without the band of the samples gets that of the features, 
         class = "jeraClusterBand"
     )
     expect_identical(S4Vectors::metadata(cl), ref)
-    ## a design that is not that of the coefficients, and one without
-    ## residual degrees of freedom (here: not of full rank)
+    ## a design that is not that of the coefficients; one that is not of
+    ## full rank; and a saturated one, square and of full rank (p of the
+    ## samples, with linearly independent rows)
     X <- S4Vectors::metadata(res)$design
-    for (case in list(list(X[, -1], "no 'logNorm' and 'design'"), list(cbind(X[, -1], X[, 2]), "no residual degrees of freedom"))) {
+    keep <- qr(t(X))$pivot[seq_len(ncol(X))]
+    cases <- list(
+        list(X[, -1], NULL, "no 'logNorm' and 'design'"),
+        list(cbind(X[, -1], X[, 2]), NULL, "no residual degrees of freedom"),
+        list(X[keep, ], keep, "no residual degrees of freedom")
+    )
+    for (case in cases) {
         bad <- res
         S4Vectors::metadata(bad)$design <- case[[1]]
+        if (!is.null(case[[2]])) {
+            S4Vectors::metadata(bad)$logNorm <- S4Vectors::metadata(res)$logNorm[, case[[2]]]
+        }
         set.seed(6)
         expect_message(
             cl <- clusterCurves(bad, K = 2, features = ft, nstart = 1),
-            case[[2]],
+            case[[3]],
             class = "jeraClusterBand"
         )
         expect_identical(S4Vectors::metadata(cl), ref)
@@ -397,4 +429,83 @@ test_that("a cluster without the band of the samples gets that of the features, 
     set.seed(6)
     expect_no_message(clusterCurves(res, K = 2, features = ft, nstart = 1, band = "features"))
     expect_no_message(clusterCurves(res, K = 2, features = ft, nstart = 1))
+})
+
+test_that("one cluster without the band of the samples leaves the other with it (#132)", {
+    ## two sets of features with opposite curves in group B: two clusters
+    set.seed(8)
+    se <- bandData(120, 3, FALSE)
+    y <- SummarizedExperiment::assay(se)
+    y[61:120, se$group == "B"] <- y[61:120, se$group == "B"] - 4 * outer(rep(1, 60), 0.5 * cos(2 * pi * se$time[se$group == "B"] / 24 - 2.6))
+    SummarizedExperiment::assay(se) <- y
+    res <- suppressWarnings(suppressMessages(compareCurves(se,
+        individual = "individual", method = "test", engine = "limma",
+        basis = timeBasis("fourier", K = 1, period = 24)
+    )))
+    cl <- clusterCurves(res, K = 2, features = 1:120, flat = FALSE, nstart = 1)
+    ms <- S4Vectors::metadata(cl)
+    expect_identical(unname(ms$band), c("samples", "samples"))
+    ## a feature that enters the information of one cluster only (its
+    ## probability of the other is below 1e-8) loses a value
+    only <- which(cl$prob[, 2] < 1e-8)
+    expect_gt(length(only), 0)
+    expect_gt(sum(cl$prob[, 1] >= 1e-8 & cl$prob[, 2] >= 1e-8), 0)
+    na <- res
+    S4Vectors::metadata(na)$logNorm[only[1], 3] <- NA
+    expect_message(
+        cn <- clusterCurves(na, K = 2, features = 1:120, flat = FALSE, nstart = 1),
+        "1 of 2 clusters have the band of band = \"features\" \\(missing values",
+        class = "jeraClusterBand"
+    )
+    mn <- S4Vectors::metadata(cn)
+    mf <- S4Vectors::metadata(clusterCurves(res, K = 2, features = 1:120, flat = FALSE, nstart = 1, band = "features"))
+    expect_identical(mn$band, c("1" = "features", "2" = "samples"))
+    expect_identical(mn$lower[, 1], mf$lower[, 1])
+    expect_identical(mn$upper[, 1], mf$upper[, 1])
+    expect_true(all(is.na(mn$bandDf[, 1])))
+    expect_identical(mn$lower[, 2], ms$lower[, 2])
+    expect_identical(mn$upper[, 2], ms$upper[, 2])
+    expect_identical(mn$bandDf[, 2], ms$bandDf[, 2])
+})
+
+test_that("a group with one individual has no band of the samples; a design on another scale has (#132)", {
+    ## one individual in group A, three in B: nothing says how individuals
+    ## of A differ, so the difference and the curve of A fall back, and the
+    ## curve of B keeps its band
+    set.seed(9)
+    se <- bandData(100, 3, TRUE)
+    se <- se[, !se$individual %in% c("2", "3")]
+    res <- suppressWarnings(suppressMessages(compareCurves(se,
+        individual = "individual", method = "test", engine = "limma",
+        basis = timeBasis("fourier", K = 1, period = 24)
+    )))
+    for (cv in c("difference", "A")) {
+        expect_message(
+            cl <- clusterCurves(res, K = 1, curves = cv, features = 1:100, flat = FALSE, nstart = 1),
+            "a unit that determines a part of the curve alone",
+            class = "jeraClusterBand"
+        )
+        expect_identical(
+            S4Vectors::metadata(cl),
+            S4Vectors::metadata(clusterCurves(res, K = 1, curves = cv, features = 1:100, flat = FALSE, nstart = 1, band = "features"))
+        )
+    }
+    expect_no_message(cl <- clusterCurves(res, K = 1, curves = "B", features = 1:100, flat = FALSE, nstart = 1))
+    expect_identical(S4Vectors::metadata(cl)$band, c("1" = "samples"))
+    ## times in milliseconds with a trend: the columns of the design differ
+    ## by eight orders of magnitude, and the band is that of the hours
+    set.seed(10)
+    se <- bandData(100, 3, TRUE)
+    fit <- \(se, period) {
+        res <- suppressWarnings(suppressMessages(compareCurves(se,
+            individual = "individual", method = "test", engine = "limma", trend = TRUE,
+            basis = timeBasis("fourier", K = 1, period = period)
+        )))
+        S4Vectors::metadata(clusterCurves(res, K = 1, features = 1:100, flat = FALSE, nstart = 1))
+    }
+    h <- fit(se, 24)
+    se$time <- se$time * 3.6e6
+    ms <- fit(se, 24 * 3.6e6)
+    expect_identical(ms$band, c("1" = "samples"))
+    expect_equal(ms[c("lower", "upper", "bandDf")], h[c("lower", "upper", "bandDf")], tolerance = 1e-6)
 })

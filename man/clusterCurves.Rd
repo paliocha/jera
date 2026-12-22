@@ -165,23 +165,28 @@ and so is conditional on the samples: it says how well the curve is
 known for the samples at hand, and is much narrower where the features
 of a cluster share what a sample or an individual adds.
 
-The curve of a group rests on the units of that group, and a difference
-curve on those of both; nothing is pooled over the groups, as a
-treatment can change how much individuals differ. With three individuals
-per group that are sampled at every time, the variation between the
-units has 4 degrees of freedom for a difference curve and 2 for the
-curve of a group (t quantiles of 2.8 and 4.3 at \code{level = 0.95}). The
-band has these where the units dominate its variance, and more where
-the spread of the true curves does: expect wide bands from few units.
-The band is pointwise: it does not hold the whole
-curve with the stated level, and the time of a peak is not read from
-it. Two approximations are made: the residuals are those of least
-squares on \code{logNorm}, not of the count model, and the weights
-\eqn{W_j} are taken as fixed, so the band ignores the uncertainty of
-the assignments. A cluster for which this band cannot be computed
-(missing values in \code{logNorm} of its features, a fit without residual
-degrees of freedom) gets the band of \code{"features"}, with a message;
-\code{metadata()$band} names the band of every cluster.
+The variation between units is not pooled over the groups, as a
+treatment can change how much individuals differ: the curve of a group
+rests on the units of that group and a difference curve on those of
+both, except for what columns of the design that the groups share (a
+batch, a trend) carry from one group to the other. In a balanced design
+without such columns and with three individuals per group that are
+sampled at every time, the variation between the units has 4 degrees of
+freedom for a difference curve and 2 for the curve of a group (t
+quantiles of 2.8 and 4.3 at \code{level = 0.95}). The band has these where
+the units dominate its variance, and more where the spread of the true
+curves does: expect wide bands from few units. The band is pointwise:
+it does not hold the whole curve with the stated level, and the time of
+a peak is not read from it. Two approximations are made: the residuals
+are those of least squares on \code{logNorm}, not of the count model, and
+the weights \eqn{W_j} are taken as fixed, so the band ignores the
+uncertainty of the assignments. A cluster for which this band cannot be
+computed gets the band of \code{"features"}, with a message, and
+\code{metadata()$band} names the band of every cluster. This is the case
+with missing values in \code{logNorm} of its features, without residual
+degrees of freedom, and where a unit determines a part of the curve
+alone, as the one individual of a group does: the variation between
+units cannot be estimated then.
 
 Shape is not separated from size and curves are not aligned in time; see
 \code{\link[=compareCurves]{compareCurves()}} for phase shifts. The mixture takes the errors as

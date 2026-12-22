@@ -80,23 +80,28 @@
 #' known for the samples at hand, and is much narrower where the features
 #' of a cluster share what a sample or an individual adds.
 #'
-#' The curve of a group rests on the units of that group, and a difference
-#' curve on those of both; nothing is pooled over the groups, as a
-#' treatment can change how much individuals differ. With three individuals
-#' per group that are sampled at every time, the variation between the
-#' units has 4 degrees of freedom for a difference curve and 2 for the
-#' curve of a group (t quantiles of 2.8 and 4.3 at `level = 0.95`). The
-#' band has these where the units dominate its variance, and more where
-#' the spread of the true curves does: expect wide bands from few units.
-#' The band is pointwise: it does not hold the whole
-#' curve with the stated level, and the time of a peak is not read from
-#' it. Two approximations are made: the residuals are those of least
-#' squares on `logNorm`, not of the count model, and the weights
-#' \eqn{W_j} are taken as fixed, so the band ignores the uncertainty of
-#' the assignments. A cluster for which this band cannot be computed
-#' (missing values in `logNorm` of its features, a fit without residual
-#' degrees of freedom) gets the band of `"features"`, with a message;
-#' `metadata()$band` names the band of every cluster.
+#' The variation between units is not pooled over the groups, as a
+#' treatment can change how much individuals differ: the curve of a group
+#' rests on the units of that group and a difference curve on those of
+#' both, except for what columns of the design that the groups share (a
+#' batch, a trend) carry from one group to the other. In a balanced design
+#' without such columns and with three individuals per group that are
+#' sampled at every time, the variation between the units has 4 degrees of
+#' freedom for a difference curve and 2 for the curve of a group (t
+#' quantiles of 2.8 and 4.3 at `level = 0.95`). The band has these where
+#' the units dominate its variance, and more where the spread of the true
+#' curves does: expect wide bands from few units. The band is pointwise:
+#' it does not hold the whole curve with the stated level, and the time of
+#' a peak is not read from it. Two approximations are made: the residuals
+#' are those of least squares on `logNorm`, not of the count model, and
+#' the weights \eqn{W_j} are taken as fixed, so the band ignores the
+#' uncertainty of the assignments. A cluster for which this band cannot be
+#' computed gets the band of `"features"`, with a message, and
+#' `metadata()$band` names the band of every cluster. This is the case
+#' with missing values in `logNorm` of its features, without residual
+#' degrees of freedom, and where a unit determines a part of the curve
+#' alone, as the one individual of a group does: the variation between
+#' units cannot be estimated then.
 #'
 #' Shape is not separated from size and curves are not aligned in time; see
 #' [compareCurves()] for phase shifts. The mixture takes the errors as
@@ -407,7 +412,12 @@ clusterCurves <- function(
         )))
     }
     n <- nrow(X)
-    rk <- qr(X)$rank
+    ## the columns on one scale (M with them): X'X of a design with a
+    ## trend over times in milliseconds is otherwise numerically singular
+    sc <- sqrt(colSums(X^2))
+    X <- X / rep(sc, each = n)
+    M <- M / sc
+    rk <- if (all(sc > 0)) qr(X)$rank else 0L
     if (rk < ncol(X) || n - rk < 1L) {
         return(list(why = "no residual degrees of freedom"))
     }
@@ -419,6 +429,9 @@ clusterCurves <- function(
     id <- md$individual %||% seq_len(n)
     u <- match(id, unique(id))
     P <- XB %*% M
+    ## the variance of the curve at each time under independent errors, in
+    ## units of the error variance
+    v0 <- colSums(tcrossprod(P, H)^2)
     ## A_i of a unit with one sample: 1 / sqrt(1 - leverage)
     one <- tabulate(u)[u] == 1L
     h <- 1 - rowSums(XB * X)
@@ -436,14 +449,28 @@ clusterCurves <- function(
     }
     a <- tcrossprod(P, H)
     dg <- rowsum(a^2, u)
-    df <- vapply(seq_len(nrow(H)), \(t) {
+    tr <- vapply(seq_len(nrow(H)), \(t) {
         U <- t(rowsum(X * a[, t], u))
         BU <- XtXi %*% U
         q <- colSums(U * BU)
         BS <- tcrossprod(BU, U)
-        (sum(dg[, t]) - sum(q))^2 /
-            (sum(dg[, t]^2) - 2 * sum(dg[, t] * q) + sum(BS * t(BS)))
-    }, 0)
+        c(
+            sum(dg[, t]) - sum(q),
+            sum(dg[, t]^2) - 2 * sum(dg[, t] * q) + sum(BS * t(BS))
+        )
+    }, c(0, 0))
+    ## tr(G) is the expectation of sum_i (g_i' e_i)^2 and equals v0 when
+    ## every I - H_ii has an inverse. Where a unit determines a part of the
+    ## curve alone (the one individual of a group, a sample with leverage
+    ## 1), its residuals say nothing about that part and tr(G) is smaller:
+    ## the variation between units cannot be estimated for the curve
+    if (!all(tr[1L, ] >= (1 - 1e-6) * v0)) {
+        return(list(why = paste(
+            "a unit that determines a part of the curve alone, so that the",
+            "variation between units cannot be estimated"
+        )))
+    }
+    df <- tr[1L, ]^2 / tr[2L, ]
     if (!all(is.finite(df))) {
         return(list(why = "no residual degrees of freedom"))
     }
@@ -457,7 +484,8 @@ clusterCurves <- function(
 ## covariance; Finv: the inverse of its information.
 .clBandCluster <- function(d, V, r, Tk, Finv, H, nthreads) {
     R <- ncol(H)
-    use <- r > 0
+    ## the features that enter the information of the cluster (.xdStep)
+    use <- r >= 1e-8
     J <- sum(use)
     E <- d$E[use, , drop = FALSE]
     if (anyNA(E)) {

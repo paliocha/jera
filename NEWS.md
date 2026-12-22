@@ -17,8 +17,9 @@
   two new elements, `band` (the band of every cluster) and `bandDf` (the
   degrees of freedom at each time). A cluster for which the new band
   cannot be computed (missing values in `logNorm`, no residual degrees of
-  freedom) keeps the earlier one, with a message. The mean curves, the
-  clusters and all other results are as before (#132).
+  freedom, a group with one individual) keeps the earlier one, with a
+  message. The mean curves, the clusters and all other results are as
+  before (#132).
 * `clusterCurves()` no longer stops on a fit with a B-spline basis whose
   time range does not hold 0 (`the 'x' data must be in the range ...`): it
   took the names of the basis functions from an evaluation of the basis at
@@ -702,7 +703,8 @@
   The intervals of its `sets` and the bands of the mean curves of
   `clusterCurves()` keep normal quantiles: their standard errors come
   from the spread and the information over features, and the results
-  store no degrees of freedom for them.
+  store no degrees of freedom for them (for `clusterCurves()` this is
+  `band = "features"` since #132).
 
 * `compareCurves(method = "mash")`, `compareResponses(method = "mash")`:
   `qDiff`, `qDiffAny` and `qInteraction` are no longer below the plug-in
