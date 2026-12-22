@@ -2,6 +2,26 @@
 
 * Initial Bioconductor submission.
 
+* `clusterCurves()`: the band of the mean curve of a cluster changed, so
+  `metadata()$lower` and `upper` differ from earlier results. The features
+  of a cluster share the samples (and with `individual` the individuals),
+  and the earlier band took their errors as independent: on five real
+  datasets without a difference (individuals of one group dealt into
+  two) it held the true difference curve of a set at 0.33 to 0.64 of the
+  times, the new one at 0.92 to 0.99. The new argument `band = c("samples",
+  "features")` has the default `"samples"`: the band from the residuals of
+  the fit, with the individuals of the fit, or otherwise its samples, as
+  the units (adjustment and degrees of freedom of Bell and McCaffrey
+  2002, t quantiles). It says where the curve would be for new individuals
+  of the same source under the same conditions. `band = "features"` gives
+  the earlier band, which is conditional on the samples. `metadata()` has
+  two new elements, `band` (the band of every cluster) and `bandDf` (the
+  degrees of freedom at each time). A cluster for which the new band
+  cannot be computed (a fit without `logNorm` and its design in
+  `metadata()`, missing values in `logNorm`, no residual degrees of
+  freedom, a group with one individual) keeps the earlier one, with a
+  message. The mean curves, the clusters and all other results are as
+  before (#132).
 * `clusterCurves()` no longer stops on a fit with a B-spline basis whose
   time range does not hold 0 (`the 'x' data must be in the range ...`): it
   took the names of the basis functions from an evaluation of the basis at
@@ -682,10 +702,11 @@
   `curveShift()` already took the profile intervals of the shifts at
   F(1, df); it failed on fits without degrees of freedom (DESeq2) when
   given more than one feature, and now uses the chi-square value there.
-  The intervals of its `sets` and the bands of the mean curves of
-  `clusterCurves()` keep normal quantiles: their standard errors come
-  from the spread and the information over features, and the results
-  store no degrees of freedom for them.
+  The intervals of its `sets` keep normal quantiles, as did the bands of
+  the mean curves of `clusterCurves()` (since #132 its `band =
+  "features"`): their standard errors come from the spread and the
+  information over features, and the results store no degrees of freedom
+  for them.
 
 * `compareCurves(method = "mash")`, `compareResponses(method = "mash")`:
   `qDiff`, `qDiffAny` and `qInteraction` are no longer below the plug-in

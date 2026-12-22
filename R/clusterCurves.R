@@ -47,11 +47,74 @@
 #' below \eqn{\alpha}: in simulations with three clusters 1-2.4% fell
 #' below 0.05, as each curve is measured from the cluster it fits best.
 #'
-#' The bands of the mean curves are pointwise and use the information
-#' \eqn{\sum_j r_{jk} (T_k + V_j)^{-1}} given the assignments, so they
-#' ignore uncertainty in the assignments themselves and are somewhat
-#' narrow. Shape is not separated from size and curves are not aligned in
-#' time; see [compareCurves()] for phase shifts. Errors are taken as
+#' The bands of the mean curves are pointwise. The features of a cluster
+#' share the samples, and with `individual` the individuals, so their
+#' errors are not independent. With `band = "samples"` (the default) the
+#' band therefore comes from the residuals of the fit. Each unit \eqn{i}
+#' (an individual where the fit has `individual`, otherwise a sample) adds
+#' \eqn{d_i = F^{-1} \sum_j W_j M^\top (X^\top X)^{-1} X_i^\top A_i
+#' e_{ji}} to the mean curve of cluster \eqn{k}, with \eqn{W_j = r_{jk}
+#' (T_k + V_j)^{-1}} and \eqn{F = \sum_j W_j} the information given the
+#' assignments \eqn{r_{jk}}, \eqn{X} the design, \eqn{e_{ji}} the
+#' least-squares residuals of `metadata(res)$logNorm` of feature \eqn{j}
+#' in the samples of the unit, \eqn{M} the map from the coefficients to
+#' the coordinates of the curve, and \eqn{A_i = (I - H_{ii})^{-1/2}} the
+#' adjustment of Bell and McCaffrey (2002) for the part of the unit that
+#' the fit has absorbed. The covariance of the mean curve is \eqn{F^{-1}
+#' [\sum_j W_j T_k (T_k + V_j)^{-1}] F^{-1}}, the part of the spread of the
+#' true curves, plus \eqn{\sum_i d_i d_i^\top}. The band has t quantiles
+#' on the degrees of freedom of Bell and McCaffrey for the curve at each
+#' time, with the first part taken as known (`metadata()$bandDf`). With
+#' `shape = TRUE` the residuals of a feature are divided by the norm of its
+#' curve, as the curve and its covariance are, and the band is scaled with
+#' the mean curve to unit norm. The same
+#' form serves individuals that are sampled over the whole course and
+#' designs with one sample per individual (destructive sampling), where
+#' every sample is a unit.
+#'
+#' This band says where the mean curve would be for new individuals of the
+#' same source under the same conditions. Study organisms are usually
+#' standardised to keep unwanted variation small (the seeds of one
+#' accession, the animals of one strain), and the band speaks of further
+#' individuals of that source: it is not a statement about the species at
+#' large. `band = "features"` is the band from \eqn{F^{-1}} alone, with
+#' normal quantiles. It takes the errors as independent between features
+#' and so is conditional on the samples: it says how well the curve is
+#' known for the samples at hand, and is much narrower where the features
+#' of a cluster share what a sample or an individual adds.
+#'
+#' The variation between units is not pooled over the groups, as a
+#' treatment can change how much individuals differ: the curve of a group
+#' rests on the units of that group and a difference curve on those of
+#' both, except for what columns of the design that the groups share (a
+#' batch, the hidden factors of `ruv`) carry from one group to the other.
+#' In a balanced design
+#' without such columns and with three individuals per group that are
+#' sampled at every time, the variation between the units has 4 degrees of
+#' freedom for a difference curve and 2 for the curve of a group (t
+#' quantiles of 2.8 and 4.3 at `level = 0.95`). The band has these where
+#' the units dominate its variance, and more where the spread of the true
+#' curves does: expect wide bands from few units. The band is pointwise:
+#' it does not hold the whole curve with the stated level, and the time of
+#' a peak is not read from it. Three approximations are made: the
+#' residuals are those of least squares on `logNorm`, not of the count
+#' model; the weights \eqn{W_j} are taken as fixed, so the band ignores
+#' the uncertainty of the assignments; and the degrees of freedom are
+#' those for units that vary equally and add the same to every feature of
+#' the cluster (the working model of Bell and McCaffrey, with errors
+#' shared by the features), so where the individuals of one group differ
+#' much more than those of the other, a difference curve has fewer than
+#' are used, down to those of that group alone. A cluster for which this
+#' band cannot be computed gets the band of `"features"`, with a message,
+#' and `metadata()$band` names the band of every cluster. This is the
+#' case for a fit without `logNorm` and its design in `metadata()`, with
+#' missing values in `logNorm` of its features, without residual
+#' degrees of freedom, and where a unit determines a part of the curve
+#' alone, as the one individual of a group does: the variation between
+#' units cannot be estimated then.
+#'
+#' Shape is not separated from size and curves are not aligned in time; see
+#' [compareCurves()] for phase shifts. The mixture takes the errors as
 #' independent between features. Like mash, the method uses the curves'
 #' estimates and covariances only, not their posterior (shrunk) versions.
 #'
@@ -78,9 +141,12 @@
 #' @param nstart Number of k-means starts for the initial clusters.
 #' @param minProb Smallest posterior probability for a feature to be
 #'     given a cluster; below it `cluster` is `NA`.
-#' @param level Level of the pointwise bands of the mean curves (normal
-#'     quantiles: the standard errors come from the information of the
-#'     mixture fit over the features, which has no degrees of freedom).
+#' @param level Level of the pointwise bands of the mean curves.
+#' @param band Which band the mean curves get: `"samples"` (the default),
+#'     from the residuals of the fit, with the individuals of the fit, or
+#'     otherwise its samples, as the units and t quantiles; or `"features"`,
+#'     from the information of the mixture fit alone, with normal
+#'     quantiles, which is conditional on the samples (see Details).
 #' @param BPPARAM A [BiocParallel::BiocParallelParam]; its number of
 #'     workers is the number of OpenMP threads, as in [compareCurves()].
 #'
@@ -92,6 +158,10 @@
 #'     `centers` (clusters x coordinates) and `coef` (mean curves as basis
 #'     coefficients), `cov` (the covariance \eqn{T_k} of the true curves),
 #'     `pi`, `grid`, `meanCurve`, `lower` and `upper` (grid x clusters),
+#'     `band` (the band of every cluster, `"samples"` or `"features"`;
+#'     `NA` for a cluster without a band, whose information matrix is
+#'     singular) and `bandDf` (grid x clusters, the degrees of freedom of
+#'     the t quantiles; `NA` where the band is not that of `"samples"`),
 #'     `spread` (pointwise standard deviation of the true curves in the
 #'     cluster), `criteria` (log-likelihood, BIC and ICL per `K`, on the
 #'     subsample), `members` (IDs with probability of at least
@@ -116,6 +186,10 @@
 #'     for clustering with the integrated completed likelihood. IEEE Trans
 #'     Pattern Anal Mach Intell 22:719-725.
 #'
+#'     Bell RM, McCaffrey DF (2002). Bias reduction in standard errors for
+#'     linear regression with multi-stage samples. Surv Methodol
+#'     28:169-181.
+#'
 #' @examples
 #' set.seed(1)
 #' res <- compareCurves(simulateCurves(300))
@@ -129,10 +203,12 @@ clusterCurves <- function(
       res, K = 2:8, curves = c("difference", "A", "B"),
       features = res$category %in% c("change", "gain", "loss"), flat = TRUE,
       shape = FALSE, gate = 4, criterion = c("ICL", "BIC"), nstart = 3L, minProb = 0.8,
-      level = 0.95, BPPARAM = BiocParallel::SerialParam()
+      level = 0.95, band = c("samples", "features"),
+      BPPARAM = BiocParallel::SerialParam()
 ) {
     curves <- match.arg(curves)
     criterion <- match.arg(criterion)
+    band <- match.arg(band)
     nthreads <- BiocParallel::bpnworkers(BPPARAM)
     md <- S4Vectors::metadata(res)
     b <- md$basis
@@ -167,7 +243,9 @@ clusterCurves <- function(
     if (sum(ok) < 2 * (R + 2)) stop("too few usable features")
     Zo <- Z[ok, , drop = FALSE]
     Vo <- V[, , ok, drop = FALSE]
+    norm <- NULL
     if (shape) {
+        norm <- sqrt(rowSums(Zo^2))
         u <- .unitShape(Zo, Vo)
         Zo <- u$Z
         Vo <- u$V
@@ -223,6 +301,24 @@ clusterCurves <- function(
         }
         sqrt(pmax(rowSums((H %*% Finv[[i]]) * H), 0))
     }, numeric(length(tg)))
+    ## half-widths of the bands: those of band = "features", and for
+    ## band = "samples" those from the residuals of the fit where they exist
+    hw <- z * se
+    bandK <- rep("features", k)
+    bandDf <- matrix(NA_real_, length(tg), k)
+    if (band == "samples") {
+        M <- matrix(0, ncol(md$coef), ncol(GE))
+        if (curves != "B") M[iA, ] <- if (curves == "A") GE else -GE
+        if (curves != "A") M[iB, ] <- GE
+        bs <- .clBands(
+            md, features[ok], Vo, fit, o, Finv, H, M, norm, level, nthreads
+        )
+        got <- is.na(bs$why)
+        hw[, got] <- bs$hw[, got]
+        bandK[got] <- "samples"
+        bandDf[, got] <- bs$df[, got]
+    }
+    bandK[vapply(Finv, is.null, NA)] <- NA
     Tk <- fit$Tc[, , o, drop = FALSE]
     mu <- fit$mu[, o, drop = FALSE]
     ## shape: the mean of unit directions is shorter than 1; report the
@@ -241,8 +337,9 @@ clusterCurves <- function(
             fit$pi[c(if (flat) k + 1L, o)]
         }, lab),
         grid = tg, meanCurve = nm(H %*% mu * rep(sc, each = length(tg))),
-        lower = nm((H %*% mu - z * se) * rep(sc, each = length(tg))),
-        upper = nm((H %*% mu + z * se) * rep(sc, each = length(tg))),
+        lower = nm((H %*% mu - hw) * rep(sc, each = length(tg))),
+        upper = nm((H %*% mu + hw) * rep(sc, each = length(tg))),
+        band = `names<-`(bandK, lab1), bandDf = nm(bandDf),
         spread = nm(vapply(seq_len(k), \(i) {
             sc[i] * sqrt(pmax(rowSums((H %*% Tk[, , i]) * H), 0))
         }, numeric(length(tg)))),
@@ -250,6 +347,172 @@ clusterCurves <- function(
         members = split(ids, cl), universe = ids[ok | gated]
     )
     out
+}
+
+## The band of the mean curves of clusterCurves(band = "samples"): what each
+## unit (an individual of the fit, otherwise a sample) adds to the mean
+## curve of a cluster through the residuals of the fit. With X the design,
+## e_j the least-squares residuals of logNorm of feature j after X and M
+## (p x R) the map from the coefficients to the coordinates of the
+## clustered curve, unit i adds psi_ji = M' (X'X)^-1 X_i' A_i e_ji to the
+## coordinates of feature j, with A_i = (I - H_ii)^-1/2 (Bell and McCaffrey
+## 2002: the symmetric root, a generalised inverse where an eigenvalue is
+## 0), and d_i = F^-1 sum_j W_j psi_ji to the mean curve of cluster k, with
+## W_j = r_jk (T_k + V_j)^-1 and F = sum_j W_j. The covariance of the mean
+## curve is CT + sum_i d_i d_i', where CT = F^-1 [sum_j W_j T_k (T_k +
+## V_j)^-1] F^-1 is the part of the spread of the true curves.
+##
+## .clBands(): the half-width of the band and its degrees of freedom for
+## every cluster (grid x clusters), and `why` a cluster has none (NA where
+## it has one), with one message for the clusters without. rows: the
+## clustered rows of the fit; V, fit: their covariances and the mixture; o:
+## the order of the clusters; Finv: the inverse of the information of each
+## (NULL: singular); H: the grid in coordinates; norm: the norms of the
+## curves with shape = TRUE (the residuals are divided as the curves are).
+.clBands <- function(md, rows, V, fit, o, Finv, H, M, norm, level, nthreads) {
+    k <- length(o)
+    hw <- df <- matrix(NA_real_, nrow(H), k)
+    d <- .clBandDesign(md, rows, M, H, norm)
+    why <- rep(d$why %||% NA_character_, k)
+    why[vapply(Finv, is.null, NA)] <-
+        "a singular information matrix, which leaves no band at all"
+    for (i in which(is.na(why))) {
+        b <- .clBandCluster(
+            d, V, fit$resp[, o[i]], fit$Tc[, , o[i]], Finv[[i]], H, nthreads
+        )
+        if (is.character(b)) {
+            why[i] <- b
+            next
+        }
+        hw[, i] <- stats::qt((1 + level) / 2, b$df) * b$se
+        df[, i] <- b$df
+    }
+    if (!all(is.na(why))) {
+        txt <- sprintf(
+            paste(
+                "%d of %d clusters have no band from the samples (%s);",
+                "see metadata()$band\n"
+            ),
+            sum(!is.na(why)), k, toString(unique(why[!is.na(why)]))
+        )
+        cnd <- structure(
+            class = c("jeraClusterBand", "message", "condition"),
+            list(message = txt, call = NULL)
+        )
+        message(cnd)
+    }
+    list(hw = hw, df = df, why = why)
+}
+
+## What the band of .clBands() needs and that does not depend on the
+## cluster. P (samples x R): the rows A_i X_i (X'X)^-1 M, so that psi_ji =
+## P_i' e_ji; E (features x samples): the residuals; u: the unit of every
+## sample; df: the degrees of freedom of Bell and McCaffrey for the curve
+## at each time of the grid, tr(G)^2 / tr(G^2) with G_ih = g_i' (I - H)_ih
+## g_h (units x units) and g_i = P_i H_t'. `why` when there is no band.
+.clBandDesign <- function(md, rows, M, H, norm = NULL) {
+    X <- md$design
+    Y <- md$logNorm
+    if (is.null(X) || is.null(Y) || ncol(X) != nrow(M) || ncol(Y) != nrow(X)) {
+        return(list(why = paste(
+            "no 'logNorm' and 'design' in metadata(res) that match the",
+            "coefficients"
+        )))
+    }
+    n <- nrow(X)
+    ## the columns on one scale and the QR decomposition, not X'X: a trend
+    ## over times in milliseconds or nearly dependent covariates make the
+    ## normal equations numerically singular
+    sc <- sqrt(colSums(X^2))
+    qx <- if (all(sc > 0)) qr(X / rep(sc, each = n))
+    if (is.null(qx) || qx$rank < ncol(X) || n - qx$rank < 1L) {
+        return(list(why = "no residual degrees of freedom"))
+    }
+    Q <- qr.Q(qx)
+    IH <- diag(n) - tcrossprod(Q)
+    Y <- Y[rows, , drop = FALSE]
+    E <- Y - tcrossprod(Y %*% Q, Q)
+    if (!is.null(norm)) E <- E / norm
+    id <- md$individual %||% seq_len(n)
+    u <- match(id, unique(id))
+    ## X (X'X)^-1 M = Q R^-T M, with M in the scale and order of the columns
+    P <- (M / sc)[qx$pivot, , drop = FALSE] |>
+        backsolve(r = qr.R(qx), transpose = TRUE)
+    P <- Q %*% P
+    ## the variance of the curve at each time under independent errors, in
+    ## units of the error variance
+    v0 <- colSums(tcrossprod(P, H)^2)
+    ## A_i of a unit with one sample: 1 / sqrt(1 - leverage)
+    one <- tabulate(u)[u] == 1L
+    h <- diag(IH)
+    P[one, ] <- P[one, , drop = FALSE] *
+        (h[one] > 1e-8) / sqrt(pmax(h[one], 1e-8))
+    for (i in unique(u[!one])) {
+        s <- which(u == i)
+        e <- eigen(IH[s, s], symmetric = TRUE)
+        v <- e$vectors[, e$values > 1e-8, drop = FALSE]
+        A <- v %*% (t(v) / sqrt(e$values[e$values > 1e-8]))
+        P[s, ] <- A %*% P[s, , drop = FALSE]
+    }
+    a <- tcrossprod(P, H)
+    ## tr(G) and tr(G^2) of every time, from G itself (sums of terms of
+    ## one sign: the short forms of the traces cancel where a sample has
+    ## a leverage near 1). Units of one sample: G = (I - H) * a a'
+    tr <- if (all(one)) {
+        rbind(colSums(h * a^2), colSums(a^2 * (IH^2 %*% a^2)))
+    } else {
+        vapply(seq_len(nrow(H)), \(t) {
+            G <- rowsum(t(rowsum(IH * a[, t], u)) * a[, t], u)
+            c(sum(diag(G)), sum(G^2))
+        }, c(0, 0))
+    }
+    ## tr(G) is the expectation of sum_i (g_i' e_i)^2 and equals v0 when
+    ## every I - H_ii has an inverse. Where a unit determines a part of the
+    ## curve alone (the one individual of a group, a sample with leverage
+    ## 1), its residuals say nothing about that part and tr(G) is smaller:
+    ## the variation between units cannot be estimated for the curve
+    if (!all(tr[1L, ] >= (1 - 1e-6) * v0)) {
+        return(list(why = paste(
+            "a unit that determines a part of the curve alone, so that the",
+            "variation between units cannot be estimated"
+        )))
+    }
+    df <- tr[1L, ]^2 / tr[2L, ]
+    if (!all(is.finite(df))) {
+        return(list(why = "no residual degrees of freedom"))
+    }
+    list(P = P, E = E, u = u, df = df)
+}
+
+## The standard error of the mean curve of one cluster on the grid and its
+## degrees of freedom (Satterthwaite, with CT taken as known), or the
+## reason why there is none. d: .clBandDesign(); V: the covariances of the
+## curves (R x R x features); r: the probabilities of the cluster; Tk: its
+## covariance; Finv: the inverse of its information.
+.clBandCluster <- function(d, V, r, Tk, Finv, H, nthreads) {
+    R <- ncol(H)
+    ## the features that enter the information of the cluster (.xdStep)
+    use <- r >= 1e-8
+    J <- sum(use)
+    E <- d$E[use, , drop = FALSE]
+    if (anyNA(E)) {
+        return("missing values in metadata(res)$logNorm")
+    }
+    Wi <- .cholInverse(V[, , use, drop = FALSE] + as.vector(Tk), nthreads)
+    W <- Wi * rep(r[use], each = R * R)
+    ## sum_j W_j psi_ji of every unit: Q[, , s] = sum_j W_j e_js per sample,
+    ## times the row of P of the sample, summed over the samples of the unit
+    Q <- array(matrix(W, R * R) %*% E, c(R, R, ncol(E)))
+    S <- 0
+    for (b in seq_len(R)) S <- S + matrix(Q[, b, ], R) * rep(d$P[, b], each = R)
+    D <- rowsum(t(S), d$u) %*% t(Finv)
+    WT <- array(matrix(aperm(W, c(3, 1, 2)), J * R) %*% Tk, c(J, R, R))
+    CT <- matrix(colSums(matrix(.bmm(WT, aperm(Wi, c(3, 1, 2))), J)), R)
+    CT <- Finv %*% CT %*% Finv
+    vT <- pmax(rowSums((H %*% ((CT + t(CT)) / 2)) * H), 0)
+    vI <- rowSums(tcrossprod(H, D)^2)
+    df <- ifelse(vI > 0, (vT + vI)^2 / (vI^2 / d$df), Inf)
+    list(se = sqrt(vT + vI), df = df)
 }
 
 ## The number of clusters of clusterCurves(): the mixture is fitted for
