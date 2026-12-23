@@ -8,8 +8,9 @@
   (Zhang, Carbonetto and Stephens 2026) counts the features up to the
   first whose Bayes factor brings the running mean of the sorted Bayes
   factors to 1. A feature that differs alone among features without a
-  difference is the last of them, so the weight of no difference is 1
-  and the feature has `qDiff` 1 whatever its evidence. Simulated (2,000
+  difference is the last of them: unless the mean reaches 1 before it,
+  the weight of no difference is 1 and the feature has `qDiff` 1
+  whatever its evidence. Simulated (2,000
   features, one to three of them in antiphase between the groups; three
   engines, three data sets each): of the single differences mash calls
   1 of 9, of two 14 of 18, of three 25 of 27; `method = "test"` calls
@@ -18,8 +19,8 @@
   call in two of the simulated reference fits, so the bound is
   unchanged. Inside the mixtures a feature whose likelihoods underflow
   in every class with weight is now normalised on the log scale: its
-  posterior was `NaN` and is that of the classes with weight. No other
-  result changes (#204).
+  posterior was `NaN` and is that of the classes with weight. Results
+  change only in a fit that held such a feature (#204).
 
 * `compareCurves(method = "mash")` and `compareResponses(method = "mash")`
   with several periods in the basis: the mixtures that decide whether

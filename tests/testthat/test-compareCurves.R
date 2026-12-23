@@ -347,6 +347,55 @@ test_that("every row of .mixFit() is normalised: no lfdr is NaN (#204)", {
     expect_identical(m$lfdr, rep(1, 2000L))
 })
 
+test_that("the log-scale normalisation of .mixFit() gives the posterior weights (#204)", {
+    ## the weights of rows whose likelihoods underflow, against the
+    ## likelihoods times the mixture weights worked out here
+    byHand <- function(m, Z, V, rows) {
+        on <- m$pi > 0
+        lw <- .mixLoglik(Z[rows, , drop = FALSE], V[, , rows, drop = FALSE], m$U, 1L)
+        lw <- lw[, on, drop = FALSE] + rep(log(m$pi[on]), each = length(rows))
+        w <- exp(lw - apply(lw, 1, max))
+        W <- matrix(0, length(rows), length(m$pi))
+        W[, on] <- w / rowSums(w)
+        W
+    }
+    J <- 400L
+    Ul <- list(any = diag(2), first = diag(c(1, 0)))
+    ## two rows outside the fit, with covariances of their own, among
+    ## features that give weight to both classes at several scales
+    set.seed(5)
+    Z <- matrix(stats::rnorm(2 * J), J)
+    Z[1:40, ] <- Z[1:40, ] * 4
+    Z[41:80, 1] <- Z[41:80, 1] * 4
+    Z[J - 1, ] <- c(150, 0.5)
+    Z[J, ] <- c(-200, 2)
+    V <- array(diag(2), c(2L, 2L, J))
+    V[, , J] <- diag(c(1, 3))
+    far <- (J - 1):J
+    m <- .mixFit(Z, V, Ul, fitRows = seq_len(J) <= J - 2L)
+    expect_gt(sum(m$pi > 0), 3L)
+    expect_equal(m$W[far, ], byHand(m, Z, V, far), tolerance = 1e-10)
+    ## the weight of each row is shared between two components, and not
+    ## in the same way
+    top <- apply(m$W[far, ], 1, max)
+    expect_true(all(top > 0.55 & top < 0.7))
+    expect_gt(abs(m$W[far[1], which.max(m$W[far[2], ])] - top[2]), 0.1)
+    ## no rows left out: a class in the null set keeps weight at several
+    ## scales when the bound takes the weight from the other class, in
+    ## which the one far feature lies (its weights were NaN)
+    set.seed(5)
+    Z <- matrix(stats::rnorm(2 * J), J)
+    Z[1:60, 1] <- Z[1:60, 1] * 4
+    Z[J, ] <- c(150, 150)
+    V <- array(diag(2), c(2L, 2L, J))
+    m <- .mixFit(Z, V, Ul, null = 2L)
+    expect_gt(sum(m$pi > 0), 2L)
+    expect_identical(sum(m$pi[m$comp == 1L]), 0)
+    expect_false(anyNA(m$W))
+    expect_equal(m$W[J, ], byHand(m, Z, V, J)[1, ], tolerance = 1e-10)
+    expect_equal(sum(m$W[J, m$comp == 2L]), 1, tolerance = 1e-12)
+})
+
 test_that("a difference that is alone: mash gives a q-value, method = \"test\" calls it (#204)", {
     J <- 400L
     tt <- rep(seq(0, 44, by = 4), each = 2)

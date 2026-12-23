@@ -881,8 +881,9 @@
         ## The share counts the first feature whose Bayes factor brings
         ## the running mean to 1 (their Algorithm 1). A feature that
         ## differs alone among features without a difference is the last
-        ## of the sorted ones: the null weight is then 1 and its lfdr 1
-        ## whatever its Bayes factor (#204; ?compareCurves says so).
+        ## of the sorted ones: unless the mean reaches 1 before it, the
+        ## null weight is 1 and its lfdr 1 whatever its Bayes factor
+        ## (#204; ?compareCurves says so).
         ## Counting one feature fewer, (hit[1] - 1) / length(bf), calls
         ## such a feature and gave the same calls on 90 real null splits,
         ## but one more false call in two simulated reference fits (4 to
