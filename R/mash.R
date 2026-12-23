@@ -878,6 +878,16 @@
         ## features reads as an effect in many of them. That the bound
         ## holds the false calls down there is an empirical finding, on
         ## real null splits (vignette, "How strict is `compareFDR`?").
+        ## The share counts the first feature whose Bayes factor brings
+        ## the running mean to 1 (their Algorithm 1). A feature that
+        ## differs alone among features without a difference is the last
+        ## of the sorted ones: unless the mean reaches 1 before it, the
+        ## null weight is 1 and its lfdr 1 whatever its Bayes factor
+        ## (#204; ?compareCurves says so).
+        ## Counting one feature fewer, (hit[1] - 1) / length(bf), calls
+        ## such a feature and gave the same calls on 90 real null splits,
+        ## but one more false call in two simulated reference fits (4 to
+        ## 5 and 3 to 4), so it was not taken.
         p0 <- sum(pi[isNull])
         bf <- sort(drop(lik[, !isNull, drop = FALSE] %*% pi[!isNull]) /
             drop(lik[, isNull, drop = FALSE] %*% pi[isNull]) * p0 / (1 - p0))
@@ -890,11 +900,14 @@
     lik <- likAll
     W <- lik * rep(pi, each = nrow(lik))
     sw <- rowSums(W)
-    if (!is.null(fitRows) && !all(sw > 0)) {
-        ## a feature outside the fit can lie far from every component that
-        ## the others gave weight, so that its likelihoods relative to its
-        ## best component are all 0: on the log scale, among the components
-        ## with weight
+    if (!all(sw > 0)) {
+        ## a feature can lie far from every component that has weight, so
+        ## that its likelihoods relative to its best component are all 0
+        ## there and its row cannot be normalised (NaN, #204): a feature
+        ## outside the fit (fitRows), or one so far out that its null
+        ## likelihood underflows while the bound above has taken the
+        ## weight from its best class. These rows are normalised on the
+        ## log scale, among the components with weight
         bad <- which(!(sw > 0))
         on <- pi > 0
         lw <- ll[use, on, drop = FALSE][bad, , drop = FALSE] +
