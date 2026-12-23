@@ -49,7 +49,8 @@ test_that("three groups: omnibus difference, patterns and pair marginals", {
     K <- length(md$gcols$basis[[1]])
     cc <- .curveCoords(md, kronecker(diag(3), .centredGram(md$basis)$Gh), unlist(md$gcols$basis))
     m <- .mashContrast(
-        cc$Z, cc$V, kronecker(rbind(-1, diag(2)), diag(K)), .jointClasses(md$basis, 3L, K)$Ul, md$df, 1L, K %/% 2L
+        cc$Z, cc$V, kronecker(rbind(-1, diag(2)), diag(K)), .jointClasses(md$basis, 3L, K)$Ul, md$df, 1L,
+        .harmonicPairs(md$basis)
     )
     expect_equal(res$qDiffAny, .lfdrQ(m$lfdr, m$null))
     expect_true(all(res$qDiffAny >= .lfdrQ(m$lfdr), na.rm = TRUE))

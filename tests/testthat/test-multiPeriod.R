@@ -184,10 +184,66 @@ test_that("compareResponses(method = \"mash\") with two periods finds a change o
         engine = "limma", method = "test",
         basis = timeBasis("fourier", K = c(1, 1), period = c(24, 12.42))
     ))
-    ri <- compareResponses(res, c("A", "B", "A", "C"), method = "mash")
+    cn <- c("A", "B", "A", "C")
+    ri <- compareResponses(res, cn, method = "mash")
     expect_gte(sum(ri$differs[1:30]), 28L)
     expect_lte(sum(ri$differs[-(1:30)]), 3L)
     ## and not between A and B, which do not differ
     rn <- compareResponses(res, c("A", "A", "A", "B"), method = "mash")
     expect_lte(sum(rn$differs), 3L)
+    ## the mixtures get the pairs of the basis: the lfdr is that of the
+    ## decision with the pairs (cos, sin) of each period given by hand,
+    ## and not that of the pairs of one period, (1, 3) and (2, 4)
+    md <- S4Vectors::metadata(res)
+    inp <- jera:::.crInputs(res, NULL, cn)
+    G <- length(inp$w)
+    cc <- jera:::.curveCoords(
+        list(coef = unname(inp$coef), vcov = inp$V),
+        kronecker(diag(G), jera:::.centredGram(md$basis)$Gh), seq_len(ncol(inp$coef))
+    )
+    decide <- function(pairs) {
+        jera:::.mashContrast(
+            cc$Z, cc$V, kronecker(inp$w, diag(4)), jera:::.jointClasses(md$basis, G, 4L)$Ul,
+            inp$df, 1L, pairs
+        )$lfdr
+    }
+    expect_equal(ri$lfdr, decide(list(c(1L, 2L), c(3L, 4L))), tolerance = 1e-12)
+    expect_gt(max(abs(ri$lfdr - decide(list(c(1L, 3L), c(2L, 4L))))), 1e-3)
+})
+
+test_that("three groups and two periods with two harmonics: the decision and its classes (#203)", {
+    set.seed(11)
+    tt <- rep(seq(0, 141, by = 3), each = 6)
+    g <- rep(c("A", "A", "B", "B", "C", "C"), length.out = length(tt))
+    J <- 150L
+    ## group B shifts the daily phase of features 1 to 30 by 3 h; group C
+    ## halves the tidal amplitude of features 31 to 60
+    y <- t(vapply(seq_len(J), \(i) {
+        5 + cos(2 * pi * (tt - i - 3 * (g == "B" & i <= 30)) / 24) +
+            0.3 * cos(4 * pi * (tt - i) / 24) +
+            (1 - 0.5 * (g == "C" & i > 30 & i <= 60)) * cos(2 * pi * (tt - i) / 12.42) +
+            stats::rnorm(length(tt), 0, 0.4)
+    }, numeric(length(tt))))
+    rownames(y) <- paste0("f", seq_len(J))
+    se <- SummarizedExperiment::SummarizedExperiment(list(expr = y),
+        colData = S4Vectors::DataFrame(time = tt, group = g)
+    )
+    b <- timeBasis("fourier", K = c(2, 1), period = c(24, 12.42))
+    res <- suppressMessages(compareCurves(se, engine = "limma", basis = b))
+    ## the pair A, B: a change of the daily phase, named as such
+    pd <- S4Vectors::metadata(res)$mash$piDecide
+    hp <- c("1_24", "2_24", "1_12.42")
+    expect_true(all(c(paste0("harmonic", hp), "amplitude", "phase", paste0("amplitude", hp), paste0("phase", hp)) %in% names(pd$rhythmic)))
+    expect_gt(pd$rhythmic[["phase1_24"]], 0.1)
+    expect_lt(pd$rhythmic[["amplitude1_12.42"]] + pd$rhythmic[["phase1_12.42"]] + pd$rhythmic[["phase2_24"]], 0.03)
+    expect_gte(sum(res$qDiff[1:30] < 0.05), 28L)
+    expect_lte(sum(res$qDiff[-(1:30)] < 0.05), 3L)
+    ## any difference among the three groups: both sets of features
+    expect_gte(sum(res$qDiffAny[1:60] < 0.05), 55L)
+    expect_lte(sum(res$qDiffAny[-(1:60)] < 0.05), 4L)
+    ## the pair A, C through the contrast: a change of the tidal amplitude
+    rc <- suppressMessages(compareCurves(se, engine = "limma", basis = b, contrast = c("A", "C")))
+    pc <- S4Vectors::metadata(rc)$mash$piDecide
+    expect_gt(pc$rhythmic[["amplitude1_12.42"]], 0.1)
+    expect_lt(pc$rhythmic[["phase1_24"]] + pc$rhythmic[["phase1_12.42"]] + pc$rhythmic[["amplitude1_24"]], 0.03)
 })

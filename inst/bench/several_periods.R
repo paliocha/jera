@@ -9,7 +9,9 @@
 # sine) of a harmonic. Until #203 the pairs were those of one period, (h,
 # H + h) among the 2H coordinates of a curve; with several periods the
 # coordinates are in blocks per period, so the classes paired coordinates
-# of different periods. The calls stayed calibrated and lost power.
+# of different periods (or, with several harmonics in a period, of
+# different harmonics). In the design below that cost true calls and
+# gave no fewer false ones.
 #
 # The data. Two groups, 48 times (0 to 94 h by 2), one sample per time and
 # group, a daily (24 h) and a tidal (12.42 h) component, 2,000 features:

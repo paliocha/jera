@@ -2134,7 +2134,7 @@ test_that("the rotation of the mash prior skips a feature without information", 
     Z <- rbind(c(1, 0.5, 0.2, 0.1), c(0.3, 0.4, 1, -0.2))
     Zd <- Z %*% D
     Vd <- array(apply(V, 3, \(v) crossprod(D, v %*% D)), c(2, 2, 2))
-    r <- .mcRotate(Z, V, Zd, Vd, D, 1L)
+    r <- .mcRotate(Z, V, Zd, Vd, D, .harmonicPairs(timeBasis(K = 1)))
     expect_true(is.na(r$Wm[1]))
     expect_identical(r$Zr[1, ], Zd[1, ])
     expect_true(is.finite(r$Wm[2]))

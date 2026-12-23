@@ -8,8 +8,9 @@
   change in one harmonic, and in the frame of the shared curve a change
   of its amplitude or of its phase) rest on the pair of coordinates
   (cosine, sine) of a harmonic, and the pairs were those of one period,
-  which with several periods are coordinates of different periods. The
-  calls were calibrated and lost power. Simulated (two groups, 48 times
+  which with several periods are coordinates of different periods or of
+  different harmonics. The frame comes from the shared curve in either
+  case; the wrong pairs cost true calls. Simulated (two groups, 48 times
   over four days, periods 24 and 12.42 h, 2,000 features of which 500
   change the amplitude or the phase of one component; means of 5 data
   sets; `inst/bench/several_periods.R`): 95.6 true calls with edgeR
