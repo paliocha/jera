@@ -2,24 +2,26 @@
 % Please edit documentation in R/plotCurves.R
 \name{plotCurves}
 \alias{plotCurves}
-\title{Plot a feature's data and fitted curves}
+\title{Plot the data and fitted curves of features}
 \usage{
 plotCurves(
   res,
-  feature,
+  features,
   col = c("#1b6ca8", "#d1495b"),
   level = 0.95,
   lfsrLevel = 0.05,
-  deriv = 0L,
-  ...
+  deriv = 0L
 )
 }
 \arguments{
 \item{res}{Output of \code{\link[=compareCurves]{compareCurves()}}.}
 
-\item{feature}{Row name or index.}
+\item{features}{Row names, or a logical or integer index, of rows of
+\code{res}, as in \code{\link[=curveValues]{curveValues()}}. One feature gives one plot; several
+give one panel each, in the order asked for, each with its own
+y-axis.}
 
-\item{col}{Colours for the two groups.}
+\item{col}{Colours of the two groups.}
 
 \item{level}{Coverage of the pointwise confidence bands, from the
 coefficient covariance of the fit with t quantiles on its degrees
@@ -44,16 +46,15 @@ features.}
 2005, ch. 5). For \code{deriv > 0} the data are not drawn and the shading
 marks where the simultaneous band of the derivative of the change
 curve excludes zero (the mash probabilities are of the curve itself).}
-
-\item{...}{Passed to \code{\link[graphics:plot]{graphics::plot()}}.}
 }
 \value{
-\code{NULL}, invisibly; called for the plot. With a batch term the
+A ggplot. With a batch term the
 curves are drawn for the reference batch. A group without a curve
 (no reads, or too few for a curve: \code{NA} in the table, as \code{ampA})
 has its points (unless its own drift is not estimable) but
 no line and no band, and "(no curve)" in the
-legend; the axis is taken from what is drawn. The same holds for
+legend, or in the title of its panel when it has a curve in another
+panel; the axis is taken from what is drawn. The same holds for
 both groups of a feature without data in the reference level of a
 factor batch variable (\code{metadata(res)$batchReference} is \code{FALSE}):
 the level of its curves is not identified there, so the points are
@@ -61,19 +62,46 @@ drawn without curves; their derivatives (\code{deriv} of 1 or more) are
 drawn.
 }
 \description{
-Plot a feature's data and fitted curves
+Plot the data and fitted curves of features
 }
 \details{
+The curves and their standard errors are those of
+\code{\link[=curveValues]{curveValues()}} on a grid of 200 times (more with several periods).
 With a periodic basis of one period the curves and bands are
 drawn over whole cycles, from the start of the cycle of the first
 sample to the end of that of the last. The basis defines the curves
 there too, and the bands show how well the samples determine them.
 With another basis they are drawn between the first and the last
-sample. \code{xlim} in \code{...} sets the axis.
+sample. With more than two groups the two of the contrast are
+drawn.
+
+\if{html}{\out{<div class="sourceCode">}}\preformatted{The groups differ in colour and, for print in grey and for readers
+who do not tell the colours apart, in line type and point shape.
+}\if{html}{\out{</div>}}
 }
+\section{Changing the plot}{
+
+The value is a ggplot, so it is changed by adding to it:
+\code{+ ggplot2::labs(title = "LHY", x = "ZT (h)")} sets the title and the
+axis labels, \code{+ ggplot2::coord_cartesian(xlim = c(0, 24))} the range of
+an axis, \code{+ ggplot2::theme_minimal()} another theme, and
+\code{+ ggplot2::facet_wrap(~feature, ncol = 1, scales = "free_y")} another
+layout of the panels. The layers are, in this order, the shaded times,
+the bands, the points and the curves; \code{ggplot2::layer_data()} returns
+what each draws. The plot does not hold the fit, so it is small when
+saved with \code{saveRDS()}.
+
+A plot is drawn when it is printed. At the top level that happens by
+itself; inside a loop or a function it needs \code{print()}:
+\code{for (f in ids) print(plotCurves(res, f))}.
+}
+
 \examples{
 set.seed(1)
 res <- compareCurves(simulateCurves(100))
 plotCurves(res, which(res$category == "change")[1])
+## several features as panels, with another title of the x-axis
+p <- plotCurves(res, which(res$category == "change")[1:4])
+p + ggplot2::labs(x = "time (h)")
 
 }

@@ -155,7 +155,7 @@ curveValues <- function(res, times, features = NULL, ref = NULL, deriv = 0L) {
             "), in the order of the fit. A sorted, subsetted or renamed ",
             "result would give the fit of other features. Pass the result ",
             "whole: features are selected with the arguments of the ",
-            "functions ('features', 'feature', 'sets'), not in the result",
+            "functions ('features', 'sets'), not in the result",
             call. = FALSE
         )
     }
