@@ -25,17 +25,17 @@
 # c(24, 12.42))), calls at qDiff < 0.05 among the 500 changed features
 # (true) and among the 1,500 others (false).
 #
-# Means of 5 seeds, main 7a7ea12 (the old pairs) against the pairs of the
-# basis, as measured for the issue with the pairs patched in memory:
+# Means of 5 seeds, main 7a7ea12 (the old pairs) against the build with
+# #203 (the pairs of the basis), 2026-12-23:
 #
 #   engine  true, old  true, new  false, old  false, new
 #   edgeR        82.8       95.6         1.4         0.4
 #   limma        65.2       78.4         1.2         0.4
 #   DESeq2       94.0      103.4         3.2         2.0
 #
-# and without any change (15 fits) 0 false calls with the old pairs and 1
-# with the new. The build with #203 gives the column "new" (the numbers of
-# its own run are in NEWS and in the pull request).
+# More true calls in each of the 15 fits (3 to 22; 1,387 against 1,210 in
+# all) and 14 false calls against 29. Without any change (15 fits) 0 false
+# calls with the old pairs and 1 with the new.
 suppressPackageStartupMessages({
     library(jera)
     library(SummarizedExperiment)

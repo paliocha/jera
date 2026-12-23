@@ -2,6 +2,26 @@
 
 * Initial Bioconductor submission.
 
+* `compareCurves(method = "mash")` and `compareResponses(method = "mash")`
+  with several periods in the basis: the mixtures that decide whether
+  curves differ take the harmonics of each period. Their classes (a
+  change in one harmonic, and in the frame of the shared curve a change
+  of its amplitude or of its phase) rest on the pair of coordinates
+  (cosine, sine) of a harmonic, and the pairs were those of one period,
+  which with several periods are coordinates of different periods. The
+  calls were calibrated and lost power. Simulated (two groups, 48 times
+  over four days, periods 24 and 12.42 h, 2,000 features of which 500
+  change the amplitude or the phase of one component; means of 5 data
+  sets; `inst/bench/several_periods.R`): 95.6 true calls with edgeR
+  against 82.8 before, 78.4 against 65.2 with limma and 103.4 against
+  94.0 with DESeq2, more in each of the 15 fits, with 0.4, 0.4 and 2.0
+  false calls against 1.4, 1.2 and 3.2; without any change one false
+  call in 15 fits against none. The classes of
+  `metadata()$mash$piDecide` are named by harmonic and period, as the
+  columns of the basis are (`harmonic1_24`, `amplitude1_12.42`,
+  `phase1_12.42`); they were numbered. Results with one period do not
+  change (#203).
+
 * The functions that take the result of `compareCurves()` stop when its
   rows were sorted, subsetted or renamed: `curveValues()`, `plotCurves()`,
   `curveShift()`, `curveTimes()`, `curveUncertainty()`, `functionalPCA()`,
