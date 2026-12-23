@@ -362,8 +362,10 @@ any shape, and further ones), a change in one harmonic
 (\code{harmonic1}, ...), and in the two strata a change of amplitude
 or of phase of the shared curve (\code{amplitude}, \code{phase}, and
 per harmonic \code{amplitude1}, \code{phase1}, ...); a class that equals
-an earlier one is left out, and with several periods the classes
-are numbered only), the per-feature
+an earlier one is left out, and with several periods the harmonics
+are those of each period and carry it in their names, as the
+columns of the basis do: \code{harmonic1_24}, \code{amplitude1_12.42},
+\code{phase1_12.42}), the per-feature
 covariance of the log2 coefficients (\code{vcov}, features x p x p), used by
 \code{\link[=plotCurves]{plotCurves()}}, \code{\link[=curveUncertainty]{curveUncertainty()}} and \code{\link[=functionalPCA]{functionalPCA()}}, the
 degrees of freedom per feature (\code{df}, where the engine has them),

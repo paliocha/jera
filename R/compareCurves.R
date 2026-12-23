@@ -723,8 +723,10 @@
 #'     (`harmonic1`, ...), and in the two strata a change of amplitude
 #'     or of phase of the shared curve (`amplitude`, `phase`, and
 #'     per harmonic `amplitude1`, `phase1`, ...); a class that equals
-#'     an earlier one is left out, and with several periods the classes
-#'     are numbered only), the per-feature
+#'     an earlier one is left out, and with several periods the harmonics
+#'     are those of each period and carry it in their names, as the
+#'     columns of the basis do: `harmonic1_24`, `amplitude1_12.42`,
+#'     `phase1_12.42`), the per-feature
 #'     covariance of the log2 coefficients (`vcov`, features x p x p), used by
 #'     [plotCurves()], [curveUncertainty()] and [functionalPCA()], the
 #'     degrees of freedom per feature (`df`, where the engine has them),

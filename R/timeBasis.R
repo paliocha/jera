@@ -111,6 +111,28 @@ timeBasis <- function(
     )
 }
 
+## The coordinates (cosine, sine) of each harmonic of each period among the
+## coefficients of a curve: a list of pairs of columns, named by the
+## harmonic and, with several periods, by the period as the columns of the
+## basis are ("1", "2"; "1_24", "1_12.42"). Empty for a basis that is not
+## Fourier. The mixtures that decide on a difference take their harmonics
+## from here (#203).
+.harmonicPairs <- function(basis) {
+    if (basis$type != "fourier") {
+        return(list())
+    }
+    cp <- .components(basis)
+    several <- .multiPeriod(basis)
+    pr <- lapply(seq_along(cp), \(k) {
+        h <- seq_len(basis$K[k])
+        stats::setNames(
+            lapply(h, \(i) cp[[k]][c(i, basis$K[k] + i)]),
+            if (several) paste0(h, "_", names(cp)[k]) else h
+        )
+    })
+    do.call(c, pr)
+}
+
 ## Number of harmonics for a Fourier basis with K = "auto": harmonic h is
 ## added while the share of features in which it varies (1 - Storey pi0
 ## of the F-test of its group-specific coefficients, least squares on the

@@ -94,3 +94,73 @@ test_that("mash with several periods", {
     expect_true(mean(res$qDiff_24 < 0.05) < 0.1)
     expect_true(all(res$hoursDiff <= 15 * 24))
 })
+
+## #203: the mixtures that decide on a difference pair the coordinates
+## (cosine, sine) of each harmonic of each period. They took the pairs of
+## one period, (h, H + h) among 2H coordinates, which with several periods
+## are coordinates of different periods.
+test_that("the harmonics of the mash decision are those of each period (#203)", {
+    hp <- jera:::.harmonicPairs
+    expect_identical(hp(timeBasis(K = 1)), list(`1` = c(1L, 2L)))
+    expect_identical(hp(timeBasis(K = 3)), list(`1` = c(1L, 4L), `2` = c(2L, 5L), `3` = c(3L, 6L)))
+    expect_identical(
+        hp(timeBasis("fourier", K = c(1, 1), period = c(24, 12.42))),
+        list(`1_24` = c(1L, 2L), `1_12.42` = c(3L, 4L))
+    )
+    two <- timeBasis("fourier", K = c(2, 1), period = c(24, 12.42))
+    expect_identical(hp(two), list(`1_24` = c(1L, 3L), `2_24` = c(2L, 4L), `1_12.42` = c(5L, 6L)))
+    expect_identical(hp(timeBasis("bspline", df = 5)), list())
+    ## the pairs are the columns of the basis: cos h and sin h of a period
+    cn <- colnames(jera:::.evalBasis(two, 0:3))
+    for (n in names(hp(two))) {
+        expect_identical(cn[hp(two)[[n]]], paste0(c("cos", "sin"), n))
+    }
+})
+
+test_that("two periods: a change of amplitude or phase of one component is a fixed direction in the frame of the shared curve (#203)", {
+    b <- timeBasis("fourier", K = c(2, 1), period = c(24, 12.42))
+    pairs <- jera:::.harmonicPairs(b)
+    K <- 2L * length(pairs)
+    set.seed(203)
+    J <- 40L
+    ## curves of group A; group B changes one harmonic of one period: its
+    ## amplitude (rows 1 to 20) or its phase (rows 21 to 40)
+    zA <- matrix(rnorm(J * K), J)
+    zB <- zA
+    hj <- rep_len(seq_along(pairs), J)
+    f <- runif(J, 0.3, 0.8)
+    th <- runif(J, 0.2, 1)
+    for (j in seq_len(J)) {
+        p <- pairs[[hj[j]]]
+        zB[j, p] <- if (j <= 20L) {
+            f[j] * zA[j, p]
+        } else {
+            c(cos(th[j]) * zA[j, p[1]] - sin(th[j]) * zA[j, p[2]], sin(th[j]) * zA[j, p[1]] + cos(th[j]) * zA[j, p[2]])
+        }
+    }
+    Z <- cbind(zA, zB)
+    V <- array(diag(0.01, 2L * K), c(2L * K, 2L * K, J))
+    D <- rbind(-diag(K), diag(K))
+    Zd <- Z %*% D
+    Vd <- array(diag(0.02, K), c(K, K, J))
+    r <- jera:::.mcRotate(Z, V, Zd, Vd, D, pairs)
+    ci <- vapply(pairs, `[`, 0L, 1L)[hj]
+    si <- vapply(pairs, `[`, 0L, 2L)[hj]
+    at <- function(col) r$Zr[cbind(seq_len(J), col)]
+    amp <- sqrt(rowSums(matrix(zA[cbind(rep(seq_len(J), 2), c(ci, si))], J)^2))
+    ## amplitude: the whole change on the cosine of its harmonic, signed
+    expect_equal(at(ci)[1:20], ((f - 1) * amp)[1:20], tolerance = 1e-10)
+    expect_equal(at(si)[1:20], rep(0, 20), tolerance = 1e-10)
+    ## phase: the whole change on the sine of its harmonic (a chord)
+    expect_equal(at(si)[21:40], (2 * amp * sin(th / 2))[21:40], tolerance = 1e-10)
+    expect_equal(at(ci)[21:40], rep(0, 20), tolerance = 1e-10)
+    ## nothing in the other harmonics, and the size of the change is kept
+    expect_equal(rowSums(r$Zr^2), at(ci)^2 + at(si)^2, tolerance = 1e-10)
+    expect_equal(rowSums(r$Zr^2), rowSums(Zd^2), tolerance = 1e-10)
+    ## the classes of the decision name these directions
+    Ud <- jera:::.mcClasses(D, list(diag(2L * K)), pairs)
+    expect_identical(names(Ud), c("class1", paste0("harmonic", names(pairs))))
+    for (n in names(pairs)) {
+        expect_identical(which(diag(Ud[[paste0("harmonic", n)]]) == 1), pairs[[n]])
+    }
+})
