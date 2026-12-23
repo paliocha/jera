@@ -17,8 +17,11 @@ fakeFit <- function(J, shapes, wts, sdrange = c(0.03, 0.6), amp = 0.15,
     res <- S4Vectors::DataFrame(
         category = factor(rep("change", J)), row.names = paste0("g", seq_len(J))
     )
+    ## `filtered`: the names of the features in the order of the fit, as
+    ## every result of compareCurves() holds them (#206)
     S4Vectors::metadata(res) <- list(
-        basis = timeBasis("fourier", K = 2), coef = coef, vcov = vcov
+        basis = timeBasis("fourier", K = 2), coef = coef, vcov = vcov,
+        filtered = stats::setNames(rep(FALSE, J), rownames(res))
     )
     list(res = res, truth = truth)
 }
