@@ -343,7 +343,8 @@ plotCurves <- function(
     }
     n <- diff(rng) / period
     by <- period * if (n <= 1) 1 / 4 else if (n <= 3) 1 / 2 else ceiling(n / 6)
-    if (by == round(by)) seq(rng[1], rng[2], by = by)
+    br <- seq(rng[1], rng[2], by = by)
+    if (all(br == round(br))) br
 }
 
 ## The theme of plotCurves(): complete, so that the plot does not depend

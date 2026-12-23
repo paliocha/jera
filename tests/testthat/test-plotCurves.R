@@ -317,25 +317,103 @@ test_that("the shaded times are the flagged times of the grid, for the curve and
 })
 
 test_that("with a basis that is not periodic the last time of the grid is shaded past the curves", {
+    ## method "mash", a B-spline basis and one of two periods: the last
+    ## time of the grid alone, then the first, then both
+    bases <- list(
+        timeBasis("bspline", df = 5),
+        timeBasis("fourier", K = c(1, 1), period = c(24, 12))
+    )
+    for (basis in bases) {
+        set.seed(2074)
+        res <- compareCurves(simulateCurves(80), basis = basis)
+        md <- S4Vectors::metadata(res)
+        expect_false(.periodic(md$basis))
+        i <- which(res$category %in% c("change", "gain", "loss"))[1]
+        tl <- md$mash$lfsrTime
+        step <- diff(tl[1:2])
+        expect_identical(range(tl), c(0, 44))
+        ex <- md$mash$exceed
+        for (on in list(length(tl), 1L, c(1L, length(tl)))) {
+            ex[i, ] <- 0
+            ex[i, on] <- 1
+            S4Vectors::metadata(res)$mash$exceed <- ex
+            b <- .built(plotCurves(res, i))
+            expect_equal(b$shade$xmin, tl[on])
+            expect_equal(b$shade$xmax, tl[on] + step)
+            expect_identical(range(b$curves$x), c(0, 44))
+        }
+    }
+    ## method "test": the times at which the simultaneous band of the
+    ## change curve excludes the cutoff, the last of the grid among them
     set.seed(2074)
     res <- compareCurves(simulateCurves(80),
-        basis = timeBasis("bspline", df = 5)
+        basis = timeBasis("bspline", df = 5), method = "test"
     )
     md <- S4Vectors::metadata(res)
-    i <- which(res$category %in% c("change", "gain", "loss"))[1]
-    tl <- md$mash$lfsrTime
-    step <- diff(tl[1:2])
-    expect_identical(range(tl), c(0, 44))
-    ## the last time of the grid alone, then the first, then both
-    ex <- md$mash$exceed
-    for (on in list(length(tl), 1L, c(1L, length(tl)))) {
-        ex[i, ] <- 0
-        ex[i, on] <- 1
-        S4Vectors::metadata(res)$mash$exceed <- ex
-        b <- .built(plotCurves(res, i))
-        expect_equal(b$shade$xmin, tl[on])
-        expect_equal(b$shade$xmax, tl[on] + step)
-        expect_identical(range(b$curves$x), c(0, 44))
+    tl <- .grid(md$basis, 200L)
+    K <- 5L
+    iA <- 2L + seq_len(K)
+    iB <- iA + K
+    V <- md$vcov[75, , ]
+    Vd <- V[iB, iB] + V[iA, iA] - V[iA, iB] - V[iB, iA]
+    bd <- .changeBand(
+        md$basis, matrix(md$coef[75, iB] - md$coef[75, iA], 1),
+        array(Vd, c(1, K, K)), tl, 1 - 0.05 * md$bandSelect, 0L,
+        type = md$band, df = md$df[75]
+    )
+    flag <- as.vector(bd$lower > md$ampCutoff | bd$upper < -md$ampCutoff)
+    expect_true(flag[200] && !all(flag))
+    s <- .built(plotCurves(res, 75))$shade
+    mid <- tl + diff(tl[1:2]) / 2
+    expect_gt(mid[200], 44)
+    expect_identical(
+        vapply(mid, \(u) any(s$xmin <= u & u < s$xmax), NA), flag
+    )
+    expect_equal(max(s$xmax), 44 + diff(tl[1:2]))
+})
+
+test_that("the derivative of a mash fit is shaded by the band, and DESeq2 bands use the normal quantile", {
+    ## the derivative has no Bayesian FDR per time: the band of the fit
+    res <- .plotFit("mash")
+    md <- S4Vectors::metadata(res)
+    expect_false(is.null(md$mash$exceed))
+    ## no screen of the features before the band: its level is 0.95
+    expect_null(md$bandSelect)
+    tl <- .grid(md$basis, 200L)
+    mid <- tl + 12 / 200
+    dr <- which(res$category %in% c("change", "gain", "loss"))
+    seen <- NULL
+    for (i in dr[1:3]) {
+        V <- md$vcov[i, , ]
+        Vd <- V[5:6, 5:6] + V[3:4, 3:4] - V[3:4, 5:6] - V[5:6, 3:4]
+        bd <- .changeBand(
+            md$basis, matrix(md$coef[i, 5:6] - md$coef[i, 3:4], 1),
+            array(Vd, c(1, 2, 2)), tl, 0.95, 1L,
+            type = md$band, df = md$df[i]
+        )
+        flag <- as.vector(bd$lower > 0 | bd$upper < 0)
+        seen <- c(seen, flag)
+        s <- .built(plotCurves(res, i, deriv = 1L))$shade
+        expect_identical(
+            vapply(mid, \(u) any(s$xmin <= u & u < s$xmax), NA), flag
+        )
+    }
+    expect_gt(min(table(seen)), 20L)
+    ## without degrees of freedom the band is that of the normal quantile
+    rq <- .plotFit(engine = "DESeq2")
+    expect_null(S4Vectors::metadata(rq)$df)
+    b <- .built(plotCurves(rq, 2, level = 0.9))
+    cv <- curveValues(rq, b$curves$x[b$curves$group == 1], 2)
+    for (g in 1:2) {
+        bd <- b$bands[b$bands$group == g, ]
+        expect_equal(
+            bd$ymax, cv$curve[, g] + stats::qnorm(0.95) * cv$curveSE[, g],
+            tolerance = 1e-10
+        )
+        expect_equal(
+            bd$ymin, cv$curve[, g] - stats::qnorm(0.95) * cv$curveSE[, g],
+            tolerance = 1e-10
+        )
     }
 })
 
@@ -348,6 +426,8 @@ test_that("the time axis has its breaks at parts or multiples of the period of a
     ## not whole numbers, or no period: the breaks of ggplot2
     expect_null(.cycleBreaks(c(0, 12.42), 12.42))
     expect_null(.cycleBreaks(c(0, 10), 10))
+    ## a whole step from a start that is not whole
+    expect_null(.cycleBreaks(c(12.5, 112.5), 12.5))
     expect_null(.cycleBreaks(c(0, 44), NULL))
     breaks <- \(p) {
         ggplot2::ggplot_build(p)$layout$panel_params[[1L]]$x$get_breaks()
@@ -409,18 +489,31 @@ test_that("panels: one without anything to draw, a feature without a category, a
     expect_identical(as.character(lay$feature), .built(q)$panels)
     expect_identical(sub(":.*", "", .built(q)$panels), c("f6", "f7", "f8"))
     ## two rows of one name and category are two panels
-    se <- simulateCurves(40)
-    rownames(se)[2] <- rownames(se)[1]
     set.seed(2076)
+    se <- simulateCurves(40)
+    cat0 <- compareCurves(se, method = "test")$category
+    pair <- which(cat0 == cat0[1])[1:2]
+    rownames(se)[pair[2]] <- rownames(se)[pair[1]]
     rd <- compareCurves(se, method = "test")
-    two <- .built(plotCurves(rd, 1:2))
+    expect_identical(rd$category[pair[1]], rd$category[pair[2]])
+    two <- .built(plotCurves(rd, pair))
     expect_identical(length(unique(two$panels)), 2L)
     expect_identical(unique(sub(":.*", "", two$panels)), rownames(rd)[1])
     for (k in 1:2) {
         expect_identical(two$points$y[two$points$PANEL == k],
-            unname(S4Vectors::metadata(rd)$logNorm[k, ])
+            unname(S4Vectors::metadata(rd)$logNorm[pair[k], ])
         )
     }
+    ## a group whose name is the label of the other without a curve: two
+    ## entries in the legend, and the curve is that of the second group
+    levels(se$group) <- c("A", "A (no curve)")
+    y <- SummarizedExperiment::assay(se)
+    y[5, se$group == "A"] <- 0
+    SummarizedExperiment::assay(se) <- y
+    rl <- compareCurves(se, method = "test", filter = rowSums(y) > 0)
+    bl <- .built(plotCurves(rl, 5))
+    expect_identical(bl$labels, c("A (no curve)", "A (no curve).1"))
+    expect_identical(unique(bl$curves$linetype), "dashed")
     ## two colours are needed
     expect_error(
         plotCurves(res, "f6", col = "black"), "'col' must give two colours"
