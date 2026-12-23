@@ -292,6 +292,23 @@ test_that("the result of an input without row names has its row numbers as row n
         expect_true(all(is.finite(s0$delta)) && all(is.finite(s0$inflation)), info = info)
         expect_equal(s0, s1, tolerance = 1e-10, info = info)
     }
+    ## features set aside by the filter, and sets given by the row numbers
+    ## as names: the residuals of the right rows
+    res <- compareCurves(se, method = "test", filter = keep)
+    r0 <- compareCurves(bare, method = "test", filter = keep)
+    byName <- list(s1 = as.character(1:30), s2 = as.character(31:60))
+    s0 <- as.data.frame(md(curveShift(r0, features = which(keep), sets = byName, minSize = 3L))$sets)
+    s1 <- as.data.frame(md(curveShift(res, features = which(keep), sets = sets, minSize = 3L))$sets)
+    expect_equal(s0$size, c(20, 20))
+    expect_equal(s0, s1, tolerance = 1e-10)
+    set.seed(1)
+    rs0 <- rotationSets(r0, list(s = as.character(1:20)), nrot = 19L)
+    set.seed(1)
+    rs1 <- rotationSets(res, list(s = 1:20), nrot = 19L)
+    expect_equal(as.data.frame(rs0), as.data.frame(rs1), tolerance = 1e-10)
+    set.seed(1)
+    cl <- clusterCurves(r0, K = 2, nstart = 1, features = which(keep))
+    expect_identical(rownames(cl), ids[keep])
     i <- which(!is.na(r0$category))[1:3]
     expect_identical(curveValues(r0, c(0, 12), features = as.character(i))$curve, curveValues(r0, c(0, 12), features = i)$curve)
     expect_error(curveValues(r0[order(r0$qDiff), ], 0), wholeMsg)
