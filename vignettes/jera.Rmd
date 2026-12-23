@@ -207,21 +207,25 @@ lv <- (res$qLevel < 0.05) %in% TRUE
 table(res$category[lv], higherInSD = res$levelDiff[lv] > 0)
 ```
 
-`plotCurves()` draws the data and fitted curves with 95% bands (LD blue,
-SD red). Shading marks the hours counted in `hoursDiff`. We pick genes by symbol. Symbols come
+`plotCurves()` draws the data and fitted curves with 95% bands (LD blue
+and solid, SD red and dashed), one panel per gene. Shading marks the
+hours counted in `hoursDiff`. We pick genes by symbol. Symbols come
 from automated annotation, so check `rowData(melica)` (rice and
 Arabidopsis hits) before trusting one.
 
-```{r plot, fig.width = 8, fig.height = 3.5}
+```{r plot, fig.width = 8, fig.height = 3.8}
 rd <- SummarizedExperiment::rowData(melica)
 lhy <- "Mecil.6G089500"
 toc1 <- rownames(rd)[rd$symbol %in% "TOC1"]
 rd[c(lhy, toc1), "symbol"]
-op <- par(mfrow = c(1, 2))
-plotCurves(res, lhy) # LHY
-plotCurves(res, toc1) # TOC1
-par(op)
+## LHY and TOC1
+plotCurves(res, c(lhy, toc1)) + ggplot2::labs(x = "ZT (h)")
 ```
+
+The plot is a ggplot: titles, axes and the theme are changed by adding
+to it, as the label of the time axis here (`?plotCurves` lists the
+common changes). Inside a loop or a function a plot is drawn only when
+it is printed: `for (id in ids) print(plotCurves(res, id))`.
 
 Which anchor do the timing changes follow? Take the changes that are
 mainly in timing and look at their shifts:

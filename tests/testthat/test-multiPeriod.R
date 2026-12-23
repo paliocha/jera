@@ -78,7 +78,10 @@ test_that("a tidal phase change is found in the tidal component only", {
     expect_equal(nrow(S4Vectors::metadata(res)$timeDiff), ceiling(24 * 479 / 12.42) + 1)
     u <- curveUncertainty(res, features = 1:3, nsim = 50)
     expect_true(all(c("shift_12.42Lower", "ampA_24Upper") %in% names(u)))
-    expect_silent(plotCurves(res, 1))
+    expect_silent(b <- .built(plotCurves(res, 1)))
+    ## enough points for the shortest cycle, between the samples
+    expect_identical(range(b$curves$x), c(0, 479))
+    expect_gt(nrow(b$curves) / 2, 16 * 479 / 12.42 - 1)
 })
 
 test_that("mash with several periods", {

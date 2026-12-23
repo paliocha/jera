@@ -202,8 +202,8 @@ test_that("the input checks of the other helpers have no call, those of the expo
         "'ref' must be one level of the groups: A, B"
     )
     kept(
-        plotCurves(r, "nope"), "plotCurves",
-        "'feature' must identify one row of 'res'"
+        plotCurves(r), "plotCurves",
+        "'features' must identify at least one row of 'res'"
     )
     kept(
         simulateCurves(20, prop = c(arrhythmic = 0.5, same = 0.5)),

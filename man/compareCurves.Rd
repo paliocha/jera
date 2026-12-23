@@ -338,7 +338,7 @@ result (\code{\link[=curveValues]{curveValues()}}, \code{\link[=plotCurves]{plot
 \code{\link[=curveTimes]{curveTimes()}}, \code{\link[=curveUncertainty]{curveUncertainty()}}, \code{\link[=functionalPCA]{functionalPCA()}},
 \code{\link[=clusterCurves]{clusterCurves()}}, \code{\link[=rotationSets]{rotationSets()}}, \code{\link[=switchIndividuals]{switchIndividuals()}},
 \code{\link[=compareResponses]{compareResponses()}}) stop on such a table. Where they select
-features, they have an argument for it (\code{features}, \code{feature},
+features, they have an argument for it (\code{features} or
 \code{sets}); a sorted or filtered copy is for reading. The check
 compares row names, so it does not see rows of the same name that
 change places: give the features unique names. \code{metadata()} holds

@@ -803,9 +803,7 @@ test_that("lfsr shading follows features when some are filtered", {
     expect_identical(nrow(lf), nrow(res))
     expect_true(all(is.na(lf[1:5, ])))
     expect_equal(unname(apply(lf, 1, min)), res$lfsrMin)
-    pdf(NULL)
-    for (i in c(6, which(res$lfsrMin > 0.5)[1])) expect_null(plotCurves(res, i))
-    dev.off()
+    for (i in c(6, which(res$lfsrMin > 0.5)[1])) .built(plotCurves(res, i))
 })
 
 test_that("limma engine reproduces limma's moderated F-tests", {
@@ -1342,31 +1340,40 @@ test_that("mash finds amplitude changes when most features are arrhythmic", {
     expect_lte(sum(d & !ch), 3)
 })
 
-test_that("plotCurves takes main and axis labels from the user", {
+test_that("the plot of plotCurves() takes a title, axis labels and limits from ggplot2", {
     set.seed(1)
     res <- compareCurves(simulateCurves(50), method = "test")
-    pdf(NULL)
-    on.exit(dev.off())
-    expect_silent(plotCurves(res, 1, main = "my title", xlab = "ZT"))
+    p <- plotCurves(res, 1)
+    expect_identical(.built(p)$title, paste0("f1: ", res$category[1]))
+    expect_identical(p$labels$x, "time")
+    q <- p + ggplot2::labs(title = "my title", x = "ZT") +
+        ggplot2::coord_cartesian(xlim = c(0, 20), expand = FALSE)
+    b <- .built(q)
+    expect_identical(b$title, "my title")
+    expect_identical(q$labels$x, "ZT")
+    expect_equal(b$x, c(0, 20))
+    ## the arguments of graphics::plot() are no longer taken
+    expect_error(plotCurves(res, 1, main = "my title"), "unused argument")
 })
 
 test_that("plotCurves draws pointwise bands with t quantiles on the df of the fit", {
     set.seed(1)
     res <- compareCurves(simulateCurves(50), method = "test")
-    pdf(NULL)
-    on.exit(dev.off())
-    ## without data the y-axis spans the bands
+    ## the limits of the bands of both groups, and of the y-axis: without
+    ## data it spans the bands
     S4Vectors::metadata(res)$logNorm[] <- NA
     usr <- function(df, level = 0.95) {
         S4Vectors::metadata(res)["df"] <- list(df)
-        plotCurves(res, 1, level = level, lfsrLevel = NA)
-        graphics::par("usr")[3:4]
+        b <- .built(plotCurves(res, 1, level = level, lfsrLevel = NA))
+        expect_identical(nrow(b$points), 0L)
+        expect_true(b$y[1] <= min(b$bands$ymin) && b$y[2] >= max(b$bands$ymax))
+        c(b$bands$ymin, b$bands$ymax)
     }
     ## no df or infinite df: normal quantiles
     expect_equal(usr(NULL), usr(rep(Inf, 50)))
     ## 4 df: the normal band of the level with the same critical value
     expect_equal(usr(rep(4, 50)), usr(NULL, 2 * pnorm(qt(0.975, 4)) - 1))
-    expect_gt(diff(usr(rep(4, 50))), diff(usr(NULL)))
+    expect_gt(diff(range(usr(rep(4, 50)))), diff(range(usr(NULL))))
 })
 
 test_that("plotCurves draws whole cycles for a periodic basis", {
@@ -1374,15 +1381,18 @@ test_that("plotCurves draws whole cycles for a periodic basis", {
     se <- simulateCurves(50, times = seq(0, 20, by = 4))
     b <- timeBasis("fourier", K = 1, period = 24)
     res <- compareCurves(se, basis = b, method = "test")
-    pdf(NULL)
-    on.exit(dev.off())
-    ## the limits of the axes as they are drawn
+    ## the limits of the axes as they are drawn, without the margin that
+    ## ggplot2 adds; level = NA: no band is drawn
     usr <- function(res, ...) {
-        plotCurves(res, 1, level = NA, lfsrLevel = NA, xaxs = "i", yaxs = "i", ...)
-        graphics::par("usr")
+        p <- plotCurves(res, 1, level = NA, lfsrLevel = NA) +
+            ggplot2::coord_cartesian(expand = FALSE, ...)
+        b <- .built(p)
+        expect_identical(nrow(b$bands), 0L)
+        c(b$x, b$y)
     }
-    ## samples at 0 to 20 h: the axis reaches 24 h
+    ## samples at 0 to 20 h: the curves and the axis reach 24 h
     expect_equal(usr(res)[1:2], c(0, 24))
+    expect_equal(range(.built(plotCurves(res, 1))$curves$x), c(0, 24))
     ## xlim from the user decides
     expect_equal(usr(res, xlim = c(0, 20))[1:2], c(0, 20))
     ## and so do the curves: a curve of height 1 with its peak at 22 h,
@@ -1428,9 +1438,8 @@ test_that("trend = TRUE estimates a drift apart from the curves", {
     expect_gt(cor(cf[, "trendB"], slope / log(2)), 0.95)
     expect_lt(median(r1$ampB), median(r0$ampB))
     expect_gt(mean(r1$category[seq_len(J / 2)] == "loss"), 0.8)
-    pdf(NULL)
-    on.exit(dev.off())
-    expect_silent(plotCurves(r1, 1))
+    expect_silent(b <- .built(plotCurves(r1, 1)))
+    expect_identical(nrow(b$points), sum(is.finite(S4Vectors::metadata(r1)$logNorm[1, ])))
 })
 
 test_that("max-t band: exact for one harmonic, valid and narrower otherwise", {
@@ -1604,14 +1613,7 @@ test_that("hoursDiff counts only changes larger than ampCutoff", {
     expect_equal(sum(md$timeDiff$higher + md$timeDiff$lower) * 24 / ncol(ex), sum(hd[dr]))
     ## plotCurves() shades the hours of hoursDiff: none for a feature that
     ## is not called, also where times are flagged
-    shaded <- function(res, i) {
-        grDevices::pdf(NULL)
-        on.exit(grDevices::dev.off())
-        grDevices::dev.control(displaylist = "enable")
-        plotCurves(res, i)
-        calls <- grDevices::recordPlot()[[1]]
-        any(vapply(calls, \(x) x[[2]][[1]]$name, "") == "C_rect")
-    }
+    shaded <- function(res, i) nrow(.built(plotCurves(res, i))$shade) > 0L
     expect_false(shaded(res, which(!dr & hd > 0)[1]))
     expect_true(shaded(res, which(dr & hd > 0)[1]))
     rt <- compareCurves(se, method = "test", basis = timeBasis(K = 2), band = "maxt")

@@ -181,7 +181,7 @@ test_that("a sorted or subsetted result stops every function that takes it (#206
     seeded <- \() BiocParallel::SerialParam(RNGseed = 1L)
     run <- list(
         curveValues = \(r, i) curveValues(r, c(0, 12), features = i),
-        plotCurves = \(r, i) plotCurves(r, i[1]),
+        plotCurves = \(r, i) .built(plotCurves(r, i[1])),
         curveShift = \(r, i) curveShift(r, features = i),
         curveTimes = \(r, i) curveTimes(r, features = i, nsim = 20L, BPPARAM = seeded()),
         curveUncertainty = \(r, i) curveUncertainty(r, features = i, nsim = 20L, BPPARAM = seeded()),

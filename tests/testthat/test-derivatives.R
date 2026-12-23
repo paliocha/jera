@@ -37,9 +37,12 @@ test_that("plotCurves draws derivative curves", {
     set.seed(3)
     res <- compareCurves(simulateCurves(60), basis = timeBasis("fourier", K = 2))
     f <- which(res$category == "change")[1]
-    pdf(NULL)
-    on.exit(dev.off())
-    expect_no_error(plotCurves(res, f, deriv = 1L))
+    b <- .built(plotCurves(res, f, deriv = 1L))
+    ## no data for a derivative; the curves are those of curveValues()
+    expect_identical(nrow(b$points), 0L)
+    expect_identical(b$curves$y,
+        as.vector(curveValues(res, b$curves$x[1:200], f, deriv = 1L)$curve)
+    )
 })
 
 test_that("event times are exact for known curves", {

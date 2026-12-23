@@ -710,7 +710,7 @@
 #'     [curveTimes()], [curveUncertainty()], [functionalPCA()],
 #'     [clusterCurves()], [rotationSets()], [switchIndividuals()],
 #'     [compareResponses()]) stop on such a table. Where they select
-#'     features, they have an argument for it (`features`, `feature`,
+#'     features, they have an argument for it (`features` or
 #'     `sets`); a sorted or filtered copy is for reading. The check
 #'     compares row names, so it does not see rows of the same name that
 #'     change places: give the features unique names. `metadata()` holds

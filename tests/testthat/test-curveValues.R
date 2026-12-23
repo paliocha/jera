@@ -1,23 +1,3 @@
-## The curves and band limits that plotCurves() draws for one feature,
-## read from the display list: the two lines and their band polygons.
-.drawnCurves <- function(res, feature, ...) {
-    grDevices::pdf(NULL)
-    on.exit(grDevices::dev.off())
-    grDevices::dev.control("enable")
-    plotCurves(res, feature, lfsrLevel = NA, ...)
-    dl <- grDevices::recordPlot()[[1]]
-    nm <- vapply(dl, \(e) e[[2]][[1]]$name %||% "", "")
-    xy <- lapply(dl[nm == "C_plotXY"], \(e) e[[2]])
-    ln <- Filter(\(a) identical(a[[3]], "l"), xy)
-    pg <- lapply(dl[nm == "C_polygon"], \(e) e[[2]][[3]])
-    n <- length(ln[[1]][[2]]$x)
-    list(
-        t = ln[[1]][[2]]$x,
-        curve = vapply(ln, \(a) a[[2]]$y, numeric(n)),
-        upper = vapply(pg, \(y) rev(y)[seq_len(n)], numeric(n))
-    )
-}
-
 ## Three groups, log-scale data for limma; C has a curve of its own, and
 ## the first feature has no observations in C.
 .threeGroups <- function() {
@@ -240,20 +220,13 @@ test_that("a group without a curve: no line, no band, NA values (#175)", {
         expect_equal(dc$upper[, 1], cb$curve[, "B"] + z * cb$curveSE[, "B"],
             tolerance = 1e-8
         )
-        grDevices::pdf(NULL)
-        grDevices::dev.control("enable")
-        plotCurves(res, f)
-        usr <- graphics::par("usr")
-        dl <- grDevices::recordPlot()[[1]]
-        grDevices::dev.off()
-        expect_lt(diff(usr[3:4]), 30)
+        b <- .built(plotCurves(res, f))
+        expect_lt(diff(b$y), 30)
         ## the points of A are drawn, and the axis takes them
         lnA <- S4Vectors::metadata(res)$logNorm[f, cd$group == "A"]
-        nm <- vapply(dl, \(e) e[[2]][[1]]$name %||% "", "")
-        pts <- Filter(\(a) identical(a[[3]], "p"), lapply(dl[nm == "C_plotXY"], \(e) e[[2]]))
-        expect_true(all(round(lnA, 8) %in% round(pts[[1]][[2]]$y, 8)))
-        expect_lte(usr[3], min(lnA))
-        expect_true(any(grepl("A (no curve)", unlist(lapply(dl, \(e) e[[2]])), fixed = TRUE)))
+        expect_true(all(round(lnA, 8) %in% round(b$points$y, 8)))
+        expect_lte(b$y[1], min(lnA))
+        expect_identical(b$labels, c("A (no curve)", "B"))
         ## the derivative: the line of B alone, its derivative
         d1 <- .drawnCurves(res, f, deriv = 1L)
         expect_identical(ncol(d1$curve), 1L)
@@ -268,20 +241,21 @@ test_that("a group without a curve: no line, no band, NA values (#175)", {
     y[4, cd$group %in% c("A", "B")] <- 0
     se4 <- SummarizedExperiment::SummarizedExperiment(list(counts = y), colData = cd)
     r4 <- compareCurves(se4, basis = timeBasis(K = 2), method = "test", filter = rowSums(y) > 0)
-    grDevices::pdf(NULL)
-    grDevices::dev.control("enable")
-    expect_null(plotCurves(r4, "f4", deriv = 1L))
-    usr <- graphics::par("usr")
-    dl <- grDevices::recordPlot()[[1]]
-    grDevices::dev.off()
-    nm <- vapply(dl, \(e) e[[2]][[1]]$name %||% "", "")
-    expect_false(any(nm == "C_polygon"))
-    expect_false(any(vapply(dl[nm == "C_plotXY"], \(e) identical(e[[2]][[3]], "l"), NA)))
-    expect_true(usr[3] < -0.9 && usr[4] > 0.9 && usr[4] < 1.2)
+    b <- .built(plotCurves(r4, "f4", deriv = 1L))
+    expect_identical(c(nrow(b$bands), nrow(b$curves), nrow(b$points)), c(0L, 0L, 0L))
+    expect_identical(b$labels, c("A (no curve)", "B (no curve)"))
+    expect_true(b$y[1] < -0.9 && b$y[1] > -1.2 && b$y[2] > 0.9 && b$y[2] < 1.2)
+    ## the time axis is that of the curves, which are not drawn
+    expect_true(b$x[1] <= 0 && b$x[2] >= 24)
     ## a feature set aside by the filter has no fit to draw
     rf <- compareCurves(se, basis = timeBasis(K = 2), method = "test")
     gone <- which(S4Vectors::metadata(rf)$filtered)[1]
     expect_error(plotCurves(rf, gone), "set aside by the filter")
+    ## among several features too, by its name
+    expect_error(
+        plotCurves(rf, c(which(!S4Vectors::metadata(rf)$filtered)[1], gone)),
+        paste0("set aside by the filter.*'", rownames(rf)[gone], "'")
+    )
     ## a B-spline basis, at its left boundary only (a row of zeros)
     rb <- compareCurves(se,
         basis = timeBasis("bspline", df = 4), method = "test",
@@ -331,33 +305,18 @@ test_that("plotCurves() with limma: the curve of the group with observations (#1
     res <- compareCurves(se, engine = "limma", method = "test", groupVariance = FALSE)
     cb <- curveValues(res, c(0, 6, 12), features = 1)
     expect_true(all(is.na(cb$curve[, c("A", "B")])))
-    grDevices::pdf(NULL)
-    grDevices::dev.control("enable")
-    plotCurves(res, 1)
-    dl <- grDevices::recordPlot()[[1]]
-    grDevices::dev.off()
-    nm <- vapply(dl, \(e) e[[2]][[1]]$name %||% "", "")
-    expect_false(any(nm == "C_polygon"))
-    expect_true(any(grepl("B (no curve)", unlist(lapply(dl, \(e) e[[2]])), fixed = TRUE)))
+    b <- .built(plotCurves(res, 1))
+    expect_identical(c(nrow(b$bands), nrow(b$curves)), c(0L, 0L))
+    expect_identical(b$labels, c("A (no curve)", "B (no curve)"))
 })
 
 test_that("plotCurves() with limma: an estimable curve and its points are drawn past an NA of another group (#184)", {
     ## the data points of the first point call (the samples) and the labels
     shown <- function(res, feature) {
-        grDevices::pdf(NULL)
-        on.exit(grDevices::dev.off())
-        grDevices::dev.control("enable")
-        plotCurves(res, feature, lfsrLevel = NA)
-        dl <- grDevices::recordPlot()[[1]]
-        nm <- vapply(dl, \(e) e[[2]][[1]]$name %||% "", "")
-        xy <- lapply(dl[nm == "C_plotXY"], \(e) e[[2]])
-        pts <- Filter(\(a) identical(a[[3]], "p"), xy)
-        labs <- unlist(lapply(dl, \(e) e[[2]]))
+        b <- .built(plotCurves(res, feature, lfsrLevel = NA))
         list(
-            y = pts[[1]][[2]]$y,
-            points = sum(is.finite(pts[[1]][[2]]$y)),
-            lines = sum(vapply(xy, \(a) identical(a[[3]], "l"), NA)),
-            labels = grepv("(no curve)", labs, fixed = TRUE)
+            points = b$points, lines = length(unique(b$curves$group)),
+            labels = grepv("(no curve)", b$labels, fixed = TRUE)
         )
     }
     set.seed(184)
@@ -380,7 +339,7 @@ test_that("plotCurves() with limma: an estimable curve and its points are drawn 
     expect_false(anyNA(curveValues(r1, c(0, 6, 12), features = 1)$curve[, "B"]))
     s1 <- shown(r1, 1)
     expect_identical(s1$lines, 1L)
-    expect_identical(s1$points, 18L)
+    expect_identical(nrow(s1$points), 18L)
     expect_true("A (no curve)" %in% s1$labels)
     expect_false("B (no curve)" %in% s1$labels)
     d1 <- .drawnCurves(r1, 1)
@@ -403,11 +362,13 @@ test_that("plotCurves() with limma: an estimable curve and its points are drawn 
     ), engine = "limma", method = "test", trend = TRUE, groupVariance = FALSE)
     s2 <- shown(r2, 1)
     expect_identical(s2$lines, 2L)
-    expect_identical(s2$points, 36L)
+    expect_identical(nrow(s2$points), 36L)
     md2 <- S4Vectors::metadata(r2)
     drift <- drop(md2$design[pair, c("trendA", "trendB")] %*%
         md2$coef[1, c("trendA", "trendB")])
-    expect_equal(unname(s2$y[pair]), unname(md2$logNorm[1, pair] - drift),
+    ## the points are in the order of the samples
+    expect_identical(s2$points$x, tt[pair])
+    expect_equal(s2$points$y, unname(md2$logNorm[1, pair] - drift),
         tolerance = 1e-10
     )
 
@@ -428,13 +389,13 @@ test_that("plotCurves() with limma: an estimable curve and its points are drawn 
     expect_false(anyNA(curveValues(r3, c(0, 6, 12), features = 1)$curve))
     s3 <- shown(r3, 1)
     expect_identical(s3$lines, 2L)
-    expect_identical(s3$points, 18L)
+    expect_identical(nrow(s3$points), 18L)
     expect_identical(length(s3$labels), 0L)
     ## B's points are hidden; A's are its data without A's own drift
     md3 <- S4Vectors::metadata(r3)
     isA <- g3 == "A"
-    expect_true(all(is.na(s3$y[!isA])))
-    expect_equal(unname(s3$y[isA]),
+    expect_identical(s3$points$x, tt3[isA])
+    expect_equal(s3$points$y,
         unname(md3$logNorm[1, isA] -
             md3$design[isA, "trendA"] * md3$coef[1, "trendA"]),
         tolerance = 1e-10
@@ -454,21 +415,11 @@ test_that("plotCurves() with limma: an estimable curve and its points are drawn 
 test_that("a feature without data in the reference batch has no curve at that level, with each engine (#186)", {
     ## what plotCurves() draws: the points, lines, bands and legend labels
     shown <- function(res, feature, ...) {
-        grDevices::pdf(NULL)
-        on.exit(grDevices::dev.off())
-        grDevices::dev.control("enable")
-        plotCurves(res, feature, lfsrLevel = NA, ...)
-        dl <- grDevices::recordPlot()[[1]]
-        nm <- vapply(dl, \(e) e[[2]][[1]]$name %||% "", "")
-        xy <- lapply(dl[nm == "C_plotXY"], \(e) e[[2]])
-        pts <- Filter(\(a) identical(a[[3]], "p"), xy)
+        b <- .built(plotCurves(res, feature, lfsrLevel = NA, ...))
         list(
-            points = sum(is.finite(pts[[1]][[2]]$y)),
-            lines = sum(vapply(xy, \(a) identical(a[[3]], "l"), NA)),
-            bands = sum(nm == "C_polygon"),
-            labels = unique(grepv("(no curve)", unlist(lapply(dl, \(e) e[[2]])),
-                fixed = TRUE
-            ))
+            points = nrow(b$points), lines = length(unique(b$curves$group)),
+            bands = length(unique(b$bands$group)),
+            labels = grepv("(no curve)", b$labels, fixed = TRUE)
         )
     }
     md <- S4Vectors::metadata
@@ -540,6 +491,10 @@ test_that("a feature without data in the reference batch has no curve at that le
         ## plotCurves(): the points, no line and no band, and the legend
         ## says so for both groups; the derivative and feature 2 are drawn
         s <- shown(r, "f1")
+        ## the time axis is that of the whole cycle also without curves
+        b1 <- .built(plotCurves(r, "f1"))
+        expect_identical(max(b1$points$x), 20)
+        expect_true(b1$x[1] <= 0 && b1$x[2] >= 24)
         expect_identical(s$points, sum(!is.na(y[1, ])))
         expect_identical(c(s$lines, s$bands), c(0L, 0L))
         expect_identical(s$labels, c("A (no curve)", "B (no curve)"))
