@@ -229,13 +229,13 @@
 ## common baseline: the likelihood of the error contrasts, which assumes
 ## nothing about the shared curve (Patterson and Thompson 1971; Harville
 ## 1974).
-.mashContrast <- function(Z, V, D, Ul, df, nthreads = 1L, harm = 0L,
+.mashContrast <- function(Z, V, D, Ul, df, nthreads = 1L, pairs = list(),
     full = TRUE, fitRows = NULL) {
     Zd <- Z %*% D
     Vd <- aperm(.sandwich(aperm(V, c(3, 1, 2)), t(D)), c(2, 3, 1))
-    Ud <- .mcClasses(D, Ul, harm)
-    K <- 2L * harm
-    rotate <- harm >= 1L && nrow(D) %% K == 0L && ncol(D) %% K == 0L
+    Ud <- .mcClasses(D, Ul, pairs)
+    K <- 2L * length(pairs)
+    rotate <- length(pairs) >= 1L && nrow(D) %% K == 0L && ncol(D) %% K == 0L
     ## full = FALSE: only lfdr and null are wanted, which the rotated fits
     ## below give alone; the unrotated fit is then skipped
     m <- if (full || !rotate) {
@@ -254,9 +254,9 @@
         m$null <- .mcPool(list(.nullDraws(m, Vd, df, nthreads, rownames(Z))))
         return(m)
     }
-    r <- .mcRotate(Z, V, Zd, Vd, D, harm)
+    r <- .mcRotate(Z, V, Zd, Vd, D, pairs)
     dec <- .mcDecide(
-        Z, r$Zr, r$Vr, r$Wm, Ud, D, df, harm, nthreads, fitRows
+        Z, r$Zr, r$Vr, r$Wm, Ud, D, df, pairs, nthreads, fitRows
     )
     ## a singular joint covariance (no shared-curve estimate) leaves the
     ## difference undecided, as for any untestable difference
@@ -280,8 +280,10 @@
 ## The steps of .mashContrast(), in the order they run.
 
 ## The prior classes of the changes: the joint covariances Ul projected on
-## the contrasts D, and one class per harmonic.
-.mcClasses <- function(D, Ul, harm) {
+## the contrasts D, and one class per harmonic. pairs: the coordinates
+## (cosine, sine) of each harmonic among those of a curve
+## (.harmonicPairs()).
+.mcClasses <- function(D, Ul, pairs) {
     Ud <- lapply(Ul, \(u) crossprod(D, u %*% D))
     Ud <- lapply(Ud[vapply(Ud, \(u) max(diag(u)) > 1e-8, TRUE)], \(u) u / max(diag(u)))
     ## names for the weights by class (.piClasses): the projected classes
@@ -289,18 +291,20 @@
     ## harmonics
     Ud <- unname(Ud[!duplicated(lapply(Ud, round, 8))])
     names(Ud) <- sprintf("class%d", seq_along(Ud))
-    ## changes in one harmonic only (harm: harmonics per curve, coordinates
-    ## cos1..cosH, sin1..sinH): the projector on (cos h, sin h), invariant to
-    ## the origin of time. A change confined to one harmonic was otherwise
+    ## changes in one harmonic only: the projector on its coordinates
+    ## (cos h, sin h), invariant to the origin of time. With several
+    ## periods the coordinates are in blocks per period, and the pairs
+    ## are those of each harmonic of each period (#203). A change confined to one harmonic was otherwise
     ## spread over full-rank classes and often called unchanged (7-11% more
     ## calls
     ## on the Stipeae and Melica LD vs SD fits, 35 -> 38 false calls on their
     ## 36 null splits)
-    if (harm > 1L) {
-        Uh <- lapply(seq_len(harm), \(h) {
-            kronecker(diag(ncol(D) %/% (2L * harm)), diag(as.numeric(seq_len(2L * harm) %in% c(h, harm + h))))
+    K <- 2L * length(pairs)
+    if (length(pairs) > 1L) {
+        Uh <- lapply(pairs, \(p) {
+            kronecker(diag(ncol(D) %/% K), diag(as.numeric(seq_len(K) %in% p)))
         })
-        names(Uh) <- sprintf("harmonic%d", seq_len(harm))
+        names(Uh) <- paste0("harmonic", names(pairs))
         Ud <- c(Ud, Uh)
     }
     Ud <- Ud[!duplicated(lapply(Ud, round, 8))]
@@ -317,8 +321,8 @@
 
 ## The changes in the frame of each feature's shared curve (Zr, Vr), and
 ## the Wald statistic Wm of that curve.
-.mcRotate <- function(Z, V, Zd, Vd, D, harm) {
-    K <- 2L * harm
+.mcRotate <- function(Z, V, Zd, Vd, D, pairs) {
+    K <- 2L * length(pairs)
     ## same or different, decided in the frame of each feature's
     ## shared curve. Its estimate under "same curve" (generalised least
     ## squares) is uncorrelated with every error contrast (Patterson and
@@ -354,9 +358,9 @@
         if (is.null(s)) next
         Wm[j] <- drop(crossprod(s, Im %*% s))
         Rm <- diag(K)
-        for (h in seq_len(harm)) {
-            th <- atan2(s[harm + h], s[h])
-            Rm[c(h, harm + h), c(h, harm + h)] <- matrix(c(cos(th), -sin(th), sin(th), cos(th)), 2L)
+        for (p in pairs) {
+            th <- atan2(s[p[2]], s[p[1]])
+            Rm[p, p] <- matrix(c(cos(th), -sin(th), sin(th), cos(th)), 2L)
         }
         Rm <- kronecker(diag(B), Rm)
         Zr[j, ] <- Rm %*% Zd[j, ]
@@ -368,18 +372,21 @@
 ## The decision in the rotated frame, with mixture weights per stratum
 ## (a shared rhythm, or none): the lfdr of every feature and the pooled
 ## null draws.
-.mcDecide <- function(Z, Zr, Vr, Wm, Ud, D, df, harm, nthreads,
+.mcDecide <- function(Z, Zr, Vr, Wm, Ud, D, df, pairs, nthreads,
     fitRows = NULL) {
-    K <- 2L * harm
+    K <- 2L * length(pairs)
     B <- ncol(D) %/% K
     e <- function(i) kronecker(diag(B), diag(as.numeric(seq_len(K) %in% i), K))
     ## in the frame of the shared curve the cos coordinates are changes of
     ## amplitude and the sin coordinates changes of phase
-    h <- seq_len(harm)
-    Ur <- c(Ud, list(amplitude = e(h), phase = e(harm + h)))
-    if (harm > 1L) {
-        Uk <- lapply(seq_len(K), e)
-        names(Uk) <- c(sprintf("amplitude%d", h), sprintf("phase%d", h))
+    ci <- vapply(pairs, `[`, 0L, 1L)
+    si <- vapply(pairs, `[`, 0L, 2L)
+    Ur <- c(Ud, list(amplitude = e(ci), phase = e(si)))
+    if (length(pairs) > 1L) {
+        Uk <- lapply(unname(c(ci, si)), e)
+        names(Uk) <- c(
+            paste0("amplitude", names(pairs)), paste0("phase", names(pairs))
+        )
         Ur <- c(Ur, Uk)
     }
     Ur <- Ur[!duplicated(lapply(Ur, round, 8))]
@@ -514,12 +521,11 @@
     ## does for a balanced comparison). The joint fit splits each side:
     ## arrhythmic or same, and gain, loss or change.
     Dp <- rbind(-S, S, matrix(0, (G - 2L) * K, K))
-    harm <- if (basis$type == "fourier") K %/% 2L else 0L
-    ## with several periods the coordinates are in blocks per period, not
-    ## cos1..cosH, sin1..sinH: the classes of piDecide keep their order,
-    ## without the names of harmonics, amplitude and phase
-    numbered <- length(basis$period) > 1L
-    md <- .mashContrast(Z, cc$V, Dp, Ul, fit$df, nthreads, harm)
+    ## the coordinates (cos, sin) of each harmonic of each period: with
+    ## several periods they are in blocks per period, not cos1..cosH,
+    ## sin1..sinH
+    pairs <- .harmonicPairs(basis)
+    md <- .mashContrast(Z, cc$V, Dp, Ul, fit$df, nthreads, pairs)
     prob <- .shareProb(prob, md$lfdr)
     dpost <- md$posteriorMean
     gd <- .mjGrid(Z, md, basis, gr, ngrid, delta, nthreads)
@@ -532,12 +538,12 @@
         dGrid = dGrid, null = md$null,
         ## what .mashWithout() needs to decide again with other weights
         decide = list(
-            Z = Z, V = cc$V, D = Dp, Ul = Ul, df = fit$df, harm = harm,
-            numbered = numbered, prob = pr$prob
+            Z = Z, V = cc$V, D = Dp, Ul = Ul, df = fit$df, pairs = pairs,
+            prob = pr$prob
         ),
         mash = list(
             pi = tapply(m$pi, factor(comp, lev), sum),
-            piDecide = .piNames(md$piDecide, numbered),
+            piDecide = md$piDecide,
             lfsr = lfsr, exceed = exceed,
             lfsrTime = tg,
             posteriorDiff = `dimnames<-`(
@@ -550,7 +556,8 @@
         ## no difference among the groups: no change of any curve against the
         ## first
         out$any <- .mashContrast(
-            Z, cc$V, kronecker(rbind(-1, diag(G - 1L)), S), Ul, fit$df, nthreads, if (basis$type == "fourier") K %/% 2L else 0L,
+            Z, cc$V, kronecker(rbind(-1, diag(G - 1L)), S), Ul, fit$df,
+            nthreads, pairs,
             full = FALSE
         )[c("lfdr", "null")]
     }
@@ -587,25 +594,13 @@
 ## counts stay as they are.
 .mashWithout <- function(dc, rows, nthreads = 1L) {
     md <- .mashContrast(
-        dc$Z, dc$V, dc$D, dc$Ul, dc$df, nthreads, dc$harm,
+        dc$Z, dc$V, dc$D, dc$Ul, dc$df, nthreads, dc$pairs,
         fitRows = !(seq_len(nrow(dc$Z)) %in% rows)
     )
     list(
         prob = .shareProb(dc$prob, md$lfdr), null = md$null,
-        piDecide = .piNames(md$piDecide, dc$numbered)
+        piDecide = md$piDecide
     )
-}
-
-## The weights by class of the deciding mixtures pd (.mashContrast()),
-## with the classes numbered in place of their names when `numbered`.
-.piNames <- function(pd, numbered) {
-    if (!numbered) {
-        return(pd)
-    }
-    lapply(pd, \(w) {
-        if (!is.null(w)) names(w)[-1L] <- sprintf("class%d", seq_along(w[-1L]))
-        w
-    })
 }
 
 ## The joint fit m and the posterior probabilities of the five categories

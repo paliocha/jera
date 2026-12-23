@@ -123,10 +123,11 @@ compareResponses <- function(res, contrast, res2 = NULL, method = c("test", "mas
         out$qInteraction <- as.vector(q)
         meta$pi0 <- attr(q, "pi0")
     } else {
-        harm <- if (basis$type == "fourier") K %/% 2L else 0L
         cc <- .curveCoords(list(coef = coef, vcov = V), kronecker(diag(G), gr$Gh), seq_len(ncol(coef)))
         Ul <- .jointClasses(basis, G, K)$Ul
-        m <- .mashContrast(cc$Z, cc$V, L, Ul, df, nthreads, harm)
+        m <- .mashContrast(
+            cc$Z, cc$V, L, Ul, df, nthreads, .harmonicPairs(basis)
+        )
         ## no posterior statement where a curve of the contrast is not
         ## estimable (no counts in a group): its input has a huge variance
         ## and the posterior is the prior (as in compareCurves()). A group

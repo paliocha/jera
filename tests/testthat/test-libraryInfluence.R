@@ -143,8 +143,9 @@ test_that("metadata()$mash$piDecide holds the weights of the deciding mixtures",
         "harmonic1", "harmonic2", "amplitude", "phase", "amplitude1",
         "amplitude2", "phase1", "phase2"
     ) %in% names(p2$rhythmic)))
-    ## two periods: the coordinates are in blocks per period, so the
-    ## classes are numbered and none is named a harmonic
+    ## two periods: the harmonics are those of each period and carry it
+    ## in their names (#203). Features 1 to 20 shift the phase of the
+    ## tidal component, and the mixtures put their weight there
     set.seed(8)
     tt <- rep(seq(0, 239, by = 3), each = 4)
     g <- rep(c("A", "A", "B", "B"), length.out = length(tt))
@@ -165,11 +166,19 @@ test_that("metadata()$mash$piDecide holds the weights of the deciding mixtures",
     })
     two <- two2$res
     pt <- S4Vectors::metadata(two)$mash$piDecide
-    expect_gt(length(pt$contrast), 3L)
+    hp <- c("1_24", "1_12.42")
+    expect_true(all(paste0("harmonic", hp) %in% names(pt$contrast)))
+    expect_true(all(c(
+        paste0("harmonic", hp), "amplitude", "phase",
+        paste0("amplitude", hp), paste0("phase", hp)
+    ) %in% names(pt$rhythmic)))
     for (w in Filter(Negate(is.null), pt)) {
-        expect_identical(names(w), c("null", sprintf("class%d", seq_along(w[-1]))))
+        expect_identical(names(w)[1:2], c("null", "class1"))
         expect_equal(sum(w), 1, tolerance = 1e-8)
     }
+    expect_gt(pt$contrast[["harmonic1_12.42"]], 0.15)
+    expect_gt(pt$rhythmic[["phase1_12.42"]], 0.15)
+    expect_lt(pt$rhythmic[["phase1_24"]] + pt$rhythmic[["amplitude1_24"]], 0.02)
     ## and the same names from a pass of the mixtures
     expect_identical(jera:::.ccWithout(two2$dw, integer(0))$piDecide, pt)
     ## a basis that is not Fourier: the mixture on the change decides alone
