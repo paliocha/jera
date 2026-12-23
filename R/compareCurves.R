@@ -687,17 +687,22 @@
 #'     `qRhythm`, `qDiff`, `qLevel`), the difference in mean level
 #'     `levelDiff`, the curve summaries and `silentGroup` (the group that
 #'     is silent in a feature added by the rule of `filter`, `NA`
-#'     otherwise). The row names are those of `se` (`"1"`, `"2"`, ... for
-#'     an input without row names). Keep the result whole: `metadata()`
-#'     holds the fit of every feature in the order of the rows, and the
-#'     table and the fit are not kept together when the rows are sorted,
-#'     subsetted or renamed. The functions that take the result
-#'     ([curveValues()], [plotCurves()], [curveShift()], [curveTimes()],
-#'     [curveUncertainty()], [functionalPCA()], [clusterCurves()],
-#'     [rotationSets()], [switchIndividuals()], [compareResponses()])
-#'     stop on such a table; features are selected with their arguments
-#'     (`features`, `feature`, `sets`), and a sorted or filtered copy is
-#'     for reading. `metadata()` holds the fit, including, with
+#'     otherwise). The row names are those of `se`; an input without
+#'     row names is fitted as with the row names `"1"`, `"2"`, ..., which
+#'     are row numbers and not names of features (two such fits are not
+#'     matched by [compareResponses()]). Keep the result whole:
+#'     `metadata()` holds the fit of every feature in the order of the
+#'     rows, and the table and the fit are not kept together when the
+#'     rows are sorted, subsetted or renamed. The functions that take the
+#'     result ([curveValues()], [plotCurves()], [curveShift()],
+#'     [curveTimes()], [curveUncertainty()], [functionalPCA()],
+#'     [clusterCurves()], [rotationSets()], [switchIndividuals()],
+#'     [compareResponses()]) stop on such a table. Where they select
+#'     features, they have an argument for it (`features`, `feature`,
+#'     `sets`); a sorted or filtered copy is for reading. The check
+#'     compares row names, so it does not see rows of the same name that
+#'     change places: give the features unique names. `metadata()` holds
+#'     the fit, including, with
 #'     `method = "mash"`, the weights of the mixtures (`mash`: `pi`,
 #'     the weights of the five categories in the joint mixture of the
 #'     curves, and `piDecide`, a list of the weights of the three
@@ -1017,6 +1022,11 @@ compareCurves <- function(
     method <- match.arg(method)
     individualEffect <- match.arg(individualEffect)
     engine <- match.arg(engine)
+    ## an input without row names is fitted as the same input with the row
+    ## names "1" to "J": every name in the result and in its metadata() is
+    ## then that of a feature, and the functions that take the result can
+    ## tell whether its rows are still those of the fit (#206)
+    if (is.null(rownames(se))) rownames(se) <- seq_len(nrow(se))
     if (engine == "DESeq2" && !requireNamespace("DESeq2", quietly = TRUE)) {
         stop("engine = \"DESeq2\" needs the DESeq2 package")
     }
@@ -2057,9 +2067,8 @@ compareCurves <- function(
     }
     ## the names of the features, in the order of the fit: the row names of
     ## the result and the names of metadata()$filtered, which the functions
-    ## that take a result compare (.wholeResult()). An input without row
-    ## names gets "1" to "J"
-    ids <- rownames(se) %||% as.character(seq_len(nrow(se)))
+    ## that take a result compare (.wholeResult())
+    ids <- rownames(se)
     out <- S4Vectors::DataFrame(cbind(res, eff)[i, , drop = FALSE],
         row.names = ids, check.names = FALSE
     )

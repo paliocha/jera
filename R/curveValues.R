@@ -153,8 +153,9 @@ curveValues <- function(res, times, features = NULL, ref = NULL, deriv = 0L) {
             "'", arg, "' is not a result as compareCurves() returned it: ",
             "its rows are not the features of the fit in metadata(", arg,
             "), in the order of the fit. A sorted, subsetted or renamed ",
-            "result would give the fit of other features. Keep the result ",
-            "whole and select features with the arguments of the function",
+            "result would give the fit of other features. Pass the result ",
+            "whole: features are selected with the arguments of the ",
+            "functions ('features', 'feature', 'sets'), not in the result",
             call. = FALSE
         )
     }

@@ -11,10 +11,16 @@
   `res[order(res$qDiff), ]` or `res[which(res$qDiff < 0.05), ]` these
   functions returned the fit of other features under the names that were
   asked for, without a message, with every engine and both methods. The
-  result is kept whole and features are selected with the arguments of
-  the functions (`features`, `feature`, `sets`). A result from an input
-  without row names now has the row names `"1"`, `"2"`, ..., so that the
-  check covers it. No value of a result changes (#206).
+  result is kept whole; where a function selects features, it has an
+  argument for it (`features`, `feature`, `sets`). An input without row
+  names is now fitted as with the row names `"1"`, `"2"`, ..., so that
+  the check covers its result: the result and its `metadata()` carry
+  these names, `curveShift(sets = )` works on it (it failed), and
+  `compareResponses(res2 = )` still stops on two such fits, whose row
+  numbers are not names of features. A result that an earlier version
+  made from an input without row names is fitted again. Rows of the same
+  name that change places are not seen: feature names should be unique.
+  No value of a result from an input with row names changes (#206).
 
 * `compareCurves(method = "mash")` reports what a flagged library does to
   the calls. A library that is odd in a minority of features bends the

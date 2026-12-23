@@ -240,28 +240,54 @@ test_that("a sorted or subsetted result stops every function that takes it (#206
     )
 })
 
-test_that("an input without row names gives the row names 1 to J, and the same fit (#206)", {
+test_that("an input without row names is fitted as with the row names 1 to J (#206)", {
     set.seed(206)
     se <- simulateCurves(60)
+    SummarizedExperiment::assay(se, "l") <- log2(SummarizedExperiment::assay(se) + 1)
+    J <- nrow(se)
+    ids <- as.character(seq_len(J))
     bare <- se
     rownames(bare) <- NULL
-    ## a filter of the user without names, and one with other names
-    keep <- rowSums(SummarizedExperiment::assay(se)) > 300
-    for (flt in list(TRUE, unname(keep), stats::setNames(keep, rev(names(keep))))) {
+    numbered <- se
+    rownames(numbered) <- ids
+    ## a filter of the user that sets every third feature aside: without
+    ## names, and with names in another order (the flags are by position)
+    keep <- rep_len(c(TRUE, TRUE, FALSE), J)
+    for (flt in list(keep, stats::setNames(keep, rev(rownames(se))))) {
         res <- compareCurves(se, method = "test", filter = flt)
-        r0 <- compareCurves(bare, method = "test", filter = unname(flt))
-        ids <- as.character(seq_len(nrow(se)))
+        r0 <- compareCurves(bare, method = "test", filter = flt)
         expect_identical(rownames(r0), ids)
-        expect_identical(names(S4Vectors::metadata(r0)$filtered), ids)
-        expect_identical(names(S4Vectors::metadata(res)$filtered), rownames(se))
-        expect_identical(unname(S4Vectors::metadata(r0)$filtered), unname(S4Vectors::metadata(res)$filtered))
+        expect_identical(S4Vectors::metadata(r0)$filtered, stats::setNames(!keep, ids))
+        expect_identical(S4Vectors::metadata(res)$filtered, stats::setNames(!keep, rownames(se)))
+        expect_identical(is.na(r0$category), !keep)
         expect_equal(as.data.frame(r0), as.data.frame(res), ignore_attr = TRUE, tolerance = 0)
     }
-    i <- which(!is.na(res$category))[1:3]
-    cv <- curveValues(res, c(0, 12), features = i)
-    c0 <- curveValues(r0, c(0, 12), features = i)
-    expect_equal(c0$curve[, c("A", "B")], cv$curve[, c("A", "B")], tolerance = 0, ignore_attr = TRUE)
-    expect_identical(curveValues(r0, c(0, 12), features = as.character(i))$curve, c0$curve)
+    ## the same object as the fit of the input with these row names, in
+    ## the table and in every element of metadata(), with every engine
+    engines <- c("edgeR", "limma", if (requireNamespace("DESeq2", quietly = TRUE)) "DESeq2")
+    for (e in engines) {
+        a <- if (e == "limma") "l" else 1L
+        r0 <- compareCurves(bare, method = "test", engine = e, assay = a)
+        expect_identical(r0, compareCurves(numbered, method = "test", engine = e, assay = a), info = e)
+        ## the sets of curveShift() take their residuals by name (an input
+        ## without row names failed here)
+        res <- compareCurves(se, method = "test", engine = e, assay = a)
+        sets <- list(s1 = 1:20, s2 = 21:40)
+        expect_equal(
+            as.data.frame(S4Vectors::metadata(curveShift(r0, sets = sets))$sets),
+            as.data.frame(S4Vectors::metadata(curveShift(res, sets = sets))$sets),
+            tolerance = 1e-8, info = e
+        )
+    }
+    i <- which(!is.na(r0$category))[1:3]
+    expect_identical(curveValues(r0, c(0, 12), features = as.character(i))$curve, curveValues(r0, c(0, 12), features = i)$curve)
     expect_error(curveValues(r0[order(r0$qDiff), ], 0), wholeMsg)
     expect_error(curveValues(r0[which(r0$qDiff < 0.2), ], 0), wholeMsg)
+    ## two fits are matched by the names of their features, and row
+    ## numbers are not names
+    cn <- c("A", "B", "A", "B")
+    expect_error(compareResponses(r0, cn, res2 = r0), "row numbers")
+    expect_error(compareResponses(res, cn, res2 = r0), "row numbers")
+    expect_error(compareResponses(r0, cn, res2 = res), "row numbers")
+    expect_s4_class(compareResponses(res, cn, res2 = res), "DataFrame")
 })
