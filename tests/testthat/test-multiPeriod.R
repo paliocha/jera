@@ -164,3 +164,30 @@ test_that("two periods: a change of amplitude or phase of one component is a fix
         expect_identical(which(diag(Ud[[paste0("harmonic", n)]]) == 1), pairs[[n]])
     }
 })
+
+test_that("compareResponses(method = \"mash\") with two periods finds a change of the tidal phase (#203)", {
+    set.seed(9)
+    tt <- rep(seq(0, 141, by = 3), each = 6)
+    g <- rep(c("A", "A", "B", "B", "C", "C"), length.out = length(tt))
+    J <- 150L
+    ## group C shifts the tidal component of features 1 to 30 by 2 h
+    y <- t(vapply(seq_len(J), \(i) {
+        5 + cos(2 * pi * (tt - i) / 24) +
+            0.8 * cos(2 * pi * (tt - i - 2 * (g == "C" & i <= 30)) / 12.42) +
+            stats::rnorm(length(tt), 0, 0.5)
+    }, numeric(length(tt))))
+    rownames(y) <- paste0("f", seq_len(J))
+    se <- SummarizedExperiment::SummarizedExperiment(list(expr = y),
+        colData = S4Vectors::DataFrame(time = tt, group = g)
+    )
+    res <- suppressMessages(compareCurves(se,
+        engine = "limma", method = "test",
+        basis = timeBasis("fourier", K = c(1, 1), period = c(24, 12.42))
+    ))
+    ri <- compareResponses(res, c("A", "B", "A", "C"), method = "mash")
+    expect_gte(sum(ri$differs[1:30]), 28L)
+    expect_lte(sum(ri$differs[-(1:30)]), 3L)
+    ## and not between A and B, which do not differ
+    rn <- compareResponses(res, c("A", "A", "A", "B"), method = "mash")
+    expect_lte(sum(rn$differs), 3L)
+})
