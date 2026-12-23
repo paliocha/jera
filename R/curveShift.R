@@ -372,8 +372,10 @@ curveShift <- function(
 ## The unit residual vectors of the features `use` of a fit, for the set
 ## summaries of curveShift().
 .shiftResiduals <- function(md, res, use) {
-    ## unit residual vectors of the analysed features
-    y <- md$logNorm[match(rownames(res)[use], rownames(md$logNorm)), , drop = FALSE]
+    ## unit residual vectors of the analysed features. By row: logNorm has
+    ## the rows of the fit, which are those of res (.wholeResult()), and
+    ## it has no row names when the input had none
+    y <- md$logNorm[use, , drop = FALSE]
     ## pure-error residuals (after the group x time cell means too, as
     ## CAMERA removes the full treatment model): lack of fit of the
     ## basis is shared by features of similar phase and is not noise

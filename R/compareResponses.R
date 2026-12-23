@@ -179,9 +179,8 @@ compareResponses <- function(res, contrast, res2 = NULL, method = c("test", "mas
             stop("with res2, A and B (and C and D) must differ", call. = FALSE)
         }
         ## features of two fits are matched by name, and the row numbers
-        ## that a fit of an input without row names has are not names
-        numbered <- \(r) identical(rownames(r), as.character(seq_len(nrow(r))))
-        if (numbered(res) || numbered(res2)) {
+        ## that the result of an input without row names has are not names
+        if (isTRUE(md$rowNumbers) || isTRUE(m2$rowNumbers)) {
             stop("res and res2 need the names of their features as row ",
                 "names: the row numbers of a fit of an input without row ",
                 "names do not match features between two fits",

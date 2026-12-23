@@ -326,10 +326,11 @@ p-values (\code{pRhythm}, \code{pA}, \code{pB}, \code{pDiff}, \code{pLevel}; Sto
 \code{qRhythm}, \code{qDiff}, \code{qLevel}), the difference in mean level
 \code{levelDiff}, the curve summaries and \code{silentGroup} (the group that
 is silent in a feature added by the rule of \code{filter}, \code{NA}
-otherwise). The row names are those of \code{se}; an input without
-row names is fitted as with the row names \code{"1"}, \code{"2"}, ..., which
-are row numbers and not names of features (two such fits are not
-matched by \code{\link[=compareResponses]{compareResponses()}}). Keep the result whole:
+otherwise). The row names are those of \code{se}; the result of an
+input without row names has its row numbers, \code{"1"}, \code{"2"}, ...,
+and \code{metadata()$rowNumbers} is then \code{TRUE} (two such fits are not
+matched by \code{\link[=compareResponses]{compareResponses()}}, as row numbers are not names of
+features). Keep the result whole:
 \code{metadata()} holds the fit of every feature in the order of the
 rows, and the table and the fit are not kept together when the
 rows are sorted, subsetted or renamed. The functions that take the
