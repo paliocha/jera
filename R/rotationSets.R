@@ -128,6 +128,7 @@
 #' @export
 rotationSets <- function(res, sets, test = c("diff", "rhythm"), nrot = 999L,
     minSize = 5L, maxSize = 500L) {
+    .wholeResult(res)
     test <- match.arg(test)
     md <- S4Vectors::metadata(res)
     y <- md$logNorm

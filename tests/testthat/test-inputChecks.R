@@ -171,3 +171,97 @@ test_that("the contrast is checked in the same way wherever it is given", {
     expect_identical(.contrastPair(NULL, factor(c("b", "a", "c")), "group"), c("a", "b"))
     expect_identical(.contrastPair(c("c", "a"), factor(c("b", "a", "c")), "group"), c("c", "a"))
 })
+
+## #206: metadata() holds the fit by row position, so a table whose rows
+## were sorted, subsetted or renamed pairs a feature with the fit of
+## another one. Every function that takes a result stops on it.
+wholeMsg <- "is not a result as compareCurves\\(\\) returned it"
+
+test_that("a sorted or subsetted result stops every function that takes it (#206)", {
+    seeded <- \() BiocParallel::SerialParam(RNGseed = 1L)
+    run <- list(
+        curveValues = \(r, i) curveValues(r, c(0, 12), features = i),
+        plotCurves = \(r, i) plotCurves(r, i[1]),
+        curveShift = \(r, i) curveShift(r, features = i),
+        curveTimes = \(r, i) curveTimes(r, features = i, nsim = 20L, BPPARAM = seeded()),
+        curveUncertainty = \(r, i) curveUncertainty(r, features = i, nsim = 20L, BPPARAM = seeded()),
+        functionalPCA = \(r, i) functionalPCA(r, features = i),
+        clusterCurves = \(r, i) clusterCurves(r, K = 2, nstart = 1, features = i),
+        rotationSets = \(r, i) rotationSets(r, list(s = i), nrot = 19L, minSize = 2L),
+        switchIndividuals = \(r, i) switchIndividuals(r, B = 2L),
+        compareResponses = \(r, i) compareResponses(r, c("A", "B", "A", "B"), res2 = r)
+    )
+    fits <- list(
+        edgeR = list(engine = "edgeR", method = "test"),
+        limma = list(engine = "limma", method = "test"),
+        DESeq2 = list(engine = "DESeq2", method = "test"),
+        mash = list(engine = "edgeR", method = "mash")
+    )
+    if (!requireNamespace("DESeq2", quietly = TRUE)) fits$DESeq2 <- NULL
+    set.seed(206)
+    se <- simulateCurves(60)
+    SummarizedExperiment::assay(se, "l") <- log2(SummarizedExperiment::assay(se) + 1)
+    for (f in fits) {
+        res <- compareCurves(se,
+            engine = f$engine, method = f$method,
+            assay = if (f$engine == "limma") "l" else 1L
+        )
+        ## the names of the features, in the order of the fit
+        expect_identical(names(S4Vectors::metadata(res)$filtered), rownames(se))
+        expect_identical(rownames(res), rownames(se))
+        sorted <- res[order(res$qDiff), ]
+        hits <- res[which(res$qDiff < 0.2), ]
+        expect_false(identical(rownames(sorted), rownames(res)))
+        expect_gt(nrow(hits), 2L)
+        expect_lt(nrow(hits), nrow(res))
+        for (n in names(run)) {
+            expect_error(run[[n]](sorted, rownames(sorted)[1:3]), wholeMsg, info = paste(f$engine, f$method, n))
+            expect_error(run[[n]](hits, rownames(hits)[1:3]), wholeMsg, info = paste(f$engine, f$method, n))
+        }
+    }
+    ## the second fit of compareResponses(), named in the message
+    expect_error(compareResponses(res, c("A", "B", "A", "B"), res2 = sorted), "'res2' is not a result")
+    expect_error(compareResponses(sorted, c("A", "B", "A", "B"), res2 = res), "'res' is not a result")
+    ## renamed rows, a table without the fit, and a fit without the names
+    renamed <- res
+    rownames(renamed) <- paste0("g", seq_len(nrow(res)))
+    expect_error(curveValues(renamed, 0), wholeMsg)
+    expect_error(curveValues(as.data.frame(res), 0), wholeMsg)
+    old <- res
+    names(S4Vectors::metadata(old)$filtered) <- NULL
+    expect_error(curveValues(old, 0), wholeMsg)
+    ## columns may be added or dropped: the rows are those of the fit
+    wide <- res
+    wide$mine <- seq_len(nrow(res))
+    expect_identical(curveValues(wide, c(0, 12), features = 1:3), curveValues(res, c(0, 12), features = 1:3))
+    expect_identical(
+        curveValues(res[, c("category", "qDiff")], c(0, 12), features = 1:3),
+        curveValues(res, c(0, 12), features = 1:3)
+    )
+})
+
+test_that("an input without row names gives the row names 1 to J, and the same fit (#206)", {
+    set.seed(206)
+    se <- simulateCurves(60)
+    bare <- se
+    rownames(bare) <- NULL
+    ## a filter of the user without names, and one with other names
+    keep <- rowSums(SummarizedExperiment::assay(se)) > 300
+    for (flt in list(TRUE, unname(keep), stats::setNames(keep, rev(names(keep))))) {
+        res <- compareCurves(se, method = "test", filter = flt)
+        r0 <- compareCurves(bare, method = "test", filter = unname(flt))
+        ids <- as.character(seq_len(nrow(se)))
+        expect_identical(rownames(r0), ids)
+        expect_identical(names(S4Vectors::metadata(r0)$filtered), ids)
+        expect_identical(names(S4Vectors::metadata(res)$filtered), rownames(se))
+        expect_identical(unname(S4Vectors::metadata(r0)$filtered), unname(S4Vectors::metadata(res)$filtered))
+        expect_equal(as.data.frame(r0), as.data.frame(res), ignore_attr = TRUE, tolerance = 0)
+    }
+    i <- which(!is.na(res$category))[1:3]
+    cv <- curveValues(res, c(0, 12), features = i)
+    c0 <- curveValues(r0, c(0, 12), features = i)
+    expect_equal(c0$curve[, c("A", "B")], cv$curve[, c("A", "B")], tolerance = 0, ignore_attr = TRUE)
+    expect_identical(curveValues(r0, c(0, 12), features = as.character(i))$curve, c0$curve)
+    expect_error(curveValues(r0[order(r0$qDiff), ], 0), wholeMsg)
+    expect_error(curveValues(r0[which(r0$qDiff < 0.2), ], 0), wholeMsg)
+})

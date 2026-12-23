@@ -77,6 +77,8 @@
 compareResponses <- function(res, contrast, res2 = NULL, method = c("test", "mash"),
     compareFDR = 0.05, ampCutoff = NULL,
     BPPARAM = BiocParallel::SerialParam()) {
+    .wholeResult(res)
+    if (!is.null(res2)) .wholeResult(res2, "res2")
     method <- match.arg(method)
     if (!is.character(contrast) || length(contrast) != 4L) {
         stop("contrast must be four group levels c(A, B, C, D)")

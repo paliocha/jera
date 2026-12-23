@@ -105,6 +105,7 @@ curveUncertainty <- function(
       nsim = 500L, level = 0.95,
       BPPARAM = BiocParallel::SerialParam()
 ) {
+    .wholeResult(res)
     features <- .featureRows(features, res)
     b <- S4Vectors::metadata(res)$basis
     ## circular columns and their periods (several periods: each component's)

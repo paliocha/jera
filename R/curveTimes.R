@@ -93,6 +93,7 @@ curveTimes <- function(
       nsim = 1000L, level = 0.95,
       BPPARAM = BiocParallel::SerialParam()
 ) {
+    .wholeResult(res)
     events <- match.arg(events, c("on", "off", "rise", "fall"), several.ok = TRUE)
     features <- .featureRows(features, res)
     b <- S4Vectors::metadata(res)$basis

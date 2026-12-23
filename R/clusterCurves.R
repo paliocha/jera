@@ -206,6 +206,7 @@ clusterCurves <- function(
       level = 0.95, band = c("samples", "features"),
       BPPARAM = BiocParallel::SerialParam()
 ) {
+    .wholeResult(res)
     curves <- match.arg(curves)
     criterion <- match.arg(criterion)
     band <- match.arg(band)

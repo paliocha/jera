@@ -326,7 +326,17 @@ p-values (\code{pRhythm}, \code{pA}, \code{pB}, \code{pDiff}, \code{pLevel}; Sto
 \code{qRhythm}, \code{qDiff}, \code{qLevel}), the difference in mean level
 \code{levelDiff}, the curve summaries and \code{silentGroup} (the group that
 is silent in a feature added by the rule of \code{filter}, \code{NA}
-otherwise). \code{metadata()} holds the fit, including, with
+otherwise). The row names are those of \code{se} (\code{"1"}, \code{"2"}, ... for
+an input without row names). Keep the result whole: \code{metadata()}
+holds the fit of every feature in the order of the rows, and the
+table and the fit are not kept together when the rows are sorted,
+subsetted or renamed. The functions that take the result
+(\code{\link[=curveValues]{curveValues()}}, \code{\link[=plotCurves]{plotCurves()}}, \code{\link[=curveShift]{curveShift()}}, \code{\link[=curveTimes]{curveTimes()}},
+\code{\link[=curveUncertainty]{curveUncertainty()}}, \code{\link[=functionalPCA]{functionalPCA()}}, \code{\link[=clusterCurves]{clusterCurves()}},
+\code{\link[=rotationSets]{rotationSets()}}, \code{\link[=switchIndividuals]{switchIndividuals()}}, \code{\link[=compareResponses]{compareResponses()}})
+stop on such a table; features are selected with their arguments
+(\code{features}, \code{feature}, \code{sets}), and a sorted or filtered copy is
+for reading. \code{metadata()} holds the fit, including, with
 \code{method = "mash"}, the weights of the mixtures (\code{mash}: \code{pi},
 the weights of the five categories in the joint mixture of the
 curves, and \code{piDecide}, a list of the weights of the three

@@ -206,6 +206,7 @@ curveShift <- function(
       step = 0.25, center = 0, level = 0.95, sets = NULL, minSize = 10L,
       BPPARAM = BiocParallel::SerialParam()
 ) {
+    .wholeResult(res)
     md <- S4Vectors::metadata(res)
     b <- md$basis
     if (b$type != "fourier" || !.periodic(b)) {

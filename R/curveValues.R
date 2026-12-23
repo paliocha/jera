@@ -56,6 +56,7 @@
 #'
 #' @export
 curveValues <- function(res, times, features = NULL, ref = NULL, deriv = 0L) {
+    .wholeResult(res)
     md <- S4Vectors::metadata(res)
     b <- md$basis
     stopifnot(
@@ -135,6 +136,29 @@ curveValues <- function(res, times, features = NULL, ref = NULL, deriv = 0L) {
     dv$value[nd] <- NA
     dv$se[nd] <- NA
     list(cv = cv, dv = dv)
+}
+
+## Stop unless 'res' is a result as compareCurves() returned it (#206).
+## metadata(res) holds the fit of every feature by position, in the order
+## of names(metadata(res)$filtered). The rows of a sorted, subsetted or
+## renamed table no longer agree with it, and a function that reads the
+## fit at the row of a feature would return that of another feature. The
+## check stops; it does not match the rows again by name.
+.wholeResult <- function(res, arg = "res") {
+    ids <- if (inherits(res, "DataFrame")) {
+        names(S4Vectors::metadata(res)$filtered)
+    }
+    if (is.null(ids) || !identical(rownames(res), ids)) {
+        stop(
+            "'", arg, "' is not a result as compareCurves() returned it: ",
+            "its rows are not the features of the fit in metadata(", arg,
+            "), in the order of the fit. A sorted, subsetted or renamed ",
+            "result would give the fit of other features. Keep the result ",
+            "whole and select features with the arguments of the function",
+            call. = FALSE
+        )
+    }
+    invisible(res)
 }
 
 ## The rows of res that features names: NULL for all, row names, a logical

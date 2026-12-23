@@ -2,6 +2,20 @@
 
 * Initial Bioconductor submission.
 
+* The functions that take the result of `compareCurves()` stop when its
+  rows were sorted, subsetted or renamed: `curveValues()`, `plotCurves()`,
+  `curveShift()`, `curveTimes()`, `curveUncertainty()`, `functionalPCA()`,
+  `clusterCurves()`, `rotationSets()`, `switchIndividuals()` and
+  `compareResponses()` (also its `res2`). `metadata()` holds the fit of
+  every feature by row, and it does not follow the rows of a copy: after
+  `res[order(res$qDiff), ]` or `res[which(res$qDiff < 0.05), ]` these
+  functions returned the fit of other features under the names that were
+  asked for, without a message, with every engine and both methods. The
+  result is kept whole and features are selected with the arguments of
+  the functions (`features`, `feature`, `sets`). A result from an input
+  without row names now has the row names `"1"`, `"2"`, ..., so that the
+  check covers it. No value of a result changes (#206).
+
 * `compareCurves(method = "mash")` reports what a flagged library does to
   the calls. A library that is odd in a minority of features bends the
   curve of its group at its time in these features, the mixtures that
