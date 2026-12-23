@@ -2,6 +2,31 @@
 
 * Initial Bioconductor submission.
 
+* `plotCurves()` returns a ggplot and no longer draws with base
+  graphics (#207). The plot is changed by adding to it
+  (`+ ggplot2::labs()`, `+ ggplot2::coord_cartesian()`, a theme), saved
+  with `ggplot2::ggsave()`, and combined with other plots; inside a loop
+  or a function it is drawn only when printed
+  (`print(plotCurves(res, id))`). The argument `feature` is now
+  `features`, as in `curveValues()`: several features give one panel
+  each, in the order asked for, with the shaded times of each. `...`,
+  which went to `graphics::plot()`, is removed: `?plotCurves` gives the
+  lines of ggplot2 that replace `main`, `xlab` and `xlim`. The curves
+  and bands are those that `curveValues()` returns, and the plot does
+  not hold the fit. The points, curves, bands and shaded times are
+  those drawn before (204 plots of 40 fits with the three engines and
+  both methods: points, curves and shaded times identical, bands
+  within 2e-9), except that the shaded times end with the curves: the
+  base plot shaded a strip in the margin after the last cycle. The
+  groups differ in line type (solid, dashed) and point shape as well
+  as in colour, so that they are told apart in grey; the default
+  colours are unchanged, and are 44 or more apart in CIELAB under
+  simulated colour blindness (`inst/scripts/check-plot-colours.R`).
+  With a periodic basis the time axis has its breaks at quarters or
+  halves of the period. ggplot2 is imported (qvalue brings it into
+  every installation of jera already); graphics and grDevices are not
+  imported any more. No result of any other function changes.
+
 * `method = "mash"` and a difference that is alone: `?compareCurves`
   says that mash needs more than one difference in a stratum, and
   points to `method = "test"`. The bound on the weight of no difference
