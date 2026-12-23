@@ -625,6 +625,15 @@ cover noise that features share through a few samples' deviations.
 That the bound protects there is an empirical finding: on real null
 splits, where samples share such noise, it held the false calls down
 in jēra's checks (vignette, section "How strict is \code{compareFDR}?").
+The bound makes mash need more than one difference in a stratum (the
+features with a shared rhythm, and those without, are decided apart):
+a feature that differs alone among features without a difference has
+the largest Bayes factor, the weight of no difference is then 1, and
+the feature is not called whatever its evidence (\code{qDiff} is 1). Of two
+or three such features some can be missed in the same way. Where one
+or very few differences are expected (a knock-out or a transgene with
+no other effect, a panel in which one reporter differs), use
+\code{method = "test"}, which tests each feature on its own.
 \code{qDiff} and \code{qSame} are
 Bayesian FDRs (running means of the sorted posterior probabilities of
 the complement) for a difference and for the same curves.

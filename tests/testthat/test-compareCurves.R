@@ -312,6 +312,72 @@ test_that("compiled mixture fit reproduces mashr::mash", {
     )
 })
 
+test_that("every row of .mixFit() is normalised: no lfdr is NaN (#204)", {
+    ## one feature so far out that its null likelihood underflows relative
+    ## to its best class, among features without a difference. Where the
+    ## bound on the null weight takes all weight from that class (seed 3;
+    ## in seed 1 the bound does not bind) the likelihoods of the feature
+    ## are 0 in every component that is left: its row is normalised on
+    ## the log scale, and under a mixture without any weight off the
+    ## null it has no difference (lfdr 1; it was NaN)
+    V <- array(diag(2), c(2L, 2L, 2000L))
+    for (seed in c(1, 3)) {
+        set.seed(seed)
+        Z <- matrix(stats::rnorm(4000), 2000)
+        Z[1, ] <- c(30, 30)
+        m <- .mixFit(Z, V, list(diag(2)))
+        expect_false(anyNA(m$lfdr))
+        expect_true(all(m$lfdr >= 0 & m$lfdr <= 1))
+        expect_equal(rowSums(m$W), rep(1, 2000L), tolerance = 1e-12)
+        expect_true(all(is.finite(m$posteriorMean)))
+        expect_gt(min(m$lfdr[-1]), 0.5)
+        if (seed == 1) expect_lt(m$lfdr[1], 1e-10)
+        if (seed == 3) {
+            expect_identical(m$pi[1], 1)
+            expect_identical(m$lfdr, rep(1, 2000L))
+            expect_identical(unname(m$posteriorMean), matrix(0, 2000L, 2L))
+        }
+    }
+    ## without the bound the feature is called
+    expect_lt(.mixFit(Z, V, list(diag(2)), calibrate = FALSE)$lfdr[1], 1e-10)
+    ## the same where the weights themselves leave nothing off the null
+    ## (a prior weight on the null that the data cannot outweigh)
+    m <- .mixFit(Z, V, list(diag(2)), nullweight = 1e8, calibrate = FALSE)
+    expect_identical(m$pi[1], 1)
+    expect_identical(m$lfdr, rep(1, 2000L))
+})
+
+test_that("a difference that is alone: mash gives a q-value, method = \"test\" calls it (#204)", {
+    J <- 400L
+    tt <- rep(seq(0, 44, by = 4), each = 2)
+    g <- rep(c("A", "B"), each = length(tt))
+    tm <- c(tt, tt)
+    i <- J / 2 + 1L
+    set.seed(1)
+    amp <- c(rep(0, J / 2), stats::runif(J / 2, 0.4, 1.5))
+    ph <- stats::runif(J, 0, 24)
+    mu <- 6 + amp * cos(2 * pi * outer(ph, tm, \(p, t) t - p) / 24)
+    ## one feature in antiphase between the groups, amplitude 1
+    mu[i, ] <- 6 + ifelse(g == "A", 1, -1) * cos(2 * pi * (tm - ph[i]) / 24)
+    y <- mu + stats::rnorm(length(mu), 0, 0.3)
+    rownames(y) <- paste0("f", seq_len(J))
+    se <- SummarizedExperiment::SummarizedExperiment(list(expr = y),
+        colData = S4Vectors::DataFrame(time = tm, group = g)
+    )
+    ## the route that ?compareCurves names for one or very few differences
+    rt <- suppressMessages(compareCurves(se, engine = "limma", method = "test"))
+    expect_lt(rt$qDiff[i], 1e-10)
+    expect_false(any(rt$qDiff[-i] < 0.05))
+    ## mash: every q-value is a number and no feature without a
+    ## difference is called. The bound on the null weight leaves the
+    ## feature itself uncalled, as the help says (this expectation fails
+    ## when that changes, and the help is then to be changed with it)
+    res <- suppressMessages(compareCurves(se, engine = "limma"))
+    expect_false(anyNA(res$qDiff))
+    expect_false(any(res$qDiff[-i] < 0.05))
+    expect_gt(res$qDiff[i], 0.5)
+})
+
 test_that("tensor sandwich equals the per-slice product", {
     set.seed(1)
     A <- array(0, c(5, 3, 3))

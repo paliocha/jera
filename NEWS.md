@@ -2,6 +2,25 @@
 
 * Initial Bioconductor submission.
 
+* `method = "mash"` and a difference that is alone: `?compareCurves`
+  says that mash needs more than one difference in a stratum, and
+  points to `method = "test"`. The bound on the weight of no difference
+  (Zhang, Carbonetto and Stephens 2026) counts the features up to the
+  first whose Bayes factor brings the running mean of the sorted Bayes
+  factors to 1. A feature that differs alone among features without a
+  difference is the last of them, so the weight of no difference is 1
+  and the feature has `qDiff` 1 whatever its evidence. Simulated (2,000
+  features, one to three of them in antiphase between the groups; three
+  engines, three data sets each): of the single differences mash calls
+  1 of 9, of two 14 of 18, of three 25 of 27; `method = "test"` calls
+  all. Counting one feature fewer in the bound calls all of them too,
+  and gave the same calls on 90 real null splits, but one more false
+  call in two of the simulated reference fits, so the bound is
+  unchanged. Inside the mixtures a feature whose likelihoods underflow
+  in every class with weight is now normalised on the log scale: its
+  posterior was `NaN` and is that of the classes with weight. No other
+  result changes (#204).
+
 * `compareCurves(method = "mash")` and `compareResponses(method = "mash")`
   with several periods in the basis: the mixtures that decide whether
   curves differ take the harmonics of each period. Their classes (a
