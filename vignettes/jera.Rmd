@@ -188,6 +188,14 @@ as.data.frame(res[top, c(
 )])
 ```
 
+A sorted or filtered copy of the table, as here, is for reading. The fit
+of every gene is in `metadata(res)`, in the order of the rows of `res`,
+and it does not follow the rows of a copy. So `res` is kept whole, and
+the functions that take it (`curveValues()`, `plotCurves()`,
+`curveTimes()` and the others below) select genes with their own
+arguments, by name or by row. They stop when they are given a sorted or
+subsetted result.
+
 `levelDiff` is the difference in mean level between the photoperiods (SD
 minus LD, log2), apart from the rhythm, with its test (`pLevel`) and
 Storey q-value (`qLevel`); limorhyde and LimoRhyde2 report the same

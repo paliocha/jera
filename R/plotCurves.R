@@ -55,6 +55,7 @@ plotCurves <- function(
       res, feature,
       col = c("#1b6ca8", "#d1495b"), level = 0.95, lfsrLevel = 0.05, deriv = 0L, ...
 ) {
+    .wholeResult(res)
     md <- S4Vectors::metadata(res)
     i <- if (is.character(feature)) match(feature, rownames(res)) else feature
     if (length(i) != 1L || is.na(i)) {

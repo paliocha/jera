@@ -106,6 +106,7 @@ functionalPCA <- function(
       curves = c("difference", "A", "B", "mash"), nComp = 3L, scale = FALSE,
       denoise = TRUE, ngrid = 96L
 ) {
+    .wholeResult(res)
     curves <- match.arg(curves)
     md <- S4Vectors::metadata(res)
     b <- md$basis

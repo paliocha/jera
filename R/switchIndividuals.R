@@ -117,6 +117,7 @@
 #' @export
 switchIndividuals <- function(res, B = 20L, minIndividuals = 8L,
     BPPARAM = BiocParallel::SerialParam()) {
+    .wholeResult(res)
     md <- S4Vectors::metadata(res)
     rd <- md$random
     if (is.null(rd$tau2) || is.null(rd$cov)) {
