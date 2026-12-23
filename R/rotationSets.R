@@ -162,8 +162,6 @@ rotationSets <- function(res, sets, test = c("diff", "rhythm"), nrot = 999L,
     st <- .rsStatistic(G, k, idx, nrot)
     obs <- st$obs
     null <- st$null
-    z <- st$z
-    p <- st$p
     ## share of changing features per set (Storey pi0 at lambda = 0.5 on
     ## the features' F p-values), an effect size next to p
     pg <- stats::pf(rowMeans(G[, seq_len(k), drop = FALSE]^2) /
@@ -171,8 +169,8 @@ rotationSets <- function(res, sets, test = c("diff", "rhythm"), nrot = 999L,
     out <- data.frame(
         set = names(idx), size = size[keep],
         prevalence = 1 - pmin(1, vapply(idx, \(i) mean(pg[i] > 0.5), 1) / 0.5),
-        score = obs, z = z, p = p,
-        fdr = stats::p.adjust(p, "BH"),
+        score = obs, z = st$z, p = st$p,
+        fdr = stats::p.adjust(st$p, "BH"),
         pRotation = (rowSums(null >= obs) + 1) / (nrot + 1), row.names = NULL
     )
     out[order(out$p), , drop = FALSE]
