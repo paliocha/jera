@@ -20,8 +20,8 @@
   times end with the curves: the base plot shaded a strip in the
   margin after the last cycle. The groups differ in line type (solid,
   dashed) and point shape as well as in colour, so that they are told
-  apart in grey; the default colours are unchanged, and are 44 or more
-  apart in CIELAB under simulated colour blindness
+  apart in grey; the default colours are unchanged, and are 43.6 or
+  more apart in CIELAB under simulated colour blindness
   (`inst/scripts/check-plot-colours.R`). With a periodic basis of one
   period the time axis has its breaks at quarters of the period for
   one cycle, at halves for up to three, and at whole periods or
