@@ -15,16 +15,20 @@
   and bands are those that `curveValues()` returns, and the plot does
   not hold the fit. The points, curves, bands and shaded times are
   those drawn before (204 plots of 40 fits with the three engines and
-  both methods: points, curves and shaded times identical, bands
-  within 2e-9), except that the shaded times end with the curves: the
-  base plot shaded a strip in the margin after the last cycle. The
-  groups differ in line type (solid, dashed) and point shape as well
-  as in colour, so that they are told apart in grey; the default
-  colours are unchanged, and are 44 or more apart in CIELAB under
-  simulated colour blindness (`inst/scripts/check-plot-colours.R`).
-  With a periodic basis the time axis has its breaks at quarters or
-  halves of the period. ggplot2 is imported (qvalue brings it into
-  every installation of jera already); graphics and grDevices are not
+  both methods, on one machine: the largest difference is 2e-9, in a
+  band), except that with a periodic basis of one period the shaded
+  times end with the curves: the base plot shaded a strip in the
+  margin after the last cycle. The groups differ in line type (solid,
+  dashed) and point shape as well as in colour, so that they are told
+  apart in grey; the default colours are unchanged, and are 44 or more
+  apart in CIELAB under simulated colour blindness
+  (`inst/scripts/check-plot-colours.R`). With a periodic basis of one
+  period the time axis has its breaks at quarters of the period for
+  one cycle, at halves for up to three, and at whole periods or
+  multiples beyond; where these are not whole numbers (a period of
+  12.42 h), and with any other basis, the breaks are those of
+  ggplot2. ggplot2 is imported (qvalue brings it into every
+  installation of jera already); graphics and grDevices are not
   imported any more. No result of any other function changes.
 
 * `method = "mash"` and a difference that is alone: `?compareCurves`

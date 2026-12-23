@@ -491,6 +491,10 @@ test_that("a feature without data in the reference batch has no curve at that le
         ## plotCurves(): the points, no line and no band, and the legend
         ## says so for both groups; the derivative and feature 2 are drawn
         s <- shown(r, "f1")
+        ## the time axis is that of the whole cycle also without curves
+        b1 <- .built(plotCurves(r, "f1"))
+        expect_identical(max(b1$points$x), 20)
+        expect_true(b1$x[1] <= 0 && b1$x[2] >= 24)
         expect_identical(s$points, sum(!is.na(y[1, ])))
         expect_identical(c(s$lines, s$bands), c(0L, 0L))
         expect_identical(s$labels, c("A (no curve)", "B (no curve)"))

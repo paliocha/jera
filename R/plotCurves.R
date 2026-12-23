@@ -36,10 +36,9 @@
 #'     there too, and the bands show how well the samples determine them.
 #'     With another basis they are drawn between the first and the last
 #'     sample. With more than two groups the two of the contrast are
-#'     drawn.
-#'
-#'     The groups differ in colour and, for print in grey and for readers
-#'     who do not tell the colours apart, in line type and point shape.
+#'     drawn. The groups differ in colour and, for print in grey and for
+#'     readers who do not tell the colours apart, in line type and point
+#'     shape.
 #'
 #' @section Changing the plot:
 #' The value is a ggplot, so it is changed by adding to it:
@@ -84,6 +83,7 @@ plotCurves <- function(
       col = c("#1b6ca8", "#d1495b"), level = 0.95, lfsrLevel = 0.05, deriv = 0L
 ) {
     .wholeResult(res)
+    stopifnot("'col' must give two colours" = length(col) >= 2L)
     md <- S4Vectors::metadata(res)
     i <- if (!missing(features) && !is.null(features)) {
         unique(.featureRows(features, res))
@@ -123,7 +123,8 @@ plotCurves <- function(
     )
     lab[none] <- paste(lab[none], "(no curve)")
     .curvePlot(
-        d$points, d$curves, shade, strip, lab, unname(col)[1:2], deriv,
+        d$points, d$curves, shade, make.unique(strip), make.unique(lab),
+        unname(col)[1:2], deriv,
         g$range, if (.periodic(md$basis)) md$basis$period
     )
 }
@@ -214,14 +215,20 @@ plotCurves <- function(
         )
         on <- which(bd$lower > delta | bd$upper < -delta)
     }
-    ## a periodic basis: the flagged times of the cycle, in every cycle
-    off <- if (.periodic(b)) {
-        b$period * seq(floor(rng[1] / b$period), ceiling(rng[2] / b$period))
+    ## a time is drawn as the step of the grid that starts at it. A
+    ## periodic basis: the flagged times of the cycle, in every cycle that
+    ## the curves cover. Another basis: the step of the last time of the
+    ## grid, which hoursDiff counts, lies past the curves and is kept
+    step <- .gridStep(b, tl)
+    off <- 0
+    if (.periodic(b)) {
+        P <- b$period
+        off <- P * seq(floor(rng[1] / P), ceiling(rng[2] / P))
     } else {
-        0
+        rng[2] <- rng[2] + step
     }
     left <- as.vector(outer(tl[on], off, "+"))
-    .plotRuns(left, left + .gridStep(b, tl), rng)
+    .plotRuns(left, left + step, rng)
 }
 
 ## Intervals (left, right) cut to rng, those that touch joined into one.

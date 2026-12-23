@@ -73,11 +73,9 @@ sample to the end of that of the last. The basis defines the curves
 there too, and the bands show how well the samples determine them.
 With another basis they are drawn between the first and the last
 sample. With more than two groups the two of the contrast are
-drawn.
-
-\if{html}{\out{<div class="sourceCode">}}\preformatted{The groups differ in colour and, for print in grey and for readers
-who do not tell the colours apart, in line type and point shape.
-}\if{html}{\out{</div>}}
+drawn. The groups differ in colour and, for print in grey and for
+readers who do not tell the colours apart, in line type and point
+shape.
 }
 \section{Changing the plot}{
 

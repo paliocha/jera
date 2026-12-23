@@ -8,13 +8,18 @@
     expect_s3_class(p, "ggplot")
     grDevices::pdf(NULL)
     on.exit(grDevices::dev.off())
-    invisible(ggplot2::ggplotGrob(p))
+    ## no warning of ggplot2 (rows left out, a scale replaced)
+    expect_no_warning(g <- ggplot2::ggplotGrob(p))
+    ## the legend is drawn: a guide box that is not empty
+    box <- g$grobs[grep("guide-box", g$layout$name, fixed = TRUE)]
+    expect_false(all(vapply(box, inherits, NA, "zeroGrob")))
     b <- ggplot2::ggplot_build(p)
     L <- stats::setNames(b$data[1:4], c("shade", "bands", "points", "curves"))
     pp <- b$layout$panel_params[[1L]]
     c(L, list(
-        ## legend labels, title, and the axes of the first panel
-        labels = p$scales$get_scales("colour")$get_labels(),
+        ## the labels of the legend as it is drawn, the title, and the
+        ## axes of the first panel
+        labels = ggplot2::get_guide_data(p, "colour")$.label,
         title = p$labels$title, x = pp$x.range, y = pp$y.range,
         panels = as.character(b$layout$layout$feature)
     ))
