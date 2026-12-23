@@ -145,6 +145,19 @@ compareResponses <- function(res, contrast, res2 = NULL, method = c("test", "mas
     out
 }
 
+## Features of two fits (metadata md and m2) are matched by name, and the
+## row numbers that the result of an input without row names has
+## (metadata()$rowNumbers) are not names: stop on them.
+.crNamed <- function(md, m2) {
+    if (isTRUE(md$rowNumbers) || isTRUE(m2$rowNumbers)) {
+        stop("res and res2 need the names of their features as row ",
+            "names: the row numbers of a fit of an input without row ",
+            "names do not match features between two fits",
+            call. = FALSE
+        )
+    }
+}
+
 ## The inputs of compareResponses() from one fit or two: the weight w of
 ## each curve of the contrast, the features ids, and the coefficients
 ## coef of the curves with their covariance V and degrees of freedom df.
@@ -178,15 +191,7 @@ compareResponses <- function(res, contrast, res2 = NULL, method = c("test", "mas
         if (contrast[1] == contrast[2] || contrast[3] == contrast[4]) {
             stop("with res2, A and B (and C and D) must differ", call. = FALSE)
         }
-        ## features of two fits are matched by name, and the row numbers
-        ## that the result of an input without row names has are not names
-        if (isTRUE(md$rowNumbers) || isTRUE(m2$rowNumbers)) {
-            stop("res and res2 need the names of their features as row ",
-                "names: the row numbers of a fit of an input without row ",
-                "names do not match features between two fits",
-                call. = FALSE
-            )
-        }
+        .crNamed(md, m2)
         ids <- intersect(rownames(res), rownames(res2))
         if (!length(ids)) stop("res and res2 share no row names", call. = FALSE)
         i1 <- match(ids, rownames(res))
