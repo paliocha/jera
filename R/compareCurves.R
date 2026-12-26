@@ -1265,19 +1265,26 @@ compareCurves <- function(
 
 ## The sample columns of the assay that are equal to another column: a
 ## list of the sets of equal columns (their numbers), empty when no two are
-## equal. The sums of the columns are compared first, so that an assay
-## without copies costs one pass over it and no copy of a column; columns
-## with equal sums are compared whole.
+## equal. Equal: the same values, missing in the same places. The sums of
+## the columns are compared first, so that an assay without copies costs
+## one pass over it and no copy of a column; the columns whose sum another
+## has are sorted by their values, which puts equal columns side by side.
 .identicalColumns <- function(y) {
     s <- colSums(y, na.rm = TRUE)
     cand <- which(duplicated(s) | duplicated(s, fromLast = TRUE))
     if (!length(cand)) {
         return(list())
     }
-    cols <- lapply(cand, \(j) y[, j])
-    reps <- cols[!duplicated(cols)]
-    set <- vapply(cols, \(x) Position(\(r) identical(r, x), reps), integer(1))
-    unname(split(cand, set)[tabulate(set) > 1L])
+    M <- y[, cand, drop = FALSE]
+    o <- do.call(order, lapply(seq_len(nrow(M)), \(i) M[i, ]))
+    a <- M[, o[-1L], drop = FALSE]
+    b <- M[, o[-length(o)], drop = FALSE]
+    ne <- a != b
+    ne <- (!is.na(ne) & ne) | (is.na(a) != is.na(b))
+    set <- cumsum(c(TRUE, colSums(ne) > 0))
+    sets <- lapply(split(cand[o], set), sort)
+    sets <- unname(sets[lengths(sets) > 1L])
+    sets[order(vapply(sets, `[`, integer(1), 1L))]
 }
 
 ## The warning (class jeraIdenticalSamples) that names the sample columns

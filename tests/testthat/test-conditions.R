@@ -358,6 +358,40 @@ test_that("sample columns that are equal are found, whole columns only (#118)", 
     ## every column the same; one column
     expect_identical(.identicalColumns(matrix(1, 5, 4)), list(1:4))
     expect_identical(.identicalColumns(matrix(1, 5, 1)), list())
+    ## few features and many ties (as two features of 280,000 samples
+    ## have): the sets of a search that compares every pair of columns
+    pairs <- function(y) {
+        k <- ncol(y)
+        set <- integer(k)
+        for (i in seq_len(k)) {
+            if (set[i]) next
+            eq <- vapply(seq_len(k), \(j) {
+                identical(is.na(y[, i]), is.na(y[, j])) &&
+                    all(y[, i] == y[, j], na.rm = TRUE)
+            }, NA)
+            set[eq] <- i
+        }
+        s <- unname(split(seq_len(k), set))
+        s[lengths(s) > 1L]
+    }
+    some <- 0L
+    for (i in 1:60) {
+        y <- matrix(sample(c(0:2, NA), sample(1:4, 1) * 30, TRUE), ncol = 30)
+        sets <- .identicalColumns(y)
+        expect_identical(sets, pairs(y))
+        some <- some + (length(sets) > 0L)
+    }
+    expect_gt(some, 20L)
+    ## linear in the samples: 100,000 samples of two features in well
+    ## under the 10 s that comparing the columns in pairs took for 30,000
+    y <- matrix(as.numeric(sample(0:300, 2e5, TRUE)), 2)
+    t0 <- proc.time()[["elapsed"]]
+    sets <- .identicalColumns(y)
+    expect_lt(proc.time()[["elapsed"]] - t0, 5)
+    expect_gt(length(sets), 1000L)
+    expect_true(all(vapply(sets[1:50], \(i) {
+        all(y[, i] == y[, i[1]])
+    }, NA)))
 })
 
 test_that("compareCurves() warns of identical sample columns and names them (#118)", {
