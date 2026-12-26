@@ -2,6 +2,14 @@
 
 * Initial Bioconductor submission.
 
+* `compareCurves()` warns when sample columns of the assay are identical
+  and names them (#118; class `jeraIdenticalSamples`): a copy of a sample
+  is not a replicate, and a time series is not made longer by copies of
+  itself (Hughes et al. 2017). Whole columns are compared, before the
+  filter; the fit is that of the data as given. The vignette counts the
+  genes below several cutoffs of `qDiff` ("How strict is
+  `compareFDR`?").
+
 * New `matchClusters(a, b)` pairs the clusters of two results of
   `clusterCurves()` (#12). The numbers of the clusters belong to one
   result: another group, other features, another `K` or seed number

@@ -327,3 +327,135 @@ test_that("only the refit is caught: an error of the steps around it is not a fa
         )
     }
 })
+
+test_that("sample columns that are equal are found, whole columns only (#118)", {
+    set.seed(118)
+    y <- matrix(stats::rpois(60 * 8, 20), 60,
+        dimnames = list(NULL, paste0("s", 1:8))
+    )
+    expect_identical(.identicalColumns(y), list())
+    expect_null(.ccCopies(y))
+    ## a column with the sum of another and two other values is no copy
+    y2 <- y
+    y2[, 2] <- y[, 1]
+    y2[1:2, 2] <- y2[1:2, 2] + c(1L, -1L)
+    expect_identical(sum(y2[, 1]), sum(y2[, 2]))
+    expect_identical(.identicalColumns(y2), list())
+    ## two sets of copies, by the numbers of their columns
+    y3 <- y
+    y3[, c(5, 7)] <- y[, 2]
+    y3[, 8] <- y[, 1]
+    expect_identical(.identicalColumns(y3), list(c(1L, 8L), c(2L, 5L, 7L)))
+    ## log-scale values with missing values (limma): equal where the same
+    ## values are missing, not where one has a 0 for the NA of the other
+    z <- log2(y + 0.5)
+    z[3, 1] <- NA
+    z[, 4] <- z[, 1]
+    expect_identical(.identicalColumns(z), list(c(1L, 4L)))
+    z[3, 1] <- 0
+    expect_identical(sum(z[, 1], na.rm = TRUE), sum(z[, 4], na.rm = TRUE))
+    expect_identical(.identicalColumns(z), list())
+    ## every column the same; one column
+    expect_identical(.identicalColumns(matrix(1, 5, 4)), list(1:4))
+    expect_identical(.identicalColumns(matrix(1, 5, 1)), list())
+})
+
+test_that("compareCurves() warns of identical sample columns and names them (#118)", {
+    set.seed(118)
+    se <- simulateCurves(60)
+    colnames(se) <- paste0("s", seq_len(ncol(se)))
+    muffled <- function(expr) {
+        withCallingHandlers(expr,
+            jeraIdenticalSamples = \(w) invokeRestart("muffleWarning")
+        )
+    }
+    caught <- function(expr) {
+        tryCatch(expr, jeraIdenticalSamples = identity)
+    }
+    tail <- paste(
+        "a copy of a sample is not a replicate. It adds no information,",
+        "and the tests take every sample as measured on its own"
+    )
+    for (e in .engines()) {
+        s <- se
+        if (e == "limma") {
+            SummarizedExperiment::assay(s) <-
+                log2(SummarizedExperiment::assay(s) + 1)
+        }
+        cc <- \(x) compareCurves(x, engine = e, method = "test")
+        ## the data as simulated: no such warning
+        expect_no_warning(res <- cc(s), class = "jeraIdenticalSamples")
+        cp <- s
+        y <- SummarizedExperiment::assay(cp)
+        y[, 5] <- y[, 2]
+        SummarizedExperiment::assay(cp) <- y
+        w <- caught(cc(cp))
+        expect_s3_class(w, c("jeraIdenticalSamples", "warning", "condition"),
+            exact = TRUE
+        )
+        expect_identical(
+            conditionMessage(w),
+            paste0("identical sample columns in the assay (s2 = s5): ", tail)
+        )
+        expect_null(conditionCall(w))
+        ## a warning, not an error: the fit of the data as given
+        ## (the copy can stand out as a library: a warning of its own)
+        r <- suppressWarnings(muffled(cc(cp)), classes = "simpleWarning")
+        expect_identical(dim(r), dim(res))
+        expect_false(identical(r$pDiff, res$pDiff))
+        ## the copy among the features that the filter drops too: whole
+        ## columns are compared, so a copy of the kept features alone is
+        ## not reported
+        y <- SummarizedExperiment::assay(s)
+        keep <- !S4Vectors::metadata(res)$filtered
+        y[keep, 5] <- y[keep, 2]
+        if (!all(keep) && !identical(y[, 5], y[, 2])) {
+            SummarizedExperiment::assay(cp) <- y
+            expect_no_warning(cc(cp), class = "jeraIdenticalSamples")
+        }
+    }
+    ## without column names the columns are numbered; three of a kind
+    cp <- se
+    y <- SummarizedExperiment::assay(cp)
+    y[, c(3, 9)] <- y[, 1]
+    colnames(y) <- NULL
+    colnames(cp) <- NULL
+    SummarizedExperiment::assay(cp, withDimnames = FALSE) <- y
+    expect_identical(
+        conditionMessage(caught(compareCurves(cp, method = "test"))),
+        paste0(
+            "identical sample columns in the assay (column 1 = column 3 = ",
+            "column 9): ", tail
+        )
+    )
+    ## a set of more than four columns: three are named
+    y <- matrix(stats::rpois(40 * 8, 30), 40, dimnames = list(NULL, letters[1:8]))
+    y[, c(2, 4:7)] <- y[, 1]
+    expect_identical(
+        conditionMessage(.ccCopies(y)),
+        paste0(
+            "identical sample columns in the assay (a = b = d = 3 more ",
+            "columns): ", tail
+        )
+    )
+    ## an assay that fails an input check stops with that error: the
+    ## warning comes after the checks and the filter
+    ones <- se
+    SummarizedExperiment::assay(ones)[] <- 1L
+    expect_error(
+        withCallingHandlers(compareCurves(ones),
+            jeraIdenticalSamples = \(w) stop("the warning came first")
+        ),
+        "no feature passes the filter: too few counts"
+    )
+    ## more than five sets: five are named and the others counted
+    y <- matrix(stats::rpois(40 * 14, 30), 40, dimnames = list(NULL, letters[1:14]))
+    y[, 8:14] <- y[, 1:7]
+    expect_identical(
+        conditionMessage(.ccCopies(y)),
+        paste0(
+            "identical sample columns in the assay (a = h; b = i; c = j; ",
+            "d = k; e = l; and 2 more sets): ", tail
+        )
+    )
+})

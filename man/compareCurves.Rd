@@ -884,6 +884,13 @@ above on its own cycle (\code{ampA}, \code{ampB}, \code{peakA}, \code{peakB}, \c
 each group (\code{pA}, \code{pB}) and a difference (\code{pDiff}, with Storey q-values
 \code{qDiff}). The squared \code{l2} is the sum of those of the components.
 \code{\link[=curveUncertainty]{curveUncertainty()}} gives intervals for the component columns too.
+
+Sample columns of the assay that are identical give a warning (class
+\code{jeraIdenticalSamples}) that names them. A copy of a sample is not a
+replicate, and a time series is not made longer by copies of itself
+(Hughes et al. 2017): the copies add no information, while every test
+takes the samples as measured on their own. Whole columns are
+compared, before the filter, and the fit is that of the data as given.
 }
 \examples{
 set.seed(1)
@@ -929,6 +936,10 @@ doi:10.1093/biostatistics/5.2.155
 
 Churchill GA (2002). Fundamentals of experimental design for cDNA
 microarrays. Nat Genet 32:490-495. doi:10.1038/ng1031
+
+Hughes ME, Abruzzi KC, Allada R, et al. (2017). Guidelines for
+genome-scale analysis of biological rhythms. J Biol Rhythms
+32:380-393. doi:10.1177/0748730417728663
 
 Fox J, Monette G (1992). Generalized collinearity diagnostics. J Am
 Stat Assoc 87:178-183. doi:10.1080/01621459.1992.10475190

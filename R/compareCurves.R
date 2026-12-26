@@ -419,6 +419,13 @@
 #' `qDiff`). The squared `l2` is the sum of those of the components.
 #' [curveUncertainty()] gives intervals for the component columns too.
 #'
+#' Sample columns of the assay that are identical give a warning (class
+#' `jeraIdenticalSamples`) that names them. A copy of a sample is not a
+#' replicate, and a time series is not made longer by copies of itself
+#' (Hughes et al. 2017): the copies add no information, while every test
+#' takes the samples as measured on their own. Whole columns are
+#' compared, before the filter, and the fit is that of the data as given.
+#'
 #' @param se A `SummarizedExperiment` with counts, or for
 #'     `engine = "limma"` log-scale expression (e.g. log2 relative qPCR
 #'     expression, microarray intensities, log CPM), `NA` where missing or
@@ -872,6 +879,10 @@
 #'     Churchill GA (2002). Fundamentals of experimental design for cDNA
 #'     microarrays. Nat Genet 32:490-495. doi:10.1038/ng1031
 #'
+#'     Hughes ME, Abruzzi KC, Allada R, et al. (2017). Guidelines for
+#'     genome-scale analysis of biological rhythms. J Biol Rhythms
+#'     32:380-393. doi:10.1177/0748730417728663
+#'
 #'     Fox J, Monette G (1992). Generalized collinearity diagnostics. J Am
 #'     Stat Assoc 87:178-183. doi:10.1080/01621459.1992.10475190
 #'
@@ -1061,6 +1072,9 @@ compareCurves <- function(
     ## too few features left by the filter, before the kept ones are
     ## normalised (#198)
     .ccFewFeatures(sum(keep), engine, method)
+    ## a copy of a sample is not a replicate (#118): whole columns of the
+    ## assay, once the input has passed its checks
+    if (!is.null(copies <- .ccCopies(d$y))) warning(copies)
     y <- d$y[keep, , drop = FALSE]
     ## a batch that was dropped whole takes no part in the replicate sets
     whole <- batchDropped$batch[batchDropped$dropped == batchDropped$columns]
@@ -1247,6 +1261,58 @@ compareCurves <- function(
         )
     }
     list(cd = cd, y = y, tt = tt, g = g, contrast = contrast)
+}
+
+## The sample columns of the assay that are equal to another column: a
+## list of the sets of equal columns (their numbers), empty when no two are
+## equal. The sums of the columns are compared first, so that an assay
+## without copies costs one pass over it and no copy of a column; columns
+## with equal sums are compared whole.
+.identicalColumns <- function(y) {
+    s <- colSums(y, na.rm = TRUE)
+    cand <- which(duplicated(s) | duplicated(s, fromLast = TRUE))
+    if (!length(cand)) {
+        return(list())
+    }
+    cols <- lapply(cand, \(j) y[, j])
+    reps <- cols[!duplicated(cols)]
+    set <- vapply(cols, \(x) Position(\(r) identical(r, x), reps), integer(1))
+    unname(split(cand, set)[tabulate(set) > 1L])
+}
+
+## The warning (class jeraIdenticalSamples) that names the sample columns
+## of the assay that are equal, or NULL when there are none (#118): a copy
+## of a sample is not a replicate (Hughes et al. 2017, "never duplicate
+## and concatenate data"). At most five sets are named, and of a set of
+## more than four columns the first three.
+.ccCopies <- function(y) {
+    sets <- .identicalColumns(y)
+    if (!length(sets)) {
+        return(NULL)
+    }
+    nm <- colnames(y) %||% paste("column", seq_len(ncol(y)))
+    txt <- vapply(sets, \(i) {
+        if (length(i) > 4L) {
+            i <- c(nm[i[1:3]], sprintf("%d more columns", length(i) - 3L))
+        } else {
+            i <- nm[i]
+        }
+        paste(i, collapse = " = ")
+    }, character(1))
+    more <- length(txt) - 5L
+    txt <- sprintf(
+        paste(
+            "identical sample columns in the assay (%s%s): a copy of a",
+            "sample is not a replicate. It adds no information, and the",
+            "tests take every sample as measured on its own"
+        ),
+        paste(utils::head(txt, 5L), collapse = "; "),
+        if (more > 0L) sprintf("; and %d more sets", more) else ""
+    )
+    structure(
+        class = c("jeraIdenticalSamples", "warning", "condition"),
+        list(message = txt, call = NULL)
+    )
 }
 
 ## The individuals as a factor nested in the groups, or NULL.
