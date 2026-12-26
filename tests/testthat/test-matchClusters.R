@@ -80,7 +80,9 @@ test_that("the subsets of a size are all there, in increasing order", {
         }
     }
     ## 16 elements: every set once, each with its number of elements
-    bits <- function(x) colSums(matrix(bitwAnd(rep(x, each = 16L), 2^(0:15)) > 0, 16L))
+    bits <- function(x) {
+        colSums(matrix(bitwAnd(rep(x, each = 16L), 2^(0:15)) > 0, 16L))
+    }
     for (r in c(1L, 8L, 15L, 16L)) {
         s <- .subsetsOfSize(16L, r)
         expect_length(s, choose(16, r))
@@ -181,7 +183,9 @@ test_that("a known permutation of the clusters is recovered", {
     S4Vectors::metadata(an)$rowNumbers <- TRUE
     expect_identical(matchClusters(an, b)$kind, rep("L2", 5))
     expect_identical(matchClusters(b, an)$kind, rep("L2", 5))
-    expect_identical(S4Vectors::metadata(matchClusters(an, b))$features, NA_integer_)
+    expect_identical(
+        S4Vectors::metadata(matchClusters(an, b))$features, NA_integer_
+    )
 })
 
 test_that("the distance of a pair is its part of the divergence", {
