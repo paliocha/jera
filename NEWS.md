@@ -8,7 +8,9 @@
   itself (Hughes et al. 2017). Whole columns of the assay as given are
   compared, the features that the filter drops included, once the input
   and the filter have passed their checks; the fit is that of the data
-  as given. The vignette counts the genes with `qDiff` below several
+  as given. No warning is given where chance gives a pair of identical
+  columns or more (one or two features with values that repeat, over
+  many samples). The vignette counts the genes with `qDiff` below several
   cutoffs ("How strict is `compareFDR`?").
 
 * New `matchClusters(a, b)` pairs the clusters of two results of

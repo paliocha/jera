@@ -894,7 +894,15 @@ assay as given are compared, the features that the filter drops
 included, and the fit is that of the data as given. The warning comes
 once the input and the filter have passed their checks. A sample
 without a name of its own (none, or one that another sample has) is
-named by its column number.
+named by its column number. No warning is given where identical
+columns are what chance gives: when the number of pairs of samples
+expected to agree in every feature is 1 or more. That number is the
+number of pairs of samples times the product over the features of the
+chance that two samples have the same value of the feature, taken
+from how often each of its values occurs. It is far below 1 for
+sequencing data, and above 1 for one or two features with values that
+repeat (a few traits recorded at many times), where two samples can
+be equal without one being a copy.
 }
 \examples{
 set.seed(1)

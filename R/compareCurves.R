@@ -428,7 +428,15 @@
 #' included, and the fit is that of the data as given. The warning comes
 #' once the input and the filter have passed their checks. A sample
 #' without a name of its own (none, or one that another sample has) is
-#' named by its column number.
+#' named by its column number. No warning is given where identical
+#' columns are what chance gives: when the number of pairs of samples
+#' expected to agree in every feature is 1 or more. That number is the
+#' number of pairs of samples times the product over the features of the
+#' chance that two samples have the same value of the feature, taken
+#' from how often each of its values occurs. It is far below 1 for
+#' sequencing data, and above 1 for one or two features with values that
+#' repeat (a few traits recorded at many times), where two samples can
+#' be equal without one being a copy.
 #'
 #' @param se A `SummarizedExperiment` with counts, or for
 #'     `engine = "limma"` log-scale expression (e.g. log2 relative qPCR
@@ -1292,15 +1300,42 @@ compareCurves <- function(
     sets[order(vapply(sets, `[`, integer(1), 1L))]
 }
 
+## Whether equal sample columns are what chance gives (#118). Were the
+## features independent, the number of pairs of samples expected to agree
+## in every feature is choose(n, 2) times the product over the features of
+## the chance that two samples have the same value of that feature: the
+## sum over its values v of n_v (n_v - 1), by n (n - 1). TRUE when that
+## number is at least 1: with one or two features of few distinct values,
+## equal columns are no sign of a copy. The features are read in blocks,
+## and the count ends once the number is below 1, which it is after a few
+## features of sequencing data. NA and NaN are one value.
+.copiesByChance <- function(y, block = 256L) {
+    n <- ncol(y)
+    left <- lchoose(n, 2)
+    for (from in seq(1L, nrow(y), by = block)) {
+        rows <- from:min(from + block - 1L, nrow(y))
+        same <- apply(y[rows, , drop = FALSE], 1L, \(r) {
+            r[is.na(r)] <- NA
+            sum(tabulate(match(r, r))^2) - n
+        })
+        left <- left + sum(log(same)) - length(rows) * log(n * (n - 1))
+        if (left < -1e-8) {
+            return(FALSE)
+        }
+    }
+    TRUE
+}
+
 ## The warning (class jeraIdenticalSamples) that names the sample columns
-## of the assay that are equal, or NULL when there are none (#118): a copy
-## of a sample is not a replicate (Hughes et al. 2017, "never duplicate
-## and concatenate data"). At most five sets are named, and of a set of
-## more than four columns the first three. A column without a name of its
-## own (no name, or the name of another column) has its number.
+## of the assay that are equal, or NULL when there are none or when chance
+## gives a pair of equal columns or more (#118): a copy of a sample is not
+## a replicate (Hughes et al. 2017, "never duplicate and concatenate
+## data"). At most five sets are named, and of a set of more than four
+## columns the first three. A column without a name of its own (no name,
+## or the name of another column) has its number.
 .ccCopies <- function(y) {
     sets <- .identicalColumns(y)
-    if (!length(sets)) {
+    if (!length(sets) || .copiesByChance(y)) {
         return(NULL)
     }
     pos <- paste("column", seq_len(ncol(y)))

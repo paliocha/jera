@@ -559,3 +559,81 @@ test_that("compareCurves() warns of identical sample columns and names them (#11
         )
     )
 })
+
+test_that("identical columns that chance gives are not reported (#118)", {
+    ## the number of pairs of samples expected to agree in every feature,
+    ## from the definition (two different samples)
+    pairs <- function(y) {
+        n <- ncol(y)
+        choose(n, 2) * prod(apply(y, 1L, \(r) {
+            sum(table(r, useNA = "ifany") * (table(r, useNA = "ifany") - 1))
+        }) / (n * (n - 1)))
+    }
+    ## one feature: the expected number is the number of equal pairs
+    y1 <- matrix(c(1, 1, 2, 2), 1)
+    expect_equal(pairs(y1), 2)
+    expect_true(.copiesByChance(y1))
+    expect_null(.ccCopies(y1))
+    ## a second feature that splits every pair: 6 / 9 of a pair
+    y2 <- rbind(y1, c(1, 2, 1, 2))
+    expect_equal(pairs(y2), 2 / 3)
+    expect_false(.copiesByChance(y2))
+    ## exactly one pair expected (3 samples, values 1, 1, 2): chance
+    y3 <- matrix(c(1, 1, 2), 1)
+    expect_equal(pairs(y3), 1)
+    expect_true(.copiesByChance(y3))
+    ## against the definition, in blocks of 1, 2 and all features; NA and
+    ## NaN are one value
+    set.seed(11)
+    seen <- c(chance = 0L, copy = 0L)
+    for (i in 1:60) {
+        y <- matrix(
+            sample(c(0:3, NA, NaN), sample(1:6, 1) * 12, TRUE), ncol = 12
+        )
+        y[is.na(y) & stats::runif(length(y)) < 0.5] <- NA
+        want <- pairs(`[<-`(y, is.na(y), NA)) >= 1
+        for (b in c(1L, 2L, 256L)) {
+            expect_identical(.copiesByChance(y, block = b), want)
+        }
+        seen <- seen + c(want, !want)
+    }
+    expect_gt(min(seen), 10L)
+    ## features that say nothing first (one value each), then counts: the
+    ## blocks after the first are read
+    y <- rbind(
+        matrix(7, 300, 6),
+        matrix(as.numeric(stats::rpois(20 * 6, 30)), 20)
+    )
+    y[, 4] <- y[, 2]
+    expect_false(.copiesByChance(y))
+    expect_identical(
+        conditionMessage(.ccCopies(y)),
+        paste(
+            "identical sample columns in the assay (column 2 = column 4):",
+            "a copy of a sample is not a replicate. It adds no information,",
+            "and the tests take every sample as measured on its own"
+        )
+    )
+    expect_true(.copiesByChance(y[1:300, ]))
+    expect_null(.ccCopies(y[1:300, ]))
+    ## two traits with few values at many times, as fitted: many equal
+    ## columns, no warning; sequencing counts with one copy: the warning
+    set.seed(12)
+    tt <- rep(seq(0, 22, by = 2), 20)
+    g <- rep(c("A", "B"), each = 120)
+    y <- rbind(
+        round(2 * cos(2 * pi * tt / 24)) + sample(0:1, 240, TRUE),
+        round(2 * sin(2 * pi * tt / 24)) + sample(0:1, 240, TRUE)
+    )
+    dimnames(y) <- list(c("f1", "f2"), paste0("s", 1:240))
+    se <- SummarizedExperiment::SummarizedExperiment(list(expr = y),
+        colData = S4Vectors::DataFrame(time = tt, group = g)
+    )
+    expect_gt(length(.identicalColumns(y)), 10L)
+    expect_gt(pairs(y), 100)
+    expect_no_warning(
+        res <- compareCurves(se, engine = "limma", method = "test"),
+        class = "jeraIdenticalSamples"
+    )
+    expect_identical(nrow(res), 2L)
+})
