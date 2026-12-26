@@ -2,6 +2,32 @@
 
 * Initial Bioconductor submission.
 
+* New `matchClusters(a, b)` pairs the clusters of two results of
+  `clusterCurves()` (#12). The numbers of the clusters belong to one
+  result: another group, other features, another `K` or seed number
+  them anew (the label switching of mixtures, Stephens 2000). Results
+  with the same features (row names) are matched by their members, on
+  the Kullback-Leibler divergence of the posterior probabilities `prob`
+  of `b` from those of `a`; results with other features on the L2
+  distance of their mean curves. The assignment is exact (dynamic
+  programming over subsets, up to 16 clusters a result). The value is a
+  `DataFrame` of the pairs with their distances, in which a cluster
+  without a counterpart has `NA`; `metadata()$distances` has the
+  distances of all pairs. The labels of `b` are not changed:
+  `m$a[match(b$cluster, m$b)]` gives them under the numbers of `a`.
+
+* `clusterCurves()` numbers its clusters around the cycle when the basis
+  is periodic with one period: from the cluster that follows the largest
+  gap between the peaks of consecutive mean curves, not from the first
+  peak after time 0 (#12). The numbers then stay as they are when the
+  origin of the time axis is moved; before, a cluster whose peak passed
+  the end of the cycle became the first. Where the largest gap is not
+  the one over the end of the cycle, the clusters of a result have other
+  numbers than before, in `cluster`, in the columns of `prob` and in
+  every element of `metadata()` by cluster. The clusters, their members
+  and curves are the same, and with any other basis the numbers are
+  those of before.
+
 * `plotCurves()` returns a ggplot and no longer draws with base
   graphics (#207). The plot is changed by adding to it
   (`+ ggplot2::labs()`, `+ ggplot2::coord_cartesian()`, a theme), saved
