@@ -437,16 +437,35 @@ test_that("compareCurves() warns of identical sample columns and names them (#11
         r <- suppressWarnings(muffled(cc(cp)), classes = "simpleWarning")
         expect_identical(dim(r), dim(res))
         expect_false(identical(r$pDiff, res$pDiff))
-        ## the copy among the features that the filter drops too: whole
-        ## columns are compared, so a copy of the kept features alone is
-        ## not reported
+        ## ... of all its samples: the result is that of the same assay
+        ## when no warning is made
+        testthat::with_mocked_bindings(
+            r0 <- suppressWarnings(cc(cp), classes = "simpleWarning"),
+            .ccCopies = function(y) NULL
+        )
+        expect_identical(r, r0)
+        expect_false(any(S4Vectors::metadata(r)$filtered))
+        ## whole columns are compared, the features that the filter drops
+        ## included: a copy of the kept features alone is not reported,
+        ## and a copy of all features is, whatever the filter keeps
+        keep <- rep(c(TRUE, FALSE), c(50, 10))
         y <- SummarizedExperiment::assay(s)
-        keep <- !S4Vectors::metadata(res)$filtered
         y[keep, 5] <- y[keep, 2]
-        if (!all(keep) && !identical(y[, 5], y[, 2])) {
-            SummarizedExperiment::assay(cp) <- y
-            expect_no_warning(cc(cp), class = "jeraIdenticalSamples")
-        }
+        expect_false(identical(y[, 5], y[, 2]))
+        SummarizedExperiment::assay(cp) <- y
+        ck <- \(x) compareCurves(x, engine = e, method = "test", filter = keep)
+        ## (the half copy can stand out as a library: a warning of its own)
+        expect_no_warning(
+            rk <- suppressWarnings(ck(cp), classes = "simpleWarning"),
+            class = "jeraIdenticalSamples"
+        )
+        expect_identical(unname(S4Vectors::metadata(rk)$filtered), !keep)
+        y[, 5] <- y[, 2]
+        SummarizedExperiment::assay(cp) <- y
+        expect_identical(
+            conditionMessage(caught(ck(cp))),
+            paste0("identical sample columns in the assay (s2 = s5): ", tail)
+        )
     }
     ## without column names the columns are numbered; three of a kind
     cp <- se
@@ -472,6 +491,53 @@ test_that("compareCurves() warns of identical sample columns and names them (#11
             "columns): ", tail
         )
     )
+    ## exactly four columns are all named; five sets are all named, a
+    ## sixth is "1 more set"
+    y <- matrix(stats::rpois(40 * 12, 30), 40, dimnames = list(NULL, letters[1:12]))
+    y4 <- y
+    y4[, c(2, 4, 7)] <- y[, 1]
+    expect_identical(
+        conditionMessage(.ccCopies(y4)),
+        paste0("identical sample columns in the assay (a = b = d = g): ", tail)
+    )
+    y5 <- y
+    y5[, 6:10] <- y[, 1:5]
+    expect_identical(
+        conditionMessage(.ccCopies(y5)),
+        paste0(
+            "identical sample columns in the assay (a = f; b = g; c = h; ",
+            "d = i; e = j): ", tail
+        )
+    )
+    y5[, 12] <- y5[, 11]
+    expect_identical(
+        conditionMessage(.ccCopies(y5)),
+        paste0(
+            "identical sample columns in the assay (a = f; b = g; c = h; ",
+            "d = i; e = j; and 1 more set): ", tail
+        )
+    )
+    ## a sample without a name of its own has its column number
+    y <- matrix(stats::rpois(40 * 5, 30), 40, dimnames = list(NULL, c("A", "A", "", NA, "B")))
+    y[, 3] <- y[, 1]
+    y[, 5] <- y[, 4]
+    expect_identical(
+        conditionMessage(.ccCopies(y)),
+        paste0(
+            "identical sample columns in the assay (A (column 1) = column ",
+            "3; column 4 = B): ", tail
+        )
+    )
+    ## many features (the columns are sorted by all of them): equal sums
+    ## in every column, one copy
+    y <- matrix(as.numeric(stats::rpois(3000 * 6, 30)), 3000, dimnames = list(NULL, letters[1:6]))
+    y[1, ] <- y[1, ] - colSums(y) + 1e5
+    expect_identical(.identicalColumns(y), list())
+    y[, 4] <- y[, 2]
+    expect_identical(.identicalColumns(y), list(c(2L, 4L)))
+    ## NA and NaN in one place are the same missing value
+    z <- matrix(c(1, NA, 3, 1, NaN, 3, 2, 2, 0), 3, dimnames = list(NULL, c("a", "b", "c")))
+    expect_identical(.identicalColumns(z), list(1:2))
     ## an assay that fails an input check stops with that error: the
     ## warning comes after the checks and the filter
     ones <- se

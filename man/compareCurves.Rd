@@ -889,8 +889,12 @@ Sample columns of the assay that are identical give a warning (class
 \code{jeraIdenticalSamples}) that names them. A copy of a sample is not a
 replicate, and a time series is not made longer by copies of itself
 (Hughes et al. 2017): the copies add no information, while every test
-takes the samples as measured on their own. Whole columns are
-compared, before the filter, and the fit is that of the data as given.
+takes the samples as measured on their own. Whole columns of the
+assay as given are compared, the features that the filter drops
+included, and the fit is that of the data as given. The warning comes
+once the input and the filter have passed their checks. A sample
+without a name of its own (none, or one that another sample has) is
+named by its column number.
 }
 \examples{
 set.seed(1)

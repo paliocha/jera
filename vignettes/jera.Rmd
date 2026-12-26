@@ -338,17 +338,21 @@ factors can line up with the design and take biology with them.
 Whatever the cutoff, a conclusion should not hinge on it: Hughes et al.
 (2017, doi:10.1177/0748730417728663) ask that results are shown at
 several thresholds. The q-values are in the result, so the number of
-genes whose curves differ at other cutoffs is counted without a new fit:
+genes with `qDiff` below other cutoffs is counted without a new fit:
 
 ```{r thresholds}
 cutoffs <- c(0.01, 0.05, 0.1, 0.2)
 data.frame(
     cutoff = cutoffs,
-    differ = vapply(
-        cutoffs, \(a) sum(res$qDiff < a, na.rm = TRUE), numeric(1)
+    qDiffBelow = vapply(
+        cutoffs, \(a) sum(res$qDiff < a, na.rm = TRUE), integer(1)
     )
 )
 ```
+
+These are counts of q-values, not of calls: a call of `change`, `gain`
+or `loss` also asks for an amplitude of at least `ampCutoff`, and a gene
+with reads in one group only has no `qDiff`.
 
 # Repeated individuals
 

@@ -423,8 +423,12 @@
 #' `jeraIdenticalSamples`) that names them. A copy of a sample is not a
 #' replicate, and a time series is not made longer by copies of itself
 #' (Hughes et al. 2017): the copies add no information, while every test
-#' takes the samples as measured on their own. Whole columns are
-#' compared, before the filter, and the fit is that of the data as given.
+#' takes the samples as measured on their own. Whole columns of the
+#' assay as given are compared, the features that the filter drops
+#' included, and the fit is that of the data as given. The warning comes
+#' once the input and the filter have passed their checks. A sample
+#' without a name of its own (none, or one that another sample has) is
+#' named by its column number.
 #'
 #' @param se A `SummarizedExperiment` with counts, or for
 #'     `engine = "limma"` log-scale expression (e.g. log2 relative qPCR
@@ -1265,8 +1269,9 @@ compareCurves <- function(
 
 ## The sample columns of the assay that are equal to another column: a
 ## list of the sets of equal columns (their numbers), empty when no two are
-## equal. Equal: the same values, missing in the same places. The sums of
-## the columns are compared first, so that an assay without copies costs
+## equal. Equal: the same values, missing in the same places (NA and NaN
+## are one, in the order as in the comparison). The sums of the columns
+## are compared first, so that an assay whose column sums all differ costs
 ## one pass over it and no copy of a column; the columns whose sum another
 ## has are sorted by their values, which puts equal columns side by side.
 .identicalColumns <- function(y) {
@@ -1291,13 +1296,19 @@ compareCurves <- function(
 ## of the assay that are equal, or NULL when there are none (#118): a copy
 ## of a sample is not a replicate (Hughes et al. 2017, "never duplicate
 ## and concatenate data"). At most five sets are named, and of a set of
-## more than four columns the first three.
+## more than four columns the first three. A column without a name of its
+## own (no name, or the name of another column) has its number.
 .ccCopies <- function(y) {
     sets <- .identicalColumns(y)
     if (!length(sets)) {
         return(NULL)
     }
-    nm <- colnames(y) %||% paste("column", seq_len(ncol(y)))
+    pos <- paste("column", seq_len(ncol(y)))
+    nm <- colnames(y) %||% pos
+    none <- is.na(nm) | !nzchar(nm)
+    twice <- !none & nm %in% nm[duplicated(nm)]
+    nm[none] <- pos[none]
+    nm[twice] <- sprintf("%s (%s)", nm[twice], pos[twice])
     txt <- vapply(sets, \(i) {
         if (length(i) > 4L) {
             i <- c(nm[i[1:3]], sprintf("%d more columns", length(i) - 3L))
@@ -1314,7 +1325,11 @@ compareCurves <- function(
             "tests take every sample as measured on its own"
         ),
         paste(utils::head(txt, 5L), collapse = "; "),
-        if (more > 0L) sprintf("; and %d more sets", more) else ""
+        if (more > 0L) {
+            sprintf("; and %d more set%s", more, if (more > 1L) "s" else "")
+        } else {
+            ""
+        }
     )
     structure(
         class = c("jeraIdenticalSamples", "warning", "condition"),
