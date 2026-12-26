@@ -6,11 +6,13 @@
   and names them (#118; class `jeraIdenticalSamples`): a copy of a sample
   is not a replicate, and a time series is not made longer by copies of
   itself (Hughes et al. 2017). Whole columns of the assay as given are
-  compared, the features that the filter drops included, once the input
-  and the filter have passed their checks; the fit is that of the data
-  as given. No warning is given where chance gives a pair of identical
-  columns or more (one or two features with values that repeat, over
-  many samples). The vignette counts the genes with `qDiff` below several
+  compared, the features that the filter drops included, before the fit
+  and after the checks of the input, the filter and `ruv`; the fit is
+  that of the data as given. No warning is given where chance gives a
+  pair of identical columns or more, taking the features as independent
+  and the values as often as they occur (a few features with values that
+  repeat, over many samples; always with a single feature). The vignette
+  counts the genes with `qDiff` below several
   cutoffs ("How strict is `compareFDR`?").
 
 * New `matchClusters(a, b)` pairs the clusters of two results of

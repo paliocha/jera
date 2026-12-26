@@ -426,17 +426,24 @@
 #' takes the samples as measured on their own. Whole columns of the
 #' assay as given are compared, the features that the filter drops
 #' included, and the fit is that of the data as given. The warning comes
-#' once the input and the filter have passed their checks. A sample
-#' without a name of its own (none, or one that another sample has) is
-#' named by its column number. No warning is given where identical
-#' columns are what chance gives: when the number of pairs of samples
-#' expected to agree in every feature is 1 or more. That number is the
-#' number of pairs of samples times the product over the features of the
-#' chance that two samples have the same value of the feature, taken
-#' from how often each of its values occurs. It is far below 1 for
-#' sequencing data, and above 1 for one or two features with values that
-#' repeat (a few traits recorded at many times), where two samples can
-#' be equal without one being a copy.
+#' before the fit, after the checks of the input, of the filter and of
+#' `ruv`. A sample without a name is named by its column number, and a
+#' name that another sample has is followed by the number. No warning is
+#' given where identical columns are what chance gives: when the number
+#' of pairs of samples expected to agree in every feature is 1 or more.
+#' That number is the number of pairs of samples times the product over
+#' the features of the chance that two samples have the same value of
+#' the feature, taken from how often each of its values occurs in the
+#' assay as it is. The product takes the features as independent;
+#' features that go together make equal columns more likely than it
+#' says, and the warning is then given sooner. The number is far below 1
+#' for sequencing data, and can be above 1 for a few features with
+#' values that repeat (some traits recorded at many times), where two
+#' samples can be equal without one being a copy. The copies count among
+#' the values: with a single feature the number is the number of equal
+#' pairs that are there, so an assay of one feature never gives the
+#' warning, and neither does one of two or three features when most
+#' samples are copies of one.
 #'
 #' @param se A `SummarizedExperiment` with counts, or for
 #'     `engine = "limma"` log-scale expression (e.g. log2 relative qPCR
@@ -1084,9 +1091,6 @@ compareCurves <- function(
     ## too few features left by the filter, before the kept ones are
     ## normalised (#198)
     .ccFewFeatures(sum(keep), engine, method)
-    ## a copy of a sample is not a replicate (#118): whole columns of the
-    ## assay, once the input has passed its checks
-    if (!is.null(copies <- .ccCopies(d$y))) warning(copies)
     y <- d$y[keep, , drop = FALSE]
     ## a batch that was dropped whole takes no part in the replicate sets
     whole <- batchDropped$batch[batchDropped$dropped == batchDropped$columns]
@@ -1094,6 +1098,9 @@ compareCurves <- function(
         y, X, tt, g, cd, setdiff(batch, whole), ruv, method, engine,
         rd$repeated
     )
+    ## a copy of a sample is not a replicate (#118): whole columns of the
+    ## assay, after the checks of the input, the filter and 'ruv'
+    if (!is.null(copies <- .ccCopies(d$y))) warning(copies)
     info <- .designReport(X, ncol(W), K, g, rd$repeated)
     info$batchDropped <- batchDropped
     info$largestGap <- .largestGap(tt, g, basis)
@@ -1308,18 +1315,25 @@ compareCurves <- function(
 ## number is at least 1: with one or two features of few distinct values,
 ## equal columns are no sign of a copy. The features are read in blocks,
 ## and the count ends once the number is below 1, which it is after a few
-## features of sequencing data. NA and NaN are one value.
+## features of sequencing data. NA and NaN are one value. The values are
+## counted in the assay as it is, copies included: a copy adds to the
+## chance of its own values, and with one feature the number is the
+## number of equal pairs that are there, so one feature never has less
+## than 1. The logarithm of the number is compared with 0 at the size of
+## its rounding error.
 .copiesByChance <- function(y, block = 256L) {
     n <- ncol(y)
-    left <- lchoose(n, 2)
+    left <- size <- lchoose(n, 2)
     for (from in seq(1L, nrow(y), by = block)) {
         rows <- from:min(from + block - 1L, nrow(y))
         same <- apply(y[rows, , drop = FALSE], 1L, \(r) {
             r[is.na(r)] <- NA
             sum(tabulate(match(r, r))^2) - n
         })
-        left <- left + sum(log(same)) - length(rows) * log(n * (n - 1))
-        if (left < -1e-8) {
+        term <- log(same) - log(n * (n - 1))
+        left <- left + sum(term)
+        size <- size + sum(abs(term))
+        if (left < -64 * .Machine$double.eps * size) {
             return(FALSE)
         }
     }
@@ -1331,8 +1345,8 @@ compareCurves <- function(
 ## gives a pair of equal columns or more (#118): a copy of a sample is not
 ## a replicate (Hughes et al. 2017, "never duplicate and concatenate
 ## data"). At most five sets are named, and of a set of more than four
-## columns the first three. A column without a name of its own (no name,
-## or the name of another column) has its number.
+## columns the first three. A column without a name has its number, and
+## a name that another column has is followed by the number.
 .ccCopies <- function(y) {
     sets <- .identicalColumns(y)
     if (!length(sets) || .copiesByChance(y)) {
@@ -1341,8 +1355,9 @@ compareCurves <- function(
     pos <- paste("column", seq_len(ncol(y)))
     nm <- colnames(y) %||% pos
     none <- is.na(nm) | !nzchar(nm)
-    twice <- !none & nm %in% nm[duplicated(nm)]
     nm[none] <- pos[none]
+    ## also a name that is the number of another column
+    twice <- nm %in% nm[duplicated(nm)] & nm != pos
     nm[twice] <- sprintf("%s (%s)", nm[twice], pos[twice])
     txt <- vapply(sets, \(i) {
         if (length(i) > 4L) {

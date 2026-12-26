@@ -892,17 +892,24 @@ replicate, and a time series is not made longer by copies of itself
 takes the samples as measured on their own. Whole columns of the
 assay as given are compared, the features that the filter drops
 included, and the fit is that of the data as given. The warning comes
-once the input and the filter have passed their checks. A sample
-without a name of its own (none, or one that another sample has) is
-named by its column number. No warning is given where identical
-columns are what chance gives: when the number of pairs of samples
-expected to agree in every feature is 1 or more. That number is the
-number of pairs of samples times the product over the features of the
-chance that two samples have the same value of the feature, taken
-from how often each of its values occurs. It is far below 1 for
-sequencing data, and above 1 for one or two features with values that
-repeat (a few traits recorded at many times), where two samples can
-be equal without one being a copy.
+before the fit, after the checks of the input, of the filter and of
+\code{ruv}. A sample without a name is named by its column number, and a
+name that another sample has is followed by the number. No warning is
+given where identical columns are what chance gives: when the number
+of pairs of samples expected to agree in every feature is 1 or more.
+That number is the number of pairs of samples times the product over
+the features of the chance that two samples have the same value of
+the feature, taken from how often each of its values occurs in the
+assay as it is. The product takes the features as independent;
+features that go together make equal columns more likely than it
+says, and the warning is then given sooner. The number is far below 1
+for sequencing data, and can be above 1 for a few features with
+values that repeat (some traits recorded at many times), where two
+samples can be equal without one being a copy. The copies count among
+the values: with a single feature the number is the number of equal
+pairs that are there, so an assay of one feature never gives the
+warning, and neither does one of two or three features when most
+samples are copies of one.
 }
 \examples{
 set.seed(1)

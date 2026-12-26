@@ -535,18 +535,53 @@ test_that("compareCurves() warns of identical sample columns and names them (#11
     expect_identical(.identicalColumns(y), list())
     y[, 4] <- y[, 2]
     expect_identical(.identicalColumns(y), list(c(2L, 4L)))
-    ## NA and NaN in one place are the same missing value
+    ## NA and NaN in one place are the same missing value, also with a
+    ## third column of the same sum that sorts by its later values
     z <- matrix(c(1, NA, 3, 1, NaN, 3, 2, 2, 0), 3, dimnames = list(NULL, c("a", "b", "c")))
     expect_identical(.identicalColumns(z), list(1:2))
-    ## an assay that fails an input check stops with that error: the
-    ## warning comes after the checks and the filter
-    ones <- se
-    SummarizedExperiment::assay(ones)[] <- 1L
-    expect_error(
-        withCallingHandlers(compareCurves(ones),
+    z <- cbind(c(1, NA, 5, 7), c(1, NaN, 5, 7), c(1, NA, 6, 6))
+    expect_identical(.identicalColumns(z), list(1:2))
+    expect_identical(.identicalColumns(z[, c(1, 3, 2)]), list(c(1L, 3L)))
+    ## a name that is the number of another column
+    y <- matrix(stats::rpois(40 * 4, 30), 40, dimnames = list(NULL, c("", "column 1", "C", "D")))
+    y[, 2] <- y[, 1]
+    expect_identical(
+        conditionMessage(.ccCopies(y)),
+        paste0(
+            "identical sample columns in the assay (column 1 = column 1 ",
+            "(column 2)): ", tail
+        )
+    )
+    ## the warning comes after the checks of the input, the filter and
+    ## 'ruv': a call that stops on one of them stops without it, with an
+    ## assay whose copy is reported when the call is right
+    cp <- se
+    y <- SummarizedExperiment::assay(cp)
+    y[, 5] <- y[, 2]
+    SummarizedExperiment::assay(cp) <- y
+    expect_s3_class(caught(compareCurves(cp, method = "test")), "jeraIdenticalSamples")
+    first <- function(expr) {
+        withCallingHandlers(expr,
             jeraIdenticalSamples = \(w) stop("the warning came first")
-        ),
-        "no feature passes the filter: too few counts"
+        )
+    }
+    expect_error(
+        first(compareCurves(cp, method = "test", filter = c(TRUE, FALSE))),
+        "filter"
+    )
+    set.seed(118)
+    cp <- simulateCurves(60, nRep = 3, individualSD = 0.1)
+    y <- SummarizedExperiment::assay(cp)
+    y[, 5] <- y[, 2]
+    SummarizedExperiment::assay(cp) <- y
+    expect_s3_class(
+        caught(compareCurves(cp, method = "test", individual = "individual")),
+        "jeraIdenticalSamples"
+    )
+    expect_error(
+        first(compareCurves(cp, method = "test", individual = "individual", ruv = 1)),
+        "'ruv' cannot be used with repeated individuals",
+        fixed = TRUE
     )
     ## more than five sets: five are named and the others counted
     y <- matrix(stats::rpois(40 * 14, 30), 40, dimnames = list(NULL, letters[1:14]))
@@ -582,6 +617,29 @@ test_that("identical columns that chance gives are not reported (#118)", {
     y3 <- matrix(c(1, 1, 2), 1)
     expect_equal(pairs(y3), 1)
     expect_true(.copiesByChance(y3))
+    ## less than one pair by 3 parts in a thousand million: not chance
+    ## (194 samples; 23, 37 and 65 samples share a value of the features)
+    lead <- function(k) c(rep(0, k), seq_len(194 - k))
+    yb <- rbind(lead(23), lead(37), lead(65))
+    expect_equal(1 - pairs(yb), 1 / 350475841, tolerance = 1e-4)
+    expect_false(.copiesByChance(yb))
+    ## one feature: the number is the number of equal pairs that are
+    ## there, so a copy is not told from a repeat; with a second feature
+    ## it is (6 pairs, each feature 2 / 12: a sixth of a pair)
+    one <- matrix(c(1.1, 2.3, 3.7, 1.1), 1)
+    expect_equal(pairs(one), 1)
+    expect_null(.ccCopies(one))
+    two <- rbind(one, c(5, 6, 7, 5))
+    expect_equal(pairs(two), 1 / 6)
+    expect_match(
+        conditionMessage(.ccCopies(two)), "(column 1 = column 4)",
+        fixed = TRUE
+    )
+    ## most samples copies of one, two features: the copies count among
+    ## the values and no warning is given (15 pairs, each feature 20 / 30)
+    most <- cbind(matrix(c(1.23, 4.56), 2, 5), c(7.89, 0.12))
+    expect_equal(pairs(most), 20 / 3)
+    expect_null(.ccCopies(most))
     ## against the definition, in blocks of 1, 2 and all features; NA and
     ## NaN are one value
     set.seed(11)
@@ -617,7 +675,7 @@ test_that("identical columns that chance gives are not reported (#118)", {
     expect_true(.copiesByChance(y[1:300, ]))
     expect_null(.ccCopies(y[1:300, ]))
     ## two traits with few values at many times, as fitted: many equal
-    ## columns, no warning; sequencing counts with one copy: the warning
+    ## columns, no warning
     set.seed(12)
     tt <- rep(seq(0, 22, by = 2), 20)
     g <- rep(c("A", "B"), each = 120)
