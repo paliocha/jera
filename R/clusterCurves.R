@@ -30,7 +30,15 @@
 #' is reported too. The choice is made on a random subsample of 5000
 #' features (use [set.seed()] for reproducibility), followed by one refit
 #' on all features. Clusters are numbered by the time of the peak of their
-#' mean curve. Results do not depend on the number of threads.
+#' mean curve. A periodic basis of one period has no first time, so there
+#' the clusters are numbered around the cycle, from the one that follows
+#' the largest gap between the peaks of consecutive clusters (of gaps
+#' that are equally large, the one with the earliest peak after it): the
+#' numbers then stay as they are when the origin of the time axis is
+#' moved. The numbers belong to one result. They are not comparable
+#' between two results (other features, groups, `K` or seeds):
+#' [matchClusters()] pairs the clusters of two results. Results do not
+#' depend on the number of threads.
 #'
 #' `misfit` is the squared Mahalanobis distance of each curve from its
 #' most probable cluster,
@@ -267,7 +275,7 @@ clusterCurves <- function(
     Bg <- .evalBasis(b, tg)
     H <- sweep(Bg, 2, gr$m) %*% gr$Ghi %*% E
     meanCurve <- H %*% fit$mu
-    o <- order(tg[max.col(t(meanCurve), ties.method = "first")])
+    o <- .peakOrder(tg[max.col(t(meanCurve), ties.method = "first")], b)
     lab <- c(if (flat || shape) "0", seq_len(k))
     prob <- matrix(NA_real_, length(features), length(lab), dimnames = list(ids, lab))
     prob[ok, ] <- if (shape) {
@@ -348,6 +356,23 @@ clusterCurves <- function(
         members = split(ids, cl), universe = ids[ok | gated]
     )
     out
+}
+
+## The order of the clusters by the peak times of their mean curves. A
+## periodic basis of one period has no first time: the clusters are taken
+## around the cycle, from the one after the largest gap between
+## consecutive peaks (of gaps that are equally large: the one whose next
+## peak is earliest), so that a moved origin of the time axis leaves the
+## order as it is. Any other basis: by the peak time.
+.peakOrder <- function(peak, basis) {
+    o <- order(peak)
+    k <- length(o)
+    if (k < 2L || !.periodic(basis)) {
+        return(o)
+    }
+    gap <- diff(c(peak[o], peak[o[1L]] + basis$period))
+    first <- min(which(gap >= max(gap) - 1e-8 * basis$period) %% k + 1L)
+    o[(first + seq_len(k) - 2L) %% k + 1L]
 }
 
 ## The band of the mean curves of clusterCurves(band = "samples"): what each

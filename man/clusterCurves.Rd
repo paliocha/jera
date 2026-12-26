@@ -116,7 +116,15 @@ assignments to the BIC and so prefers well separated clusters; the BIC
 is reported too. The choice is made on a random subsample of 5000
 features (use \code{\link[=set.seed]{set.seed()}} for reproducibility), followed by one refit
 on all features. Clusters are numbered by the time of the peak of their
-mean curve. Results do not depend on the number of threads.
+mean curve. A periodic basis of one period has no first time, so there
+the clusters are numbered around the cycle, from the one that follows
+the largest gap between the peaks of consecutive clusters (of gaps
+that are equally large, the one with the earliest peak after it): the
+numbers then stay as they are when the origin of the time axis is
+moved. The numbers belong to one result. They are not comparable
+between two results (other features, groups, \code{K} or seeds):
+\code{\link[=matchClusters]{matchClusters()}} pairs the clusters of two results. Results do not
+depend on the number of threads.
 
 \code{misfit} is the squared Mahalanobis distance of each curve from its
 most probable cluster,
