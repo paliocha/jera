@@ -16,9 +16,14 @@ noShiftFit <- function(copy = FALSE) {
             a <- se$group == "A"
             SummarizedExperiment::assay(se)[, !a] <- SummarizedExperiment::assay(se)[, a]
         }
-        noShiftFits[[k]] <- compareCurves(se,
-            basis = timeBasis("fourier", K = 2, period = 24),
-            individual = "individual", method = "mash"
+        ## the copy gives the warning of identical sample columns (#118,
+        ## tested in test-conditions.R)
+        noShiftFits[[k]] <- suppressWarnings(
+            compareCurves(se,
+                basis = timeBasis("fourier", K = 2, period = 24),
+                individual = "individual", method = "mash"
+            ),
+            classes = "jeraIdenticalSamples"
         )
     }
     noShiftFits[[k]]
