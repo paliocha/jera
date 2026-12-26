@@ -119,6 +119,11 @@ test_that("the assignment is that of the search over all assignments", {
     expect_identical(.assignSubsets(matrix(0, 2, 5)), 1:2)
     expect_identical(.assignSubsets(rbind(c(1, 0, 0), c(0, 0, 0))), 2:1)
     expect_identical(.assignSubsets(rbind(c(1, 0, 0), c(1, 0, 0))), 2:3)
+    ## sums that differ by rounding only are not ties: 0.1 + (0.2 + 0.4)
+    ## is one bit above 0.2 + (0.1 + 0.4), so the first row takes column 2
+    C <- matrix(rep(c(0.1, 0.2, 0.4), 3), 3, byrow = TRUE)
+    expect_gt(0.1 + (0.2 + 0.4), 0.2 + (0.1 + 0.4))
+    expect_identical(.assignSubsets(C), c(2L, 1L, 3L))
     ## the greedy choice by rows is not the best assignment here
     C <- rbind(c(1, 2), c(1, 10))
     expect_identical(.assignSubsets(C), 2:1)
@@ -183,6 +188,27 @@ test_that("a known permutation of the clusters is recovered", {
     S4Vectors::metadata(an)$rowNumbers <- TRUE
     expect_identical(matchClusters(an, b)$kind, rep("L2", 5))
     expect_identical(matchClusters(b, an)$kind, rep("L2", 5))
+    ## both of fits without names, with the same row numbers: paired by
+    ## the mean curves (1 with 3, 2 with 1, 3 with 2), where the members
+    ## would pair 1 with 1, 2 with 2 and 3 with 3
+    g <- seq(0, 24, length.out = 97)[-97]
+    A <- cbind(`1` = sin(2 * pi * g / 24), `2` = cos(2 * pi * g / 24), `3` = g / 24)
+    P3 <- `rownames<-`(probs(30, 1:3, seed = 4), 1:30)
+    un <- function(curves) {
+        x <- fakeClusters(P3, meanCurve = `colnames<-`(curves, 1:3))
+        S4Vectors::metadata(x)$rowNumbers <- TRUE
+        x
+    }
+    mn <- matchClusters(un(A), un(A[, c(2, 3, 1)]))
+    expect_identical(mn$kind, rep("L2", 3))
+    expect_identical(mn$b, c("3", "1", "2"))
+    expect_identical(mn$distance, rep(0, 3))
+    named <- matchClusters(
+        fakeClusters(P3, meanCurve = A),
+        fakeClusters(P3, meanCurve = `colnames<-`(A[, c(2, 3, 1)], 1:3))
+    )
+    expect_identical(named$kind, rep("KL", 3))
+    expect_identical(named$b, c("1", "2", "3"))
     expect_identical(
         S4Vectors::metadata(matchClusters(an, b))$features, NA_integer_
     )
@@ -346,9 +372,9 @@ test_that("matchClusters() says what it cannot match", {
     expect_error(
         matchClusters(a, b),
         paste(
-            "different grids (metadata()$grid): the two fits need bases of",
-            "the same periods and, unless the basis is periodic with one",
-            "period, the same time range"
+            "different grids (metadata()$grid): fit the two with the same",
+            "basis (a periodic basis of one period: the same period; any",
+            "other basis: also the same time range)"
         ),
         fixed = TRUE
     )
@@ -364,6 +390,19 @@ test_that("matchClusters() says what it cannot match", {
         matchClusters(fakeClusters(probs(10, c("0", 1:3)), grid = big), b)$kind,
         rep("L2", 4)
     )
+    ## near the tolerance the order of the two results is of no account
+    ## (the difference is 9.5e-7, the spans are 95 and 95.00000095)
+    x <- fakeClusters(probs(10, c("0", 1:3)), grid = 0:95 + 0)
+    y <- fakeClusters(
+        probs(12, c("0", 1:3)), grid = seq(0, 95.00000095, length.out = 96)
+    )
+    expect_identical(matchClusters(x, y)$kind, rep("L2", 4))
+    expect_identical(matchClusters(y, x)$kind, rep("L2", 4))
+    y <- fakeClusters(
+        probs(12, c("0", 1:3)), grid = seq(0, 95.0000011, length.out = 96)
+    )
+    expect_error(matchClusters(x, y), "different grids")
+    expect_error(matchClusters(y, x), "different grids")
     b <- fakeClusters(probs(12, c("0", 1:3)), shape = TRUE)
     expect_error(matchClusters(a, b), "'a' and 'b' differ in 'shape'")
     ## the same features: the grid and 'shape' are not read
@@ -552,4 +591,41 @@ test_that("clusters are numbered around the cycle of a periodic basis", {
     expect_identical(
         .peakOrder(c(3, 8, 21), timeBasis(period = c(24, 12.42))), 1:3
     )
+})
+
+test_that("ties of matchClusters() follow the result with fewer clusters", {
+    g <- seq(0, 24, length.out = 97)[-97]
+    f <- sin(2 * pi * g / 24)
+    three <- fakeClusters(
+        probs(9, 1:3), meanCurve = cbind(`1` = f + 1, `2` = f, `3` = f)
+    )
+    two <- fakeClusters(probs(7, 1:2), meanCurve = cbind(`1` = f, `2` = f))
+    ## distances 1, 1 (cluster 1 of three) and 0 elsewhere: the clusters
+    ## of 'two' take their partners in order, 2 then 3
+    m <- matchClusters(three, two)
+    expect_identical(m$a, c("1", "2", "3"))
+    expect_identical(m$b, c(NA, "1", "2"))
+    expect_equal(m$distance, c(NA, 0, 0))
+    m <- matchClusters(two, three)
+    expect_identical(m$a, c("1", "2", NA))
+    expect_identical(m$b, c("2", "3", "1"))
+    ## all distances 0: in order, the last cluster without a counterpart
+    flat <- fakeClusters(probs(9, 1:3), meanCurve = cbind(`1` = f, `2` = f, `3` = f))
+    expect_identical(matchClusters(flat, two)$b, c("1", "2", NA))
+    expect_identical(matchClusters(two, flat)$b, c("1", "2", "3"))
+    expect_identical(matchClusters(two, flat)$a, c("1", "2", NA))
+})
+
+test_that("two fits of inputs without row names are matched by curves", {
+    se <- simulateCurves(300)
+    rownames(se) <- NULL
+    res <- suppressWarnings(suppressMessages(compareCurves(se)))
+    expect_true(S4Vectors::metadata(res)$rowNumbers)
+    set.seed(1)
+    cl <- suppressWarnings(suppressMessages(clusterCurves(res, K = 2)))
+    expect_true(S4Vectors::metadata(cl)$rowNumbers)
+    m <- matchClusters(cl, cl)
+    expect_identical(m$kind, rep("L2", nrow(m)))
+    expect_identical(m$a, m$b)
+    expect_identical(S4Vectors::metadata(m)$features, NA_integer_)
 })

@@ -34,9 +34,11 @@
 #' the clusters are numbered around the cycle, from the one that follows
 #' the largest gap between the peaks of consecutive clusters: the numbers
 #' then stay as they are when the origin of the time axis is moved, as
-#' long as one gap is the largest. Of gaps that are equally large, the
+#' long as one gap is the largest and every mean curve has one highest
+#' point. Of gaps that are equally large, the
 #' one with the earliest peak after it is taken, and that depends on the
-#' origin (two clusters with peaks half a period apart); the peaks are
+#' origin (two clusters with peaks half a period apart), as does the
+#' peak of a mean curve with two maxima of the same height; the peaks are
 #' read on a grid of 96 times, so gaps within a step of the grid of each
 #' other can change places too. The numbers belong to one result. They
 #' are not comparable

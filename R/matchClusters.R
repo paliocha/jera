@@ -23,11 +23,14 @@
 #' \eqn{36 / J}. Otherwise clusters are compared by their mean curves
 #' (`metadata()$meanCurve`): the distance is the root of the mean squared
 #' difference of the two curves over the grid, every point of the grid
-#' with the same weight. For a periodic basis of one period this is the
-#' L2 distance of the curves in the scale of [clusterCurves()]. The two
-#' results must then have the same grid (`metadata()$grid`), that is
-#' bases of the same periods and, unless the basis is periodic with one
-#' period, the same time range, and the same `shape`. Whether the curves
+#' with the same weight. For a periodic basis of one period this
+#' approximates the L2 distance of the curves in the scale of
+#' [clusterCurves()] (it is that distance for a Fourier basis of fewer
+#' than 48 harmonics). The two results must then have the same grid
+#' (`metadata()$grid`) and the same `shape`. Two fits with the same
+#' basis have the same grid: that of a periodic basis of one period is
+#' its cycle, any other grid is over the range of the times. Only the
+#' grid is compared, not the bases. Whether the curves
 #' of the two results are of one kind (`curves`) is not checked: those of
 #' one group are matched with those of another, and it is for the user
 #' to say whether a difference curve compares with the curve of a group.
@@ -36,17 +39,18 @@
 #' compared by their mean curves.
 #'
 #' The assignment is exact: dynamic programming over the subsets of the
-#' clusters of the result that has more of them (the best assignment of
-#' the first \eqn{r} clusters of the other result to a subset of
-#' \eqn{r} clusters, for every such subset), with at most 16 clusters in
-#' a result. With unequal numbers of clusters every cluster of the
+#' clusters of the result that has more of them, with at most 16
+#' clusters in a result. With unequal numbers of clusters every cluster of the
 #' smaller result is paired, and the clusters of the other that are left
 #' over have no counterpart. A pair with a large distance is no
 #' counterpart either: every cluster is given the best partner there is,
 #' whether or not the two are alike, so read the distances
 #' (`metadata()$distances` has those of all pairs). Of several pairings
-#' with the same sum, the one that keeps the order of the clusters
-#' longest is returned.
+#' whose sums are equal as computed (all distances 0, say), the first in
+#' the order of the clusters of the result with fewer clusters (of `a`
+#' when the numbers are equal) is returned: its first cluster has the
+#' lowest partner that a best pairing allows, then its second, and so
+#' on. Sums that differ by rounding only are not taken as equal.
 #'
 #' Cluster `0` takes no part in the assignment and does not count among
 #' the 16: it is paired with cluster `0` of the other result, and has no
@@ -184,22 +188,23 @@ matchClusters <- function(a, b) {
 ## The distances between the mean curves of two results (clusters of a x
 ## clusters of b): the root of the mean squared difference over the grid,
 ## every point of the grid with the same weight. For a periodic basis of
-## one period this is the L2 distance as .centredGram() normalises it.
+## one period this approximates the L2 distance as .centredGram()
+## normalises it (a Fourier basis of fewer than 48 harmonics: equal).
 ## The flat component (cluster 0 without 'shape') is the curve that is 0;
 ## cluster 0 of 'shape' has no curve.
 .mcCurveDistance <- function(a, ma, b, mb) {
-    ## relative to the span of the grid, not to the size of its times
+    ## relative to the span of the grids (the larger of the two, so that
+    ## the order of 'a' and 'b' is of no account), not to the size of
+    ## their times
     ga <- ma$grid
     gb <- mb$grid
-    if (
-        length(ga) != length(gb) ||
-            any(abs(ga - gb) > 1e-8 * (max(ga) - min(ga)))
-    ) {
+    span <- max(diff(range(ga)), diff(range(gb)))
+    if (length(ga) != length(gb) || any(abs(ga - gb) > 1e-8 * span)) {
         stop(
             "the mean curves of 'a' and 'b' are on different grids ",
-            "(metadata()$grid): the two fits need bases of the same ",
-            "periods and, unless the basis is periodic with one period, ",
-            "the same time range",
+            "(metadata()$grid): fit the two with the same basis (a ",
+            "periodic basis of one period: the same period; any other ",
+            "basis: also the same time range)",
             call. = FALSE
         )
     }
@@ -233,8 +238,9 @@ matchClusters <- function(a, b) {
 ## the columns j outside U, and 0 when U has as many columns as there are
 ## rows. U is a bit mask (column j is bit j - 1) and h is stored at U + 1.
 ## The rows then take their columns in order, each the first column that
-## attains h: of several assignments with the smallest sum this is the
-## first by the column of row 1, then of row 2, and so on. Unequal numbers
+## attains h: of several assignments with the smallest sum (equal as
+## computed; sums that differ by rounding are not ties) this is the first
+## by the column of row 1, then of row 2, and so on. Unequal numbers
 ## of rows and columns need no case of their own. Returns the column of
 ## each row.
 .assignSubsets <- function(cost) {

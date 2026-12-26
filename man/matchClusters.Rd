@@ -45,11 +45,14 @@ that is certain of one cluster in \code{a} and of another in \code{b} adds about
 \eqn{36 / J}. Otherwise clusters are compared by their mean curves
 (\code{metadata()$meanCurve}): the distance is the root of the mean squared
 difference of the two curves over the grid, every point of the grid
-with the same weight. For a periodic basis of one period this is the
-L2 distance of the curves in the scale of \code{\link[=clusterCurves]{clusterCurves()}}. The two
-results must then have the same grid (\code{metadata()$grid}), that is
-bases of the same periods and, unless the basis is periodic with one
-period, the same time range, and the same \code{shape}. Whether the curves
+with the same weight. For a periodic basis of one period this
+approximates the L2 distance of the curves in the scale of
+\code{\link[=clusterCurves]{clusterCurves()}} (it is that distance for a Fourier basis of fewer
+than 48 harmonics). The two results must then have the same grid
+(\code{metadata()$grid}) and the same \code{shape}. Two fits with the same
+basis have the same grid: that of a periodic basis of one period is
+its cycle, any other grid is over the range of the times. Only the
+grid is compared, not the bases. Whether the curves
 of the two results are of one kind (\code{curves}) is not checked: those of
 one group are matched with those of another, and it is for the user
 to say whether a difference curve compares with the curve of a group.
@@ -58,17 +61,18 @@ names do not identify features, so results of such fits are always
 compared by their mean curves.
 
 The assignment is exact: dynamic programming over the subsets of the
-clusters of the result that has more of them (the best assignment of
-the first \eqn{r} clusters of the other result to a subset of
-\eqn{r} clusters, for every such subset), with at most 16 clusters in
-a result. With unequal numbers of clusters every cluster of the
+clusters of the result that has more of them, with at most 16
+clusters in a result. With unequal numbers of clusters every cluster of the
 smaller result is paired, and the clusters of the other that are left
 over have no counterpart. A pair with a large distance is no
 counterpart either: every cluster is given the best partner there is,
 whether or not the two are alike, so read the distances
 (\code{metadata()$distances} has those of all pairs). Of several pairings
-with the same sum, the one that keeps the order of the clusters
-longest is returned.
+whose sums are equal as computed (all distances 0, say), the first in
+the order of the clusters of the result with fewer clusters (of \code{a}
+when the numbers are equal) is returned: its first cluster has the
+lowest partner that a best pairing allows, then its second, and so
+on. Sums that differ by rounding only are not taken as equal.
 
 Cluster \code{0} takes no part in the assignment and does not count among
 the 16: it is paired with cluster \code{0} of the other result, and has no

@@ -24,8 +24,8 @@
   gap between the peaks of consecutive mean curves, not from the first
   peak after time 0 (#12). The numbers then stay as they are when the
   origin of the time axis is moved, as long as one gap is the largest
-  (of equally large gaps the one with the earliest peak after it is
-  taken); before, a cluster whose peak passed the end of the cycle
+  and every mean curve has one highest point (of equally large gaps the
+  one with the earliest peak after it is taken); before, a cluster whose peak passed the end of the cycle
   became the first. Where the largest gap is not
   the one over the end of the cycle, the clusters of a result have other
   numbers than before, in `cluster`, in the columns of `prob` and in
