@@ -267,8 +267,11 @@ DiffR genes by extreme deconvolution, a Gaussian mixture that takes each
 curve's uncertainty into account, so a noisy gene is assigned softly.
 `shape = TRUE` ignores size and clusters shapes only. ICL chooses the
 number of clusters; `K = 2:5` limits the search. Clusters are numbered by
-the peak time of their mean curve. Cluster `0` holds curves too small to
-have a usable shape, and `NA` genes fit no cluster with enough certainty.
+the peak time of their mean curve, around the cycle. Cluster `0` holds
+curves too small to have a usable shape, and `NA` genes fit no cluster
+with enough certainty. The numbers belong to one result: cluster 2 of
+another fit (the other group, other genes, another `K`) is not cluster 2
+of this one, and `matchClusters()` pairs the clusters of two results.
 
 ```{r cluster, fig.width = 5, fig.height = 3}
 set.seed(1)
