@@ -141,7 +141,7 @@ matchClusters <- function(a, b) {
         is.null(md$meanCurve) || is.null(md$grid) || !is.matrix(x$prob) ||
             is.null(colnames(x$prob))
     ) {
-        stop("'", arg, "' must be a result of clusterCurves()")
+        stop("'", arg, "' must be a result of clusterCurves()", call. = FALSE)
     }
     md
 }
@@ -169,13 +169,15 @@ matchClusters <- function(a, b) {
         stop(
             "the mean curves of 'a' and 'b' are on different grids: the two",
             " fits need bases of the same period (a basis that is not",
-            " periodic: the same time range)"
+            " periodic: the same time range)",
+            call. = FALSE
         )
     }
     if (!identical(isTRUE(ma$shape), isTRUE(mb$shape))) {
         stop(
             "'a' and 'b' differ in 'shape': their mean curves are not on ",
-            "one scale"
+            "one scale",
+            call. = FALSE
         )
     }
     curves <- function(x, md) {
@@ -207,7 +209,9 @@ matchClusters <- function(a, b) {
     if (!n) {
         return(integer(0))
     }
-    if (!all(is.finite(cost))) stop("a distance between clusters is not finite")
+    if (!all(is.finite(cost))) {
+        stop("a distance between clusters is not finite", call. = FALSE)
+    }
     bit <- bitwShiftL(1L, seq_len(m) - 1L)
     f <- rep(Inf, 2^m)
     from <- integer(2^m)
