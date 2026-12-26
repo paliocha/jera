@@ -79,7 +79,14 @@ test_that("the subsets of a size are all there, in increasing order", {
             expect_identical(.subsetsOfSize(m, r), as.integer(ref))
         }
     }
-    expect_length(.subsetsOfSize(16L, 8L), choose(16, 8))
+    ## 16 elements: every set once, each with its number of elements
+    bits <- function(x) colSums(matrix(bitwAnd(rep(x, each = 16L), 2^(0:15)) > 0, 16L))
+    for (r in c(1L, 8L, 15L, 16L)) {
+        s <- .subsetsOfSize(16L, r)
+        expect_length(s, choose(16, r))
+        expect_false(is.unsorted(s, strictly = TRUE))
+        expect_true(all(bits(s) == r))
+    }
 })
 
 test_that("the assignment is that of the search over all assignments", {
@@ -93,16 +100,23 @@ test_that("the assignment is that of the search over all assignments", {
         expect_identical(to, ref$to)
         expect_equal(sum(C[cbind(seq_len(n), to)]), ref$cost, tolerance = 1e-12)
     }
-    ## costs with ties (integers): the smallest sum, every row a column of
-    ## its own
-    for (i in 1:60) {
+    ## costs with ties (integers): of the assignments with the smallest
+    ## sum the first by the column of row 1, then of row 2, ..., as the
+    ## search over all assignments finds it
+    for (i in 1:80) {
         n <- sample(1:5, 1)
         m <- sample(n:6, 1)
         C <- matrix(sample(0:3, n * m, TRUE), n, m)
+        ref <- allAssignments(C)
         to <- .assignSubsets(C)
-        expect_identical(anyDuplicated(to), 0L)
-        expect_equal(sum(C[cbind(seq_len(n), to)]), allAssignments(C)$cost)
+        expect_identical(to, ref$to)
+        expect_equal(sum(C[cbind(seq_len(n), to)]), ref$cost)
     }
+    expect_identical(.assignSubsets(matrix(0, 2, 2)), 1:2)
+    expect_identical(.assignSubsets(matrix(0, 4, 4)), 1:4)
+    expect_identical(.assignSubsets(matrix(0, 2, 5)), 1:2)
+    expect_identical(.assignSubsets(rbind(c(1, 0, 0), c(0, 0, 0))), 2:1)
+    expect_identical(.assignSubsets(rbind(c(1, 0, 0), c(1, 0, 0))), 2:3)
     ## the greedy choice by rows is not the best assignment here
     C <- rbind(c(1, 2), c(1, 10))
     expect_identical(.assignSubsets(C), 2:1)
@@ -148,7 +162,26 @@ test_that("a known permutation of the clusters is recovered", {
     expect_gt(min(m0$distance[1:2]), 0.5)
     expect_equal(m0$distance[3:5], rep(0, 3), tolerance = 1e-14)
     ## the clusters of b under the numbers of a are the clusters of a
-    expect_identical(m$a[match(b$cluster, m$b)], as.character(a$cluster)[o])
+    expect_identical(
+        m$a[match(b$cluster, m$b, incomparables = NA)],
+        as.character(a$cluster)[o]
+    )
+    ## a feature of b without a cluster stays without one, also where a
+    ## cluster of a has no counterpart (match() pairs NA with NA)
+    b1 <- fakeClusters(Q[, c("0", "1", "2")])
+    b1$cluster[2:3] <- NA
+    m1 <- matchClusters(a, b1)
+    expect_identical(sum(is.na(m1$b)), 2L)
+    inA <- m1$a[match(b1$cluster, m1$b, incomparables = NA)]
+    expect_identical(is.na(inA), is.na(b1$cluster))
+    expect_false(anyNA(m1$a[match(b1$cluster, m1$b)]))
+    ## row numbers in place of names are not names of features: such
+    ## results are matched on their mean curves
+    an <- a
+    S4Vectors::metadata(an)$rowNumbers <- TRUE
+    expect_identical(matchClusters(an, b)$kind, rep("L2", 5))
+    expect_identical(matchClusters(b, an)$kind, rep("L2", 5))
+    expect_identical(S4Vectors::metadata(matchClusters(an, b))$features, NA_integer_)
 })
 
 test_that("the distance of a pair is its part of the divergence", {
@@ -177,7 +210,9 @@ test_that("the distance of a pair is its part of the divergence", {
     m2 <- matchClusters(fakeClusters(Q), fakeClusters(P))
     expect_false(isTRUE(all.equal(sum(m2$distance), sum(m$distance))))
     ## a feature that is certain of one cluster in a and of another in b
-    ## adds -log(eps) - 1 + eps twice (once for each of the two columns)
+    ## adds -log(eps) - 1 + eps to the cluster it has in a (p = 1, q = 0)
+    ## and 1 - eps + eps log(eps) to the one it has in b (p = 0, q = 1):
+    ## together -log(eps), about 36
     one <- function(k) {
         p <- matrix(0, 4, 2, dimnames = list(paste0("g", 1:4), 1:2))
         p[cbind(1:4, k)] <- 1
@@ -187,7 +222,11 @@ test_that("the distance of a pair is its part of the divergence", {
     e <- .Machine$double.eps
     expect_identical(m$b, c("1", "2"))
     ## g4: p = 1, q = 0 in cluster 2; p = 0, q = 1 in cluster 1
-    expect_equal(m$distance, c(1 - e, -log(e) - 1 + e) / 4, tolerance = 1e-12)
+    expect_equal(
+        m$distance, c(1 - e + e * log(e), -log(e) - 1 + e) / 4,
+        tolerance = 1e-14
+    )
+    expect_equal(sum(m$distance), -log(e) / 4, tolerance = 1e-14)
     ## features without probabilities in one result are left out
     P[3, ] <- NA
     Q[7:8, ] <- NA
@@ -300,7 +339,27 @@ test_that("matchClusters() says what it cannot match", {
     )
     ## other features on another grid
     b <- fakeClusters(probs(12, c("0", 1:3)), grid = seq(0, 12, length.out = 97)[-97])
-    expect_error(matchClusters(a, b), "different grids: the two fits need bases of the same period")
+    expect_error(
+        matchClusters(a, b),
+        paste(
+            "different grids (metadata()$grid): the two fits need bases of",
+            "the same periods and, unless the basis is periodic with one",
+            "period, the same time range"
+        ),
+        fixed = TRUE
+    )
+    ## times that are large numbers (seconds of a date): grids ten steps
+    ## apart are different grids, and the same grid is the same
+    big <- 1.7e9 + 0:95
+    b <- fakeClusters(probs(12, c("0", 1:3)), grid = big)
+    expect_error(
+        matchClusters(fakeClusters(probs(10, c("0", 1:3)), grid = big + 10), b),
+        "different grids"
+    )
+    expect_identical(
+        matchClusters(fakeClusters(probs(10, c("0", 1:3)), grid = big), b)$kind,
+        rep("L2", 4)
+    )
     b <- fakeClusters(probs(12, c("0", 1:3)), shape = TRUE)
     expect_error(matchClusters(a, b), "'a' and 'b' differ in 'shape'")
     ## the same features: the grid and 'shape' are not read
@@ -312,6 +371,26 @@ test_that("matchClusters() says what it cannot match", {
         "at most 16 clusters a result ('a' has 3, 'b' has 17)",
         fixed = TRUE
     )
+    ## one cluster a result, by members and by mean curves
+    one <- fakeClusters(probs(10, "1"))
+    expect_identical(as.list(matchClusters(one, one)), list(
+        a = "1", b = "1", distance = 0, kind = "KL"
+    ))
+    oth <- fakeClusters(probs(7, "1"))
+    expect_identical(as.list(matchClusters(one, oth)), list(
+        a = "1", b = "1", distance = 0, kind = "L2"
+    ))
+    ## the same features, cluster 0 in one result only: without counterpart
+    P0 <- probs(20, c("0", 1:2), seed = 8)
+    P1 <- P0[, 2:3] / rowSums(P0[, 2:3])
+    m <- matchClusters(fakeClusters(P0), fakeClusters(P1))
+    expect_identical(m$a, c("0", "1", "2"))
+    expect_identical(m$b, c(NA, "1", "2"))
+    expect_identical(m$kind, rep("KL", 3))
+    m <- matchClusters(fakeClusters(P1), fakeClusters(P0))
+    expect_identical(m$a, c("1", "2", NA))
+    expect_identical(m$b, c("1", "2", "0"))
+    expect_identical(m$distance[3], NA_real_)
     ## 16 are matched
     P <- probs(40, 1:16, seed = 6)
     p <- sample(16)
@@ -456,6 +535,9 @@ test_that("clusters are numbered around the cycle of a periodic basis", {
     expect_identical(.peakOrder(c(2, 8, 14), b), 1:3)
     expect_identical(.peakOrder(c(14, 2, 8), b), c(2L, 3L, 1L))
     expect_identical(.peakOrder(7, b), 1L)
+    ## the exception: with gaps that are equally large the first cluster
+    ## depends on the origin (two peaks half a period apart, moved by 10 h)
+    expect_identical(.peakOrder((c(15, 3) + 10) %% 24, b), 1:2)
     ## another period
     expect_identical(
         .peakOrder(c(1, 5, 11), timeBasis(period = 12.42)), c(3L, 1L, 2L)

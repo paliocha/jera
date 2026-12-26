@@ -32,10 +32,14 @@
 #' on all features. Clusters are numbered by the time of the peak of their
 #' mean curve. A periodic basis of one period has no first time, so there
 #' the clusters are numbered around the cycle, from the one that follows
-#' the largest gap between the peaks of consecutive clusters (of gaps
-#' that are equally large, the one with the earliest peak after it): the
-#' numbers then stay as they are when the origin of the time axis is
-#' moved. The numbers belong to one result. They are not comparable
+#' the largest gap between the peaks of consecutive clusters: the numbers
+#' then stay as they are when the origin of the time axis is moved, as
+#' long as one gap is the largest. Of gaps that are equally large, the
+#' one with the earliest peak after it is taken, and that depends on the
+#' origin (two clusters with peaks half a period apart); the peaks are
+#' read on a grid of 96 times, so gaps within a step of the grid of each
+#' other can change places too. The numbers belong to one result. They
+#' are not comparable
 #' between two results (other features, groups, `K` or seeds):
 #' [matchClusters()] pairs the clusters of two results. Results do not
 #' depend on the number of threads.
@@ -175,6 +179,8 @@
 #'     subsample), `members` (IDs with probability of at least
 #'     `minProb` per cluster) and `universe` (all clustered IDs). For GO
 #'     enrichment use `members` against `universe`, not the genome.
+#'     `rowNumbers` is `TRUE` when `res` is of an input without row names,
+#'     and absent otherwise.
 #'
 #' @references Bovy J, Hogg DW, Roweis ST (2011). Extreme deconvolution:
 #'     inferring complete distribution functions from noisy, heterogeneous
@@ -269,7 +275,8 @@ clusterCurves <- function(
     fit <- ch$fit
     crit <- ch$crit
 
-    ## clusters in order of the peak time of their mean curve
+    ## clusters in order of the peak time of their mean curve, around the
+    ## cycle of a periodic basis of one period (.peakOrder)
     k <- ncol(fit$mu)
     tg <- .grid(b, 96L)
     Bg <- .evalBasis(b, tg)
@@ -355,15 +362,19 @@ clusterCurves <- function(
         criteria = crit, curves = curves, shape = shape, minProb = minProb,
         members = split(ids, cl), universe = ids[ok | gated]
     )
+    ## row numbers in place of names (compareCurves()) are not names of
+    ## features: matchClusters() needs to know
+    if (isTRUE(md$rowNumbers)) S4Vectors::metadata(out)$rowNumbers <- TRUE
     out
 }
 
 ## The order of the clusters by the peak times of their mean curves. A
 ## periodic basis of one period has no first time: the clusters are taken
 ## around the cycle, from the one after the largest gap between
-## consecutive peaks (of gaps that are equally large: the one whose next
-## peak is earliest), so that a moved origin of the time axis leaves the
-## order as it is. Any other basis: by the peak time.
+## consecutive peaks, so that a moved origin of the time axis leaves the
+## order as it is while one gap is the largest. Of gaps that are equally
+## large the one whose next peak is earliest is taken: that depends on
+## the origin. Any other basis: by the peak time.
 .peakOrder <- function(peak, basis) {
     o <- order(peak)
     k <- length(o)

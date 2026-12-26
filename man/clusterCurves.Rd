@@ -83,6 +83,8 @@ cluster), \code{criteria} (log-likelihood, BIC and ICL per \code{K}, on the
 subsample), \code{members} (IDs with probability of at least
 \code{minProb} per cluster) and \code{universe} (all clustered IDs). For GO
 enrichment use \code{members} against \code{universe}, not the genome.
+\code{rowNumbers} is \code{TRUE} when \code{res} is of an input without row names,
+and absent otherwise.
 }
 \description{
 Groups the fitted time courses of features into clusters of similar
@@ -118,10 +120,14 @@ features (use \code{\link[=set.seed]{set.seed()}} for reproducibility), followed
 on all features. Clusters are numbered by the time of the peak of their
 mean curve. A periodic basis of one period has no first time, so there
 the clusters are numbered around the cycle, from the one that follows
-the largest gap between the peaks of consecutive clusters (of gaps
-that are equally large, the one with the earliest peak after it): the
-numbers then stay as they are when the origin of the time axis is
-moved. The numbers belong to one result. They are not comparable
+the largest gap between the peaks of consecutive clusters: the numbers
+then stay as they are when the origin of the time axis is moved, as
+long as one gap is the largest. Of gaps that are equally large, the
+one with the earliest peak after it is taken, and that depends on the
+origin (two clusters with peaks half a period apart); the peaks are
+read on a grid of 96 times, so gaps within a step of the grid of each
+other can change places too. The numbers belong to one result. They
+are not comparable
 between two results (other features, groups, \code{K} or seeds):
 \code{\link[=matchClusters]{matchClusters()}} pairs the clusters of two results. Results do not
 depend on the number of threads.

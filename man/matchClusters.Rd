@@ -43,11 +43,19 @@ divergence between the two results when all clusters are paired.
 Probabilities are bounded below at \code{.Machine$double.eps}, so a feature
 that is certain of one cluster in \code{a} and of another in \code{b} adds about
 \eqn{36 / J}. Otherwise clusters are compared by their mean curves
-(\code{metadata()$meanCurve}): the distance is the L2 distance of the two
-curves in the scale of \code{\link[=clusterCurves]{clusterCurves()}}, the root of the mean squared
-difference over the grid. The two results must then have the same
-grid, that is bases of the same period (for a basis that is not
-periodic: the same time range), and the same \code{shape}.
+(\code{metadata()$meanCurve}): the distance is the root of the mean squared
+difference of the two curves over the grid, every point of the grid
+with the same weight. For a periodic basis of one period this is the
+L2 distance of the curves in the scale of \code{\link[=clusterCurves]{clusterCurves()}}. The two
+results must then have the same grid (\code{metadata()$grid}), that is
+bases of the same periods and, unless the basis is periodic with one
+period, the same time range, and the same \code{shape}. Whether the curves
+of the two results are of one kind (\code{curves}) is not checked: those of
+one group are matched with those of another, and it is for the user
+to say whether a difference curve compares with the curve of a group.
+The row numbers that a fit of an input without row names has as row
+names do not identify features, so results of such fits are always
+compared by their mean curves.
 
 The assignment is exact: dynamic programming over the subsets of the
 clusters of the result that has more of them (the best assignment of
@@ -58,12 +66,21 @@ smaller result is paired, and the clusters of the other that are left
 over have no counterpart. A pair with a large distance is no
 counterpart either: every cluster is given the best partner there is,
 whether or not the two are alike, so read the distances
-(\code{metadata()$distances} has those of all pairs). The flat component
-(cluster \code{0}) is paired with cluster \code{0} only.
+(\code{metadata()$distances} has those of all pairs). Of several pairings
+with the same sum, the one that keeps the order of the clusters
+longest is returned.
+
+Cluster \code{0} takes no part in the assignment and does not count among
+the 16: it is paired with cluster \code{0} of the other result, and has no
+counterpart where the other result has none. It is the flat component,
+or with \code{shape = TRUE} the curves without a usable shape, which have
+no mean curve: their distance by mean curves is \code{NA}.
 
 The labels of \code{b} are not changed. With \code{m <- matchClusters(a, b)},
-\code{m$a[match(b$cluster, m$b)]} gives the clusters of \code{b} under the
-numbers of \code{a}.
+\code{m$a[match(b$cluster, m$b, incomparables = NA)]} gives the clusters of
+\code{b} under the numbers of \code{a} (\code{incomparables}, so that a feature
+without a cluster is not given a cluster of \code{a} that has no
+counterpart).
 }
 \examples{
 set.seed(1)
@@ -75,7 +92,8 @@ m <- matchClusters(a, b)
 m
 S4Vectors::metadata(m)$distances
 ## the clusters of b under the numbers of a
-table(a = a$cluster, b = m$a[match(b$cluster, m$b)], useNA = "ifany")
+inA <- m$a[match(b$cluster, m$b, incomparables = NA)]
+table(a = a$cluster, b = inA, useNA = "ifany")
 
 }
 \references{

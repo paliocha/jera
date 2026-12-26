@@ -21,11 +21,19 @@
 #' Probabilities are bounded below at `.Machine$double.eps`, so a feature
 #' that is certain of one cluster in `a` and of another in `b` adds about
 #' \eqn{36 / J}. Otherwise clusters are compared by their mean curves
-#' (`metadata()$meanCurve`): the distance is the L2 distance of the two
-#' curves in the scale of [clusterCurves()], the root of the mean squared
-#' difference over the grid. The two results must then have the same
-#' grid, that is bases of the same period (for a basis that is not
-#' periodic: the same time range), and the same `shape`.
+#' (`metadata()$meanCurve`): the distance is the root of the mean squared
+#' difference of the two curves over the grid, every point of the grid
+#' with the same weight. For a periodic basis of one period this is the
+#' L2 distance of the curves in the scale of [clusterCurves()]. The two
+#' results must then have the same grid (`metadata()$grid`), that is
+#' bases of the same periods and, unless the basis is periodic with one
+#' period, the same time range, and the same `shape`. Whether the curves
+#' of the two results are of one kind (`curves`) is not checked: those of
+#' one group are matched with those of another, and it is for the user
+#' to say whether a difference curve compares with the curve of a group.
+#' The row numbers that a fit of an input without row names has as row
+#' names do not identify features, so results of such fits are always
+#' compared by their mean curves.
 #'
 #' The assignment is exact: dynamic programming over the subsets of the
 #' clusters of the result that has more of them (the best assignment of
@@ -36,12 +44,21 @@
 #' over have no counterpart. A pair with a large distance is no
 #' counterpart either: every cluster is given the best partner there is,
 #' whether or not the two are alike, so read the distances
-#' (`metadata()$distances` has those of all pairs). The flat component
-#' (cluster `0`) is paired with cluster `0` only.
+#' (`metadata()$distances` has those of all pairs). Of several pairings
+#' with the same sum, the one that keeps the order of the clusters
+#' longest is returned.
+#'
+#' Cluster `0` takes no part in the assignment and does not count among
+#' the 16: it is paired with cluster `0` of the other result, and has no
+#' counterpart where the other result has none. It is the flat component,
+#' or with `shape = TRUE` the curves without a usable shape, which have
+#' no mean curve: their distance by mean curves is `NA`.
 #'
 #' The labels of `b` are not changed. With `m <- matchClusters(a, b)`,
-#' `m$a[match(b$cluster, m$b)]` gives the clusters of `b` under the
-#' numbers of `a`.
+#' `m$a[match(b$cluster, m$b, incomparables = NA)]` gives the clusters of
+#' `b` under the numbers of `a` (`incomparables`, so that a feature
+#' without a cluster is not given a cluster of `a` that has no
+#' counterpart).
 #'
 #' @param a,b Two results of [clusterCurves()].
 #'
@@ -69,7 +86,8 @@
 #' m
 #' S4Vectors::metadata(m)$distances
 #' ## the clusters of b under the numbers of a
-#' table(a = a$cluster, b = m$a[match(b$cluster, m$b)], useNA = "ifany")
+#' inA <- m$a[match(b$cluster, m$b, incomparables = NA)]
+#' table(a = a$cluster, b = inA, useNA = "ifany")
 #'
 #' @export
 matchClusters <- function(a, b) {
@@ -83,7 +101,7 @@ matchClusters <- function(a, b) {
             length(la), ", 'b' has ", length(lb), ")"
         )
     }
-    at <- .mcAlign(a, b)
+    at <- .mcAlign(a, ma, b, mb)
     features <- NA_integer_
     if (is.null(at)) {
         D <- .mcCurveDistance(a, ma, b, mb)
@@ -121,11 +139,14 @@ matchClusters <- function(a, b) {
 
 ## The rows of 'b' in the order of those of 'a' when the two results have
 ## the same features (the same row names, none twice), otherwise NULL.
-.mcAlign <- function(a, b) {
+## The row numbers of a fit of an input without row names
+## (metadata()$rowNumbers) are not names of features.
+.mcAlign <- function(a, ma, b, mb) {
     ia <- rownames(a)
     ib <- rownames(b)
     if (
-        is.null(ia) || anyDuplicated(ia) || anyDuplicated(ib) ||
+        isTRUE(ma$rowNumbers) || isTRUE(mb$rowNumbers) ||
+            is.null(ia) || anyDuplicated(ia) || anyDuplicated(ib) ||
             length(ia) != length(ib) || !all(ia %in% ib)
     ) {
         return(NULL)
@@ -160,16 +181,25 @@ matchClusters <- function(a, b) {
     pmax(D, 0) / nrow(P)
 }
 
-## The L2 distances between the mean curves of two results (clusters of a
-## x clusters of b), normalised as in .centredGram(): the root of the mean
-## squared difference over the grid. The flat component (cluster 0 without
-## 'shape') is the curve that is 0; cluster 0 of 'shape' has no curve.
+## The distances between the mean curves of two results (clusters of a x
+## clusters of b): the root of the mean squared difference over the grid,
+## every point of the grid with the same weight. For a periodic basis of
+## one period this is the L2 distance as .centredGram() normalises it.
+## The flat component (cluster 0 without 'shape') is the curve that is 0;
+## cluster 0 of 'shape' has no curve.
 .mcCurveDistance <- function(a, ma, b, mb) {
-    if (!isTRUE(all.equal(ma$grid, mb$grid))) {
+    ## relative to the span of the grid, not to the size of its times
+    ga <- ma$grid
+    gb <- mb$grid
+    if (
+        length(ga) != length(gb) ||
+            any(abs(ga - gb) > 1e-8 * (max(ga) - min(ga)))
+    ) {
         stop(
-            "the mean curves of 'a' and 'b' are on different grids: the two",
-            " fits need bases of the same period (a basis that is not",
-            " periodic: the same time range)",
+            "the mean curves of 'a' and 'b' are on different grids ",
+            "(metadata()$grid): the two fits need bases of the same ",
+            "periods and, unless the basis is periodic with one period, ",
+            "the same time range",
             call. = FALSE
         )
     }
@@ -197,12 +227,16 @@ matchClusters <- function(a, b) {
 
 ## The assignment of every row of a cost matrix to a column of its own
 ## with the smallest sum of costs (rows <= columns <= 16), exact, by
-## dynamic programming over the subsets of the columns: f(S), the cost of
-## the best assignment of the first r rows to the r columns of S, is the
-## smallest f(S - j) + cost[r, j] over the columns j of S. S is a bit mask
-## (column j is bit j - 1) and f is stored at S + 1. The best set of the
-## last layer serves unequal numbers of rows and columns. Ties: the column
-## of the lowest number, then the first set. Returns the column of each row.
+## dynamic programming over the subsets of the columns: h(U), the cost of
+## the best assignment of the rows after the first r to columns outside
+## the set U of r columns, is the smallest cost[r + 1, j] + h(U + j) over
+## the columns j outside U, and 0 when U has as many columns as there are
+## rows. U is a bit mask (column j is bit j - 1) and h is stored at U + 1.
+## The rows then take their columns in order, each the first column that
+## attains h: of several assignments with the smallest sum this is the
+## first by the column of row 1, then of row 2, and so on. Unequal numbers
+## of rows and columns need no case of their own. Returns the column of
+## each row.
 .assignSubsets <- function(cost) {
     n <- nrow(cost)
     m <- ncol(cost)
@@ -213,28 +247,27 @@ matchClusters <- function(a, b) {
         stop("a distance between clusters is not finite", call. = FALSE)
     }
     bit <- bitwShiftL(1L, seq_len(m) - 1L)
-    f <- rep(Inf, 2^m)
-    from <- integer(2^m)
-    f[1L] <- 0
-    for (r in seq_len(n)) {
-        S <- .subsetsOfSize(m, r)
-        best <- rep(Inf, length(S))
-        arg <- integer(length(S))
+    h <- numeric(2^m)
+    nxt <- integer(2^m)
+    for (r in rev(seq_len(n)) - 1L) {
+        U <- if (r) .subsetsOfSize(m, r) else 0L
+        best <- rep(Inf, length(U))
+        arg <- integer(length(U))
         for (j in seq_len(m)) {
-            has <- which(bitwAnd(S, bit[j]) != 0L)
-            v <- f[S[has] - bit[j] + 1L] + cost[r, j]
-            less <- v < best[has]
-            best[has[less]] <- v[less]
-            arg[has[less]] <- j
+            free <- which(bitwAnd(U, bit[j]) == 0L)
+            v <- cost[r + 1L, j] + h[U[free] + bit[j] + 1L]
+            less <- v < best[free]
+            best[free[less]] <- v[less]
+            arg[free[less]] <- j
         }
-        f[S + 1L] <- best
-        from[S + 1L] <- arg
+        h[U + 1L] <- best
+        nxt[U + 1L] <- arg
     }
-    s <- S[which.min(best)]
     to <- integer(n)
-    for (r in rev(seq_len(n))) {
-        to[r] <- from[s + 1L]
-        s <- s - bit[to[r]]
+    u <- 0L
+    for (r in seq_len(n)) {
+        to[r] <- nxt[u + 1L]
+        u <- u + bit[to[r]]
     }
     to
 }

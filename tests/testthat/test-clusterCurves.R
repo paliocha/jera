@@ -10,6 +10,17 @@ test_that("heteroscedastic clusters are recovered better than by k-means", {
     expect_identical(
         .peakOrder(pk, S4Vectors::metadata(f$res)$basis), seq_along(pk)
     )
+    ## a fit with names of features: no 'rowNumbers'; one of an input
+    ## without row names passes it on
+    expect_null(md$rowNumbers)
+    rn <- f$res
+    S4Vectors::metadata(rn)$rowNumbers <- TRUE
+    set.seed(1)
+    cn <- clusterCurves(rn, K = 3, flat = FALSE, nstart = 1)
+    expect_true(S4Vectors::metadata(cn)$rowNumbers)
+    expect_identical(
+        setdiff(names(S4Vectors::metadata(cn)), names(md)), "rowNumbers"
+    )
     expect_equal(unname(rowSums(cl$prob)), rep(1, nrow(cl)))
     ## k-means on the curve coordinates, plain and scaled to unit norm
     gr <- .centredGram(S4Vectors::metadata(f$res)$basis)

@@ -14,14 +14,19 @@
   `DataFrame` of the pairs with their distances, in which a cluster
   without a counterpart has `NA`; `metadata()$distances` has the
   distances of all pairs. The labels of `b` are not changed:
-  `m$a[match(b$cluster, m$b)]` gives them under the numbers of `a`.
+  `m$a[match(b$cluster, m$b, incomparables = NA)]` gives them under the
+  numbers of `a`. Results of fits of inputs without row names are
+  matched on their mean curves, as row numbers do not identify features
+  (`clusterCurves()` passes `metadata()$rowNumbers` on).
 
 * `clusterCurves()` numbers its clusters around the cycle when the basis
   is periodic with one period: from the cluster that follows the largest
   gap between the peaks of consecutive mean curves, not from the first
   peak after time 0 (#12). The numbers then stay as they are when the
-  origin of the time axis is moved; before, a cluster whose peak passed
-  the end of the cycle became the first. Where the largest gap is not
+  origin of the time axis is moved, as long as one gap is the largest
+  (of equally large gaps the one with the earliest peak after it is
+  taken); before, a cluster whose peak passed the end of the cycle
+  became the first. Where the largest gap is not
   the one over the end of the cycle, the clusters of a result have other
   numbers than before, in `cluster`, in the columns of `prob` and in
   every element of `metadata()` by cluster. The clusters, their members
