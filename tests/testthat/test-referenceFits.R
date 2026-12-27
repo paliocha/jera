@@ -218,8 +218,15 @@ test_that("periodic B-splines are invariant to a shift by one knot spacing", {
         colData = S4Vectors::DataFrame(time = tt, group = g)
     )
     b <- timeBasis("pbspline", df = 5)
-    res <- compareCurves(se,
-        engine = "limma", method = "test", groupVariance = FALSE, basis = b
+    ## every sample of B is a sample of A: the warning of #118, with five
+    ## of the twelve pairs named
+    w <- "(s1 = s15; s2 = s16; s3 = s17; s4 = s18; s5 = s19; and 7 more sets)"
+    expect_warning(
+        res <- compareCurves(se,
+            engine = "limma", method = "test", groupVariance = FALSE, basis = b
+        ),
+        w,
+        fixed = TRUE, class = "jeraIdenticalSamples"
     )
     expect_equal(res$shift, rep(4, n), tolerance = 1e-6)
     expect_equal(res$l2Registered, rep(0, n), tolerance = 1e-6)
@@ -229,8 +236,12 @@ test_that("periodic B-splines are invariant to a shift by one knot spacing", {
     ## moving the time origin by a knot spacing moves the peaks only
     se2 <- se
     se2$time <- (se$time + 8) %% 24
-    r2 <- compareCurves(se2,
-        engine = "limma", method = "test", groupVariance = FALSE, basis = b
+    expect_warning(
+        r2 <- compareCurves(se2,
+            engine = "limma", method = "test", groupVariance = FALSE, basis = b
+        ),
+        w,
+        fixed = TRUE, class = "jeraIdenticalSamples"
     )
     for (v in c("ampA", "ampB", "l2", "shift", "l2Registered", "pA", "pDiff")) {
         expect_equal(r2[[v]], res[[v]], tolerance = 1e-6)

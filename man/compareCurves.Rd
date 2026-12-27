@@ -884,6 +884,32 @@ above on its own cycle (\code{ampA}, \code{ampB}, \code{peakA}, \code{peakB}, \c
 each group (\code{pA}, \code{pB}) and a difference (\code{pDiff}, with Storey q-values
 \code{qDiff}). The squared \code{l2} is the sum of those of the components.
 \code{\link[=curveUncertainty]{curveUncertainty()}} gives intervals for the component columns too.
+
+Sample columns of the assay that are identical give a warning (class
+\code{jeraIdenticalSamples}) that names them. A copy of a sample is not a
+replicate, and a time series is not made longer by copies of itself
+(Hughes et al. 2017): the copies add no information, while every test
+takes the samples as measured on their own. Whole columns of the
+assay as given are compared, the features that the filter drops
+included, and the fit is that of the data as given. The warning comes
+before the fit, after the checks of the input, of the filter and of
+\code{ruv}. A sample without a name is named by its column number, and a
+name that another sample has is followed by the number. No warning is
+given where identical columns are what chance gives: when the number
+of pairs of samples expected to agree in every feature is 1 or more.
+That number is the number of pairs of samples times the product over
+the features of the chance that two samples have the same value of
+the feature, taken from how often each of its values occurs in the
+assay as it is. The product takes the features as independent;
+features that go together make equal columns more likely than it
+says, and the warning is then given sooner. The number is far below 1
+for sequencing data, and can be above 1 for a few features with
+values that repeat (some traits recorded at many times), where two
+samples can be equal without one being a copy. The copies count among
+the values: with a single feature the number is the number of equal
+pairs that are there, so an assay of one feature never gives the
+warning, and neither does one of two or three features when most
+samples are copies of one.
 }
 \examples{
 set.seed(1)
@@ -929,6 +955,10 @@ doi:10.1093/biostatistics/5.2.155
 
 Churchill GA (2002). Fundamentals of experimental design for cDNA
 microarrays. Nat Genet 32:490-495. doi:10.1038/ng1031
+
+Hughes ME, Abruzzi KC, Allada R, et al. (2017). Guidelines for
+genome-scale analysis of biological rhythms. J Biol Rhythms
+32:380-393. doi:10.1177/0748730417728663
 
 Fox J, Monette G (1992). Generalized collinearity diagnostics. J Am
 Stat Assoc 87:178-183. doi:10.1080/01621459.1992.10475190
