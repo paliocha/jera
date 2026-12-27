@@ -48,9 +48,10 @@
   certainty against the other components and `pMisfit` the closeness to
   the cluster. The default features (the DiffR calls) include the false
   calls, which are given clusters too, and the band of the mean curve
-  of such a cluster held 0 at all times in 10 of 32: a cluster of
-  chosen features is not evidence that they differ. A cluster whose
-  band holds 0 at all times is not told apart from no difference. The
+  of such a cluster held 0 at all times in only 10 of 32: neither a
+  cluster of chosen features nor a band of its mean curve that is away
+  from 0 is evidence that they differ. A cluster whose band holds 0 at
+  all times is not told apart from no difference. The
   curves are relative to the reference of the normalisation, the bulk
   of the features; the mean curve of a cluster inherits it, and no band
   covers it.

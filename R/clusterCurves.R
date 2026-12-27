@@ -187,11 +187,13 @@
 #'     defaults to DiffR features. With the default (the DiffR calls) and
 #'     `K = 2:8`, false calls are given clusters as well: in the null
 #'     splits 84 to 100% of them. A cluster is not evidence that its
-#'     members differ, and the band of its mean curve does not make it
-#'     one: of the 32 clusters of false calls in these null splits, the
-#'     band held 0 at all times in 10. Features that were chosen for the
-#'     size of their curves and grouped by their shape have a mean curve
-#'     away from 0.
+#'     members differ, and neither is a band of its mean curve that is
+#'     away from 0: of the 32 clusters of false calls in these null
+#'     splits, the band held 0 at all times in only 10. Features that
+#'     were chosen for the size of their curves and grouped by their
+#'     shape can have a mean curve away from 0 though none of them
+#'     differs. The band speaks in one direction only: where it holds 0
+#'     at all times, the mean curve is not told apart from no difference.
 #' @param flat Add the flat component (not with `shape = TRUE`).
 #' @param shape Cluster the shape of the curves, not their size: each
 #'     curve is divided by its L2 norm and its covariance by the squared
