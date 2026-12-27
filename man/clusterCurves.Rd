@@ -31,7 +31,16 @@ group A), \code{"A"} or \code{"B"}.}
 
 \item{features}{Row names, or a logical or integer index, of rows of
 \code{res} to cluster;
-defaults to DiffR features.}
+defaults to DiffR features. With the default (the DiffR calls) and
+\code{K = 2:8}, false calls are given clusters as well: in the null
+splits 84 to 100\% of them. A cluster is not evidence that its
+members differ, and neither is a band of its mean curve that is
+away from 0: of the 32 clusters of false calls in these null
+splits, the band held 0 at all times in only 10. Features that
+were chosen for the size of their curves and grouped by their
+shape can have a mean curve away from 0 though none of them
+differs. The band speaks in one direction only: where it holds 0
+at all times, the mean curve is not told apart from no difference.}
 
 \item{flat}{Add the flat component (not with \code{shape = TRUE}).}
 
@@ -52,7 +61,13 @@ normalised (\code{shape = TRUE}).}
 \item{nstart}{Number of k-means starts for the initial clusters.}
 
 \item{minProb}{Smallest posterior probability for a feature to be
-given a cluster; below it \code{cluster} is \code{NA}.}
+given a cluster; below it \code{cluster} is \code{NA}. With \code{flat = FALSE}
+every feature belongs to a cluster; with one cluster \code{maxProb} is 1
+for all and \code{minProb} leaves out nothing. Membership then says
+nothing about noise. (Belongs by the model, which has no component
+for noise then: the probabilities of a feature over the clusters sum
+to 1. With several clusters a feature whose largest probability is
+below \code{minProb} still gets \code{NA}, as does one without a usable curve.)}
 
 \item{level}{Level of the pointwise bands of the mean curves.}
 
@@ -70,7 +85,11 @@ A \code{DataFrame} with a row per feature in \code{features}: \code{cluster}
 (factor; \code{0} is the flat component; \code{NA} below \code{minProb} and for
 features without a usable curve), \code{maxProb}, \code{prob} (matrix of
 the posterior probability of every cluster), \code{misfit} and
-\code{pMisfit} (see Details). \code{metadata()} holds
+\code{pMisfit} (see Details). \code{maxProb} is the certainty of the
+assignment against the other components (the other clusters and,
+with \code{flat = TRUE}, the flat component). \code{pMisfit} is the closeness
+of the curve to its cluster. A curve can be assigned with certainty
+to a cluster that it does not fit. \code{metadata()} holds
 \code{centers} (clusters x coordinates) and \code{coef} (mean curves as basis
 coefficients), \code{cov} (the covariance \eqn{T_k} of the true curves),
 \code{pi}, \code{grid}, \code{meanCurve}, \code{lower} and \code{upper} (grid x clusters),
@@ -112,6 +131,21 @@ family of shapes, not a single curve. With \code{flat = TRUE} an extra
 component, a flat curve with no spread (cluster \code{0}), absorbs
 non-varying features.
 
+The mean curve of a cluster (\code{meanCurve}, \code{centers} and \code{coef}) is the
+weighted mean \eqn{F^{-1} \sum_j W_j z_j} of the curves, with \eqn{W_j =
+r_{jk} (T_k + V_j)^{-1}} and \eqn{F = \sum_j W_j}. The assignments
+\eqn{r_{jk}} and the covariance \eqn{T_k} are those of the fitted
+mixture; \eqn{V_j} is the covariance as the fit of the curves gives it,
+without the inflation to the F-test. The factor of the inflation grows
+with the size of the estimated curve, so as weights the inflated
+covariances favour the small curves of a cluster: with them the mean
+curve of a cluster was about 2\% too small in simulations with three
+individuals per group and about 1\% with six. The inflation stays in the
+mixture itself, where it keeps curves of noise in the flat component and
+below the gate of \code{shape = TRUE}. A fit without stored degrees of
+freedom (DESeq2 without \code{individual}) is not inflated, and the mean
+curves are then the centres of the mixture.
+
 The number of clusters is chosen from \code{K} by the integrated completed
 likelihood (Biernacki et al. 2000), which adds the entropy of the
 assignments to the BIC and so prefers well separated clusters; the BIC
@@ -134,10 +168,22 @@ between two results (other features, groups, \code{K} or seeds):
 \code{\link[=matchClusters]{matchClusters()}} pairs the clusters of two results. Results do not
 depend on the number of threads.
 
+On real data without a true difference (null splits of five public data
+sets, three engines; issue #96) \code{flat = TRUE} on all features gave a
+cluster to less than 1\% of the features in 13 of 15 pairs of data set
+and engine and chose one cluster in 44 of 48 fits. Where whole libraries
+were shifted against each other (expression values normalised by the
+column sums only, for limma), up to all features were given one cluster
+of small curves; the band of its mean curve held 0. \code{shape = TRUE} gave
+a cluster to 0 to 0.7\% of the features with edgeR and limma, and to 0.2
+to 3\% with DESeq2.
+
 \code{misfit} is the squared Mahalanobis distance of each curve from its
 most probable cluster,
 \eqn{(z_j - \mu_k)^\top (T_k + V_j)^{-1} (z_j - \mu_k)}
-(for the flat component \eqn{z_j^\top V_j^{-1} z_j}), and \code{pMisfit}
+(for the flat component \eqn{z_j^\top V_j^{-1} z_j}; \eqn{\mu_k} is the
+centre of the mixture, with the inflated \eqn{V_j}, from which \code{centers}
+differs slightly where the covariances are inflated, and with \code{shape = TRUE} by its scaling to unit norm), and \code{pMisfit}
 its upper tail on a chi-square with \eqn{r} degrees of freedom, its
 distribution if the curve came from that cluster (with stored degrees
 of freedom \eqn{V_j} is inflated to the F-test, so the chi-square
@@ -156,7 +202,8 @@ band therefore comes from the residuals of the fit. Each unit \eqn{i}
 (an individual where the fit has \code{individual}, otherwise a sample) adds
 \eqn{d_i = F^{-1} \sum_j W_j M^\top (X^\top X)^{-1} X_i^\top A_i
 e_{ji}} to the mean curve of cluster \eqn{k}, with \eqn{W_j = r_{jk}
-(T_k + V_j)^{-1}} and \eqn{F = \sum_j W_j} the information given the
+(T_k + V_j)^{-1}} (\eqn{V_j} without the inflation, as for the mean
+curve) and \eqn{F = \sum_j W_j} the information given the
 assignments \eqn{r_{jk}}, \eqn{X} the design, \eqn{e_{ji}} the
 least-squares residuals of \code{metadata(res)$logNorm} of feature \eqn{j}
 in the samples of the unit, \eqn{M} the map from the coefficients to
@@ -183,7 +230,23 @@ large. \code{band = "features"} is the band from \eqn{F^{-1}} alone, with
 normal quantiles. It takes the errors as independent between features
 and so is conditional on the samples: it says how well the curve is
 known for the samples at hand, and is much narrower where the features
-of a cluster share what a sample or an individual adds.
+of a cluster share what a sample or an individual adds. A cluster whose
+band holds 0 at all times has a mean curve that is not told apart from
+no difference, whatever the number of its members (for the curve of a
+group: from a flat curve).
+
+The curves of a fit are relative to the reference of the normalisation
+between the libraries, the bulk of the features. The mean curve of a
+cluster inherits that reference, and no band covers it. In simulations
+made so that the reference stays in place (a cluster of 500 features
+whose members were given, with \code{K = 1} and \code{flat = FALSE}; as many
+features with the opposite difference, and 1,000 without a difference
+between the groups; three engines, three and six individuals per
+group) the default band held the mean difference curve of the
+population of such features at 0.92 to 0.96 of the times (0.92 to 0.94
+with three individuals) and the mean curve of a group at 0.94 to 0.99.
+It holds less where the differences of the other features do not
+balance.
 
 The variation between units is not pooled over the groups, as a
 treatment can change how much individuals differ: the curve of a group

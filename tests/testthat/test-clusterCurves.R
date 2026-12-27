@@ -201,7 +201,9 @@ bandByHand <- function(res, cl, level = 0.95, k = 1L) {
     inC <- !is.na(cl$maxProb) & !(mc$shape & cl$prob[, 1] == 1)
     rows <- match(rownames(cl), rownames(res))[inC]
     Z <- md$coef[rows, ] %*% M
-    V <- jera:::.tInflate(Z, aperm(jera:::.sandwich(md$vcov[rows, , ], t(M)), c(2, 3, 1)), md$df[rows])
+    ## the covariances as the fit gives them, without the inflation to the
+    ## F test (#194)
+    V <- aperm(jera:::.sandwich(md$vcov[rows, , ], t(M)), c(2, 3, 1))
     ## shape = TRUE: curve, covariance and residuals over the norm of the curve
     nrm <- if (mc$shape) sqrt(rowSums(Z^2)) else rep(1, length(rows))
     Z <- Z / nrm
@@ -285,8 +287,7 @@ test_that("band = \"samples\" is the band from the residuals of the fit, written
     expect_equal(one(cl), unname(bandByHand(mix, cl)), tolerance = 1e-8)
     expect_false(isTRUE(all.equal(one(cl), one(clusterCurves(res, K = 1, features = !is.na(res$category), flat = FALSE, nstart = 1)))))
     ## shape = TRUE: the residuals over the norm of the curve, the band
-    ## scaled as the mean curve (the mean of the mixture is that of the
-    ## weights up to the tolerance of its fit)
+    ## scaled as the mean curve
     set.seed(135)
     res <- suppressWarnings(suppressMessages(compareCurves(bandData(100, 3, TRUE),
         individual = "individual", method = "test", engine = "limma",
@@ -294,7 +295,7 @@ test_that("band = \"samples\" is the band from the residuals of the fit, written
     )))
     cl <- clusterCurves(res, K = 1, curves = "A", features = 1:100, shape = TRUE, nstart = 1)
     expect_gt(sum(cl$cluster %in% "1"), 50)
-    expect_equal(one(cl), unname(bandByHand(res, cl)), tolerance = 1e-3)
+    expect_equal(one(cl), unname(bandByHand(res, cl)), tolerance = 1e-8)
     ## a B-spline basis with times that start above 0 (limma), individuals
     se <- bandData(60, 3, TRUE)
     se$time <- se$time + 14
@@ -346,7 +347,9 @@ test_that("band = \"features\" is the band from the information of the mixture (
     Kb <- nrow(gr$G)
     rows <- match(rownames(cl), rownames(res))
     cc <- jera:::.curveCoords(md, rbind(-GE, GE), 2 + seq_len(2 * Kb), rows)
-    V <- jera:::.tInflate(cc$Z, cc$V, md$df[rows])
+    ## V_j as the fit gives it, without the inflation to the F test (#194)
+    expect_false(is.null(md$df))
+    V <- cc$V
     H <- sweep(jera:::.evalBasis(md$basis, mc$grid), 2, gr$m) %*% gr$Ghi %*% E
     for (k in 1:2) {
         r <- ifelse(cl$prob[, k + 1L] < 1e-8, 0, cl$prob[, k + 1L])
@@ -559,4 +562,272 @@ test_that("a group with one individual has no band of the samples; a design on a
     ms <- fit(se, 24 * 3.6e6)
     expect_identical(ms$band, c("1" = "samples"))
     expect_equal(ms[c("lower", "upper", "bandDf")], h[c("lower", "upper", "bandDf")], tolerance = 1e-6)
+})
+
+## The pieces of a clustering that the tests of the mean (#194) write out:
+## the coordinates Z of the clustered curves, their covariances as the fit
+## gives them (V, from metadata(res)$vcov) and inflated to the F test (Vi),
+## the grid in coordinates (H) and the map from coordinates to coefficients.
+meanPieces <- function(res, cl) {
+    md <- S4Vectors::metadata(res)
+    mc <- S4Vectors::metadata(cl)
+    gr <- jera:::.centredGram(md$basis)
+    ev <- eigen(gr$G, symmetric = TRUE)
+    E <- ev$vectors[, ev$values > 1e-10 * max(ev$values), drop = FALSE]
+    Kb <- nrow(gr$G)
+    GE <- gr$Gh %*% E
+    M <- matrix(0, ncol(md$coef), ncol(GE))
+    iA <- 2 + seq_len(Kb)
+    if (mc$curves != "B") M[iA, ] <- if (mc$curves == "A") GE else -GE
+    if (mc$curves != "A") M[iA + Kb, ] <- GE
+    inC <- !is.na(cl$maxProb) & !(mc$shape & cl$prob[, 1] == 1)
+    rows <- match(rownames(cl), rownames(res))[inC]
+    Z <- md$coef[rows, ] %*% M
+    V <- lapply(rows, \(j) t(M) %*% md$vcov[j, , ] %*% M)
+    ## the inflation: the Wald statistic of the curve keeps the p-value of
+    ## its F test
+    R <- ncol(Z)
+    Vi <- lapply(seq_along(rows), \(j) {
+        if (is.null(md$df)) {
+            return(V[[j]])
+        }
+        w <- drop(Z[j, ] %*% solve(V[[j]], Z[j, ]))
+        k <- w / stats::qchisq(
+            stats::pf(w / R, R, md$df[rows[j]], lower.tail = FALSE), R,
+            lower.tail = FALSE
+        )
+        V[[j]] * max(k, 1)
+    })
+    if (mc$shape) {
+        n2 <- rowSums(Z^2)
+        V <- Map(`/`, V, n2)
+        Vi <- Map(`/`, Vi, n2)
+        Z <- Z / sqrt(n2)
+    }
+    list(
+        Z = Z, V = V, Vi = Vi, inC = inC,
+        H = sweep(jera:::.evalBasis(md$basis, mc$grid), 2, gr$m) %*% gr$Ghi %*% E,
+        toCoef = gr$Ghi %*% E
+    )
+}
+## F^-1 sum_j W_j z_j with W_j = r_j (Tk + V_j)^-1, feature by feature
+meanByHand <- function(Z, V, r, Tk) {
+    r[r < 1e-8] <- 0
+    W <- lapply(seq_along(V), \(j) r[j] * solve(Tk + V[[j]]))
+    S <- Reduce(`+`, lapply(seq_along(V), \(j) W[[j]] %*% Z[j, ]))
+    drop(solve(Reduce(`+`, W), S))
+}
+
+test_that("the mean of a cluster is the weighted mean on the covariances of the fit, without the inflation (#194)", {
+    set.seed(194)
+    se <- simulateCurves(150, nRep = 3, individualSD = 0.25)
+    res <- suppressWarnings(suppressMessages(compareCurves(se, individual = "individual", method = "test")))
+    expect_false(is.null(S4Vectors::metadata(res)$df))
+    all <- !is.na(res$category)
+    calls <- list(
+        "flat = TRUE" = list(K = 2),
+        "flat = FALSE" = list(K = 2, flat = FALSE),
+        "group A" = list(K = 2, flat = FALSE, curves = "A"),
+        "group B" = list(K = 2, flat = FALSE, curves = "B"),
+        "shape = TRUE" = list(K = 2, shape = TRUE)
+    )
+    for (nm in names(calls)) {
+        set.seed(1)
+        cl <- suppressMessages(do.call(clusterCurves, c(list(res, features = all, nstart = 1), calls[[nm]])))
+        mc <- S4Vectors::metadata(cl)
+        p <- meanPieces(res, cl)
+        expect_identical(ncol(mc$meanCurve), 2L, info = nm)
+        away <- 0
+        for (k in 1:2) {
+            r <- cl$prob[p$inC, as.character(k)]
+            mu <- meanByHand(p$Z, p$V, r, mc$cov[, , k])
+            ## shape = TRUE: the direction of the mean, a unit-norm curve
+            sc <- if (mc$shape) 1 / sqrt(sum(mu^2)) else 1
+            expect_equal(unname(mc$centers[k, ]), mu * sc, tolerance = 1e-8, info = nm)
+            expect_equal(unname(mc$meanCurve[, k]), drop(p$H %*% mu) * sc, tolerance = 1e-8, info = nm)
+            expect_equal(unname(mc$coef[k, ]), drop(p$toCoef %*% mu) * sc, tolerance = 1e-8, info = nm)
+            ## the spread of the true curves on the scale of that mean
+            sp <- sc * sqrt(diag(p$H %*% mc$cov[, , k] %*% t(p$H)))
+            expect_equal(unname(mc$spread[, k]), sp, tolerance = 1e-8, info = nm)
+            ## the mean on the inflated covariances is the centre of the
+            ## mixture, up to the tolerance of its fit
+            mi <- meanByHand(p$Z, p$Vi, r, mc$cov[, , k])
+            away <- max(away, max(abs(mi - mu)) / max(abs(mu)))
+            ## the misfit is the distance from the centre of the mixture,
+            ## with the inflated covariances
+            j <- which(max.col(cl$prob[p$inC, , drop = FALSE]) == match(as.character(k), colnames(cl$prob)))
+            d2 <- vapply(j, \(i) stats::mahalanobis(p$Z[i, ], mi, mc$cov[, , k] + p$Vi[[i]]), 0)
+            expect_equal(cl$misfit[p$inC][j], d2, tolerance = 0.02, info = nm)
+        }
+        ## the mean that is returned is not that centre (on main it was)
+        expect_gt(away, 1e-3)
+    }
+    ## the misfit at numerical precision: the mixture fitted again as
+    ## clusterCurves() fits it (the same seed, the inflated covariances),
+    ## and the distance from its centre, which is not `centers`
+    set.seed(1)
+    cl <- suppressMessages(clusterCurves(res, K = 2, features = all, nstart = 1))
+    mc <- S4Vectors::metadata(cl)
+    p <- meanPieces(res, cl)
+    R <- ncol(p$Z)
+    Vi <- array(unlist(p$Vi), c(R, R, length(p$Vi)))
+    tau2 <- stats::median(vapply(p$Vi, \(v) mean(diag(v)), 0))
+    set.seed(1)
+    fit <- jera:::.clChooseK(p$Z, Vi, 2L, TRUE, tau2, "ICL", 1L, 1L)$fit
+    ## the clusters are numbered by the peaks of their mean curves: o[k]
+    ## is the component of the mixture that is cluster k
+    pr <- unname(cl$prob[p$inC, ])
+    o <- if (max(abs(fit$resp[, 1] - pr[, 2])) < 1e-6) 1:2 else 2:1
+    expect_equal(unname(fit$resp[, c(3L, o)]), pr, tolerance = 1e-8)
+    expect_gt(max(abs(fit$mu[, o] - t(mc$centers))) / max(abs(fit$mu)), 1e-3)
+    comp <- max.col(pr, ties.method = "first")
+    d2 <- vapply(seq_along(comp), \(i) {
+        if (comp[i] == 1L) {
+            return(stats::mahalanobis(p$Z[i, ], 0, p$Vi[[i]]))
+        }
+        k <- o[comp[i] - 1L]
+        stats::mahalanobis(p$Z[i, ], fit$mu[, k], fit$Tc[, , k] + p$Vi[[i]])
+    }, 0)
+    expect_equal(cl$misfit[p$inC], d2, tolerance = 1e-8)
+    ## the clusters are numbered by the peaks of the mean curves that are
+    ## returned, not by those of the centres of the mixture: with the means
+    ## of the two clusters exchanged, the numbers are exchanged
+    means <- jera:::.clMeans
+    local({
+        local_mocked_bindings(
+            .clMeans = function(Z, V, fit, nthreads) {
+                m <- means(Z, V, fit, nthreads)
+                list(mu = m$mu[, 2:1], Fc = m$Fc[, , 2:1])
+            },
+            .package = "jera"
+        )
+        set.seed(1)
+        cx <- suppressWarnings(suppressMessages(clusterCurves(res, K = 2, features = all, nstart = 1)))
+        expect_identical(S4Vectors::metadata(cx)$centers, mc$centers)
+        expect_identical(unname(cx$prob[, c("0", "2", "1")]), unname(cl$prob))
+    })
+    ## the same result with two threads (only the number of workers is
+    ## read: no cluster is started)
+    set.seed(1)
+    c2 <- suppressMessages(clusterCurves(res, K = 2, features = all, nstart = 1, BPPARAM = BiocParallel::SnowParam(2)))
+    expect_identical(c2, cl)
+    ## the band of the features is around that mean, from its information;
+    ## with shape = TRUE on the scale of the unit-norm mean
+    for (sh in c(FALSE, TRUE)) {
+        set.seed(1)
+        cf <- suppressMessages(clusterCurves(res, K = 2, features = all, flat = FALSE, shape = sh, nstart = 1, band = "features"))
+        mc <- S4Vectors::metadata(cf)
+        p <- meanPieces(res, cf)
+        for (k in 1:2) {
+            r <- cf$prob[p$inC, as.character(k)]
+            r[r < 1e-8] <- 0
+            Fk <- Reduce(`+`, lapply(seq_along(p$V), \(j) r[j] * solve(mc$cov[, , k] + p$V[[j]])))
+            se <- sqrt(diag(p$H %*% solve(Fk) %*% t(p$H)))
+            sc <- if (sh) 1 / sqrt(sum(meanByHand(p$Z, p$V, r, mc$cov[, , k])^2)) else 1
+            expect_equal(unname(mc$upper[, k] - mc$meanCurve[, k]), sc * stats::qnorm(0.975) * se, tolerance = 1e-8)
+            expect_identical(unname(mc$band[k]), "features")
+        }
+    }
+    ## DESeq2 with 'individual' stores degrees of freedom: the same mean
+    skip_if_not_installed("DESeq2")
+    set.seed(195)
+    rd <- suppressWarnings(suppressMessages(compareCurves(simulateCurves(80, nRep = 3, individualSD = 0.25),
+        individual = "individual", method = "test", engine = "DESeq2"
+    )))
+    expect_false(is.null(S4Vectors::metadata(rd)$df))
+    set.seed(1)
+    cl <- suppressMessages(clusterCurves(rd, K = 1, features = !is.na(rd$category), flat = FALSE, nstart = 1))
+    mc <- S4Vectors::metadata(cl)
+    p <- meanPieces(rd, cl)
+    mu <- meanByHand(p$Z, p$V, cl$prob[p$inC, "1"], mc$cov[, , 1])
+    expect_equal(unname(mc$centers[1, ]), mu, tolerance = 1e-8)
+    expect_gt(max(abs(meanByHand(p$Z, p$Vi, cl$prob[p$inC, "1"], mc$cov[, , 1]) - mu)) / max(abs(mu)), 1e-3)
+})
+
+test_that("a fit without degrees of freedom keeps the mean of the mixture (#194)", {
+    ## a fabricated fit has no 'df': values of main e3c4b50, before the
+    ## mean was taken from the covariances without the inflation
+    f <- fakeFit(300, shapes, c(0.4, 0.3, 0.3), seed = 3)
+    expect_null(S4Vectors::metadata(f$res)$df)
+    set.seed(5)
+    cl <- suppressMessages(clusterCurves(f$res, K = 3, nstart = 1))
+    mc <- S4Vectors::metadata(cl)
+    ## (not `centers`: the coordinates are those of eigenvectors of a Gram
+    ## matrix with equal eigenvalues, which another LAPACK may rotate)
+    expect_equal(unname(mc$coef), matrix(c(
+        1.03792662158, -0.509378949528, -0.504668109434,
+        -0.00862402745061, 0.292687855256, -0.298050371008, -0.00311019474008,
+        0.867228392987, -0.874947029127, 0.320151577842, 0.00931186464198,
+        0.266525456337
+    ), 3), tolerance = 1e-8)
+    expect_equal(unname(mc$meanCurve[c(1, 40), ]), matrix(c(
+        1.02930259413, -1.16381413976, -0.216691094272, 1.00874314996,
+        -0.802718480442, -0.426774680557
+    ), 2), tolerance = 1e-8)
+    expect_equal(unname(mc$upper[c(1, 40), ]), matrix(c(
+        1.07892814327, -1.11098803919, -0.158709830973, 1.07530757736,
+        -0.725631390239, -0.360550126115
+    ), 2), tolerance = 1e-8)
+    set.seed(5)
+    cs <- suppressMessages(clusterCurves(f$res, K = 2:3, nstart = 1, shape = TRUE))
+    ms <- S4Vectors::metadata(cs)
+    expect_equal(unname(ms$coef), matrix(c(
+        1.35207566312, -0.682319230409, -0.665134217731,
+        -0.00890163302853, 0.399601987255, -0.39979461053, -0.00924958479739,
+        1.17249115081, -1.12830038974, 0.414399091839, 0.00481880405848,
+        0.353127416529
+    ), 3), tolerance = 1e-8)
+    expect_equal(unname(ms$lower[c(1, 40), ]), matrix(c(
+        1.29994376816, -1.55866164152, -0.341696474324, 1.30779936698,
+        -1.13692083477, -0.620571356602
+    ), 2), tolerance = 1e-8)
+    expect_equal(unname(ms$spread[c(1, 40), ]), matrix(c(
+        0.109526036557, 0.105546049477, 0.140505182336, 0.133824715507,
+        0.15055680958, 0.13332814739
+    ), 2), tolerance = 1e-8)
+    ## DESeq2 without 'individual' stores no degrees of freedom: the centre
+    ## of the mixture is the mean that is returned, so the misfit written
+    ## out from 'centers' is exact
+    skip_if_not_installed("DESeq2")
+    set.seed(134)
+    res <- suppressWarnings(suppressMessages(compareCurves(simulateCurves(80, nRep = 3), method = "test", engine = "DESeq2")))
+    expect_null(S4Vectors::metadata(res)$df)
+    set.seed(1)
+    cl <- suppressMessages(clusterCurves(res, K = 2, features = !is.na(res$category), flat = FALSE, nstart = 1))
+    mc <- S4Vectors::metadata(cl)
+    p <- meanPieces(res, cl)
+    k <- max.col(cl$prob[p$inC, , drop = FALSE])
+    d2 <- vapply(seq_along(k), \(i) stats::mahalanobis(p$Z[i, ], mc$centers[k[i], ], mc$cov[, , k[i]] + p$V[[i]]), 0)
+    expect_equal(cl$misfit[p$inC], d2, tolerance = 1e-10)
+})
+
+test_that(".clMeans() leaves out what .xdStep() leaves out and keeps the mean of the mixture where a cluster has no information (#194)", {
+    set.seed(2)
+    J <- 12L
+    Z <- matrix(rnorm(J * 2L), J)
+    V <- array(vapply(seq_len(J), \(j) diag(runif(2, 0.5, 2)), diag(2)), c(2, 2, J))
+    ## the first feature: T_k + V_j has no inverse; the second: a
+    ## probability below 1e-8
+    V[, , 1] <- diag(-3, 2)
+    ## three clusters: one with members, one that no feature belongs to,
+    ## and one in which no feature has an inverse
+    resp <- cbind(c(0.9, 1e-9, runif(J - 2L, 0.2, 1)), 1e-9, 0.5)
+    fit <- list(
+        mu = matrix(c(1, 2, 3, 4, 5, 6), 2), resp = resp,
+        Tc = array(c(diag(2), diag(2), diag(NaN, 2)), c(2, 2, 3)),
+        Fc = array(-1, c(2, 2, 3))
+    )
+    m <- jera:::.clMeans(Z, V, fit, 1L)
+    W <- lapply(3:J, \(j) resp[j, 1] * solve(diag(2) + V[, , j]))
+    Fm <- Reduce(`+`, W)
+    mu <- solve(Fm, Reduce(`+`, Map(\(w, j) w %*% Z[j, ], W, 3:J)))
+    expect_equal(m$mu[, 1], drop(mu), tolerance = 1e-12)
+    expect_equal(m$Fc[, , 1], Fm, tolerance = 1e-12)
+    ## no member: mean and information of the mixture as they were
+    expect_identical(m$mu[, 2], fit$mu[, 2])
+    expect_identical(m$Fc[, , 2], fit$Fc[, , 2])
+    ## no feature with an inverse: the mean of the mixture, and an
+    ## information of 0, which gives no band
+    expect_identical(m$mu[, 3], fit$mu[, 3])
+    expect_identical(m$Fc[, , 3], matrix(0, 2, 2))
 })
