@@ -24,6 +24,21 @@
 #' component, a flat curve with no spread (cluster `0`), absorbs
 #' non-varying features.
 #'
+#' The mean curve of a cluster (`meanCurve`, `centers` and `coef`) is the
+#' weighted mean \eqn{F^{-1} \sum_j W_j z_j} of the curves, with \eqn{W_j =
+#' r_{jk} (T_k + V_j)^{-1}} and \eqn{F = \sum_j W_j}. The assignments
+#' \eqn{r_{jk}} and the covariance \eqn{T_k} are those of the fitted
+#' mixture; \eqn{V_j} is the covariance as the fit of the curves gives it,
+#' without the inflation to the F-test. The factor of the inflation grows
+#' with the size of the estimated curve, so as weights the inflated
+#' covariances favour the small curves of a cluster: with them the mean
+#' curve of a cluster was about 2% too small in simulations with three
+#' individuals per group and about 1% with six. The inflation stays in the
+#' mixture itself, where it keeps curves of noise in the flat component and
+#' below the gate of `shape = TRUE`. A fit without stored degrees of
+#' freedom (DESeq2 without `individual`) is not inflated, and the mean
+#' curves are then the centres of the mixture.
+#'
 #' The number of clusters is chosen from `K` by the integrated completed
 #' likelihood (Biernacki et al. 2000), which adds the entropy of the
 #' assignments to the BIC and so prefers well separated clusters; the BIC
@@ -46,10 +61,22 @@
 #' [matchClusters()] pairs the clusters of two results. Results do not
 #' depend on the number of threads.
 #'
+#' On real data without a true difference (null splits of five public data
+#' sets, three engines; issue #96) `flat = TRUE` on all features gave a
+#' cluster to less than 1% of the features in 13 of 15 pairs of data set
+#' and engine and chose one cluster in 44 of 48 fits. Where whole libraries
+#' were shifted against each other (expression values normalised by the
+#' column sums only, for limma), up to all features were given one cluster
+#' of small curves; the band of its mean curve held 0. `shape = TRUE` gave
+#' a cluster to 0 to 0.7% of the features with edgeR and limma, and to 0.2
+#' to 3% with DESeq2.
+#'
 #' `misfit` is the squared Mahalanobis distance of each curve from its
 #' most probable cluster,
 #' \eqn{(z_j - \mu_k)^\top (T_k + V_j)^{-1} (z_j - \mu_k)}
-#' (for the flat component \eqn{z_j^\top V_j^{-1} z_j}), and `pMisfit`
+#' (for the flat component \eqn{z_j^\top V_j^{-1} z_j}; \eqn{\mu_k} is the
+#' centre of the mixture, with the inflated \eqn{V_j}, from which `centers`
+#' differs slightly where the covariances are inflated), and `pMisfit`
 #' its upper tail on a chi-square with \eqn{r} degrees of freedom, its
 #' distribution if the curve came from that cluster (with stored degrees
 #' of freedom \eqn{V_j} is inflated to the F-test, so the chi-square
@@ -68,7 +95,8 @@
 #' (an individual where the fit has `individual`, otherwise a sample) adds
 #' \eqn{d_i = F^{-1} \sum_j W_j M^\top (X^\top X)^{-1} X_i^\top A_i
 #' e_{ji}} to the mean curve of cluster \eqn{k}, with \eqn{W_j = r_{jk}
-#' (T_k + V_j)^{-1}} and \eqn{F = \sum_j W_j} the information given the
+#' (T_k + V_j)^{-1}} (\eqn{V_j} without the inflation, as for the mean
+#' curve) and \eqn{F = \sum_j W_j} the information given the
 #' assignments \eqn{r_{jk}}, \eqn{X} the design, \eqn{e_{ji}} the
 #' least-squares residuals of `metadata(res)$logNorm` of feature \eqn{j}
 #' in the samples of the unit, \eqn{M} the map from the coefficients to
@@ -95,7 +123,19 @@
 #' normal quantiles. It takes the errors as independent between features
 #' and so is conditional on the samples: it says how well the curve is
 #' known for the samples at hand, and is much narrower where the features
-#' of a cluster share what a sample or an individual adds.
+#' of a cluster share what a sample or an individual adds. A cluster whose
+#' band holds 0 at all times has a mean curve that is not told apart from
+#' no difference, whatever the number of its members.
+#'
+#' The curves of a fit are relative to the reference of the normalisation
+#' between the libraries, the bulk of the features. The mean curve of a
+#' cluster inherits that reference, and no band covers it. In simulations
+#' in which the reference did not move (no other feature differed between
+#' the groups; a cluster of 500 features, three engines, three and six
+#' individuals per group) the default band held the true mean difference
+#' curve at 0.92 to 0.96 of the times (0.92 to 0.94 with three individuals)
+#' and the true mean curve of a group at 0.94 to 0.99. It holds less where
+#' many of the other features differ between the groups.
 #'
 #' The variation between units is not pooled over the groups, as a
 #' treatment can change how much individuals differ: the curve of a group
@@ -139,7 +179,10 @@
 #'     group A), `"A"` or `"B"`.
 #' @param features Row names, or a logical or integer index, of rows of
 #'     `res` to cluster;
-#'     defaults to DiffR features.
+#'     defaults to DiffR features. With the default (the DiffR calls) and
+#'     `K = 2:8`, false calls are given clusters as well: in the null
+#'     splits 84 to 100% of them. A cluster is not evidence that its
+#'     members differ; the band of its mean curve is.
 #' @param flat Add the flat component (not with `shape = TRUE`).
 #' @param shape Cluster the shape of the curves, not their size: each
 #'     curve is divided by its L2 norm and its covariance by the squared
@@ -154,7 +197,10 @@
 #' @param criterion `"ICL"` or `"BIC"`, the criterion that picks `K`.
 #' @param nstart Number of k-means starts for the initial clusters.
 #' @param minProb Smallest posterior probability for a feature to be
-#'     given a cluster; below it `cluster` is `NA`.
+#'     given a cluster; below it `cluster` is `NA`. With `flat = FALSE`
+#'     every feature belongs to a cluster; with one cluster `maxProb` is 1
+#'     for all and `minProb` leaves out nothing. Membership then says
+#'     nothing about noise.
 #' @param level Level of the pointwise bands of the mean curves.
 #' @param band Which band the mean curves get: `"samples"` (the default),
 #'     from the residuals of the fit, with the individuals of the fit, or
@@ -168,7 +214,11 @@
 #'     (factor; `0` is the flat component; `NA` below `minProb` and for
 #'     features without a usable curve), `maxProb`, `prob` (matrix of
 #'     the posterior probability of every cluster), `misfit` and
-#'     `pMisfit` (see Details). `metadata()` holds
+#'     `pMisfit` (see Details). `maxProb` is the certainty of the
+#'     assignment against the other components (the other clusters and,
+#'     with `flat = TRUE`, the flat component). `pMisfit` is the closeness
+#'     of the curve to its cluster. A curve can be assigned with certainty
+#'     to a cluster that it does not fit. `metadata()` holds
 #'     `centers` (clusters x coordinates) and `coef` (mean curves as basis
 #'     coefficients), `cov` (the covariance \eqn{T_k} of the true curves),
 #'     `pi`, `grid`, `meanCurve`, `lower` and `upper` (grid x clusters),
@@ -260,10 +310,14 @@ clusterCurves <- function(
     if (sum(ok) < 2 * (R + 2)) stop("too few usable features")
     Zo <- Z[ok, , drop = FALSE]
     Vo <- V[, , ok, drop = FALSE]
+    ## the covariances as the fit gives them, for the mean of a cluster and
+    ## its band (.clMeans); NULL where nothing was inflated
+    Vm <- if (!is.null(md$df)) cc$V[, , ok, drop = FALSE]
     norm <- NULL
     if (shape) {
         norm <- sqrt(rowSums(Zo^2))
         u <- .unitShape(Zo, Vo)
+        if (!is.null(Vm)) Vm <- .unitShape(Zo, Vm)$V
         Zo <- u$Z
         Vo <- u$V
     }
@@ -276,6 +330,14 @@ clusterCurves <- function(
     ch <- .clChooseK(Zo, Vo, K, flat, tau2, criterion, nstart, nthreads)
     fit <- ch$fit
     crit <- ch$crit
+    ## the mean of every cluster and its information: those of the mixture
+    ## where the covariances were not inflated, otherwise from the
+    ## covariances without the inflation
+    cm <- if (is.null(Vm)) {
+        fit[c("mu", "Fc")]
+    } else {
+        .clMeans(Zo, Vm, fit, nthreads)
+    }
 
     ## clusters in order of the peak time of their mean curve, around the
     ## cycle of a periodic basis of one period (.peakOrder)
@@ -283,7 +345,7 @@ clusterCurves <- function(
     tg <- .grid(b, 96L)
     Bg <- .evalBasis(b, tg)
     H <- sweep(Bg, 2, gr$m) %*% gr$Ghi %*% E
-    meanCurve <- H %*% fit$mu
+    meanCurve <- H %*% cm$mu
     o <- .peakOrder(tg[max.col(t(meanCurve), ties.method = "first")], b)
     lab <- c(if (flat || shape) "0", seq_len(k))
     prob <- matrix(NA_real_, length(features), length(lab), dimnames = list(ids, lab))
@@ -300,9 +362,10 @@ clusterCurves <- function(
     cl[!(maxProb >= minProb)] <- NA
     out <- S4Vectors::DataFrame(cluster = cl, maxProb = maxProb, row.names = ids)
     out$prob <- prob
-    ## misfit: D^2 of each curve from its most probable cluster, with that
-    ## cluster's covariance plus the curve's own (the flat component: V_j
-    ## alone); chi-square on R under the model, as V_j is inflated to the F-test
+    ## misfit: D^2 of each curve from its most probable cluster (the centre
+    ## of the mixture, fit$mu), with that cluster's covariance plus the
+    ## curve's own (the flat component: V_j alone); chi-square on R under
+    ## the model, as V_j is inflated to the F-test
     colmap <- if (shape) c(NA_integer_, o) else c(if (flat) k + 1L, o)
     d2 <- .xdMisfit(Zo, Vo, fit, colmap[w[ok]], nthreads)
     out$misfit <- NA_real_
@@ -312,7 +375,7 @@ clusterCurves <- function(
     z <- stats::qnorm((1 + level) / 2)
     ## solve() stops on a singular information matrix (a cluster that the
     ## features do not determine): no standard error for that cluster
-    Finv <- lapply(o, \(i) tryCatch(solve(fit$Fc[, , i]), error = \(e) NULL))
+    Finv <- lapply(o, \(i) tryCatch(solve(cm$Fc[, , i]), error = \(e) NULL))
     se <- vapply(seq_len(k), \(i) {
         if (is.null(Finv[[i]])) {
             return(rep(NA_real_, length(tg)))
@@ -329,7 +392,8 @@ clusterCurves <- function(
         if (curves != "B") M[iA, ] <- if (curves == "A") GE else -GE
         if (curves != "A") M[iB, ] <- GE
         bs <- .clBands(
-            md, features[ok], Vo, fit, o, Finv, H, M, norm, level, nthreads
+            md, features[ok], Vm %||% Vo, fit, o, Finv, H, M, norm, level,
+            nthreads
         )
         got <- is.na(bs$why)
         hw[, got] <- bs$hw[, got]
@@ -338,7 +402,7 @@ clusterCurves <- function(
     }
     bandK[vapply(Finv, is.null, NA)] <- NA
     Tk <- fit$Tc[, , o, drop = FALSE]
-    mu <- fit$mu[, o, drop = FALSE]
+    mu <- cm$mu[, o, drop = FALSE]
     ## shape: the mean of unit directions is shorter than 1; report the
     ## direction, a unit-norm curve
     sc <- if (shape) 1 / sqrt(colSums(mu^2)) else rep(1, k)
@@ -368,6 +432,41 @@ clusterCurves <- function(
     ## features: matchClusters() needs to know
     if (isTRUE(md$rowNumbers)) S4Vectors::metadata(out)$rowNumbers <- TRUE
     out
+}
+
+## The mean of every cluster of the mixture `fit` and its information from
+## the covariances V (R x R x features) of the curves Z (features x R): mu_k
+## = F_k^-1 sum_j W_j z_j and F_k = sum_j W_j, W_j = r_jk (T_k + V_j)^-1,
+## with the responsibilities r_jk and the covariances T_k of the fit.
+## clusterCurves() gives the covariances as the fit of the curves has them.
+## The mixture itself is fitted on covariances inflated to the F test
+## (.tInflate), whose factor grows with the size of the estimated curve:
+## as weights of the mean they favour the small curves of a cluster, and
+## the mean curve comes out too small (#194). Features with r_jk < 1e-8 are
+## left out, as in .xdStep(). A cluster with a singular information keeps
+## the mean of the mixture (it has no band).
+.clMeans <- function(Z, V, fit, nthreads) {
+    R <- ncol(Z)
+    mu <- fit$mu
+    Fc <- fit$Fc
+    for (i in seq_len(ncol(mu))) {
+        r <- fit$resp[, i]
+        use <- r >= 1e-8
+        if (!any(use)) next
+        W <- .cholInverse(
+            V[, , use, drop = FALSE] + as.vector(fit$Tc[, , i]), nthreads
+        )
+        W <- matrix(W, R * R) * rep(r[use], each = R * R)
+        Fi <- matrix(rowSums(W), R)
+        ## sum_j W_j z_j: the row (b - 1) R + a of W holds W_j[a, b]
+        zt <- t(Z[use, , drop = FALSE])
+        zt <- zt[rep(seq_len(R), each = R), , drop = FALSE]
+        S <- rowSums(matrix(rowSums(W * zt), R))
+        Fc[, , i] <- Fi
+        m <- tryCatch(solve(Fi, S), error = \(e) NULL)
+        if (!is.null(m)) mu[, i] <- m
+    }
+    list(mu = mu, Fc = Fc)
 }
 
 ## The order of the clusters by the peak times of their mean curves. A
