@@ -130,12 +130,14 @@
 #' The curves of a fit are relative to the reference of the normalisation
 #' between the libraries, the bulk of the features. The mean curve of a
 #' cluster inherits that reference, and no band covers it. In simulations
-#' in which the reference did not move (no other feature differed between
-#' the groups; a cluster of 500 features, three engines, three and six
-#' individuals per group) the default band held the true mean difference
-#' curve at 0.92 to 0.96 of the times (0.92 to 0.94 with three individuals)
-#' and the true mean curve of a group at 0.94 to 0.99. It holds less where
-#' many of the other features differ between the groups.
+#' made so that the reference stays in place (a cluster of 500 features, as
+#' many features with the opposite difference, and 1,000 without a
+#' difference between the groups; three engines, three and six individuals
+#' per group) the default band held the mean difference curve of the
+#' population of such features at 0.92 to 0.96 of the times (0.92 to 0.94
+#' with three individuals) and the mean curve of a group at 0.94 to 0.99.
+#' It holds less where the differences of the other features do not
+#' balance.
 #'
 #' The variation between units is not pooled over the groups, as a
 #' treatment can change how much individuals differ: the curve of a group
@@ -182,7 +184,11 @@
 #'     defaults to DiffR features. With the default (the DiffR calls) and
 #'     `K = 2:8`, false calls are given clusters as well: in the null
 #'     splits 84 to 100% of them. A cluster is not evidence that its
-#'     members differ; the band of its mean curve is.
+#'     members differ, and the band of its mean curve does not make it
+#'     one: of the 32 clusters of false calls in these null splits, the
+#'     band held 0 at all times in 10. Features that were chosen for the
+#'     size of their curves and grouped by their shape have a mean curve
+#'     away from 0.
 #' @param flat Add the flat component (not with `shape = TRUE`).
 #' @param shape Cluster the shape of the curves, not their size: each
 #'     curve is divided by its L2 norm and its covariance by the squared
@@ -200,7 +206,10 @@
 #'     given a cluster; below it `cluster` is `NA`. With `flat = FALSE`
 #'     every feature belongs to a cluster; with one cluster `maxProb` is 1
 #'     for all and `minProb` leaves out nothing. Membership then says
-#'     nothing about noise.
+#'     nothing about noise. (Belongs by the model, which has no component
+#'     for noise then: the probabilities of a feature over the clusters sum
+#'     to 1. With several clusters a feature whose largest probability is
+#'     below `minProb` still gets `NA`, as does one without a usable curve.)
 #' @param level Level of the pointwise bands of the mean curves.
 #' @param band Which band the mean curves get: `"samples"` (the default),
 #'     from the residuals of the fit, with the individuals of the fit, or
@@ -311,7 +320,8 @@ clusterCurves <- function(
     Zo <- Z[ok, , drop = FALSE]
     Vo <- V[, , ok, drop = FALSE]
     ## the covariances as the fit gives them, for the mean of a cluster and
-    ## its band (.clMeans); NULL where nothing was inflated
+    ## its band (.clMeans); NULL for a fit without degrees of freedom, whose
+    ## covariances .tInflate() returns as they are
     Vm <- if (!is.null(md$df)) cc$V[, , ok, drop = FALSE]
     norm <- NULL
     if (shape) {
@@ -442,21 +452,25 @@ clusterCurves <- function(
 ## The mixture itself is fitted on covariances inflated to the F test
 ## (.tInflate), whose factor grows with the size of the estimated curve:
 ## as weights of the mean they favour the small curves of a cluster, and
-## the mean curve comes out too small (#194). Features with r_jk < 1e-8 are
-## left out, as in .xdStep(). A cluster with a singular information keeps
-## the mean of the mixture (it has no band).
+## the mean curve comes out too small (#194). Features with r_jk < 1e-8 or
+## without an inverse of T_k + V_j are left out, as in .xdStep(). A cluster
+## with a singular information keeps the mean of the mixture (it has no
+## band).
 .clMeans <- function(Z, V, fit, nthreads) {
     R <- ncol(Z)
     mu <- fit$mu
     Fc <- fit$Fc
     for (i in seq_len(ncol(mu))) {
         r <- fit$resp[, i]
-        use <- r >= 1e-8
-        if (!any(use)) next
+        use <- which(r >= 1e-8)
+        if (!length(use)) next
         W <- .cholInverse(
             V[, , use, drop = FALSE] + as.vector(fit$Tc[, , i]), nthreads
         )
-        W <- matrix(W, R * R) * rep(r[use], each = R * R)
+        ## T_k + V_j without an inverse: left out, as in .xdStep()
+        inv <- !is.na(W[1L, 1L, ])
+        use <- use[inv]
+        W <- matrix(W[, , inv], R * R) * rep(r[use], each = R * R)
         Fi <- matrix(rowSums(W), R)
         ## sum_j W_j z_j: the row (b - 1) R + a of W holds W_j[a, b]
         zt <- t(Z[use, , drop = FALSE])

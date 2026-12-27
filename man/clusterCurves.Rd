@@ -34,7 +34,11 @@ group A), \code{"A"} or \code{"B"}.}
 defaults to DiffR features. With the default (the DiffR calls) and
 \code{K = 2:8}, false calls are given clusters as well: in the null
 splits 84 to 100\% of them. A cluster is not evidence that its
-members differ; the band of its mean curve is.}
+members differ, and the band of its mean curve does not make it
+one: of the 32 clusters of false calls in these null splits, the
+band held 0 at all times in 10. Features that were chosen for the
+size of their curves and grouped by their shape have a mean curve
+away from 0.}
 
 \item{flat}{Add the flat component (not with \code{shape = TRUE}).}
 
@@ -58,7 +62,10 @@ normalised (\code{shape = TRUE}).}
 given a cluster; below it \code{cluster} is \code{NA}. With \code{flat = FALSE}
 every feature belongs to a cluster; with one cluster \code{maxProb} is 1
 for all and \code{minProb} leaves out nothing. Membership then says
-nothing about noise.}
+nothing about noise. (Belongs by the model, which has no component
+for noise then: the probabilities of a feature over the clusters sum
+to 1. With several clusters a feature whose largest probability is
+below \code{minProb} still gets \code{NA}, as does one without a usable curve.)}
 
 \item{level}{Level of the pointwise bands of the mean curves.}
 
@@ -228,12 +235,14 @@ no difference, whatever the number of its members.
 The curves of a fit are relative to the reference of the normalisation
 between the libraries, the bulk of the features. The mean curve of a
 cluster inherits that reference, and no band covers it. In simulations
-in which the reference did not move (no other feature differed between
-the groups; a cluster of 500 features, three engines, three and six
-individuals per group) the default band held the true mean difference
-curve at 0.92 to 0.96 of the times (0.92 to 0.94 with three individuals)
-and the true mean curve of a group at 0.94 to 0.99. It holds less where
-many of the other features differ between the groups.
+made so that the reference stays in place (a cluster of 500 features, as
+many features with the opposite difference, and 1,000 without a
+difference between the groups; three engines, three and six individuals
+per group) the default band held the mean difference curve of the
+population of such features at 0.92 to 0.96 of the times (0.92 to 0.94
+with three individuals) and the mean curve of a group at 0.94 to 0.99.
+It holds less where the differences of the other features do not
+balance.
 
 The variation between units is not pooled over the groups, as a
 treatment can change how much individuals differ: the curve of a group

@@ -12,9 +12,16 @@
 # every time, 2,000 features. The set (500): level U(5, 10), a cosine of
 # amplitude U(0.5, 1.5) and a phase U(0, 24) in both groups, and in group B
 # in addition g_j c(t), c(t) = 0.5 cos(2 pi (t - 10) / 24), g_j U(0.5,
-# 1.5). The mirror (500): the same with -g_j c(t). The true mean
-# difference curve of the set is c(t), that of the mirror -c(t), and the
-# true mean curve of group A is 0 after centring. Every individual has a
+# 1.5). The mirror (500): the same with -g_j c(t), so that the differences
+# of the two sets balance and the reference of the normalisation stays in
+# place. The truth is the mean curve of the population that the features
+# of a set are drawn from: c(t) for the difference curve of the set, -c(t)
+# for the mirror, and 0 for the centred curve of group A (phases uniform
+# over the day). The mean over the 500 features that were drawn differs
+# from it (the mean gain by 0.013, a group's curve by 0.03 at a time, as
+# standard deviations); the bands hold the spread of the true curves of
+# the cluster and are compared with the truth of the population, and the
+# error of a group's curve is mostly that draw. Every individual has a
 # deviation (a level, a cosine and a sine coefficient, each N(0, 0.25^2))
 # in every feature, drawn per feature. Negative binomial counts,
 # dispersion 0.05. The background (1,000): simulateCurves(individualSD =

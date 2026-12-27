@@ -10,11 +10,13 @@
   so the small curves of a cluster got the larger weights. The mean and
   its band now use the covariances as the fit gives them, with the
   assignments and the cluster covariances of the mixture as before:
-  `metadata()$meanCurve`, `lower`, `upper`, `centers` and `coef` change
-  by 1 to 2% of their size where individuals are few, `bandDf` changes
-  with the band and, with `shape = TRUE`, `spread` with the norm of the
-  mean. In simulations (500 features in the cluster, no other feature
-  differing between the groups, three engines) the size of the mean
+  `metadata()$meanCurve`, `lower`, `upper`, `centers` and `coef` change,
+  by 1 to 2% of their size in the simulations and by up to a tenth in
+  single clusters of real fits, where curves are large against their
+  error; `bandDf` changes with the band and, with `shape = TRUE`,
+  `spread` with the norm of the mean. In simulations (500 features in
+  the cluster, as many with the opposite difference and 1,000 without a
+  difference between the groups, three engines) the size of the mean
   difference curve over the true one is now within two standard errors
   of 1 with three individuals per group, its root mean square error is
   0.89 of the earlier one (0.97 to 0.98 with six individuals), and the
@@ -22,27 +24,34 @@
   the times (before: 0.89 to 0.90; with six individuals 0.92 to 0.96,
   before 0.92 to 0.95). The band of the mean curve of a group holds it at
   0.94 to 0.99, as before.
-  The mixture is not changed: `cluster`, `maxProb`, `prob`, `misfit`,
-  `pMisfit`, the number of clusters and the criteria are as before, and
-  so is every result of a fit without stored degrees of freedom (DESeq2
-  without `individual`), which was never inflated. `misfit` is the
-  distance from the centre of the mixture, from which `centers` now
-  differs slightly. Two clusters whose peaks are close can change
-  numbers. `inst/bench/cluster_mean.R` runs the simulation.
+  The mixture is not changed: the assignments (`prob`, `maxProb`,
+  `cluster`), `misfit`, `pMisfit`, the number of clusters and the
+  criteria are as before, up to the numbers of the clusters. These
+  follow the peaks of the new mean curves, so clusters can change
+  numbers where two peaks are close or where the largest gap between
+  the peaks around the cycle becomes another one (none did in 66
+  clusterings of 12 fits that were compared). Every result of a fit
+  without stored degrees of freedom (DESeq2 without `individual`),
+  which was never inflated, is as before. `misfit` is the distance from
+  the centre of the mixture, from which `centers` now differs slightly.
+  `inst/bench/cluster_mean.R` runs the simulation.
 
 * `?clusterCurves` says how to read a clustering (#96, #194). On real
   data without a difference (null splits of five public data sets, three
   engines) `flat = TRUE` gave a cluster to less than 1% of the features
   in 13 of 15 pairs of data set and engine; `shape = TRUE` to 0 to 0.7%
   with edgeR and limma and 0.2 to 3% with DESeq2. With `flat = FALSE`
-  every feature belongs to a cluster, so membership says nothing about
-  noise. `maxProb` is the certainty against the other components and
-  `pMisfit` the closeness to the cluster. The default features (the
-  DiffR calls) include the false calls, which are given clusters too: a
-  cluster is judged by the band of its mean curve. The curves are
-  relative to the reference of the normalisation, the bulk of the
-  features; the mean curve of a cluster inherits it, and no band covers
-  it.
+  the model has no component for noise and every feature belongs to a
+  cluster, so membership says nothing about noise. `maxProb` is the
+  certainty against the other components and `pMisfit` the closeness to
+  the cluster. The default features (the DiffR calls) include the false
+  calls, which are given clusters too, and the band of the mean curve
+  of such a cluster held 0 at all times in 10 of 32: a cluster of
+  chosen features is not evidence that they differ. A cluster whose
+  band holds 0 at all times is not told apart from no difference. The
+  curves are relative to the reference of the normalisation, the bulk
+  of the features; the mean curve of a cluster inherits it, and no band
+  covers it.
 
 * `compareCurves()` warns when sample columns of the assay are identical
   and names them (#118; class `jeraIdenticalSamples`): a copy of a sample
