@@ -15,8 +15,9 @@
   single clusters of real fits, where curves are large against their
   error; `bandDf` changes with the band and, with `shape = TRUE`,
   `spread` with the norm of the mean. In simulations (500 features in
-  the cluster, as many with the opposite difference and 1,000 without a
-  difference between the groups, three engines) the size of the mean
+  the cluster, its members given; as many with the opposite difference
+  and 1,000 without a difference between the groups, three engines) the
+  size of the mean
   difference curve over the true one is now within two standard errors
   of 1 with three individuals per group, its root mean square error is
   0.89 of the earlier one (0.97 to 0.98 with six individuals), and the
@@ -42,7 +43,8 @@
   in 13 of 15 pairs of data set and engine; `shape = TRUE` to 0 to 0.7%
   with edgeR and limma and 0.2 to 3% with DESeq2. With `flat = FALSE`
   the model has no component for noise and every feature belongs to a
-  cluster, so membership says nothing about noise. `maxProb` is the
+  cluster by the model (its probabilities over the clusters sum to 1),
+  so membership says nothing about noise. `maxProb` is the
   certainty against the other components and `pMisfit` the closeness to
   the cluster. The default features (the DiffR calls) include the false
   calls, which are given clusters too, and the band of the mean curve

@@ -76,7 +76,8 @@
 #' \eqn{(z_j - \mu_k)^\top (T_k + V_j)^{-1} (z_j - \mu_k)}
 #' (for the flat component \eqn{z_j^\top V_j^{-1} z_j}; \eqn{\mu_k} is the
 #' centre of the mixture, with the inflated \eqn{V_j}, from which `centers`
-#' differs slightly where the covariances are inflated), and `pMisfit`
+#' differs slightly where the covariances are inflated, and with `shape =
+#' TRUE` by its scaling to unit norm), and `pMisfit`
 #' its upper tail on a chi-square with \eqn{r} degrees of freedom, its
 #' distribution if the curve came from that cluster (with stored degrees
 #' of freedom \eqn{V_j} is inflated to the F-test, so the chi-square
@@ -125,15 +126,17 @@
 #' known for the samples at hand, and is much narrower where the features
 #' of a cluster share what a sample or an individual adds. A cluster whose
 #' band holds 0 at all times has a mean curve that is not told apart from
-#' no difference, whatever the number of its members.
+#' no difference, whatever the number of its members (for the curve of a
+#' group: from a flat curve).
 #'
 #' The curves of a fit are relative to the reference of the normalisation
 #' between the libraries, the bulk of the features. The mean curve of a
 #' cluster inherits that reference, and no band covers it. In simulations
-#' made so that the reference stays in place (a cluster of 500 features, as
-#' many features with the opposite difference, and 1,000 without a
-#' difference between the groups; three engines, three and six individuals
-#' per group) the default band held the mean difference curve of the
+#' made so that the reference stays in place (a cluster of 500 features
+#' whose members were given, with `K = 1` and `flat = FALSE`; as many
+#' features with the opposite difference, and 1,000 without a difference
+#' between the groups; three engines, three and six individuals per
+#' group) the default band held the mean difference curve of the
 #' population of such features at 0.92 to 0.96 of the times (0.92 to 0.94
 #' with three individuals) and the mean curve of a group at 0.94 to 0.99.
 #' It holds less where the differences of the other features do not
