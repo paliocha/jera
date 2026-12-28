@@ -37,7 +37,8 @@
     }
     Lc <- L - rowMeans(L)
     cr <- droplevels(cell[rep])
-    M <- t(rowsum(t(Lc[, rep, drop = FALSE]), cr)) / rep(tabulate(cr), each = nrow(L))
+    M <- t(rowsum(t(Lc[, rep, drop = FALSE]), cr)) /
+        rep(tabulate(cr), each = nrow(L))
     R <- Lc[, rep, drop = FALSE] - M[, cr, drop = FALSE]
     s <- sqrt(rowSums(R^2) / dfRes)
     ok <- s > 0
@@ -60,7 +61,9 @@
     e <- eigen(crossprod(R), symmetric = TRUE)
     A <- R %*% e$vectors[, seq_len(k), drop = FALSE]
     W <- scale(crossprod(Lc, A) %*% solve(crossprod(A)))
-    attributes(W) <- list(dim = dim(W), dimnames = list(NULL, paste0("ruvW", seq_len(k))))
+    attributes(W) <- list(
+        dim = dim(W), dimnames = list(NULL, paste0("ruvW", seq_len(k)))
+    )
     overlap <- .ruvOverlap(W, X)
     clusters <- .ruvClusters(W)
     structure(W, k = k, clusters = clusters, overlap = overlap)
@@ -84,16 +87,25 @@
             o <- if (!is.null(perms[[i]])) {
                 perms[[i]][sample.int(nrow(perms[[i]]), J, TRUE), , drop = FALSE]
             } else {
-                matrix(rep(seq_len(r), each = J)[order(rep(seq_len(J), r), stats::runif(J * r))],
+                matrix(
+                    rep(seq_len(r), each = J)[
+                        order(rep(seq_len(J), r), stats::runif(J * r))
+                    ],
                     J,
                     byrow = TRUE
                 )
             }
-            Z[, idx] <- matrix(Z[, idx][cbind(rep(seq_len(J), r), as.vector(o))], J)
+            Z[, idx] <- matrix(
+                Z[, idx][cbind(rep(seq_len(J), r), as.vector(o))], J
+            )
         }
-        eigen(crossprod(Z), symmetric = TRUE, only.values = TRUE)$values[seq_len(kmax)]
+        eigen(
+            crossprod(Z),
+            symmetric = TRUE, only.values = TRUE
+        )$values[seq_len(kmax)]
     }, numeric(kmax))
-    above <- ev[seq_len(kmax)] > apply(matrix(null, kmax), 1, stats::quantile, 0.95)
+    above <- ev[seq_len(kmax)] >
+        apply(matrix(null, kmax), 1, stats::quantile, 0.95)
     k <- if (all(above)) kmax else which(!above)[1] - 1L
     k
 }
@@ -108,7 +120,9 @@
     d1 <- q$rank - 1L
     d2 <- nrow(W) - q$rank
     p <- stats::pf(r2 / d1 / ((1 - r2) / d2), d1, d2, lower.tail = FALSE)
-    overlap <- data.frame(factor = colnames(W), r2 = r2, p = p, row.names = NULL)
+    overlap <- data.frame(
+        factor = colnames(W), r2 = r2, p = p, row.names = NULL
+    )
     for (j in which(p < 0.01)) {
         warning(sprintf(
             "RUV factor %s lines up with the design (R^2 %.2f, chance about %.2f, p = %.2g): it may carry biology or a batch confounded with time; compare with ruv = FALSE",
@@ -146,7 +160,10 @@
         return(matrix(1L))
     }
     do.call(rbind, lapply(seq_len(r), \(i) {
-        cbind(i, matrix(setdiff(seq_len(r), i)[.allPerms(r - 1L)], ncol = r - 1L))
+        cbind(i, matrix(
+            setdiff(seq_len(r), i)[.allPerms(r - 1L)],
+            ncol = r - 1L
+        ))
     }))
 }
 
@@ -188,7 +205,8 @@
         return(NULL)
     }
     R <- sweep(
-        L[ok, keep, drop = FALSE] - fit$coef[ok, , drop = FALSE] %*% t(X[keep, , drop = FALSE]),
+        L[ok, keep, drop = FALSE] -
+            fit$coef[ok, , drop = FALSE] %*% t(X[keep, , drop = FALSE]),
         2, sqrt(1 - h[keep]), "/"
     )
     v <- apply(R^2, 1, stats::median)

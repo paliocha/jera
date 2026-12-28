@@ -38,11 +38,13 @@
 #'
 #' The scores weighted by the eigenvalues,
 #' \eqn{\sum_k \xi_{ik}^2 / \lambda_k} (a Mahalanobis distance of a
-#' curve from the mean of all features), measure poorly how unusual a curve is: the eigenvalues can
+#' curve from the mean of all features), measure poorly how unusual a curve
+#' is: the eigenvalues can
 #' be 0 after denoising (negative ones are set to 0), and the smallest
 #' get the largest weight although they are the least well estimated.
 #' For curves in an infinite-dimensional space the sum diverges, and
-#' functional versions of the distance truncate it to a few components (Galeano, Joseph and Lillo
+#' functional versions of the distance truncate it to a few components
+#' (Galeano, Joseph and Lillo
 #' 2015) or regularise it (Ghiglietti, Ieva and Paganoni 2017; Berrendero,
 #' Bueno-Larraz and Cuevas 2020). To compare a curve with the others
 #' given its own uncertainty, use [clusterCurves()], which models the
@@ -100,12 +102,10 @@
 #' matplot(fp$grid, fp$harmonics, type = "l", xlab = "time")
 #'
 #' @export
-functionalPCA <- function(
-      res,
-      features = res$category %in% c("change", "gain", "loss"),
-      curves = c("difference", "A", "B", "mash"), nComp = 3L, scale = FALSE,
-      denoise = TRUE, ngrid = 96L
-) {
+functionalPCA <- function(res,
+    features = res$category %in% c("change", "gain", "loss"),
+    curves = c("difference", "A", "B", "mash"), nComp = 3L, scale = FALSE,
+    denoise = TRUE, ngrid = 96L) {
     .wholeResult(res)
     curves <- match.arg(curves)
     md <- S4Vectors::metadata(res)
@@ -206,7 +206,9 @@ functionalPCA <- function(
         Sd <- Ghi %*% ev$vectors %*% (values * t(ev$vectors)) %*% Ghi
         lam <- rep(values[k], each = n)
         ## batched M_i = (Sd + V_i)^-1, then y_i = M_i (c_i - mu) for all i
-        M <- aperm(.cholInverse(aperm(V, c(2, 3, 1)) + as.vector(Sd)), c(3, 1, 2))
+        M <- aperm(
+            .cholInverse(aperm(V, c(2, 3, 1)) + as.vector(Sd)), c(3, 1, 2)
+        )
         y <- matrix(vapply(seq_len(K), \(r) {
             rowSums(M[, r, ] * Cc)
         }, numeric(n)), n)

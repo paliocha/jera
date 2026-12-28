@@ -74,8 +74,8 @@
 #' ri <- compareResponses(ra, c("A", "B", "A", "B"), res2 = rb)
 #' table(ri$differs)
 #' @export
-compareResponses <- function(res, contrast, res2 = NULL, method = c("test", "mash"),
-    compareFDR = 0.05, ampCutoff = NULL,
+compareResponses <- function(res, contrast, res2 = NULL,
+    method = c("test", "mash"), compareFDR = 0.05, ampCutoff = NULL,
     BPPARAM = BiocParallel::SerialParam()) {
     .wholeResult(res)
     if (!is.null(res2)) .wholeResult(res2, "res2")
@@ -108,14 +108,26 @@ compareResponses <- function(res, contrast, res2 = NULL, method = c("test", "mas
         (matrixStats::rowMaxs(y) - matrixStats::rowMins(y)) / 2
     }, numeric(J))
     big <- matrixStats::rowMaxs(matrix(amp, J)) >= ampCutoff
-    out <- S4Vectors::DataFrame(l2Interaction = rep(NA_real_, J), row.names = ids)
-    meta <- list(contrast = contrast, weights = stats::setNames(w, if (is.null(res2)) names(w) else contrast), method = method)
-    dcoef <- matrix(NA_real_, J, K, dimnames = list(ids, colnames(md$coef)[md$gcols$basis[[1]]]))
+    out <- S4Vectors::DataFrame(
+        l2Interaction = rep(NA_real_, J), row.names = ids
+    )
+    meta <- list(
+        contrast = contrast,
+        weights = stats::setNames(w, if (is.null(res2)) names(w) else contrast),
+        method = method
+    )
+    dcoef <- matrix(
+        NA_real_, J, K,
+        dimnames = list(ids, colnames(md$coef)[md$gcols$basis[[1]]])
+    )
     if (method == "test") {
         p <- rep(NA_real_, J)
         if (any(ok)) {
             dfo <- if (is.null(df)) Inf else df[ok]
-            p[ok] <- .waldTest(coef[ok, , drop = FALSE], V[ok, , , drop = FALSE], dfo, L, nthreads)
+            p[ok] <- .waldTest(
+                coef[ok, , drop = FALSE], V[ok, , , drop = FALSE], dfo, L,
+                nthreads
+            )
         }
         dcoef[ok, ] <- coef[ok, , drop = FALSE] %*% L
         q <- .qvalue(p)
@@ -123,7 +135,10 @@ compareResponses <- function(res, contrast, res2 = NULL, method = c("test", "mas
         out$qInteraction <- as.vector(q)
         meta$pi0 <- attr(q, "pi0")
     } else {
-        cc <- .curveCoords(list(coef = coef, vcov = V), kronecker(diag(G), gr$Gh), seq_len(ncol(coef)))
+        cc <- .curveCoords(
+            list(coef = coef, vcov = V), kronecker(diag(G), gr$Gh),
+            seq_len(ncol(coef))
+        )
         Ul <- .jointClasses(basis, G, K)$Ul
         m <- .mashContrast(
             cc$Z, cc$V, L, Ul, df, nthreads, .harmonicPairs(basis)
@@ -169,7 +184,11 @@ compareResponses <- function(res, contrast, res2 = NULL, method = c("test", "mas
     cols <- function(m, lev) {
         k <- match(lev, levels(m$group))
         if (anyNA(k)) {
-            stop(sprintf("group levels not in the fit: %s", paste(lev[is.na(k)], collapse = ", ")),
+            stop(
+                sprintf(
+                    "group levels not in the fit: %s",
+                    paste(lev[is.na(k)], collapse = ", ")
+                ),
                 call. = FALSE
             )
         }
@@ -200,12 +219,15 @@ compareResponses <- function(res, contrast, res2 = NULL, method = c("test", "mas
         c1 <- unlist(cols(md, contrast[1:2]))
         c2 <- unlist(cols(m2, contrast[3:4]))
         w <- w4
-        coef <- cbind(md$coef[i1, c1, drop = FALSE], m2$coef[i2, c2, drop = FALSE])
+        coef <- cbind(
+            md$coef[i1, c1, drop = FALSE], m2$coef[i2, c2, drop = FALSE]
+        )
         p1 <- length(c1)
         p <- p1 + length(c2)
         V <- array(0, c(length(ids), p, p))
         V[, seq_len(p1), seq_len(p1)] <- md$vcov[i1, c1, c1, drop = FALSE]
-        V[, p1 + seq_along(c2), p1 + seq_along(c2)] <- m2$vcov[i2, c2, c2, drop = FALSE]
+        V[, p1 + seq_along(c2), p1 + seq_along(c2)] <-
+            m2$vcov[i2, c2, c2, drop = FALSE]
         df <- if (is.null(md$df) && is.null(m2$df)) NULL else pmin(md$df[i1] %||% Inf, m2$df[i2] %||% Inf)
     }
     list(w = w, ids = ids, coef = coef, V = V, df = df)

@@ -99,7 +99,8 @@ test does not use them. The test holds its size for Gaussian noise
 up to \code{K = 2} (slightly liberal for \code{K = 3}); on real data over two
 cycles, replicate splits gave about 0.1 at the 0.05 level for \code{K = 2}
 and the nominal size for \code{K = 1}, so test with \code{K = 1} unless the
-waveforms are peaked and the sampling covers three cycles or more. The period of each group
+waveforms are peaked and the sampling covers three cycles or more. The
+period of each group
 as a whole is the minimiser of the residual sum of squares summed over
 its rhythmic features (\code{NA} with fewer than 10: an arrhythmic group).
 }

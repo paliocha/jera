@@ -188,7 +188,8 @@ curves of low counts satisfy poorly.
 }
 \examples{
 set.seed(1)
-res <- compareCurves(simulateCurves(200), basis = timeBasis("fourier", K = 2))
+res <- compareCurves(simulateCurves(200),
+    basis = timeBasis("fourier", K = 2))
 sh <- curveShift(res, features = res$category == "change")
 head(sh[, c("delta", "deltaLower", "deltaUpper", "pShift", "pShiftScale")])
 S4Vectors::metadata(sh)$global

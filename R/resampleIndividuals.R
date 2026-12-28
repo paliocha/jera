@@ -57,7 +57,10 @@
         warning(sprintf(
             "%d of %d refits failed and are left out (%s): %s", sum(bad),
             length(bad) - 1L, paste(labels[bad], collapse = ", "),
-            paste(unique(vapply(fits[bad], conditionMessage, "")), collapse = "; ")
+            paste(
+                unique(vapply(fits[bad], conditionMessage, "")),
+                collapse = "; "
+            )
         ), call. = FALSE)
     }
     list(fits = fits[!bad], failed = labels[bad], ok = !bad)
@@ -86,7 +89,10 @@
     }
     contrast <- .contrastPair(contrast, g, group)
     ug <- g[match(levels(ind), ind)]
-    list(ind = ind, unitGroup = ug, contrast = contrast, pair = ug %in% contrast)
+    list(
+        ind = ind, unitGroup = ug, contrast = contrast,
+        pair = ug %in% contrast
+    )
 }
 
 ## The number of distinct splits of n units into groups of n1 and n - n1,
@@ -104,7 +110,10 @@
     real <- canon(real)
     if (.nSplits(n, n1) <= nmax) {
         all <- if (half) {
-            lapply(utils::combn(seq_len(n - 1L) + 1L, n1 - 1L, simplify = FALSE), \(s) c(1L, s))
+            lapply(
+                utils::combn(seq_len(n - 1L) + 1L, n1 - 1L, simplify = FALSE),
+                \(s) c(1L, s)
+            )
         } else {
             utils::combn(n, n1, simplify = FALSE)
         }
@@ -197,13 +206,17 @@ permuteIndividuals <- function(se, individual, group = "group", ...,
     fits <- BiocParallel::bplapply(labels, .refitItem,
         se = se, args = args, group = group, BPPARAM = BPPARAM
     )
-    kf <- .keepFits(fits, vapply(sp, \(s) paste(levels(u$ind)[pu][s], collapse = "+"), ""))
+    kf <- .keepFits(fits, vapply(
+        sp, \(s) paste(levels(u$ind)[pu][s], collapse = "+"), ""
+    ))
     fits <- kf$fits
     sp <- sp[kf$ok]
     cnt <- t(vapply(fits, \(f) tabulate(f$category, 5L), integer(5L)))
     colnames(cnt) <- .categories
     res <- S4Vectors::DataFrame(
-        units = vapply(sp, \(s) paste(levels(u$ind)[pu][s], collapse = "+"), ""),
+        units = vapply(
+            sp, \(s) paste(levels(u$ind)[pu][s], collapse = "+"), ""
+        ),
         real = seq_along(sp) == 1L, cnt, diffR = rowSums(cnt[, 3:5])
     )
     mixed <- !res$real
@@ -273,11 +286,15 @@ leaveOneOut <- function(se, individual, group = "group", ..., random = FALSE,
     units <- units[kf$ok[-1L]]
     full <- fits[[1L]]
     diffR <- function(f) f$category %in% .categories[3:5]
-    Q <- matrix(vapply(fits[-1L], \(f) f$qDiff, numeric(nrow(full))), nrow(full))
+    Q <- matrix(
+        vapply(fits[-1L], \(f) f$qDiff, numeric(nrow(full))), nrow(full)
+    )
     ## effect, not significance: with few individuals, leaving one out costs
     ## power, so a lost call alone does not show that one individual makes
     ## the difference; its removal shrinking the change curve does
-    R <- matrix(vapply(fits[-1L], \(f) f$l2, numeric(nrow(full))), nrow(full)) / full$l2
+    R <- matrix(
+        vapply(fits[-1L], \(f) f$l2, numeric(nrow(full))), nrow(full)
+    ) / full$l2
     R[is.na(R)] <- 0
     low <- max.col(-R, "first")
     ratio <- R[cbind(seq_len(nrow(R)), low)]

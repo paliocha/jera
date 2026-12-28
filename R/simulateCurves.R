@@ -93,16 +93,15 @@
 #' round(SummarizedExperiment::rowData(se)$curveB[1, ], 2)
 #'
 #' @export
-simulateCurves <- function(
-      nFeatures = 1000L, times = seq(0, 44, by = 4), nRep = 2L, period = 24,
-      prop = c(
-          arrhythmic = 0.5, unchanged = 0.2, change = 0.1, gain = 0.1,
-          loss = 0.1
-      ),
-      dispersion = 0.05, individualSD = 0, gaps = NULL, dispersionSD = 0,
-      minDiff = c(0.5, 3), levelRange = c(5, 10), waveform = cos,
-      individualAmpSD = 0
-) {
+simulateCurves <- function(nFeatures = 1000L, times = seq(0, 44, by = 4),
+    nRep = 2L, period = 24,
+    prop = c(
+        arrhythmic = 0.5, unchanged = 0.2, change = 0.1, gain = 0.1,
+        loss = 0.1
+    ),
+    dispersion = 0.05, individualSD = 0, gaps = NULL, dispersionSD = 0,
+    minDiff = c(0.5, 3), levelRange = c(5, 10), waveform = cos,
+    individualAmpSD = 0) {
     stopifnot(
         length(dispersionSD) == 1L, dispersionSD >= 0, length(minDiff) == 2L,
         minDiff >= 0, minDiff <= c(1.5, 8), length(levelRange) == 2L,
@@ -150,7 +149,10 @@ simulateCurves <- function(
         rep(fi[ii], each = n)
     ## each individual with a random level and cosine and sine coefficient
     if (any(individualSD > 0)) {
-        u <- array(stats::rnorm(n * nlevels(ind) * 3L, 0, individualSD), c(n, nlevels(ind), 3L))
+        u <- array(
+            stats::rnorm(n * nlevels(ind) * 3L, 0, individualSD),
+            c(n, nlevels(ind), 3L)
+        )
         w <- 2 * pi * rep(tt, each = n) / Pg
         eta <- eta + u[, ii, 1] + u[, ii, 2] * cos(w) + u[, ii, 3] * sin(w)
     }

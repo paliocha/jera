@@ -22,7 +22,8 @@
 #' up to `K = 2` (slightly liberal for `K = 3`); on real data over two
 #' cycles, replicate splits gave about 0.1 at the 0.05 level for `K = 2`
 #' and the nominal size for `K = 1`, so test with `K = 1` unless the
-#' waveforms are peaked and the sampling covers three cycles or more. The period of each group
+#' waveforms are peaked and the sampling covers three cycles or more. The
+#' period of each group
 #' as a whole is the minimiser of the residual sum of squares summed over
 #' its rhythmic features (`NA` with fewer than 10: an arrhythmic group).
 #'
@@ -102,12 +103,10 @@
 #' S4Vectors::metadata(comparePeriods(se))$groupPeriod
 #'
 #' @export
-comparePeriods <- function(
-      se, time = "time", group = "group", assay = 1L, period = 24,
-      periods = period * seq(0.75, 1.25, by = 0.005),
-      engine = c("edgeR", "limma"), ampCutoff = 0.25, rhythmFDR = 0.05, trend = TRUE,
-      K = 1L, contrast = NULL, individual = NULL
-) {
+comparePeriods <- function(se, time = "time", group = "group", assay = 1L,
+    period = 24, periods = period * seq(0.75, 1.25, by = 0.005),
+    engine = c("edgeR", "limma"), ampCutoff = 0.25, rhythmFDR = 0.05,
+    trend = TRUE, K = 1L, contrast = NULL, individual = NULL) {
     engine <- match.arg(engine)
     cd <- SummarizedExperiment::colData(se)
     tt <- cd[[time]]
@@ -120,7 +119,10 @@ comparePeriods <- function(
     L <- if (engine == "limma") {
         y
     } else {
-        edgeR::cpm(edgeR::normLibSizes(edgeR::DGEList(y)), log = TRUE, prior.count = 2)
+        edgeR::cpm(
+            edgeR::normLibSizes(edgeR::DGEList(y)),
+            log = TRUE, prior.count = 2
+        )
     }
     id <- if (!is.null(individual)) factor(cd[[individual]])
     if (!is.null(id) && any(tapply(g, id, \(x) length(unique(x))) > 1L)) {
@@ -128,7 +130,9 @@ comparePeriods <- function(
     }
     .checkCycles(tt, id, period)
     fits <- lapply(levels(g), \(l) {
-        .periodFit(L[, g == l, drop = FALSE], tt[g == l], periods, trend, period, K)
+        .periodFit(
+            L[, g == l, drop = FALSE], tt[g == l], periods, trend, period, K
+        )
     })
     names(fits) <- levels(g)
     ok <- function(f) (.qvalue(f$pRhythm) < rhythmFDR & f$amp >= ampCutoff) %in% TRUE
@@ -188,7 +192,8 @@ comparePeriods <- function(
     rssSep <- matrixStats::rowMins(fA$rss) + matrixStats::rowMins(fB$rss)
     rssCommon <- matrixStats::rowMins(fA$rss + fB$rss)
     df <- sum(table(g)[contrast]) - 2 * (1 + trend + 2 * K + 1)
-    p <- ifelse(both, stats::pf(pmax(rssCommon - rssSep, 0) / (rssSep / df), 1, df,
+    p <- ifelse(both, stats::pf(
+        pmax(rssCommon - rssSep, 0) / (rssSep / df), 1, df,
         lower.tail = FALSE
     ), NA_real_)
     p
@@ -202,7 +207,9 @@ comparePeriods <- function(
     ## individuals are independent
     ind <- vapply(levels(id), \(i) {
         s <- id == i
-        P <- .periodFit(L[, s, drop = FALSE], tt[s], periods, trend, period, K)$period
+        P <- .periodFit(
+            L[, s, drop = FALSE], tt[s], periods, trend, period, K
+        )$period
         ## a period at the end of the grid is no estimate
         replace(P, P %in% range(periods), NA_real_)
     }, numeric(nrow(L)))
@@ -270,7 +277,10 @@ comparePeriods <- function(
     Q1 <- qr.Q(qr(cbind(base, harm(nominal))))
     r1 <- ss - colSums(crossprod(Q1, Y)^2)
     d1 <- n - ncol(Q1)
-    pRhythm <- stats::pf((r0 - r1) / (2 * K) / (r1 / d1), 2 * K, d1, lower.tail = FALSE)
+    pRhythm <- stats::pf(
+        (r0 - r1) / (2 * K) / (r1 / d1), 2 * K, d1,
+        lower.tail = FALSE
+    )
     P <- apply(rss, 1, .refine, periods = periods)
     ## coefficients at each feature's period and the information of
     ## (base, cos, sin, period); the waveform on a grid of phases for the
@@ -321,7 +331,9 @@ comparePeriods <- function(
     x <- periods[i + -1:1]
     f <- r[i + -1:1]
     den <- (x[1] - x[2]) * (x[1] - x[3]) * (x[2] - x[3])
-    a <- (x[3] * (f[2] - f[1]) + x[2] * (f[1] - f[3]) + x[1] * (f[3] - f[2])) / den
-    b <- (x[3]^2 * (f[1] - f[2]) + x[2]^2 * (f[3] - f[1]) + x[1]^2 * (f[2] - f[3])) / den
+    a <- (x[3] * (f[2] - f[1]) + x[2] * (f[1] - f[3]) +
+        x[1] * (f[3] - f[2])) / den
+    b <- (x[3]^2 * (f[1] - f[2]) + x[2]^2 * (f[3] - f[1]) +
+        x[1]^2 * (f[2] - f[3])) / den
     if (a <= 0) periods[i] else -b / (2 * a)
 }

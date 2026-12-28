@@ -145,7 +145,10 @@ switchIndividuals <- function(res, B = 20L, minIndividuals = 8L,
         ampOn = NA_real_, ampOff = NA_real_, peakOn = NA_real_,
         peakOff = NA_real_, l2 = NA_real_, row.names = rownames(res)
     )
-    post <- matrix(NA_real_, J, I, dimnames = list(rownames(res), levels(md$individual)))
+    post <- matrix(
+        NA_real_, J, I,
+        dimnames = list(rownames(res), levels(md$individual))
+    )
     bin <- rep(NA_integer_, J)
     if (!length(test)) {
         S4Vectors::metadata(out) <- list(
@@ -168,16 +171,26 @@ switchIndividuals <- function(res, B = 20L, minIndividuals = 8L,
     out$qSwitch <- as.vector(.qvalue(out$pSwitch))
     bin[test] <- bt
     ## state curves at the mean of the group curves, back in coordinates D
-    h1 <- lapply(c("beta", "delta", "r"), \(v) do.call(rbind, lapply(fits, \(f) f$h1[[v]])))
+    h1 <- lapply(
+        c("beta", "delta", "r"),
+        \(v) do.call(rbind, lapply(fits, \(f) f$h1[[v]]))
+    )
     names(h1) <- c("beta", "delta", "r")
-    c1 <- matrix(h1$beta, length(test)) %*% (diag(G) %x% t(L)) %*% (rep(1, G) %x% diag(m)) / G
+    c1 <- matrix(h1$beta, length(test)) %*% (diag(G) %x% t(L)) %*%
+        (rep(1, G) %x% diag(m)) / G
     dd <- h1$delta %*% t(L)
     c2 <- c1 + dd
     gr <- .centredGram(md$basis)
     lev <- function(cc) cc[, 1] + drop(cc[, -1, drop = FALSE] %*% gr$Ghi %*% gr$m)
-    e <- .curveEffects(md$basis, c1[, -1, drop = FALSE] %*% gr$Ghi, c2[, -1, drop = FALSE] %*% gr$Ghi, 48L)
+    e <- .curveEffects(
+        md$basis, c1[, -1, drop = FALSE] %*% gr$Ghi,
+        c2[, -1, drop = FALSE] %*% gr$Ghi, 48L
+    )
     dL <- lev(c2) - lev(c1)
-    on2 <- ifelse(abs(dL) >= sqrt(rowSums(dd[, -1, drop = FALSE]^2)), dL > 0, e$ampB > e$ampA)
+    on2 <- ifelse(
+        abs(dL) >= sqrt(rowSums(dd[, -1, drop = FALSE]^2)), dL > 0,
+        e$ampB > e$ampA
+    )
     on2[is.na(on2)] <- TRUE
     r <- h1$r
     r[!on2, ] <- 1 - r[!on2, ]
@@ -222,19 +235,28 @@ switchIndividuals <- function(res, B = 20L, minIndividuals = 8L,
     lrt <- unlist(lapply(fits, `[[`, "lrt"))
     null <- do.call(rbind, lapply(fits, `[[`, "null"))
     ## pooled null within bins of reliability tr(T) / tr(V_i)
-    trV <- rd$s2[test] * Reduce(`+`, lapply(seq_len(m), \(l) matrix(rd$cov[test, , l, l], length(test))))
+    trV <- rd$s2[test] * Reduce(`+`, lapply(
+        seq_len(m), \(l) matrix(rd$cov[test, , l, l], length(test))
+    ))
     trV[!rd$ok[test, , drop = FALSE]] <- NA
-    rel <- apply(rd$tau2[test] * sum(diag(S0)) / trV, 1, stats::median, na.rm = TRUE)
+    rel <- apply(
+        rd$tau2[test] * sum(diag(S0)) / trV, 1, stats::median,
+        na.rm = TRUE
+    )
     nb <- max(1L, min(10L, length(test) %/% 50L))
     bt <- if (nb > 1L) {
-        findInterval(rel, stats::quantile(rel, seq_len(nb - 1) / nb), left.open = TRUE) + 1L
+        findInterval(
+            rel, stats::quantile(rel, seq_len(nb - 1) / nb),
+            left.open = TRUE
+        ) + 1L
     } else {
         rep(1L, length(test))
     }
     p <- numeric(length(test))
     for (k in unique(bt)) {
         s <- sort(null[bt == k, ])
-        p[bt == k] <- (1 + length(s) - findInterval(lrt[bt == k], s, left.open = TRUE)) / (1 + length(s))
+        p[bt == k] <- (1 + length(s) -
+            findInterval(lrt[bt == k], s, left.open = TRUE)) / (1 + length(s))
     }
     list(fits = fits, lrt = lrt, p = p, bin = bt, L = L)
 }
@@ -276,14 +298,17 @@ switchIndividuals <- function(res, B = 20L, minIndividuals = 8L,
     gN <- rep(rd$group, each = Jf)
     nu <- matrix(0, Jf * I, m)
     for (g in seq_len(G)) {
-        nu[gN == g, ] <- h1[[1]][d$jN[gN == g], (g - 1L) * m + seq_len(m), drop = FALSE]
+        nu[gN == g, ] <-
+            h1[[1]][d$jN[gN == g], (g - 1L) * m + seq_len(m), drop = FALSE]
     }
     e1 <- d$y - nu
     e2 <- e1 - h1[[2]][d$jN, , drop = FALSE]
     r <- c(h1[[3]])
-    Vw <- (matrix(rd$cov[flag, , , , drop = FALSE], Jf * I) * rd$s2[flag]) %*% t(Li %x% Li)
+    Vw <- (matrix(rd$cov[flag, , , , drop = FALSE], Jf * I) * rd$s2[flag]) %*%
+        t(Li %x% Li)
     n <- rowSums(rd$ok[flag, , drop = FALSE])
-    Sw <- (1 - r) * .rowKron(e1) + r * .rowKron(e2) - (1 - (G + 1) / n[d$jN]) * Vw
+    Sw <- (1 - r) * .rowKron(e1) + r * .rowKron(e2) -
+        (1 - (G + 1) / n[d$jN]) * Vw
     Sw[d$w == 0, ] <- 0
     M1 <- rowsum(Sw, d$jN, reorder = TRUE) / (n - G - 1)
     ## the other features keep the moment of the fit, around the group curves
@@ -313,12 +338,19 @@ switchIndividuals <- function(res, B = 20L, minIndividuals = 8L,
         U[k, ] <- e$vectors
         v[k, ] <- pmax(e$values, 1e-12 * max(e$values))
     }
-    list(y = y, U = U, v = v, w = w, jN = rep(seq_len(J), I), J = J, I = I, m = m)
+    list(
+        y = y, U = U, v = v, w = w, jN = rep(seq_len(J), I), J = J, I = I,
+        m = m
+    )
 }
 
 ## U_i' x (rows x m): x in the eigen coordinates of each row
 .switchProj <- function(U, x, m) {
-    vapply(seq_len(m), \(l) rowSums(U[, (l - 1) * m + seq_len(m), drop = FALSE] * x), numeric(nrow(x)))
+    vapply(
+        seq_len(m),
+        \(l) rowSums(U[, (l - 1) * m + seq_len(m), drop = FALSE] * x),
+        numeric(nrow(x))
+    )
 }
 
 ## A null data set: mean plus N(0, a I) plus N(0, U diag(v) U')
@@ -327,7 +359,11 @@ switchIndividuals <- function(res, B = 20L, minIndividuals = 8L,
     m <- d$m
     e <- matrix(stats::rnorm(N * m), N) * sqrt(d$v)
     h0$nu + matrix(stats::rnorm(N * m), N) * sqrt(h0$a[d$jN]) +
-        vapply(seq_len(m), \(p) rowSums(d$U[, p + (seq_len(m) - 1) * m, drop = FALSE] * e), numeric(N))
+        vapply(
+            seq_len(m),
+            \(p) rowSums(d$U[, p + (seq_len(m) - 1) * m, drop = FALSE] * e),
+            numeric(N)
+        )
 }
 
 ## Fits of the null (one state) and the alternative (two states, three
@@ -340,13 +376,20 @@ switchIndividuals <- function(res, B = 20L, minIndividuals = 8L,
     S <- rowsum(.rowKron(e), d$jN, reorder = TRUE)
     pc <- matrix(1, d$J, d$m)
     for (k in 1:30) {
-        pc <- vapply(seq_len(d$m), \(p) rowSums(S[, (p - 1) * d$m + seq_len(d$m), drop = FALSE] * pc), numeric(d$J))
+        pc <- vapply(
+            seq_len(d$m),
+            \(p) rowSums(S[, (p - 1) * d$m + seq_len(d$m), drop = FALSE] * pc),
+            numeric(d$J)
+        )
         pc <- pc / sqrt(rowSums(pc^2))
     }
     sc <- matrix(rowSums(e * pc[d$jN, , drop = FALSE]), d$J)
     lv <- matrix(e[, 1], d$J)
     sc[d$w == 0] <- lv[d$w == 0] <- NA
-    starts <- list(.split2(sc), sc > apply(sc, 1, stats::median, na.rm = TRUE), .split2(lv))
+    starts <- list(
+        .split2(sc), sc > apply(sc, 1, stats::median, na.rm = TRUE),
+        .split2(lv)
+    )
     best <- NULL
     for (s in starts) {
         f <- .switchEM(y, d, gi, G, r = c(s %in% TRUE) * 1, a = h0$a)
@@ -388,7 +431,8 @@ switchIndividuals <- function(res, B = 20L, minIndividuals = 8L,
 ## nu: the fitted mean (null) of each row. In rounds of 10 iterations,
 ## each on the features not yet converged (EM is continued exactly from
 ## r and a).
-.switchEM <- function(y, d, gi, G, r = NULL, a = NULL, maxit = 200L, tol = 1e-6) {
+.switchEM <- function(y, d, gi, G, r = NULL, a = NULL, maxit = 200L,
+    tol = 1e-6) {
     mix <- !is.null(r)
     if (!mix) r <- rep(0, nrow(y))
     if (is.null(a)) a <- rep(stats::median(d$v), d$J)
@@ -401,7 +445,9 @@ switchIndividuals <- function(res, B = 20L, minIndividuals = 8L,
             U = d$U[rows, , drop = FALSE], v = d$v[rows, , drop = FALSE],
             w = d$w[rows], jN = match(d$jN[rows], act), J = length(act), m = d$m
         )
-        f <- .switchSteps(y[rows, , drop = FALSE], ds, gi, G, r[rows], a[act], mix, 10L, tol)
+        f <- .switchSteps(
+            y[rows, , drop = FALSE], ds, gi, G, r[rows], a[act], mix, 10L, tol
+        )
         if (is.null(out)) {
             out <- f
         } else {
@@ -430,7 +476,10 @@ switchIndividuals <- function(res, B = 20L, minIndividuals = 8L,
     q <- (G + 1L) * m
     blk <- function(g) (g - 1L) * m + seq_len(m)
     ll <- rep(-Inf, J)
-    pr <- pmin(pmax(as.vector(rowsum(w * r, jN, reorder = TRUE)) / n, 2 / n), 1 - 2 / n)
+    pr <- pmin(
+        pmax(as.vector(rowsum(w * r, jN, reorder = TRUE)) / n, 2 / n),
+        1 - 2 / n
+    )
     for (it in seq_len(k)) {
         ## M-step: beta_g and delta by weighted least squares
         h <- 1 / (a[jN] + d$v)
@@ -438,40 +487,63 @@ switchIndividuals <- function(res, B = 20L, minIndividuals = 8L,
         P <- vapply(seq_len(m * m), \(c) {
             p <- (c - 1L) %% m + 1L
             s <- (c - 1L) %/% m + 1L
-            rowSums(Uh[, p + (seq_len(m) - 1L) * m, drop = FALSE] * d$U[, s + (seq_len(m) - 1L) * m, drop = FALSE])
+            rowSums(Uh[, p + (seq_len(m) - 1L) * m, drop = FALSE] *
+                d$U[, s + (seq_len(m) - 1L) * m, drop = FALSE])
         }, numeric(nrow(y)))
-        Py <- vapply(seq_len(m), \(p) rowSums(P[, (p - 1L) * m + seq_len(m), drop = FALSE] * y), numeric(nrow(y)))
+        Py <- vapply(
+            seq_len(m),
+            \(p) rowSums(P[, (p - 1L) * m + seq_len(m), drop = FALSE] * y),
+            numeric(nrow(y))
+        )
         A <- array(0, c(J, q, q))
         b <- matrix(0, J, q)
         RD <- 0
         for (g in seq_len(G)) {
             ig <- gN == g
             Sg <- rowsum(w[ig] * P[ig, , drop = FALSE], jN[ig], reorder = TRUE)
-            Rg <- rowsum((w * r)[ig] * P[ig, , drop = FALSE], jN[ig], reorder = TRUE)
+            Rg <- rowsum(
+                (w * r)[ig] * P[ig, , drop = FALSE], jN[ig],
+                reorder = TRUE
+            )
             A[, blk(g), blk(g)] <- Sg
             A[, blk(g), blk(G + 1L)] <- Rg
             A[, blk(G + 1L), blk(g)] <- Rg
             RD <- RD + Rg
-            b[, blk(g)] <- rowsum(w[ig] * Py[ig, , drop = FALSE], jN[ig], reorder = TRUE)
-            b[, blk(G + 1L)] <- b[, blk(G + 1L)] + rowsum((w * r)[ig] * Py[ig, , drop = FALSE], jN[ig], reorder = TRUE)
+            b[, blk(g)] <- rowsum(
+                w[ig] * Py[ig, , drop = FALSE], jN[ig],
+                reorder = TRUE
+            )
+            b[, blk(G + 1L)] <- b[, blk(G + 1L)] + rowsum(
+                (w * r)[ig] * Py[ig, , drop = FALSE], jN[ig],
+                reorder = TRUE
+            )
         }
         A[, blk(G + 1L), blk(G + 1L)] <- RD
         ## a small ridge: a group or state without individuals has no curve
-        rg <- 1e-8 * pmax(do.call(pmax, lapply(seq_len(q), \(k) A[, k, k])), 1e-8)
+        rg <- 1e-8 *
+            pmax(do.call(pmax, lapply(seq_len(q), \(k) A[, k, k])), 1e-8)
         for (k in seq_len(q)) A[, k, k] <- A[, k, k] + rg
         Ai <- .cholInverse(aperm(A, c(2, 3, 1)))
-        th <- matrix(vapply(seq_len(q), \(k) colSums(matrix(Ai[k, , ], q) * t(b)), numeric(J)), J)
+        th <- matrix(vapply(
+            seq_len(q), \(k) colSums(matrix(Ai[k, , ], q) * t(b)), numeric(J)
+        ), J)
         beta <- th[, seq_len(G * m), drop = FALSE]
         delta <- if (mix) th[, blk(G + 1L), drop = FALSE] else matrix(0, J, m)
-        nu <- do.call(rbind, lapply(seq_along(gi), \(i) beta[, blk(gi[i]), drop = FALSE]))
+        nu <- do.call(
+            rbind, lapply(seq_along(gi), \(i) beta[, blk(gi[i]), drop = FALSE])
+        )
         w0 <- .switchProj(d$U, y - nu, m)
         w1 <- w0 - .switchProj(d$U, delta[jN, , drop = FALSE], m)
         S2 <- (1 - r) * w0^2 + r * w1^2
         ## the scale: two Fisher scoring steps
         for (k in 1:2) {
             h <- 1 / (a[jN] + d$v)
-            a <- pmax(a + as.vector(rowsum(w * rowSums(S2 * h^2 - h), jN, reorder = TRUE)) /
-                as.vector(rowsum(w * rowSums(h^2), jN, reorder = TRUE)), 0)
+            a <- pmax(
+                a + as.vector(
+                    rowsum(w * rowSums(S2 * h^2 - h), jN, reorder = TRUE)
+                ) / as.vector(rowsum(w * rowSums(h^2), jN, reorder = TRUE)),
+                0
+            )
         }
         ## E-step
         h <- 1 / (a[jN] + d$v)
@@ -483,7 +555,10 @@ switchIndividuals <- function(res, B = 20L, minIndividuals = 8L,
             mx <- pmax(x0, x1)
             li <- mx + log(exp(x0 - mx) + exp(x1 - mx))
             r <- exp(x1 - li)
-            pr <- pmin(pmax(as.vector(rowsum(w * r, jN, reorder = TRUE)) / n, 2 / n), 1 - 2 / n)
+            pr <- pmin(
+                pmax(as.vector(rowsum(w * r, jN, reorder = TRUE)) / n, 2 / n),
+                1 - 2 / n
+            )
         } else {
             li <- l0
         }

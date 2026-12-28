@@ -68,10 +68,8 @@
 #' timeBasis("fourier", K = c(2, 1), period = c(24, 12.42))
 #'
 #' @export
-timeBasis <- function(
-      type = c("fourier", "pbspline", "bspline"), K = 1L,
-      period = 24, df = 5L, range = NULL, Kmax = 3L, minShare = 0.05
-) {
+timeBasis <- function(type = c("fourier", "pbspline", "bspline"), K = 1L,
+    period = 24, df = 5L, range = NULL, Kmax = 3L, minShare = 0.05) {
     type <- match.arg(type)
     auto <- identical(K, "auto")
     if (type != "fourier" && df < 3) {
@@ -106,7 +104,10 @@ timeBasis <- function(
 .components <- function(basis) {
     end <- cumsum(2L * basis$K)
     stats::setNames(
-        lapply(seq_along(end), \(k) seq_len(2L * basis$K[k]) + end[k] - 2L * basis$K[k]),
+        lapply(
+            seq_along(end),
+            \(k) seq_len(2L * basis$K[k]) + end[k] - 2L * basis$K[k]
+        ),
         as.character(basis$period)
     )
 }
@@ -149,7 +150,11 @@ timeBasis <- function(
     inG <- vapply(levels(g), \(l) as.numeric(g == l), numeric(length(g)))
     design <- function(K) {
         B <- .evalBasis(`[[<-`(basis, "K", K), tt)
-        cbind(1, inG[, -1], do.call(cbind, lapply(seq_len(ncol(inG)), \(k) B * inG[, k])), Xextra)
+        cbind(
+            1, inG[, -1],
+            do.call(cbind, lapply(seq_len(ncol(inG)), \(k) B * inG[, k])),
+            Xextra
+        )
     }
     K <- 1L
     for (h in seq_len(max(kmax - 1L, 0L)) + 1L) {
@@ -183,11 +188,15 @@ timeBasis <- function(
         fourier = do.call(cbind, lapply(seq_along(P), \(k) {
             h <- seq_len(basis$K[k])
             w <- 2 * pi * outer(t, h) / P[k] + deriv * pi / 2
-            cbind(cos(w), sin(w)) * rep((2 * pi * h / P[k])^deriv, each = length(t))
+            cbind(cos(w), sin(w)) *
+                rep((2 * pi * h / P[k])^deriv, each = length(t))
         })),
         pbspline = {
             nb <- basis$df + 1L
-            B <- splines::splineDesign(seq(-3, nb + 3) * P / nb, t %% P, derivs = deriv)
+            B <- splines::splineDesign(
+                seq(-3, nb + 3) * P / nb, t %% P,
+                derivs = deriv
+            )
             ## splines j and j + nb are the same periodic function
             B <- B[, seq_len(nb), drop = FALSE] + cbind(
                 B[, nb + seq_len(3), drop = FALSE],
@@ -206,7 +215,10 @@ timeBasis <- function(
         paste0("s", seq_len(ncol(B)))
     } else if (.multiPeriod(basis)) {
         unlist(lapply(seq_along(P), \(k) {
-            paste0(rep(c("cos", "sin"), each = basis$K[k]), seq_len(basis$K[k]), "_", P[k])
+            paste0(
+                rep(c("cos", "sin"), each = basis$K[k]), seq_len(basis$K[k]),
+                "_", P[k]
+            )
         }))
     } else {
         paste0(rep(c("cos", "sin"), each = basis$K), seq_len(basis$K))

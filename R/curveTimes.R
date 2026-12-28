@@ -82,26 +82,34 @@
 #'
 #' @examples
 #' set.seed(1)
-#' res <- compareCurves(simulateCurves(100), basis = timeBasis("fourier", K = 2))
-#' tm <- curveTimes(res, features = which(res$category == "change")[1:5], nsim = 200)
+#' res <- compareCurves(simulateCurves(100),
+#'     basis = timeBasis("fourier", K = 2))
+#' tm <- curveTimes(res, features = which(res$category == "change")[1:5],
+#'     nsim = 200)
 #' tm[, c("onA", "onB", "onShift", "onShiftP")]
 #'
 #' @export
-curveTimes <- function(
-      res, events = c("on", "off"), frac = 0.5, minRange = 0.5,
-      features = res$category %in% c("unchanged", "change"),
-      nsim = 1000L, level = 0.95,
-      BPPARAM = BiocParallel::SerialParam()
-) {
+curveTimes <- function(res, events = c("on", "off"), frac = 0.5,
+    minRange = 0.5, features = res$category %in% c("unchanged", "change"),
+    nsim = 1000L, level = 0.95,
+    BPPARAM = BiocParallel::SerialParam()) {
     .wholeResult(res)
-    events <- match.arg(events, c("on", "off", "rise", "fall"), several.ok = TRUE)
+    events <- match.arg(
+        events, c("on", "off", "rise", "fall"),
+        several.ok = TRUE
+    )
     features <- .featureRows(features, res)
     b <- S4Vectors::metadata(res)$basis
     if (b$type == "fourier" && identical(b$K, 1L)) {
-        message("with one harmonic every event is the peak time plus a constant")
+        message(
+            "with one harmonic every event is the peak time plus a constant"
+        )
     }
     circ <- if (.periodic(b)) {
-        stats::setNames(rep(b$period, 3 * length(events)), paste0(rep(events, each = 3), c("A", "B", "Shift")))
+        stats::setNames(
+            rep(b$period, 3 * length(events)),
+            paste0(rep(events, each = 3), c("A", "B", "Shift"))
+        )
     }
     out <- .mcSummary(res, features, .curveTimes, circ, nsim, level, 96L,
         BPPARAM,
@@ -109,7 +117,9 @@ curveTimes <- function(
         extraArgs = list(events)
     )
     for (e in events) {
-        out[[paste0(e, "ShiftQ")]] <- as.vector(.qvalue(out[[paste0(e, "ShiftP")]]))
+        out[[paste0(e, "ShiftQ")]] <- as.vector(
+            .qvalue(out[[paste0(e, "ShiftP")]])
+        )
     }
     .peakInGap(out, res, features)
 }
@@ -199,7 +209,10 @@ curveTimes <- function(
             min(1, 2 * (1 + min(sum(d >= 0), sum(d <= 0))) / (length(d) + 1))
         }
         stats::setNames(
-            c(mean(!is.na(sim[[paste0(e, "A")]])), mean(!is.na(sim[[paste0(e, "B")]])), p),
+            c(
+                mean(!is.na(sim[[paste0(e, "A")]])),
+                mean(!is.na(sim[[paste0(e, "B")]])), p
+            ),
             paste0(e, c("APDef", "BPDef", "ShiftP"))
         )
     }))

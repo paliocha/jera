@@ -129,10 +129,10 @@ table(res$category)
 
 - `arrhythmic`: no time variation in either photoperiod.
 - `unchanged`: time variation, and no change between the photoperiods
-  was detected.
+    was detected.
 - `change`: both vary, and the curves differ in phase, amplitude or shape.
 - `gain` / `loss`: the curve varies only in SD (gain) or only in LD (loss),
-  and the data favour a flat curve in the other group.
+    and the data favour a flat curve in the other group.
 
 `change`, `gain` and `loss` together are the DiffR features.
 
@@ -320,7 +320,8 @@ c(
 With mash, `compareFDR = 0.05` gave about 5% false calls on
 `simulateCurves()` (5.1% with one harmonic, 5.2% with two; 9.7% at
 `compareFDR = 0.1`), and 4.5% when the true differences were of every
-size down to zero (`simulateCurves(minDiff = c(0, 0))`). In `simulateCurves()` every true difference is large
+size down to zero (`simulateCurves(minDiff = c(0, 0))`).
+In `simulateCurves()` every true difference is large
 (an amplitude of at least 0.4 log2) and the other features do not differ
 at all. That is the hard case for mash, whose prior expects small
 changes wherever it sees large ones: it was liberal there (8.8% false
@@ -364,15 +365,15 @@ same arguments and are recommended for every such design (for single
 samples, pass a column of sample ids):
 
 - `permuteIndividuals()` reassigns whole individuals to the two groups.
-  DiffR calls in these mixed splits cannot come from the groups, so their
-  number relative to the real split (`falseShare`, an upper bound) and the
-  empirical `p` say how far individual differences alone reach.
+    DiffR calls in these mixed splits cannot come from the groups, so their
+    number relative to the real split (`falseShare`, an upper bound) and the
+    empirical `p` say how far individual differences alone reach.
 - `leaveOneOut()` refits without each individual in turn. A DiffR call is
-  `stable` if the difference between the curves keeps at least `minRatio`
-  of its size (`l2Ratio`) whichever individual leaves. Stability is judged
-  by effect size, not by significance, because fewer individuals cost
-  power even when no individual is to blame. `driver` names the individual
-  behind an unstable call.
+    `stable` if the difference between the curves keeps at least `minRatio`
+    of its size (`l2Ratio`) whichever individual leaves. Stability is judged
+    by effect size, not by significance, because fewer individuals cost
+    power even when no individual is to blame. `driver` names the individual
+    behind an unstable call.
 
 Both are diagnostics, not corrections. `melica` has one plant per library,
 so we simulate individuals. We use few splits to be fast; use the default

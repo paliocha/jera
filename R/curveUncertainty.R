@@ -100,11 +100,10 @@
 #' ))
 #'
 #' @export
-curveUncertainty <- function(
-      res, features = res$category %in% c("change", "gain", "loss"),
-      nsim = 500L, level = 0.95,
-      BPPARAM = BiocParallel::SerialParam()
-) {
+curveUncertainty <- function(res,
+    features = res$category %in% c("change", "gain", "loss"),
+    nsim = 500L, level = 0.95,
+    BPPARAM = BiocParallel::SerialParam()) {
     .wholeResult(res)
     features <- .featureRows(features, res)
     b <- S4Vectors::metadata(res)$basis
@@ -285,7 +284,8 @@ curveUncertainty <- function(
             P <- circ[[v]]
             d <- (d + P / 2) %% P - P / 2
         }
-        q <- est[[v]] + stats::quantile(d, c(a, 1 - a), names = FALSE, na.rm = TRUE)
+        q <- est[[v]] +
+            stats::quantile(d, c(a, 1 - a), names = FALSE, na.rm = TRUE)
         if (!is.null(ci)) q <- ci(v, est, sim, q, circ, a)
         stats::setNames(
             c(est[[v]], stats::sd(d, na.rm = TRUE), q),

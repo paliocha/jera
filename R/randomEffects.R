@@ -105,7 +105,9 @@
             Fi <- qr.Q(q)[, seq_len(rk), drop = FALSE]
             Wk <- Wi[rows, o, drop = FALSE]
             h <- (Wk * z[rows, s[o], drop = FALSE]) %*% Fi
-            Hi <- .cholInverse(array(t(Wk %*% .rowKron(Fi)), c(rk, rk, length(rows))), nthreads)
+            Hi <- .cholInverse(
+                array(t(Wk %*% .rowKron(Fi)), c(rk, rk, length(rows))), nthreads
+            )
             fi[rows] <- rowSums(.rowKron(h) * t(matrix(Hi, rk * rk)))
             hmax[rows] <- matrix(Hi, rk * rk)[1, ]
             ri[rows] <- rk
@@ -118,7 +120,9 @@
         own[use, i] <- fi[use]
         rss[use, i] <- rowSums(Wi * z[, s, drop = FALSE]^2)[use] - fi[use]
         r[use, i] <- ri[use]
-        ci <- matrix(vapply(seq_len(m), \(a) rowSums(matrix(V[, a, ], J) * g), numeric(J)), J, m)
+        ci <- matrix(vapply(
+            seq_len(m), \(a) rowSums(matrix(V[, a, ], J) * g), numeric(J)
+        ), J, m)
         n[, i] <- rowSums(obs)
         ## an individual (almost) without counts of a feature has weights near
         ## 0 and a curve of no information: not estimable, as with too few times
@@ -197,7 +201,9 @@
     ok <- ic$ok
     gi <- as.integer(g)[match(levels(id), as.character(id))]
     if (!any(ok)) {
-        fit$random <- list(why = "no individual has enough distinct times for its own curve")
+        fit$random <- list(
+            why = "no individual has enough distinct times for its own curve"
+        )
         return(fit)
     }
     avg <- rowMeans(fit$logNorm, na.rm = TRUE)
@@ -267,7 +273,8 @@
     ## those sampled over part of the course (as PACE pools the time pairs
     ## each curve was observed at; Yao, Mueller and Wang 2005): in group g,
     ## SS_g = sum_i g_i' A_i^+ g_i - (sum_i g_i)' (sum_i A_i)^-1 (sum_i g_i),
-    ## own curves against the group curve, has mean s2 d_g + tau2 tr(Sigma0 C_g),
+    ## own curves against the group curve, has mean
+    ## s2 d_g + tau2 tr(Sigma0 C_g),
     ## d_g = sum_i r_i - m, C_g = sum_i A_i - sum_i A_i Abar^-1 A_i. An
     ## individual enters in its information metric A_i: only in the
     ## directions its samples estimate.
@@ -277,7 +284,10 @@
     for (k in seq_len(nlevels(g))) {
         ik <- which(gi == k)
         Ab <- Reduce(`+`, lapply(ik, \(i) matrix(ic$A[, i, , ], J)))
-        Abi <- array(t(matrix(.cholInverse(array(t(Ab), c(m, m, J)), nthreads), m * m)), c(J, m, m))
+        Abi <- array(
+            t(matrix(.cholInverse(array(t(Ab), c(m, m, J)), nthreads), m * m)),
+            c(J, m, m)
+        )
         sg <- Reduce(`+`, lapply(ik, \(i) matrix(ic$score[, i, ], J)))
         Ak <- lapply(ik, \(i) array(ic$A[, i, , ], c(J, m, m)))
         H <- lapply(Ak, \(a) .bmm(a, Abi))
@@ -291,7 +301,9 @@
             rowSums(.rowKron(matrix(sg, J)) * matrix(Abi, J))
         cS <- cS + Reduce(`+`, lapply(seq_along(ik), \(a) rowSums(matrix(QS[[a]][[a]], J)[, (seq_len(m) - 1) * (m + 1) + 1, drop = FALSE])))
         qS <- qS + Reduce(`+`, lapply(seq_along(ik), \(a) {
-            Reduce(`+`, lapply(seq_along(ik), \(b) tr2(QS[[a]][[b]], QS[[b]][[a]])))
+            Reduce(`+`, lapply(
+                seq_along(ik), \(b) tr2(QS[[a]][[b]], QS[[b]][[a]])
+            ))
         }))
         d <- d + pmax(rowSums(ic$rank[, ik, drop = FALSE]) - m, 0)
     }
@@ -328,7 +340,11 @@
     N <- 0
     for (i in seq_len(nlevels(id))) {
         s <- which(id == levels(id)[i])
-        TL <- matrix(w[, s, drop = FALSE] %*% .rowKron(X[s, , drop = FALSE], D[s, , drop = FALSE]), J * p, m) %*% L
+        TL <- matrix(
+            w[, s, drop = FALSE] %*%
+                .rowKron(X[s, , drop = FALSE], D[s, , drop = FALSE]),
+            J * p, m
+        ) %*% L
         for (cc in seq_len(m)) N <- N + .rowKron(matrix(TL[, cc], J))
     }
     Vs <- Ainv * s2
@@ -336,7 +352,10 @@
     V <- Vs + Vt
     ## a nearly separated fit (A nearly singular) times a large tau2 breaks
     ## down numerically (negative variances): such features are not estimable
-    V[rowSums(matrix(V, J)[, (seq_len(p) - 1) * (p + 1) + 1, drop = FALSE] < 0, na.rm = TRUE) > 0, , ] <- NA
+    V[rowSums(
+        matrix(V, J)[, (seq_len(p) - 1) * (p + 1) + 1, drop = FALSE] < 0,
+        na.rm = TRUE
+    ) > 0, , ] <- NA
     list(V = V, Vs = Vs, Vt = Vt)
 }
 
@@ -409,7 +428,9 @@
 .shapeSigma0 <- function(coef, cov, ok, gi, G, s2, rows = NULL, Mrows = NULL) {
     J <- nrow(ok)
     m <- dim(coef)[3]
-    nG <- matrix(vapply(seq_len(G), \(k) rowSums(ok[, gi == k, drop = FALSE]), numeric(J)), J)
+    nG <- matrix(vapply(
+        seq_len(G), \(k) rowSums(ok[, gi == k, drop = FALSE]), numeric(J)
+    ), J)
     Q <- Cn <- 0
     for (k in seq_len(G)) {
         ik <- which(gi == k)
@@ -455,7 +476,8 @@
 ## s2 A_i^-1 (1 - 1/n_g). Needs three individuals with a statistic, and
 ## three in its group: with two, their deviations from the group curve
 ## mirror each other and an atypical individual's partner stands out too.
-.outlierIndividuals <- function(fit, Gh, id, glev, gcols, ratio = 2.5, minFeatures = 50L) {
+.outlierIndividuals <- function(fit, Gh, id, glev, gcols, ratio = 2.5,
+    minFeatures = 50L) {
     rd <- fit$random
     J <- dim(rd$coef)[1]
     ## a genome-wide diagnostic: nothing to say from fewer features
@@ -468,14 +490,18 @@
         if (sum(!is.na(x)) < 3) {
             return(rep(NA_real_, I))
         }
-        vapply(seq_len(I), \(i) x[i] / stats::median(x[-i], na.rm = TRUE), numeric(1))
+        vapply(
+            seq_len(I), \(i) x[i] / stats::median(x[-i], na.rm = TRUE),
+            numeric(1)
+        )
     }
     out <- data.frame(
         individual = levels(id), group = glev[rd$group], nLib = tabulate(id),
         level = stat[1, ], shape = stat[2, ],
         levelRatio = vs(stat[1, ]), shapeRatio = vs(stat[2, ])
     )
-    out$flagged <- (pmax(out$levelRatio, out$shapeRatio, na.rm = TRUE) >= ratio) %in% TRUE
+    out$flagged <-
+        (pmax(out$levelRatio, out$shapeRatio, na.rm = TRUE) >= ratio) %in% TRUE
     if (sum(out$flagged) > I / 2) {
         warning(sprintf(
             "%d of %d individuals stand out together: a shared factor rather than single atypical individuals; see metadata(res)$outlierIndividuals",
@@ -507,22 +533,30 @@
             fit$coef[, gcols$basis[[k]], drop = FALSE] %*% Gh
         )
     })
-    nG <- vapply(seq_along(glev), \(k) rowSums(rd$ok[, rd$group == k, drop = FALSE]), numeric(J))
+    nG <- vapply(
+        seq_along(glev), \(k) rowSums(rd$ok[, rd$group == k, drop = FALSE]),
+        numeric(J)
+    )
     sh <- c(outer(2:m, m * seq_len(K), `+`))
     stat <- vapply(seq_len(I), \(i) {
         k <- rd$group[i]
         d <- rd$coef[, i, ] - mu[[k]]
         S <- matrix(rd$cov[, i, , ], J) * rd$s2 * (1 - 1 / nG[, k])
-        use <- rd$ok[, i] & nG[, k] >= 3 & is.finite(rowSums(d)) & is.finite(rowSums(S))
+        use <- rd$ok[, i] & nG[, k] >= 3 & is.finite(rowSums(d)) &
+            is.finite(rowSums(S))
         if (sum(use) < minFeatures) {
             return(c(NA_real_, NA_real_))
         }
-        Si <- .cholInverse(array(t(S[use, sh, drop = FALSE]), c(K, K, sum(use))))
+        Si <- .cholInverse(
+            array(t(S[use, sh, drop = FALSE]), c(K, K, sum(use)))
+        )
         dd <- d[use, -1, drop = FALSE]
         c(
             stats::median(d[use, 1]^2 / S[use, 1]) / stats::qchisq(0.5, 1),
-            stats::median(rowSums(.rowKron(dd) * t(matrix(Si, K * K))), na.rm = TRUE) /
-                stats::qchisq(0.5, K)
+            stats::median(
+                rowSums(.rowKron(dd) * t(matrix(Si, K * K))),
+                na.rm = TRUE
+            ) / stats::qchisq(0.5, K)
         )
     }, numeric(2))
     stat
