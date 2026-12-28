@@ -82,7 +82,7 @@
 #'
 #' @references Obodo D, Outland EH, Hughey JJ (2023). LimoRhyde2:
 #'     genomic analysis of biological rhythms based on effect sizes.
-#'     PLoS ONE 18:e0292089. doi:10.1371/journal.pone.0292089
+#'     PLOS One 18:e0292089. doi:10.1371/journal.pone.0292089
 #'
 #' @examples
 #' set.seed(1)
