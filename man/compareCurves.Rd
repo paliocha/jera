@@ -73,13 +73,17 @@ to \code{tau2} only in the directions its samples determine and not to
 the shape \code{Sigma0}: extrapolating its curve over the gap kept false
 calls in the hundreds in null splits of unevenly sampled trees
 (Douglas-fir annual, median 527 per split with \code{"test"}; 5.5 with
-the projection). The between-individual variance is pooled
-over the groups and needs two individuals with their own curve
-(sampled over the whole course at enough distinct times for the
-basis) in a group. With fewer than two in a group, or fewer than
-two degrees of freedom in all, the tests rely on that variance being
-equal in the two groups and are anti-conservative where it is not
-(warned).}
+the projection). The between-individual variance has a factor
+per group (see Details) and needs two individuals with their own
+curve (sampled over the whole course at enough distinct times for
+the basis) in a group. A group with fewer than two individuals
+takes the variance of the other groups (factor 1): the tests then
+rely on its individuals varying as those of the other groups do
+and are anti-conservative where they vary more. A group with
+fewer than two individuals with their own curve, and others
+sampled over part of the course, has a factor that rests on the
+times at which these are sampled (both warned, for curves per
+individual).}
 
 \item{basis}{A \code{\link[=timeBasis]{timeBasis()}}.}
 
@@ -312,7 +316,9 @@ curves. A level needs no coverage of the time course, so it suits
 individuals sampled at a few times each (plants harvested at some
 dates of a season, chamber lines), where a curve per individual is
 not estimable; it assumes the individuals share the group's curve
-shape. \code{sdIndividual} is then the standard deviation of the level,
+shape. The variance of the level has a factor per group as that
+of the curves (\code{metadata(res)$random$groupFactors}), and
+\code{sdIndividual} is then the standard deviation of the level,
 and \code{outlierIndividuals} and \code{\link[=switchIndividuals]{switchIndividuals()}} are not
 available.}
 
@@ -453,7 +459,9 @@ below 0.1, while the q-values of the features, which rest on the
 model, can be far smaller; a message says so when \code{minP} is above
 0.05. Also with \code{individual}: the individual
 per column (\code{individual}), \code{random} (the shared shape \code{Sigma0}, per
-feature \code{tau2}, the noise variance \code{s2}, the degrees of freedom of
+feature \code{tau2}, \code{groupFactors}, the variance factor of each group
+that multiplies \code{tau2} for its individuals (named by group), the
+noise variance \code{s2}, the degrees of freedom of
 the two strata \code{nuS} and \code{nuTau}, those of the test of \code{levelDiff}
 \code{dfLevel} (Satterthwaite), the prior degrees of freedom \code{d0},
 or \code{why} if nothing was estimated, and \code{coef}, features x
@@ -794,7 +802,42 @@ themselves. The floor stays because with few individuals it guards the
 error rate: when the Douglas-fir trees of one population (5 or 6 trees)
 were dealt into two groups in 35 ways, so that every call was false, a
 floor of 1\% gave 2.4 times and a floor of 0.1\% 3.5 times the false
-calls of the floor of 5\%. The covariance
+calls of the floor of 5\%.
+The groups need not vary alike between their individuals: an individual
+of group \code{g} has the variance \code{tau2} times the factor of its group,
+which all features share (\code{metadata(res)$random$groupFactors}, with
+geometric mean 1 over the individuals), as \code{groupVariance} gives the
+noise a factor per group. The scale of a group is the sum over the
+features of its sum of squares between individuals less the noise,
+over the sum of the coefficients of \code{tau2} in it; the factors are
+these scales relative to their geometric mean, and \code{tau2} comes from
+the sums of squares of the groups, each divided by its factor. A
+group whose individuals give no such sum of squares (fewer than two
+individuals), or give one in half of the features or fewer, has the
+factor 1, and no two factors differ by more than 100. The
+degrees of freedom take the factors as known, so a group has a factor
+only when its sums of squares have 50 or more degrees of freedom over
+the features: a fit of a few features keeps one variance for all
+groups (with 3 individuals in a group and \code{K = 1}, fewer than 9
+features; factors from 1 or 3 features alone raised the share of null
+p-values below 0.05 by 0.02 and 0.01 at equal variances). One variance
+for all
+groups made the tests liberal when the group with fewer individuals
+varied more: in simulations with 3 + 6 individuals at a variance ratio
+of 4, 0.18 to 0.22 of the features without a difference had \code{pDiff} <
+0.05 and 51 to 157 of 2,000 were called; with the factors it is 0.05
+to 0.09 and none is called, and the designs with equal variances keep
+their level and their true calls. Where the variances differ, fewer
+true differences are found, as the tests then ask: of 200 in that
+design 5 to 18, where one variance found 68 to 86 next to 111 to 224
+false calls. With edgeR and DESeq2, 0.08 to 0.09
+of the features without a difference still have \code{pDiff} < 0.05 when
+the group that varies more has the 3 individuals (the ratio of the
+two factors is found too low: 3.3 for a true 4), with at most one
+feature called in a data set.
+With 2 to 4 individuals per group the factors are uncertain: when the
+Douglas-fir trees of one population were dealt into two groups, the
+ratio of the two factors was 0.53 to 1.70. The covariance
 of the coefficients (\code{metadata(res)$vcov}) becomes the covariance with
 the random curves, with a degrees of freedom per feature
 (\code{metadata(res)$df}, that of the joint test of both curves) by
@@ -809,7 +852,9 @@ where leaving it out changed no category. The bands of \code{hoursDiff} take
 t critical values with these degrees of freedom instead. \code{sdIndividual}
 is the root mean square L2
 norm (log2) of an
-individual's random curve (\code{NA} above 10, where near-zero counts in
+individual's random curve at the factor 1, so that in group \code{g} it is
+\code{sdIndividual} times the square root of the factor of the group
+(\code{NA} above 10, where near-zero counts in
 some individual drive it; an individual without counts of a feature has
 no curve of its own for that feature and is left out of its moments).
 The removal of unwanted variation (\code{ruv}) is not used with repeated

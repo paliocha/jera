@@ -55,7 +55,10 @@ noise covariance \code{V_i = s2 * cov_i} of its fit. Under the null
 hypothesis, the model of \code{\link[=compareCurves]{compareCurves()}},
 \eqn{c_i \sim N(\mu_g, a \Sigma_0 + V_i)}{c_i ~ N(mu_g, a Sigma0 + V_i)}
 with the group curve \code{mu_g}, the shape \code{Sigma0} shared by all features
-and a scale \code{a} per feature. Under the alternative the individuals are
+and a scale \code{a} per feature. In both models the scale of an individual
+is \code{a} (or \code{a1}) times the variance factor of its group in the fit
+(\code{metadata(res)$random$groupFactors}), as in \code{\link[=compareCurves]{compareCurves()}}. Under
+the alternative the individuals are
 in one of two states, the same in all groups:
 \eqn{c_i \sim \pi N(\mu_g + d_1, a_1 \Sigma_0 + V_i) + (1 - \pi)
 N(\mu_g + d_2, a_1 \Sigma_0 + V_i)}{c_i ~ pi N(mu_g + d1, a1 Sigma0 +
@@ -79,7 +82,8 @@ calibrated by a parametric bootstrap from the fitted null (McLachlan
 (its group curves, scale and noise covariances, the same individuals)
 and refitted the same way. To give p-values finer than \code{1 / (B + 1)},
 the null statistics are pooled over features of similar reliability,
-the median over individuals of \verb{tr(tau2 Sigma0) / tr(V_i)}, in up to
+the median over individuals of \verb{tr(tau2 Sigma0) / tr(V_i)} (with
+\code{tau2} times the factor of the individual's group), in up to
 ten bins of equal size (at least 50 features each). The p-value is
 \verb{(1 + #\{null >= lrt\}) / (1 + #null)} within the bin, and \code{qSwitch}
 its Storey q-value.
@@ -103,7 +107,9 @@ the L2 norm of the difference in shape), else the one with the larger
 amplitude: an "off" individual has lost (or damped) the rhythm.
 
 Only features with \code{tau2 > 0} and at least \code{minIndividuals} individuals
-with their own curve are tested; the others are \code{NA}. A single outlying
+with their own curve are tested; the others are \code{NA}, as is a feature
+without observations in one of the groups (the state curves are at the
+mean of the group curves). A single outlying
 individual can make a state of its own: check \code{piOn} and the posterior
 memberships. The shape is shared by all features, so a feature whose
 individuals vary in a very different shape (e.g. in level only) can

@@ -13,7 +13,10 @@
 #' hypothesis, the model of [compareCurves()],
 #' \eqn{c_i \sim N(\mu_g, a \Sigma_0 + V_i)}{c_i ~ N(mu_g, a Sigma0 + V_i)}
 #' with the group curve `mu_g`, the shape `Sigma0` shared by all features
-#' and a scale `a` per feature. Under the alternative the individuals are
+#' and a scale `a` per feature. In both models the scale of an individual
+#' is `a` (or `a1`) times the variance factor of its group in the fit
+#' (`metadata(res)$random$groupFactors`), as in [compareCurves()]. Under
+#' the alternative the individuals are
 #' in one of two states, the same in all groups:
 #' \eqn{c_i \sim \pi N(\mu_g + d_1, a_1 \Sigma_0 + V_i) + (1 - \pi)
 #' N(\mu_g + d_2, a_1 \Sigma_0 + V_i)}{c_i ~ pi N(mu_g + d1, a1 Sigma0 +
@@ -37,7 +40,8 @@
 #' (its group curves, scale and noise covariances, the same individuals)
 #' and refitted the same way. To give p-values finer than `1 / (B + 1)`,
 #' the null statistics are pooled over features of similar reliability,
-#' the median over individuals of `tr(tau2 Sigma0) / tr(V_i)`, in up to
+#' the median over individuals of `tr(tau2 Sigma0) / tr(V_i)` (with
+#' `tau2` times the factor of the individual's group), in up to
 #' ten bins of equal size (at least 50 features each). The p-value is
 #' `(1 + #{null >= lrt}) / (1 + #null)` within the bin, and `qSwitch`
 #' its Storey q-value.
@@ -61,7 +65,9 @@
 #' amplitude: an "off" individual has lost (or damped) the rhythm.
 #'
 #' Only features with `tau2 > 0` and at least `minIndividuals` individuals
-#' with their own curve are tested; the others are `NA`. A single outlying
+#' with their own curve are tested; the others are `NA`, as is a feature
+#' without observations in one of the groups (the state curves are at the
+#' mean of the group curves). A single outlying
 #' individual can make a state of its own: check `piOn` and the posterior
 #' memberships. The shape is shared by all features, so a feature whose
 #' individuals vary in a very different shape (e.g. in level only) can
@@ -138,7 +144,14 @@ switchIndividuals <- function(res, B = 20L, minIndividuals = 8L,
     m <- dim(rd$coef)[3]
     G <- max(rd$group)
     nI <- rowSums(rd$ok)
-    test <- which(rd$tau2 > 0 & is.finite(rd$s2) & nI >= minIndividuals)
+    ## a feature without a curve in a group that has curves in others (no
+    ## observations there) is left out: the state curves are at the mean
+    ## of the group curves. Until #202 its tau2 was NA
+    nG <- rowsum(t(rd$ok) + 0, rd$group)
+    allG <- colSums(nG == 0 & rowSums(nG) > 0) == 0
+    test <- which(
+        rd$tau2 > 0 & is.finite(rd$s2) & nI >= minIndividuals & allG
+    )
     out <- S4Vectors::DataFrame(
         pSwitch = NA_real_, qSwitch = NA_real_, lrt = NA_real_,
         nIndividuals = nI, piOn = NA_real_, levelDiff = NA_real_,
@@ -219,6 +232,7 @@ switchIndividuals <- function(res, B = 20L, minIndividuals = 8L,
     ## is the level, scaled
     L <- t(chol(S0))
     Li <- solve(L)
+    f <- .switchFactors(rd)
     blocks <- split(test, ceiling(seq_along(test) / 500))
     ## a worker is sent the fits of its blocks only; each block draws from
     ## its own BiocParallel stream (RNGseed of BPPARAM)
@@ -230,7 +244,7 @@ switchIndividuals <- function(res, B = 20L, minIndividuals = 8L,
         )
     })
     fits <- BiocParallel::bplapply(items, .switchBlock,
-        group = rd$group, Li = Li, B = B, G = G, BPPARAM = BPPARAM
+        group = rd$group, Li = Li, B = B, G = G, f = f, BPPARAM = BPPARAM
     )
     lrt <- unlist(lapply(fits, `[[`, "lrt"))
     null <- do.call(rbind, lapply(fits, `[[`, "null"))
@@ -239,8 +253,10 @@ switchIndividuals <- function(res, B = 20L, minIndividuals = 8L,
         seq_len(m), \(l) matrix(rd$cov[test, , l, l], length(test))
     ))
     trV[!rd$ok[test, , drop = FALSE]] <- NA
+    ## the scale of an individual: tau2 times the factor of its group
     rel <- apply(
-        rd$tau2[test] * sum(diag(S0)) / trV, 1, stats::median,
+        rd$tau2[test] * sum(diag(S0)) * rep(f, each = length(test)) / trV,
+        1, stats::median,
         na.rm = TRUE
     )
     nb <- max(1L, min(10L, length(test) %/% 50L))
@@ -264,10 +280,11 @@ switchIndividuals <- function(res, B = 20L, minIndividuals = 8L,
 ## The worker of .switchRun() for a block of features (rd: their coef,
 ## cov, s2 and ok): the observed fit and B bootstrap statistics from the
 ## fitted null, with the same individuals. A top-level function, so that a
-## worker is not sent the calling frame.
-.switchBlock <- function(rd, group, Li, B, G) {
+## worker is not sent the calling frame. f: the variance factor of each
+## individual.
+.switchBlock <- function(rd, group, Li, B, G, f = rep(1, length(group))) {
     J <- length(rd$s2)
-    d <- .switchData(rd, seq_len(J), Li)
+    d <- .switchData(rd, seq_len(J), Li, f)
     obs <- .switchFit(d$y, d, group, G)
     null <- vapply(seq_len(B), \(k) {
         .switchFit(.switchDraw(obs$h0, d), d, group, G)$lrt
@@ -293,7 +310,7 @@ switchIndividuals <- function(res, B = 20L, minIndividuals = 8L,
     h1 <- lapply(c("beta", "delta", "r"), \(v) {
         do.call(rbind, lapply(pass$fits, \(x) x$h1[[v]]))[f, , drop = FALSE]
     })
-    d <- .switchData(rd, flag, Li)
+    d <- .switchData(rd, flag, Li, .switchFactors(rd))
     Jf <- length(flag)
     gN <- rep(rd$group, each = Jf)
     nu <- matrix(0, Jf * I, m)
@@ -322,8 +339,9 @@ switchIndividuals <- function(res, B = 20L, minIndividuals = 8L,
 ## individual to the eigenvectors of its whitened noise covariance
 ## L^-1 V_i L^-T = U_i diag(v_i) U_i'. Rows are (feature, individual),
 ## feature fastest; U is rows x m^2 (column p + (l - 1) m: coordinate p of
-## eigenvector l). Individuals without their own curve get weight 0.
-.switchData <- function(rd, j, Li) {
+## eigenvector l). Individuals without their own curve get weight 0. f:
+## the variance factor of each individual (that of its group), per row.
+.switchData <- function(rd, j, Li, f = rep(1, dim(rd$coef)[2])) {
     J <- length(j)
     I <- dim(rd$coef)[2]
     m <- dim(rd$coef)[3]
@@ -340,8 +358,17 @@ switchIndividuals <- function(res, B = 20L, minIndividuals = 8L,
     }
     list(
         y = y, U = U, v = v, w = w, jN = rep(seq_len(J), I), J = J, I = I,
-        m = m
+        m = m, f = rep(f, each = J)
     )
+}
+
+## The variance factor of each individual: that of its group in the fit
+## (metadata(res)$random$groupFactors), 1 in a fit without factors.
+.switchFactors <- function(rd) {
+    if (is.null(rd$groupFactors)) {
+        return(rep(1, length(rd$group)))
+    }
+    unname(rd$groupFactors)[rd$group]
 }
 
 ## U_i' x (rows x m): x in the eigen coordinates of each row
@@ -353,12 +380,12 @@ switchIndividuals <- function(res, B = 20L, minIndividuals = 8L,
     )
 }
 
-## A null data set: mean plus N(0, a I) plus N(0, U diag(v) U')
+## A null data set: mean plus N(0, a f I) plus N(0, U diag(v) U')
 .switchDraw <- function(h0, d) {
     N <- nrow(d$y)
     m <- d$m
     e <- matrix(stats::rnorm(N * m), N) * sqrt(d$v)
-    h0$nu + matrix(stats::rnorm(N * m), N) * sqrt(h0$a[d$jN]) +
+    h0$nu + matrix(stats::rnorm(N * m), N) * sqrt(h0$a[d$jN] * d$f) +
         vapply(
             seq_len(m),
             \(p) rowSums(d$U[, p + (seq_len(m) - 1) * m, drop = FALSE] * e),
@@ -426,7 +453,8 @@ switchIndividuals <- function(res, B = 20L, minIndividuals = 8L,
 }
 
 ## EM for the group curves beta_g, the state difference delta (state 2
-## minus state 1), the scale a (Fisher scoring) and the mixing proportion,
+## minus state 1), the scale a (Fisher scoring; an individual has the
+## variance a times its factor d$f) and the mixing proportion,
 ## from initial responsibilities r of state 2; r = NULL fits the null.
 ## nu: the fitted mean (null) of each row. In rounds of 10 iterations,
 ## each on the features not yet converged (EM is continued exactly from
@@ -443,7 +471,8 @@ switchIndividuals <- function(res, B = 20L, minIndividuals = 8L,
         rows <- which(d$jN %in% act)
         ds <- list(
             U = d$U[rows, , drop = FALSE], v = d$v[rows, , drop = FALSE],
-            w = d$w[rows], jN = match(d$jN[rows], act), J = length(act), m = d$m
+            w = d$w[rows], jN = match(d$jN[rows], act), J = length(act),
+            m = d$m, f = d$f[rows]
         )
         f <- .switchSteps(
             y[rows, , drop = FALSE], ds, gi, G, r[rows], a[act], mix, 10L, tol
@@ -480,9 +509,10 @@ switchIndividuals <- function(res, B = 20L, minIndividuals = 8L,
         pmax(as.vector(rowsum(w * r, jN, reorder = TRUE)) / n, 2 / n),
         1 - 2 / n
     )
+    f <- d$f
     for (it in seq_len(k)) {
         ## M-step: beta_g and delta by weighted least squares
-        h <- 1 / (a[jN] + d$v)
+        h <- 1 / (a[jN] * f + d$v)
         Uh <- d$U * h[, rep(seq_len(m), each = m)]
         P <- vapply(seq_len(m * m), \(c) {
             p <- (c - 1L) %% m + 1L
@@ -537,16 +567,18 @@ switchIndividuals <- function(res, B = 20L, minIndividuals = 8L,
         S2 <- (1 - r) * w0^2 + r * w1^2
         ## the scale: two Fisher scoring steps
         for (k in 1:2) {
-            h <- 1 / (a[jN] + d$v)
+            h <- 1 / (a[jN] * f + d$v)
             a <- pmax(
                 a + as.vector(
-                    rowsum(w * rowSums(S2 * h^2 - h), jN, reorder = TRUE)
-                ) / as.vector(rowsum(w * rowSums(h^2), jN, reorder = TRUE)),
+                    rowsum(w * f * rowSums(S2 * h^2 - h), jN, reorder = TRUE)
+                ) / as.vector(
+                    rowsum(w * f^2 * rowSums(h^2), jN, reorder = TRUE)
+                ),
                 0
             )
         }
         ## E-step
-        h <- 1 / (a[jN] + d$v)
+        h <- 1 / (a[jN] * f + d$v)
         l0 <- -0.5 * rowSums(w0^2 * h - log(h))
         if (mix) {
             l1 <- -0.5 * rowSums(w1^2 * h - log(h))
