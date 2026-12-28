@@ -9,9 +9,9 @@
 #' curve coordinates or on [functionalPCA()] scores. Mfuzz (Kumar and
 #' Futschik 2007) and vsclust (fuzzy c-means, in vsclust with a fuzzifier
 #' for every feature from its standard deviation) and coseq (mixtures or
-#' K-means on transformed counts) cluster the profiles as they were
-#' measured, where `clusterCurves()` clusters the fitted curves with their
-#' covariances.
+#' K-means on counts, with or without a transformation) cluster the
+#' profiles as they were measured, where `clusterCurves()` clusters the
+#' fitted curves with their covariances.
 #'
 #' Each curve \eqn{f_j = \phi^\top c_j} is expressed in L2-orthonormal
 #' coordinates \eqn{z_j} (as in [compareCurves()] with `method = "mash"`),

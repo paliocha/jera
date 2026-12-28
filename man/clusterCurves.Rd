@@ -115,9 +115,9 @@ inflated by the average estimation noise, as with \code{\link[stats:kmeans]{stat
 curve coordinates or on \code{\link[=functionalPCA]{functionalPCA()}} scores. Mfuzz (Kumar and
 Futschik 2007) and vsclust (fuzzy c-means, in vsclust with a fuzzifier
 for every feature from its standard deviation) and coseq (mixtures or
-K-means on transformed counts) cluster the profiles as they were
-measured, where \code{clusterCurves()} clusters the fitted curves with their
-covariances.
+K-means on counts, with or without a transformation) cluster the
+profiles as they were measured, where \code{clusterCurves()} clusters the
+fitted curves with their covariances.
 }
 \details{
 Each curve \eqn{f_j = \phi^\top c_j} is expressed in L2-orthonormal

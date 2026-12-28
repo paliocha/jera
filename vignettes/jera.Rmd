@@ -646,13 +646,13 @@ Three packages cluster expression profiles as they were measured. Mfuzz
 standardised profiles by fuzzy c-means. A feature gets a membership
 between 0 and 1 in every cluster, and one fuzzifier is chosen for all
 features. vsclust extends fuzzy c-means with a fuzzifier for every
-feature, calculated from its standard deviation. coseq clusters
-transformed count profiles by Gaussian or Poisson mixtures or by
-K-means, and chooses the number of clusters by a model selection
-criterion. `clusterCurves()` clusters the fitted curves. The covariance
-of every curve enters the likelihood, and the spread of a cluster is
-therefore estimated without the estimation noise. A feature gets a
-posterior probability for every cluster.
+feature, calculated from its standard deviation. coseq clusters count
+profiles, with or without a transformation, by Gaussian or Poisson
+mixtures or by K-means, and chooses the number of clusters by a model
+selection criterion. `clusterCurves()` clusters the fitted curves. The
+covariance of every curve enters the likelihood, and the spread of a
+cluster is therefore estimated without the estimation noise. A feature
+gets a posterior probability for every cluster.
 
 greatR (Kristianingsih et al. 2026, doi:10.64898/2026.04.26.720911)
 compares time series that were sampled at different times and over
