@@ -195,7 +195,20 @@
 ## noise are pulled by the most extreme libraries. Residuals are
 ## corrected for leverage; libraries alone in their cell (leverage near
 ## 1) cannot be judged and get NA.
-.outlierLibraries <- function(fit, X, alpha = 0.05, ratio = 2) {
+## With a curve per individual (id, its design D and the nuisance columns
+## nuis of X; #199) the residuals of a library are taken around the own
+## least-squares curve of its individual when that individual has two or
+## more residual degrees of freedom (.ownResiduals()), and these libraries
+## are compared among themselves: around the group curve a deviation of an
+## individual that the features share stays in the residuals of its
+## libraries, and 0.20 to 0.65 of the clean fits of a simulation flagged
+## libraries of such an individual. Every other library, and all of them
+## when fewer than 10 can be scored around an own curve, has the score
+## around the group curve, compared among all libraries. The two kinds are
+## never in one z-score: their residuals differ in scale. `judged` says
+## which curve the residual of a library is around.
+.outlierLibraries <- function(fit, X, alpha = 0.05, ratio = 2, id = NULL,
+    D = NULL, nuis = integer(0)) {
     L <- fit$logNorm
     n <- ncol(L)
     h <- rowSums(qr.Q(qr(X))^2)
@@ -209,34 +222,104 @@
             fit$coef[ok, , drop = FALSE] %*% t(X[keep, , drop = FALSE]),
         2, sqrt(1 - h[keep]), "/"
     )
-    v <- apply(R^2, 1, stats::median)
-    Z2 <- R[v > 0, , drop = FALSE]^2 / v[v > 0]
-    m <- log(apply(Z2, 2, stats::median))
-    sh <- colMeans(Z2 > 9 / stats::qchisq(0.5, 1))
-    z <- d <- tl <- zT <- rep(NA_real_, n)
-    d[keep] <- exp(m - stats::median(m))
-    z[keep] <- .robustZ(m)
-    tl[keep] <- sh
-    k <- stats::median(sh) * nrow(Z2)
-    zT[keep] <- .robustZ(log(sh + 1 / nrow(Z2)), sqrt(k) / (k + 1))
+    s <- .libraryScores(R)
+    z <- d <- tl <- zT <- med <- rep(NA_real_, n)
+    d[keep] <- s$d
+    z[keep] <- s$z
+    tl[keep] <- s$tl
+    zT[keep] <- s$zT
+    ## the tail share of the median library a library is compared with
+    med[keep] <- stats::median(s$tl)
+    judged <- ifelse(keep, "group", NA_character_)
+    own <- if (!is.null(D)) {
+        .ownResiduals(L[ok, , drop = FALSE], D, id, X[, nuis, drop = FALSE])
+    }
+    jo <- which(own$judged %||% FALSE)
+    so <- NULL
+    if (length(jo) >= 10) {
+        so <- .libraryScores(own$R)
+        d[jo] <- so$d
+        z[jo] <- so$z
+        tl[jo] <- so$tl
+        zT[jo] <- so$zT
+        med[jo] <- stats::median(so$tl)
+        h[jo] <- own$h[jo]
+        judged[jo] <- "individual"
+    }
     p <- stats::pnorm(z, lower.tail = FALSE)
     pT <- stats::pnorm(zT, lower.tail = FALSE)
     lib <- colnames(L) %||% as.character(seq_len(n))
     flag <- which(p < alpha / n & d >= ratio)
-    tFlag <- which(pT < alpha / n & tl >= ratio * stats::median(sh))
+    tFlag <- which(pT < alpha / n & tl >= ratio * med)
     tFlag <- setdiff(tFlag, flag)
-    .outlierWarn(lib, flag, tFlag, tl, ratio)
+    ind <- if (is.null(id)) rep(NA_character_, n) else as.character(id)
+    .outlierWarn(lib, flag, tFlag, tl, ratio, med, ind, judged, !is.null(D))
     out <- data.frame(library = lib, leverage = h, distance = d, z = z, p = p,
         tail = tl, zTail = zT, pTail = pT,
-        flagged = seq_len(n) %in% c(flag, tFlag))
+        flagged = seq_len(n) %in% c(flag, tFlag),
+        individual = ind, judged = judged)
     ## for .libraryInfluence() (#139): the features (rows of fit$coef) in
-    ## which each flagged library lies beyond 3 SD, by its position
+    ## which each flagged library lies beyond 3 SD, by its position, from
+    ## the score that flagged it
     fl <- sort(c(flag, tFlag))
-    rows <- which(ok)[v > 0]
-    attr(out, "odd") <- lapply(match(fl, which(keep)), \(j) {
-        rows[Z2[, j] > 9 / stats::qchisq(0.5, 1)]
+    rows <- which(ok)
+    beyond <- function(sc, j) {
+        rows[sc$rows[sc$Z2[, j] > 9 / stats::qchisq(0.5, 1)]]
+    }
+    attr(out, "odd") <- lapply(fl, \(j) {
+        if (judged[j] == "individual") {
+            beyond(so, match(j, jo))
+        } else {
+            beyond(s, match(j, which(keep)))
+        }
     }) |> stats::setNames(fl)
     out
+}
+
+## The two scores of a set of libraries from their residuals R (features x
+## libraries, corrected for leverage): the median score d with its robust
+## z-score z, the tail score tl with its z-score zT, and Z2, the squared
+## standardised residuals of the rows `rows` of R (the features with a
+## positive variance).
+.libraryScores <- function(R) {
+    v <- apply(R^2, 1, stats::median)
+    Z2 <- R[v > 0, , drop = FALSE]^2 / v[v > 0]
+    m <- log(apply(Z2, 2, stats::median))
+    sh <- colMeans(Z2 > 9 / stats::qchisq(0.5, 1))
+    k <- stats::median(sh) * nrow(Z2)
+    list(
+        d = exp(m - stats::median(m)), z = .robustZ(m), tl = sh,
+        zT = .robustZ(log(sh + 1 / nrow(Z2)), sqrt(k) / (k + 1)),
+        Z2 = Z2, rows = which(v > 0)
+    )
+}
+
+## The residuals of L (features x libraries, no NA) around each
+## individual's own least-squares curve: one fit of a block D per
+## individual and the nuisance columns N. h: the leverage of each library
+## in that fit; judged: the libraries of individuals with two or more
+## residual degrees of freedom and a leverage below 0.95; R: their
+## residuals, corrected for leverage. The residual degrees of freedom of
+## an individual are the sum of 1 - h over its libraries: its samples
+## minus the rank of its own design, less what a nuisance column takes
+## from it (a batch that holds some of its libraries takes one; a trend
+## shared by all individuals takes a part of one from each, and 1.67 is
+## not two).
+## With one residual degree of freedom the residuals of an individual have
+## the same size at all its times, and no library of it can be told from
+## another. This is not the usual residual of a mixed model, around the
+## fixed curve plus the shrunken deviation of the individual: that one
+## flagged up to 0.25 of the clean fits of the simulation of #199.
+.ownResiduals <- function(L, D, id, N) {
+    id <- droplevels(as.factor(id))
+    Xb <- cbind(do.call(cbind, lapply(levels(id), \(i) D * (id == i))), N)
+    q <- qr(Xb)
+    q <- qr(Xb[, q$pivot[seq_len(q$rank)], drop = FALSE])
+    h <- rowSums(qr.Q(q)^2)
+    dfI <- tapply(1 - h, id, sum)
+    judged <- (dfI[as.integer(id)] >= 2 - 1e-8 & h < 0.95) %in% TRUE
+    R <- t(qr.resid(q, t(L)))[, judged, drop = FALSE]
+    list(R = sweep(R, 2, sqrt(1 - h[judged]), "/"), h = h, judged = judged)
 }
 
 ## The influence of each flagged library on the calls of method = "mash"
@@ -296,29 +379,62 @@
 
 ## The warnings of .outlierLibraries(): libraries flagged by the median
 ## score are named; those flagged by the tail score alone are named with
-## their share of features beyond 3 SD; more than a fifth of all
-## libraries point to a shared factor instead.
-.outlierWarn <- function(lib, flag, tFlag, tl, ratio) {
+## their share of features beyond 3 SD (med: that of the median library
+## each is compared with); more than a fifth of all libraries point to a
+## shared factor instead. ind: the individual of each library (NA without
+## `individual`): when more than half of the flagged libraries, and at
+## least two, are of one individual, it is named (#199), with what that
+## means for the curve its libraries were judged around (`judged`):
+## around its own curve an odd library pulls the curve, and others of the
+## individual are flagged with it; around the group curve the individual
+## may deviate as a whole (curves: whether the fit has a curve per
+## individual and so the table `outlierIndividuals`).
+.outlierWarn <- function(lib, flag, tFlag, tl, ratio, med, ind, judged,
+    curves) {
     n <- length(lib)
-    if (length(flag) + length(tFlag) > n / 5) {
+    nf <- length(flag) + length(tFlag)
+    if (nf > n / 5) {
         warning(sprintf(
             "%d of %d libraries stand out together: a shared factor (batch) rather than single outliers; see metadata(res)$ruv",
-            length(flag) + length(tFlag), n
+            nf, n
         ), call. = FALSE)
-    } else {
-        if (length(flag)) {
-            warning(sprintf(
-                "libraries %s stand out from the others (residuals at least %g times the typical squared size); see metadata(res)$outliers",
-                paste(lib[flag], collapse = ", "), ratio
-            ), call. = FALSE)
-        }
-        if (length(tFlag)) {
-            warning(sprintf(
-                "libraries %s stand out in a minority of features (in brackets their share of features with residuals beyond 3 SD, %.2g in the median library); see metadata(res)$outliers",
-                paste0(lib[tFlag], " (", signif(tl[tFlag], 2), ")",
-                    collapse = ", "
-                ), stats::median(tl, na.rm = TRUE)
-            ), call. = FALSE)
-        }
+        return(invisible())
     }
+    if (length(flag)) {
+        warning(sprintf(
+            "libraries %s stand out from the others (residuals at least %g times the typical squared size); see metadata(res)$outliers",
+            paste(lib[flag], collapse = ", "), ratio
+        ), call. = FALSE)
+    }
+    if (length(tFlag)) {
+        warning(sprintf(
+            "libraries %s stand out in a minority of features (in brackets their share of features with residuals beyond 3 SD, %s in the median library); see metadata(res)$outliers",
+            paste0(lib[tFlag], " (", signif(tl[tFlag], 2), ")",
+                collapse = ", "
+            ),
+            ## one median per kind of score among the flagged
+            paste(unique(formatC(med[tFlag], digits = 2, format = "g")),
+                collapse = " and "
+            )
+        ), call. = FALSE)
+    }
+    fl <- c(flag, tFlag)
+    of <- table(ind[fl])
+    if (!length(of) || max(of) < 2 || max(of) <= nf / 2) {
+        return(invisible())
+    }
+    who <- names(of)[which.max(of)]
+    ## what most of its flagged libraries were judged around
+    own <- mean(judged[fl[ind[fl] %in% who]] == "individual") > 0.5
+    warning(sprintf(
+        "%d of the %d flagged libraries are of individual %s: %s",
+        max(of), nf, who,
+        if (own) {
+            "an odd library pulls the curve of its individual, so that others of its libraries can be flagged with it; the one with the largest `tail` or `distance` is the first to look at"
+        } else if (curves) {
+            "the individual may deviate from its group as a whole rather than have bad libraries; see metadata(res)$outlierIndividuals"
+        } else {
+            "the individual may deviate from its group as a whole rather than have bad libraries"
+        }
+    ), call. = FALSE)
 }

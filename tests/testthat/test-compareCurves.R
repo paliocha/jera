@@ -1177,20 +1177,7 @@ test_that("a degraded library is flagged by its residual profile", {
     expect_identical(which(o$flagged), 7L)
 })
 
-## The repro of #131: data with individuals in which library 5 is odd
-## (+2 log2) in a share `frac` of the features.
-.oddLibrary <- function(frac, seed = 1) {
-    set.seed(seed)
-    se <- simulateCurves(2000,
-        times = seq(0, 22, by = 2), nRep = 3, period = 24,
-        individualSD = 0.1
-    )
-    hit <- sample(nrow(se), round(frac * nrow(se)))
-    y <- SummarizedExperiment::assay(se)
-    y[hit, 5] <- round(y[hit, 5] * 4)
-    SummarizedExperiment::assay(se) <- y
-    se
-}
+## .oddLibrary(): the repro of #131, in helper-oddLibrary.R
 
 test_that("a library odd in a minority of features is flagged by its tail", {
     b <- timeBasis("fourier", K = 2, period = 24)
@@ -1214,15 +1201,18 @@ test_that("a library odd in a minority of features is flagged by its tail", {
     o <- f5$o
     expect_identical(names(o), c(
         "library", "leverage", "distance", "z", "p", "tail", "zTail",
-        "pTail", "flagged"
+        "pTail", "flagged", "individual", "judged"
     ))
-    ## the median score misses it (#131); the tail score flags it alone
-    expect_identical(which(o$flagged), 5L)
+    ## the median score misses it (#131); the tail score flags it. Around
+    ## the own curves (#199) the odd library pulls the curve of its
+    ## individual, and one or two more of its libraries are flagged
+    expect_true(o$flagged[5])
+    expect_identical(unique(o$individual[o$flagged]), o$individual[5])
     expect_gt(o$p[5], 0.05 / nrow(o))
     expect_lt(o$pTail[5], 0.05 / nrow(o))
     expect_gt(o$tail[5], 0.04)
     expect_match(f5$w,
-        "^libraries s5 \\(0\\.0[0-9]+\\) stand out in a minority",
+        "^libraries (.*, )?s5 \\(0\\.0[0-9]+\\).* stand out in a minority",
         all = FALSE
     )
     expect_false(any(grepl("stand out from the others", f5$w)))

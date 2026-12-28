@@ -112,6 +112,10 @@ test_that("without repeated individuals the fit is unchanged", {
         drop <- c("individual", "random", "permutation")
         m0 <- S4Vectors::metadata(r0)
         m1 <- S4Vectors::metadata(r1)
+        ## the table of libraries names the individual of each library
+        ## (#199); its scores are those of the fit without `individual`
+        expect_identical(m1$outliers$individual, se$plant)
+        m1$outliers$individual <- m0$outliers$individual
         expect_identical(m1[setdiff(names(m1), drop)], m0[setdiff(names(m0), drop)])
         expect_match(m1$random$why, "no repeated individuals")
         expect_null(m1$outlierIndividuals)

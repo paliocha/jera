@@ -55,6 +55,28 @@
   1.70 for a true 1 in deals of trees of one population).
   `inst/bench/individual_variance.R` runs the simulations.
 
+* The check of single libraries (`metadata(res)$outliers`) takes the
+  residuals of a library around the curve of its own individual (#199),
+  with `individual` and a curve per individual, for every individual with
+  two or more residual degrees of freedom; these libraries are compared
+  among themselves. Around the group curve, a deviation of a whole
+  individual that the features share stayed in the residuals of its
+  libraries: 0.20 to 0.65 of simulated fits without an odd library
+  flagged libraries, mostly of one individual, and none do now. Every
+  other library is scored as before (without `individual`, with a random
+  level, with too few samples per individual: 6 times with `K = 2`, and
+  when fewer than 10 libraries can be scored around an own curve). The
+  table has two new columns, `individual` and `judged` (`"individual"`
+  or `"group"`: the curve the residual is taken around; `NA` for a library
+  that cannot be judged). A warning names
+  an individual that holds more than half of the flagged libraries (two
+  or more). Two costs, in `?compareCurves`: an odd library pulls the
+  curve of its individual, so one or two of its other libraries are
+  flagged with it; and a library of Douglas-fir needles that was flagged
+  in 68 of 75 fits (three engines) is flagged with limma only. No
+  estimate, p-value or call changes; the flags, the warnings and, with
+  `method = "mash"`, the columns on what a flagged library does to the
+  calls change in fits with `individual`.
 * `?compareCurves` says what the floor of `Sigma0` does (#193). The
   eigenvalues of the shape of the covariance between individuals are
   raised to at least 5% of the largest. Where individuals differ mostly
