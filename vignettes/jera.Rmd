@@ -560,8 +560,10 @@ Each feature gets one model with a mean curve per group. A difference
 between two groups is then a function of time, and it is tested as one,
 by a single test on all coefficients of the change curve, which for a
 balanced periodic design comes close to a test on its L2 norm. The L2
-norm is also the size of the change, and a simultaneous band shows when
-the curves differ. Testing time point by time point ignores that
+norm is also the size of the change. The time over which the curves
+differ (`hoursDiff`) comes from a simultaneous band with
+`method = "test"` and from posterior probabilities at each time with
+`method = "mash"`. Testing time point by time point ignores that
 neighbouring times belong to one curve. Calling rhythms in each group and
 comparing the calls confounds a missed rhythm with a lost one (Pelikan et
 al. 2022).
@@ -658,14 +660,6 @@ covariance of every curve enters the likelihood, and the spread of a
 cluster is therefore estimated without the estimation noise. A feature
 gets a posterior probability for every cluster.
 
-greatR (Kristianingsih et al. 2026, doi:10.64898/2026.04.26.720911)
-compares time series that were sampled at different times and over
-different time scales. It searches for the shift and stretch of time
-that aligns two profiles and calls them registered when the Bayesian
-information criterion favours one joint curve over two. jēra does not
-stretch the time axis. `curveShift()` tests whether one periodic curve
-is the other shifted in time, and gives an interval for the shift.
-
 ## Two routes to a call
 
 `method = "test"` makes frequentist statements: q-values and simultaneous
@@ -682,10 +676,11 @@ the `same` of Pelikan et al. and of compareRhythms). Evidence
 that two curves are the same, or that a curve is flat, is a separate
 statement. With `method = "test"`, `qSame` comes from an equivalence test
 of the two curves against `ampCutoff`. With `method = "mash"` it is the
-posterior counterpart, from the probability of the class without a
-difference, and does not refer to `ampCutoff`. `qFlatA` and `qFlatB`
-come from equivalence tests of one curve against `ampCutoff` with both
-methods.
+posterior counterpart, from the probability of the class `same`, equal
+curves that are not flat, and does not refer to `ampCutoff`. Two flat
+curves are in the class `arrhythmic` and do not count there. `qFlatA`
+and `qFlatB` come from equivalence tests of one curve against
+`ampCutoff` with both methods.
 
 ## Repeated individuals
 

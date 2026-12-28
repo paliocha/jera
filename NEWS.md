@@ -4,8 +4,11 @@
 
 * Vignette: a section "Related packages" in "Design" says what
   compareRhythms, LimoRhyde, LimoRhyde2, dryR, diffCircadian, RAIN,
-  MetaCycle, mashr, Mfuzz, vsclust, coseq and greatR cover and what jēra
-  adds (#108). `?clusterCurves` names the clustering packages.
+  MetaCycle, mashr, Mfuzz, vsclust and coseq cover and what jēra adds
+  (#108). `?clusterCurves` names the clustering packages. In "Design",
+  two sentences are corrected for `method = "mash"`: the time over which
+  the curves differ comes from posterior probabilities, not from a band,
+  and `qSame` rests on the class `same` alone.
 
 * `clusterCurves()`: the mean curve of a cluster was too small, by 2%
   with three individuals per group and 1% with six (#194). The mean of a
