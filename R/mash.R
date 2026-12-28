@@ -87,7 +87,8 @@
         k <- 1
         if (!is.null(df)) {
             W <- rowSums(ub^2)
-            k <- R * stats::qf(stats::pchisq(W, R, lower.tail = FALSE, log.p = TRUE), R, df,
+            k <- R * stats::qf(
+                stats::pchisq(W, R, lower.tail = FALSE, log.p = TRUE), R, df,
                 lower.tail = FALSE, log.p = TRUE
             ) / W
             k <- ifelse(is.finite(k) & k > 1, k, 1)
@@ -123,7 +124,9 @@
         b <- seq_len(j - 1L)
         L[, j, j] <- sqrt(V[j, j, ] - rowSums(L[, j, b, drop = FALSE]^2))
         for (i in seq_len(R)[-seq_len(j)]) {
-            L[, i, j] <- (V[i, j, ] - rowSums(L[, i, b, drop = FALSE] * L[, j, b, drop = FALSE])) / L[, j, j]
+            L[, i, j] <- (V[i, j, ] -
+                rowSums(L[, i, b, drop = FALSE] * L[, j, b, drop = FALSE])) /
+                L[, j, j]
         }
     }
     L
@@ -135,7 +138,9 @@
 .curveCoords <- function(fit, M, i, rows = TRUE) {
     list(
         Z = fit$coef[rows, i, drop = FALSE] %*% M,
-        V = aperm(.sandwich(fit$vcov[rows, i, i, drop = FALSE], t(M)), c(2, 3, 1))
+        V = aperm(
+            .sandwich(fit$vcov[rows, i, i, drop = FALSE], t(M)), c(2, 3, 1)
+        )
     )
 }
 
@@ -285,7 +290,9 @@
 ## (.harmonicPairs()).
 .mcClasses <- function(D, Ul, pairs) {
     Ud <- lapply(Ul, \(u) crossprod(D, u %*% D))
-    Ud <- lapply(Ud[vapply(Ud, \(u) max(diag(u)) > 1e-8, TRUE)], \(u) u / max(diag(u)))
+    Ud <- lapply(
+        Ud[vapply(Ud, \(u) max(diag(u)) > 1e-8, TRUE)], \(u) u / max(diag(u))
+    )
     ## names for the weights by class (.piClasses): the projected classes
     ## in their order (the first is a change of any shape), then the
     ## harmonics
@@ -294,7 +301,8 @@
     ## changes in one harmonic only: the projector on its coordinates
     ## (cos h, sin h), invariant to the origin of time. With several
     ## periods the coordinates are in blocks per period, and the pairs
-    ## are those of each harmonic of each period (#203). A change confined to one harmonic was otherwise
+    ## are those of each harmonic of each period (#203). A change confined
+    ## to one harmonic was otherwise
     ## spread over full-rank classes and often called unchanged (7-11% more
     ## calls
     ## on the Stipeae and Melica LD vs SD fits, 35 -> 38 false calls on their
@@ -316,7 +324,9 @@
     nd <- Filter(length, nd)
     l <- unlist(lapply(nd, `[[`, "lfdr"))
     o <- order(l, na.last = NA)
-    list(lfdr = l[o], n = cumsum(rep(vapply(nd, `[[`, 0, "n"), lengths(lapply(nd, `[[`, "lfdr")))[o]))
+    list(lfdr = l[o], n = cumsum(
+        rep(vapply(nd, `[[`, 0, "n"), lengths(lapply(nd, `[[`, "lfdr")))[o]
+    ))
 }
 
 ## The changes in the frame of each feature's shared curve (Zr, Vr), and
@@ -340,7 +350,9 @@
     ## the shared curve of the groups the contrasts involve (the pair, or all
     ## groups for "any difference"); each change block is rotated alike
     B <- ncol(D) %/% K
-    gi <- which(tapply(rowSums(abs(D)) > 0, rep(seq_len(nrow(D) %/% K), each = K), any))
+    gi <- which(tapply(
+        rowSums(abs(D)) > 0, rep(seq_len(nrow(D) %/% K), each = K), any
+    ))
     idx <- as.vector(outer(seq_len(K), (gi - 1L) * K, `+`))
     X <- kronecker(rep(1, length(gi)), diag(K))
     Zr <- Zd
@@ -406,7 +418,8 @@
         lfdr <- mi$lfdr[at]
         mi$idx <- intersect(mi$idx, at)
         list(lfdr = lfdr, pi = pi, draws = .nullDraws(
-            mi, Vr[, , rows, drop = FALSE], if (length(df) > 1L) df[rows] else df,
+            mi, Vr[, , rows, drop = FALSE],
+            if (length(df) > 1L) df[rows] else df,
             nthreads, rownames(Z)[rows]
         ))
     }
@@ -466,19 +479,26 @@
     for (r in c(0.5, 0.9)) {
         for (j in which(nb >= 2L)) {
             nf <- pats[[j]] > 0
-            Ul <- c(Ul, list(kronecker(Pm[[j]] + r * (outer(nf, nf) - Pm[[j]]), S)))
+            Ul <- c(Ul, list(
+                kronecker(Pm[[j]] + r * (outer(nf, nf) - Pm[[j]]), S)
+            ))
             pat <- c(pat, j)
         }
     }
     Tm <- c(
         lapply(c(0.5, 2), `*`, S),
         if (basis$type == "fourier") {
-            lapply(c(-6, -3, 3, 6), \(tau) .shiftMatrix(basis, tau * basis$period[1] / 24))
+            lapply(
+                c(-6, -3, 3, 6),
+                \(tau) .shiftMatrix(basis, tau * basis$period[1] / 24)
+            )
         }
     )
     for (Ti in Tm) {
         for (j in which(nb == 2L)) {
-            M <- do.call(rbind, lapply(pats[[j]], \(l) list(O, S, Ti)[[l + 1L]]))
+            M <- do.call(
+                rbind, lapply(pats[[j]], \(l) list(O, S, Ti)[[l + 1L]])
+            )
             Ul <- c(Ul, list(M %*% S %*% t(M)))
             pat <- c(pat, j)
         }
@@ -547,7 +567,8 @@
             lfsr = lfsr, exceed = exceed,
             lfsrTime = tg,
             posteriorDiff = `dimnames<-`(
-                dpost %*% gr$Ghi, list(rownames(Z), colnames(fit$coef)[cols[[2]]])
+                dpost %*% gr$Ghi,
+                list(rownames(Z), colnames(fit$coef)[cols[[2]]])
             )
         )
     )
@@ -562,7 +583,10 @@
         )[c("lfdr", "null")]
     }
     if (G > 5L) {
-        warning(sprintf("%d groups give %d patterns of shared curves: the mixture is large and slow", G, length(pats) + 1L), call. = FALSE)
+        warning(sprintf(
+            "%d groups give %d patterns of shared curves: the mixture is large and slow",
+            G, length(pats) + 1L
+        ), call. = FALSE)
     }
     out
 }
@@ -661,12 +685,17 @@
     ## posterior probabilities of the patterns (all flat: the point mass)
     po <- c(0L, pat)[m$comp + 1L]
     plab <- c("all flat", vapply(pats, .patternLabel, "", glev = glev))
-    pp <- matrix(NA_real_, nrow(Z), length(plab), dimnames = list(rownames(Z), plab))
+    pp <- matrix(
+        NA_real_, nrow(Z), length(plab),
+        dimnames = list(rownames(Z), plab)
+    )
     pp[m$idx, ] <- vapply(seq_along(plab) - 1L, \(k) {
         rowSums(m$W[, po == k, drop = FALSE])
     }, numeric(length(m$idx)))
     out$mash$patterns <- pp
-    out$mash$patternPi <- tapply(m$pi, factor(po, seq_along(plab) - 1L, plab), sum)
+    out$mash$patternPi <- tapply(
+        m$pi, factor(po, seq_along(plab) - 1L, plab), sum
+    )
     out
 }
 
@@ -741,8 +770,9 @@
         cur <- seq_along(nxt)
         ## angles between neighbouring standardised directions: the length of
         ## the curve on the unit sphere
-        cosA <- (Vm %*% t(.rowKron(Bc[cur, , drop = FALSE], Bc[nxt, , drop = FALSE]))) /
-            (se[, cur, drop = FALSE] * se[, nxt, drop = FALSE])
+        cosA <- (Vm %*% t(.rowKron(
+            Bc[cur, , drop = FALSE], Bc[nxt, , drop = FALSE]
+        ))) / (se[, cur, drop = FALSE] * se[, nxt, drop = FALSE])
         kappa <- rowSums(acos(pmin(pmax(cosA, -1), 1)), na.rm = TRUE)
         alpha <- 1 - level
         tail <- function(cc) {
@@ -823,8 +853,12 @@
         ## 6 to 14 times faster, with the same categories and patterns.
         ## ponytail: a coarser grid or accelerated EM (SQUAREM) if this step
         ## binds.
-        sub <- unique(round(seq(1, nrow(Zo), length.out = min(nrow(Zo), 4000L))))
-        l <- .mixLoglik(Zo[sub, , drop = FALSE], Vo[, , sub, drop = FALSE], U, nthreads)
+        sub <- unique(round(
+            seq(1, nrow(Zo), length.out = min(nrow(Zo), 4000L))
+        ))
+        l <- .mixLoglik(
+            Zo[sub, , drop = FALSE], Vo[, , sub, drop = FALSE], U, nthreads
+        )
         l <- exp(l - matrixStats::rowMaxs(l))
         l <- l[is.finite(rowSums(l)), , drop = FALSE]
         p <- rep(1 / ncol(l), ncol(l))
@@ -862,7 +896,9 @@
     ## exact likelihood matrix: the truncated SVD only saves time with
     ## thousands of components
     pi <- mixsqp::mixsqp(A[w != 0, , drop = FALSE], w[w != 0], rep(1, P),
-        control = list(verbose = FALSE, eps = 1e-6, numiter.em = 20, tol.svd = 0)
+        control = list(
+            verbose = FALSE, eps = 1e-6, numiter.em = 20, tol.svd = 0
+        )
     )$x
     pi <- pi / sum(pi)
     if (calibrate) {

@@ -82,7 +82,8 @@ seeds, 200 co-expression clusters as sets) of Melica, Leung, Greenham,
 wheat cold, \emph{A. halleri} (spring) and Douglas-fir (whole trees split,
 fitted with \code{individual}) 2.5-6.5\% of the sets had p < 0.05 and none
 FDR < 0.1 (Melica, Leung, \emph{A. halleri}; the others were checked
-without the skewness correction, 3-7\% and at most one set). Testing sets against random sets of features instead
+without the skewness correction, 3-7\% and at most one set). Testing sets
+against random sets of features instead
 (feature permutation) called 46-61 of 200 Melica co-expression sets
 at FDR < 0.1. With 30 of 300 sets enriched for DiffR features in
 fauxseq data (30 or 50\% of their features), in the three settings

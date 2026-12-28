@@ -135,7 +135,8 @@ with counts in at least half the samples of every group (or in none
 of a group's samples: not expressed there). Sparser groups give
 near-separated coefficients, whose tests were anti-conservative
 in null splits of real data. The others keep their rows with \code{NA}
-results (as in DESeq2's independent filtering), and q-values are computed among the kept
+results (as in DESeq2's independent filtering), and q-values are
+computed among the kept
 features. Such a feature has \code{NA} in every column, and \code{NA}
 means "not tested", not "no difference": the filter sets aside
 a feature that a group expresses in fewer than half its samples,
@@ -199,7 +200,8 @@ factors. Off by default: on real data the factors can line up with
 the design (R^2 up to 0.6 in a wheat time course where each time
 point is a separate batch of plants), and RUV cannot tell such a
 batch from biology; a factor that lines up with the design more
-than chance (F-test, p < 0.01) is warned about. Replicates in the same time x group (x batch) cell differ
+than chance (F-test, p < 0.01) is warned about. Replicates in the
+same time x group (x batch) cell differ
 only by noise, so the leading factors of their differences are
 deviations that a few samples share across many features (RNA
 quality, harvest time); left in, they look like small effects in
@@ -604,7 +606,8 @@ a rescaled curve and called thousands of features in null splits whose
 change was unremarkable; the covariance of the change stays right then.
 The change is judged in the frame of the shared curve of the groups
 it involves (the pair, or all groups for \code{qDiffAny}), estimated under
-"same curve" and so uncorrelated with the change under the null: amplitude and phase changes are fixed directions
+"same curve" and so uncorrelated with the change under the null:
+amplitude and phase changes are fixed directions
 with prior classes of their own, and the mixture weights are learned
 separately for features with and without a shared rhythm (Wald F-test
 p < 0.05 on the degrees of freedom of the fit; chi-square for DESeq2),
@@ -687,7 +690,8 @@ multiway PLS (Giordano et al. 2026). It counts calls, so it is a
 lower bound on the number of features that differ at each time.
 For \code{"test"}, \code{hoursDiff} is the time over which the simultaneous band
 of the change curve at level \code{1 - compareFDR} excludes
-\verb{[-ampCutoff, ampCutoff]} (0 for features not called DiffR). With \code{band = "scheffe"} it is the Wald
+\verb{[-ampCutoff, ampCutoff]} (0 for features not called DiffR). With
+\code{band = "scheffe"} it is the Wald
 ellipsoid of the coefficients projected on each time: it covers every
 linear functional of the coefficients, so it is conservative for the
 curve, and it excludes zero somewhere only if the Wald test of the
@@ -738,7 +742,8 @@ lambda = 0.5. On eight
 fauxseq datasets (Ananthasubramaniam's simulator, true DiffR share
 0.05-0.17) the share from the calls was off by 0.04 on average and
 always too low, at worst by half; \code{prevalence["diff"]} was off by
-0.01 (at most 0.02, mostly slightly too low). The share of the same rhythm as a difference of
+0.01 (at most 0.02, mostly slightly too low). The share of the same
+rhythm as a difference of
 two such estimates is noisier than the count of \code{unchanged} calls. The
 mash posterior probabilities summed over features also do worse (the
 null weight is bounded from below, and flat and shared curves are hard
@@ -746,7 +751,8 @@ to tell apart with small amplitudes). The estimates assume calibrated
 p-values, as the q-values do. For enrichment of gene sets,
 rank all features instead of testing the DiffR calls: by \code{l2Shrunk}
 or \code{1 - pArrhythmic - pSame} (mash) or \code{pDiff} (test), or use
-\code{\link[=rotationSets]{rotationSets()}}, which also keeps the correlation between features. On the same
+\code{\link[=rotationSets]{rotationSets()}}, which also keeps the correlation between features.
+On the same
 data the mash rankings separated true DiffR features from the rest
 better than the test p-values (area under the ROC curve 0.86-1.00
 against 0.80-0.99).
@@ -768,7 +774,8 @@ covariance), and \code{tau2} by Henderson's method 3 (Searle et al. 1992,
 sec. 5.5) over all individuals, each in the directions of the basis its
 own samples determine, so that a tree missed for part of a season adds
 what it was sampled for (as PACE pools sparse curves, Yao et al. 2005),
-with Satterthwaite degrees of freedom, and moderated across features (\code{limma::squeezeVar()},
+with Satterthwaite degrees of freedom, and moderated across features
+(\code{limma::squeezeVar()},
 Smyth 2004; Phipson et al. 2016): a fit by maximum likelihood per feature
 would have as few as four degrees of freedom for \code{tau2}. The covariance
 of the coefficients (\code{metadata(res)$vcov}) becomes the covariance with
@@ -782,7 +789,8 @@ t distribution, \code{df / (df - 2)}, an approximation. It is small in the
 designs checked: at most 1.19 in simulations with 2 to 5 individuals
 per group and on real splits of 6 individuals without a difference,
 where leaving it out changed no category. The bands of \code{hoursDiff} take
-t critical values with these degrees of freedom instead. \code{sdIndividual} is the root mean square L2
+t critical values with these degrees of freedom instead. \code{sdIndividual}
+is the root mean square L2
 norm (log2) of an
 individual's random curve (\code{NA} above 10, where near-zero counts in
 some individual drive it; an individual without counts of a feature has

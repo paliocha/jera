@@ -84,11 +84,13 @@ attenuates its coefficients (Crainiceanu, Staicu and Di 2009); use
 
 The scores weighted by the eigenvalues,
 \eqn{\sum_k \xi_{ik}^2 / \lambda_k} (a Mahalanobis distance of a
-curve from the mean of all features), measure poorly how unusual a curve is: the eigenvalues can
+curve from the mean of all features), measure poorly how unusual a curve
+is: the eigenvalues can
 be 0 after denoising (negative ones are set to 0), and the smallest
 get the largest weight although they are the least well estimated.
 For curves in an infinite-dimensional space the sum diverges, and
-functional versions of the distance truncate it to a few components (Galeano, Joseph and Lillo
+functional versions of the distance truncate it to a few components
+(Galeano, Joseph and Lillo
 2015) or regularise it (Ghiglietti, Ieva and Paganoni 2017; Berrendero,
 Bueno-Larraz and Cuevas 2020). To compare a curve with the others
 given its own uncertainty, use \code{\link[=clusterCurves]{clusterCurves()}}, which models the

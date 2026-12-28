@@ -137,7 +137,8 @@
 #' change was unremarkable; the covariance of the change stays right then.
 #' The change is judged in the frame of the shared curve of the groups
 #' it involves (the pair, or all groups for `qDiffAny`), estimated under
-#' "same curve" and so uncorrelated with the change under the null: amplitude and phase changes are fixed directions
+#' "same curve" and so uncorrelated with the change under the null:
+#' amplitude and phase changes are fixed directions
 #' with prior classes of their own, and the mixture weights are learned
 #' separately for features with and without a shared rhythm (Wald F-test
 #' p < 0.05 on the degrees of freedom of the fit; chi-square for DESeq2),
@@ -220,7 +221,8 @@
 #' lower bound on the number of features that differ at each time.
 #' For `"test"`, `hoursDiff` is the time over which the simultaneous band
 #' of the change curve at level `1 - compareFDR` excludes
-#' `[-ampCutoff, ampCutoff]` (0 for features not called DiffR). With `band = "scheffe"` it is the Wald
+#' `[-ampCutoff, ampCutoff]` (0 for features not called DiffR). With
+#' `band = "scheffe"` it is the Wald
 #' ellipsoid of the coefficients projected on each time: it covers every
 #' linear functional of the coefficients, so it is conservative for the
 #' curve, and it excludes zero somewhere only if the Wald test of the
@@ -271,7 +273,8 @@
 #' fauxseq datasets (Ananthasubramaniam's simulator, true DiffR share
 #' 0.05-0.17) the share from the calls was off by 0.04 on average and
 #' always too low, at worst by half; `prevalence["diff"]` was off by
-#' 0.01 (at most 0.02, mostly slightly too low). The share of the same rhythm as a difference of
+#' 0.01 (at most 0.02, mostly slightly too low). The share of the same
+#' rhythm as a difference of
 #' two such estimates is noisier than the count of `unchanged` calls. The
 #' mash posterior probabilities summed over features also do worse (the
 #' null weight is bounded from below, and flat and shared curves are hard
@@ -279,7 +282,8 @@
 #' p-values, as the q-values do. For enrichment of gene sets,
 #' rank all features instead of testing the DiffR calls: by `l2Shrunk`
 #' or `1 - pArrhythmic - pSame` (mash) or `pDiff` (test), or use
-#' [rotationSets()], which also keeps the correlation between features. On the same
+#' [rotationSets()], which also keeps the correlation between features.
+#' On the same
 #' data the mash rankings separated true DiffR features from the rest
 #' better than the test p-values (area under the ROC curve 0.86-1.00
 #' against 0.80-0.99).
@@ -301,7 +305,8 @@
 #' sec. 5.5) over all individuals, each in the directions of the basis its
 #' own samples determine, so that a tree missed for part of a season adds
 #' what it was sampled for (as PACE pools sparse curves, Yao et al. 2005),
-#' with Satterthwaite degrees of freedom, and moderated across features (`limma::squeezeVar()`,
+#' with Satterthwaite degrees of freedom, and moderated across features
+#' (`limma::squeezeVar()`,
 #' Smyth 2004; Phipson et al. 2016): a fit by maximum likelihood per feature
 #' would have as few as four degrees of freedom for `tau2`. The covariance
 #' of the coefficients (`metadata(res)$vcov`) becomes the covariance with
@@ -315,7 +320,8 @@
 #' designs checked: at most 1.19 in simulations with 2 to 5 individuals
 #' per group and on real splits of 6 individuals without a difference,
 #' where leaving it out changed no category. The bands of `hoursDiff` take
-#' t critical values with these degrees of freedom instead. `sdIndividual` is the root mean square L2
+#' t critical values with these degrees of freedom instead. `sdIndividual`
+#' is the root mean square L2
 #' norm (log2) of an
 #' individual's random curve (`NA` above 10, where near-zero counts in
 #' some individual drive it; an individual without counts of a feature has
@@ -552,7 +558,8 @@
 #'     the design (R^2 up to 0.6 in a wheat time course where each time
 #'     point is a separate batch of plants), and RUV cannot tell such a
 #'     batch from biology; a factor that lines up with the design more
-#'     than chance (F-test, p < 0.01) is warned about. Replicates in the same time x group (x batch) cell differ
+#'     than chance (F-test, p < 0.01) is warned about. Replicates in the
+#'     same time x group (x batch) cell differ
 #'     only by noise, so the leading factors of their differences are
 #'     deviations that a few samples share across many features (RNA
 #'     quality, harvest time); left in, they look like small effects in
@@ -661,7 +668,8 @@
 #'     of a group's samples: not expressed there). Sparser groups give
 #'     near-separated coefficients, whose tests were anti-conservative
 #'     in null splits of real data. The others keep their rows with `NA`
-#'     results (as in DESeq2's independent filtering), and q-values are computed among the kept
+#'     results (as in DESeq2's independent filtering), and q-values are
+#'     computed among the kept
 #'     features. Such a feature has `NA` in every column, and `NA`
 #'     means "not tested", not "no difference": the filter sets aside
 #'     a feature that a group expresses in fewer than half its samples,
@@ -1053,16 +1061,14 @@
 #' @useDynLib jera, .registration = TRUE
 #' @importFrom Rcpp sourceCpp
 #' @export
-compareCurves <- function(
-      se, time = "time", group = "group", batch = NULL,
-      individual = NULL, basis = timeBasis(), method = c("mash", "test"),
-      engine = c("edgeR", "DESeq2", "limma"), assay = 1L, rhythmFDR = 0.05,
-      compareFDR = 0.05, ampCutoff = 0.25, ngrid = 96L,
-      filter = TRUE, ruv = FALSE, trend = FALSE, contrast = NULL,
-      band = c("scheffe", "maxt"), groupVariance = TRUE,
-      individualEffect = c("curve", "level"),
-      BPPARAM = BiocParallel::SerialParam()
-) {
+compareCurves <- function(se, time = "time", group = "group", batch = NULL,
+    individual = NULL, basis = timeBasis(), method = c("mash", "test"),
+    engine = c("edgeR", "DESeq2", "limma"), assay = 1L, rhythmFDR = 0.05,
+    compareFDR = 0.05, ampCutoff = 0.25, ngrid = 96L,
+    filter = TRUE, ruv = FALSE, trend = FALSE, contrast = NULL,
+    band = c("scheffe", "maxt"), groupVariance = TRUE,
+    individualEffect = c("curve", "level"),
+    BPPARAM = BiocParallel::SerialParam()) {
     method <- match.arg(method)
     individualEffect <- match.arg(individualEffect)
     engine <- match.arg(engine)
@@ -1401,7 +1407,8 @@ compareCurves <- function(
             stop("individuals must be nested in the groups", call. = FALSE)
         }
         for (v in batch) {
-            if (!is.numeric(cd[[v]]) && nlevels(id) == nlevels(factor(cd[[v]])) &&
+            if (!is.numeric(cd[[v]]) &&
+                nlevels(id) == nlevels(factor(cd[[v]])) &&
                 nlevels(interaction(id, cd[[v]], drop = TRUE)) == nlevels(id)) {
                 stop("'batch' must not be the same factor as 'individual'",
                     call. = FALSE
@@ -1428,13 +1435,17 @@ compareCurves <- function(
         La <- if (engine == "limma") {
             y[rowSums(is.na(y)) == 0, , drop = FALSE]
         } else {
-            d <- edgeR::DGEList(y[edgeR::filterByExpr(y, group = g), , drop = FALSE])
+            d <- edgeR::DGEList(
+                y[edgeR::filterByExpr(y, group = g), , drop = FALSE]
+            )
             edgeR::cpm(edgeR::normLibSizes(d), log = TRUE, prior.count = 2)
         }
         Xb <- .batchCols(cd, batch)
         if (trend) Xb <- cbind(Xb, .trendCols(tt, g))
         basis$K <- .autoHarmonics(basis, La, tt, g, Xb)
-        harmonics <- list(K = as.integer(basis$K), share = attr(basis$K, "share"))
+        harmonics <- list(
+            K = as.integer(basis$K), share = attr(basis$K, "share")
+        )
         basis$K <- as.integer(basis$K)
     }
     list(basis = basis, harmonics = harmonics)
@@ -1501,7 +1512,8 @@ compareCurves <- function(
     for (k in seq_len(G)[-(1:2)]) {
         Xk <- cbind(inG[, k], B * inG[, k])
         colnames(Xk) <- make.names(paste0(
-            c("group_", rep("g_", K)), levels(g)[k], c("", paste0("_", colnames(B)))
+            c("group_", rep("g_", K)), levels(g)[k],
+            c("", paste0("_", colnames(B)))
         ))
         X <- cbind(X, Xk)
     }
@@ -1558,7 +1570,8 @@ compareCurves <- function(
             warning(sprintf(
                 "batch '%s' cannot be estimated apart from %s and was dropped: %s",
                 out$batch[r], out$confounded[r],
-                if (auto && grepl("the curves", out$confounded[r], fixed = TRUE)) {
+                if (auto &&
+                    grepl("the curves", out$confounded[r], fixed = TRUE)) {
                     "with this number of harmonics the fit is the same as without it, but the batch took part in the choice of that number (K = \"auto\")"
                 } else {
                     "the fit is the same as without it"
@@ -1588,7 +1601,9 @@ compareCurves <- function(
     owner <- rep(batch, nv)
     ## level columns of the groups (the pair, then one per further group);
     ## the other columns before the batch are the curves
-    level <- c(2L, if (G > 2L) 2L + 2L * K + (seq_len(G - 2L) - 1L) * (K + 1L) + 1L)
+    level <- c(
+        2L, if (G > 2L) 2L + 2L * K + (seq_len(G - 2L) - 1L) * (K + 1L) + 1L
+    )
     curve <- setdiff(seq_len(p0)[-1L], level)
     ## which kept columns a dropped one is made of: the coefficients on the
     ## scale of unit columns, so that the unit of a covariate plays no part
@@ -1618,13 +1633,15 @@ compareCurves <- function(
 ## The features that are kept.
 .ccFilter <- function(y, X, g, filter, engine) {
     own <- !is.logical(filter) || length(filter) != 1L
-    if (own && (!is.logical(filter) || length(filter) != nrow(y) || anyNA(filter))) {
+    if (own &&
+        (!is.logical(filter) || length(filter) != nrow(y) || anyNA(filter))) {
         stop("'filter' must be TRUE, FALSE or a logical vector with one value per feature",
             call. = FALSE
         )
     }
     keep <- if (own) {
-        filter & (if (engine == "limma") rowSums(!is.na(y)) > 0 else rowSums(y) > 0)
+        filter &
+            (if (engine == "limma") rowSums(!is.na(y)) > 0 else rowSums(y) > 0)
     } else if (engine == "limma") {
         rowSums(!is.na(y)) > 0
     } else if (filter) {
@@ -1950,7 +1967,10 @@ compareCurves <- function(
             edgeR::normLibSizes(edgeR::DGEList(y)) |>
                 edgeR::cpm(log = TRUE, prior.count = 2)
         },
-        do.call(paste, c(list(tt, g), lapply(batch, \(v) if (!is.numeric(cd[[v]])) cd[[v]]))), X,
+        do.call(paste, c(
+            list(tt, g), lapply(batch, \(v) if (!is.numeric(cd[[v]])) cd[[v]])
+        )),
+        X,
         k = if (off || !is.null(why)) 0L else ruv
     )
     if (!is.null(why)) attr(W, "why") <- why
@@ -2007,7 +2027,9 @@ compareCurves <- function(
             nuis <- grep("^(batch|trend)", colnames(X))
             ## a random level: the individuals' levels around the fitted curves
             if (individualEffect == "level") nuis <- c(nuis, unlist(gcols$basis))
-            fit <- .randomCurves(fit, X, D, id, g, nuis, nthreads, covered, c(iA, iB))
+            fit <- .randomCurves(
+                fit, X, D, id, g, nuis, nthreads, covered, c(iA, iB)
+            )
             fit$random$effect <- individualEffect
             random <- fit$random
         }
@@ -2068,7 +2090,9 @@ compareCurves <- function(
         ms$mash$patterns[neAny, ] <- NA
         r$qDiffAny <- .lfdrQ(ms$any$lfdr, ms$any$null)
         pat <- ms$mash$patterns
-        r$pattern <- factor(colnames(pat)[max.col(pat, ties.method = "first")], colnames(pat))
+        r$pattern <- factor(
+            colnames(pat)[max.col(pat, ties.method = "first")], colnames(pat)
+        )
     }
     r$l2Shrunk <- ms$l2Shrunk
     ## when the curves differ: the time over which the change credibly
@@ -2145,7 +2169,9 @@ compareCurves <- function(
     attr(r, "bandSelect") <- sel
     if (G > 2L) {
         ## any difference among all groups: every curve against the reference
-        r$pDiffAny <- fit$test(do.call(cbind, lapply(gcols$basis[-1], \(i) I[, i] - I[, iA])))
+        r$pDiffAny <- fit$test(do.call(
+            cbind, lapply(gcols$basis[-1], \(i) I[, i] - I[, iA])
+        ))
         r$qDiffAny <- .qvalue(r$pDiffAny)
     }
     r
@@ -2163,7 +2189,9 @@ compareCurves <- function(
             s <- paste0("_", names(cp)[k])
             res[[paste0("pA", s)]] <- fit$test(I[, jA, drop = FALSE])
             res[[paste0("pB", s)]] <- fit$test(I[, jB, drop = FALSE])
-            res[[paste0("pDiff", s)]] <- fit$test(I[, jB, drop = FALSE] - I[, jA, drop = FALSE])
+            res[[paste0("pDiff", s)]] <- fit$test(
+                I[, jB, drop = FALSE] - I[, jA, drop = FALSE]
+            )
             res[[paste0("qDiff", s)]] <- res[[paste0("pDiff", s)]] |>
                 .qvalue(fit$family) |>
                 as.vector()
@@ -2189,7 +2217,9 @@ compareCurves <- function(
     if (!is.null(random$tau2)) {
         res$sdIndividual <- random$sdIndividual
         if (individualEffect == "curve") {
-            outlierIndividuals <- .outlierIndividuals(fit, gr$Gh, id, levels(g), gcols)
+            outlierIndividuals <- .outlierIndividuals(
+                fit, gr$Gh, id, levels(g), gcols
+            )
         }
     }
     pi0 <- attr(res, "pi0")
@@ -2415,7 +2445,9 @@ compareCurves <- function(
 .trendCols <- function(tt, g) {
     tc <- tt - mean(tt)
     out <- vapply(levels(g), \(l) tc * (g == l), numeric(length(tt)))
-    colnames(out) <- c("trendA", "trendB", make.names(sprintf("trend_%s", levels(g)[-(1:2)])))
+    colnames(out) <- c(
+        "trendA", "trendB", make.names(sprintf("trend_%s", levels(g)[-(1:2)]))
+    )
     out
 }
 
@@ -2706,13 +2738,17 @@ compareCurves <- function(
                 nthreads, d$weights %||% 1
             )
             r2 <- (y - mu)^2 / pmax(1 - h, 1e-3)
-            f <- vapply(levels(g), \(l) .groupDispersion(r2[, g == l], mu[, g == l]), 1)
+            f <- vapply(
+                levels(g), \(l) .groupDispersion(r2[, g == l], mu[, g == l]), 1
+            )
             f <- f / exp(mean(log(f[g])))
             if (!is.null(rho) && max(abs(log(f / rho))) < 0.01) break
             rho <- f
             D <- matrix(base, nrow(y), ncol(y)) * rep(rho[g], each = nrow(y))
             Dc <- pmin(D, 4)
-            d$weights <- ifelse(D > 4 & mu > 0, (mu + Dc * mu^2) / (mu + D * mu^2), 1)
+            d$weights <- ifelse(
+                D > 4 & mu > 0, (mu + Dc * mu^2) / (mu + D * mu^2), 1
+            )
             qf <- edgeR::glmQLFit(d, X, dispersion = Dc)
         }
         gf <- stats::setNames(stats::median(base) * rho, levels(g))
@@ -3007,8 +3043,8 @@ compareCurves <- function(
 
 ## Curve summaries. Means and L2 norms are integrals over the time domain
 ## (normalised by its length, so l2 is in log2 units), computed exactly
-## from the centred Gram matrix (exact quadrature); amplitude and peak time are sup-type features read
-## off a dense grid.
+## from the centred Gram matrix (exact quadrature); amplitude and peak time
+## are sup-type features read off a dense grid.
 ## Coefficients idx of each feature, NA where the group's curve is not
 ## estimable: a coefficient standard error above maxSE (log2), as when
 ## the group has (almost) no counts and its fit diverges to -Inf.
@@ -3043,7 +3079,8 @@ compareCurves <- function(
     hiA <- max.col(tA, ties.method = "first")
     hiB <- max.col(tB, ties.method = "first")
     amp <- function(f, tf, hi) {
-        (f[cbind(hi, cols)] - f[cbind(max.col(-tf, ties.method = "first"), cols)]) / 2
+        (f[cbind(hi, cols)] -
+            f[cbind(max.col(-tf, ties.method = "first"), cols)]) / 2
     }
     out <- data.frame(
         ampA = amp(fA, tA, hiA), ampB = amp(fB, tB, hiB),
@@ -3070,7 +3107,9 @@ compareCurves <- function(
         d0 <- at(0L)
         dp <- at(1L)
         den <- dm - 2 * d0 + dp
-        delta <- ifelse(den > 0, pmin(pmax(0.5 * (dm - dp) / den, -0.5), 0.5), 0)
+        delta <- ifelse(
+            den > 0, pmin(pmax(0.5 * (dm - dp) / den, -0.5), 0.5), 0
+        )
         tau <- ((s0 - 1 + delta) * basis$period / n) %% basis$period
         out$shift <- ifelse(tau > basis$period / 2, tau - basis$period, tau)
         out$l2Registered <- sqrt(pmax(d0 - 0.25 * (dm - dp) * delta, 0))
@@ -3103,7 +3142,10 @@ compareCurves <- function(
         seq(r[1], r[2], length.out = ngrid)
     } else if (.multiPeriod(basis)) {
         ## the observed range, ngrid points per cycle of the shortest period
-        seq(r[1], r[2], length.out = ceiling(ngrid * diff(r) / min(basis$period)) + 1)
+        seq(
+            r[1], r[2],
+            length.out = ceiling(ngrid * diff(r) / min(basis$period)) + 1
+        )
     } else {
         seq(0, basis$period, length.out = ngrid + 1)[-(ngrid + 1)]
     }
@@ -3120,11 +3162,16 @@ compareCurves <- function(
     do.call(cbind, lapply(batch, \(v) {
         x <- cd[[v]]
         if (is.numeric(x)) {
-            return(matrix(x - mean(x), ncol = 1L, dimnames = list(NULL, paste0("batch", v))))
+            return(matrix(
+                x - mean(x),
+                ncol = 1L, dimnames = list(NULL, paste0("batch", v))
+            ))
         }
         b <- factor(x)
         m <- stats::model.matrix(~b)[, -1, drop = FALSE]
-        colnames(m) <- paste0("batch", if (length(batch) > 1L) paste0(v, "_"), levels(b)[-1])
+        colnames(m) <- paste0(
+            "batch", if (length(batch) > 1L) paste0(v, "_"), levels(b)[-1]
+        )
         m
     }))
 }

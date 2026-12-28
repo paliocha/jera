@@ -95,8 +95,10 @@ like the amplitude, which the level inherits slightly.
 }
 \examples{
 set.seed(1)
-res <- compareCurves(simulateCurves(100), basis = timeBasis("fourier", K = 2))
-tm <- curveTimes(res, features = which(res$category == "change")[1:5], nsim = 200)
+res <- compareCurves(simulateCurves(100),
+    basis = timeBasis("fourier", K = 2))
+tm <- curveTimes(res, features = which(res$category == "change")[1:5],
+    nsim = 200)
 tm[, c("onA", "onB", "onShift", "onShiftP")]
 
 }

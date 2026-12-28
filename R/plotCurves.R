@@ -78,10 +78,8 @@
 #'
 #' @importFrom ggplot2 .data
 #' @export
-plotCurves <- function(
-      res, features,
-      col = c("#1b6ca8", "#d1495b"), level = 0.95, lfsrLevel = 0.05, deriv = 0L
-) {
+plotCurves <- function(res, features, col = c("#1b6ca8", "#d1495b"),
+    level = 0.95, lfsrLevel = 0.05, deriv = 0L) {
     .wholeResult(res)
     stopifnot("'col' must give two colours" = length(col) >= 2L)
     md <- S4Vectors::metadata(res)

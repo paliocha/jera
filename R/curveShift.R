@@ -195,17 +195,17 @@
 #'
 #' @examples
 #' set.seed(1)
-#' res <- compareCurves(simulateCurves(200), basis = timeBasis("fourier", K = 2))
+#' res <- compareCurves(simulateCurves(200),
+#'     basis = timeBasis("fourier", K = 2))
 #' sh <- curveShift(res, features = res$category == "change")
 #' head(sh[, c("delta", "deltaLower", "deltaUpper", "pShift", "pShiftScale")])
 #' S4Vectors::metadata(sh)$global
 #'
 #' @export
-curveShift <- function(
-      res, features = res$category %in% c("unchanged", "change"), scale = TRUE,
-      step = 0.25, center = 0, level = 0.95, sets = NULL, minSize = 10L,
-      BPPARAM = BiocParallel::SerialParam()
-) {
+curveShift <- function(res,
+    features = res$category %in% c("unchanged", "change"), scale = TRUE,
+    step = 0.25, center = 0, level = 0.95, sets = NULL, minSize = 10L,
+    BPPARAM = BiocParallel::SerialParam()) {
     .wholeResult(res)
     md <- S4Vectors::metadata(res)
     b <- md$basis
@@ -316,7 +316,9 @@ curveShift <- function(
             gs <- max.col(-Qs, ties.method = "first")
             out$deltaScale[r] <- grid[gs]
             out$scale[r] <- S[cbind(seq_along(gs), gs)]
-            out$pShiftScale[r] <- pval(Qs[cbind(seq_along(gs), gs)], K - 2L, use)
+            out$pShiftScale[r] <- pval(
+                Qs[cbind(seq_along(gs), gs)], K - 2L, use
+            )
             if (K > 2L) out$qShiftScale[r] <- as.vector(.qvalue(out$pShiftScale[r]))
         }
         ds <- .shiftDistribution(Q, Qmin, grid, P)
@@ -573,7 +575,9 @@ curveShift <- function(
     beyond <- \(k, dir) {
         j <- (k - 1L - dir) %% G + 1L
         s <- (dir * (grid[k] - grid[j])) %% P
-        .profileCrossing(CL, grid, P, j, 0, CL[j], CLmin + t0 - CL[j], s, dir) - s
+        .profileCrossing(
+            CL, grid, P, j, 0, CL[j], CLmin + t0 - CL[j], s, dir
+        ) - s
     }
     lo <- -ends[2]
     hi <- ends[1]
@@ -670,7 +674,9 @@ curveShift <- function(
         vb <- colMeans(v[i, , drop = FALSE])
         c(length(i), pr$ci, sqrt(sum(vb^2)), .setWald(pr, all, i, E, EaA, P))
     }, numeric(8)))
-    colnames(st) <- c("size", "delta", "lower", "upper", "R", "inflation", "stat", "df")
+    colnames(st) <- c(
+        "size", "delta", "lower", "upper", "R", "inflation", "stat", "df"
+    )
     st <- S4Vectors::DataFrame(st, row.names = names(idx))
     st$p <- stats::pf(st$stat, 1, st$df, lower.tail = FALSE)
     st$q <- stats::p.adjust(st$p, "BH")
