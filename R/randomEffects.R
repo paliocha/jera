@@ -3,7 +3,8 @@
 ## binomial GLM (Breslow and Clayton 1993) is linear,
 ## z_s = x_s' beta + b_s' u_i(s) + e_s, with b_s = (1, B(t_s)) in
 ## L2-orthonormal coordinates, w_s Var(e_s) = s2_j and a random curve
-## u_i ~ N(0, tau2_j Sigma0) per individual. Sigma0 is a shape shared by
+## u_i ~ N(0, tau2_j rho_g Sigma0) per individual of group g. Sigma0 is a
+## shape and rho_g a factor per group (#202) shared by
 ## all features and tau2_j a scalar per feature: four individuals carry
 ## too little information for a covariance per feature, and the scalar
 ## times shared shape gives (n_ind - G)(1 + K) degrees of freedom to tau2_j
@@ -180,7 +181,11 @@
 ##     plus a noise share v_j, minus v_j. Its degrees of freedom are
 ##     (n_ind - G) m d_eff with the effective dimension d_eff of the
 ##     quadratic form under noise alone (conservative for large tau2).
-##  4. V = s2~ A^-1 + tau2~ A^-1 N A^-1, N = sum_i T_i Sigma0 T_i',
+##     The individuals of group g have the variance tau2_j rho_g, with a
+##     factor rho_g per group that the features share (.rcFactors(); #202):
+##     one tau2 for all groups made the tests liberal when the group with
+##     fewer individuals varied more.
+##  4. V = s2~ A^-1 + tau2~ A^-1 N A^-1, N = sum_i rho_g(i) T_i Sigma0 T_i',
 ##     T_i = X_i' W_i D_i, with A = X' W X of the fixed fit.
 ##  5. F-tests with the Satterthwaite (1946) denominator degrees of freedom
 ##     of each contrast, from the shares of the two strata in its variance.
@@ -220,10 +225,13 @@
     S0 <- sh$S0
     sc <- .rcScale(ic, gi, g, S0, s2, avg, nthreads)
     tau2 <- sc$tau2
-    vc <- .rcVcov(fit, X, D, id, sh$L, s2, tau2, nthreads)
+    ## the variance of an individual of group g is tau2 times the factor
+    ## of its group
+    rhoI <- sc$rho[gi]
+    vc <- .rcVcov(fit, X, D, id, sh$L, s2, tau2, nthreads, rhoI)
     V <- vc$V
     if (m == 1L) {
-        lv <- .rcLevel(fit, X, id, V, s2, tau2, nthreads)
+        lv <- .rcLevel(fit, X, id, V, s2, tau2, nthreads, rhoI)
         fit <- lv$fit
         V <- lv$V
     }
@@ -233,11 +241,13 @@
     ## cov: the covariance of each curve up to the factor s2
     fit$random <- list(
         Sigma0 = S0, tau2 = tau2, s2 = s2, nuTau = nuT, nuS = nuS,
+        groupFactors = stats::setNames(sc$rho, levels(g)),
         d0 = c(s2 = stats::median(nz$d0), tau2 = stats::median(sc$d0)),
         coef = ic$coef, cov = ic$cov, ok = ok, group = gi,
         ## beyond 10 (a 1000-fold spread on log2) the variance comes from
         ## near-zero counts in some individual, not from curves: NA
-        ## (a random level: the SD of the level)
+        ## (a random level: the SD of the level); at the factor 1, the
+        ## geometric mean of the groups' factors over the individuals
         sdIndividual = local({
             sd <- sqrt(tau2 * if (m > 1L) sum(diag(S0)[-1]) else S0[1, 1])
             replace(sd, sd > 10, NA)
@@ -263,9 +273,10 @@
     list(s2 = s2, dfW = dfW, d0 = sq$df.prior)
 }
 
-## The scale tau2 per feature, moderated, with the degrees of freedom dfM
-## of its moment and their prior d0. gi: the group of each individual.
-.rcScale <- function(ic, gi, g, S0, s2, avg, nthreads) {
+## The moments of the scale by group, features x groups: SS, its
+## coefficient cS of tau2 and qS of tau2^2 in Var(SS) / 2, and the degrees
+## of freedom d. gi: the group, of G, of each individual.
+.rcMoments <- function(ic, gi, G, S0, nthreads) {
     J <- nrow(ic$ok)
     m <- ncol(S0)
     ## the scale tau2_j by the analysis of variance of Henderson's method 3
@@ -274,15 +285,20 @@
     ## each curve was observed at; Yao, Mueller and Wang 2005): in group g,
     ## SS_g = sum_i g_i' A_i^+ g_i - (sum_i g_i)' (sum_i A_i)^-1 (sum_i g_i),
     ## own curves against the group curve, has mean
-    ## s2 d_g + tau2 tr(Sigma0 C_g),
+    ## s2 d_g + tau2 rho_g tr(Sigma0 C_g) (rho_g the factor of the group,
+    ## .rcFactors(); cS is the trace),
     ## d_g = sum_i r_i - m, C_g = sum_i A_i - sum_i A_i Abar^-1 A_i. An
     ## individual enters in its information metric A_i: only in the
     ## directions its samples estimate.
     Sx <- function(X) array(matrix(X, J * m, m) %*% S0, c(J, m, m))
-    tr2 <- function(X, Y) rowSums(matrix(X, J) * matrix(aperm(Y, c(1, 3, 2)), J))
-    SS <- cS <- qS <- d <- 0
-    for (k in seq_len(nlevels(g))) {
+    tr2 <- function(X, Y) {
+        rowSums(matrix(X, J) * matrix(aperm(Y, c(1, 3, 2)), J))
+    }
+    dg <- (seq_len(m) - 1) * (m + 1) + 1
+    SS <- cS <- qS <- d <- matrix(0, J, G)
+    for (k in seq_len(G)) {
         ik <- which(gi == k)
+        if (!length(ik)) next
         Ab <- Reduce(`+`, lapply(ik, \(i) matrix(ic$A[, i, , ], J)))
         Abi <- array(
             t(matrix(.cholInverse(array(t(Ab), c(m, m, J)), nthreads), m * m)),
@@ -297,23 +313,99 @@
                 Sx((a == b) * Ak[[a]] - .bmm(H[[a]], Ak[[b]]))
             })
         })
-        SS <- SS + rowSums(ic$own[, ik, drop = FALSE]) -
+        SS[, k] <- rowSums(ic$own[, ik, drop = FALSE]) -
             rowSums(.rowKron(matrix(sg, J)) * matrix(Abi, J))
-        cS <- cS + Reduce(`+`, lapply(seq_along(ik), \(a) rowSums(matrix(QS[[a]][[a]], J)[, (seq_len(m) - 1) * (m + 1) + 1, drop = FALSE])))
-        qS <- qS + Reduce(`+`, lapply(seq_along(ik), \(a) {
+        cS[, k] <- Reduce(`+`, lapply(seq_along(ik), \(a) {
+            rowSums(matrix(QS[[a]][[a]], J)[, dg, drop = FALSE])
+        }))
+        qS[, k] <- Reduce(`+`, lapply(seq_along(ik), \(a) {
             Reduce(`+`, lapply(
                 seq_along(ik), \(b) tr2(QS[[a]][[b]], QS[[b]][[a]])
             ))
         }))
-        d <- d + pmax(rowSums(ic$rank[, ik, drop = FALSE]) - m, 0)
+        d[, k] <- pmax(rowSums(ic$rank[, ik, drop = FALSE]) - m, 0)
     }
-    d[!((d >= 1 & cS > 0) %in% TRUE) | is.na(s2)] <- NA
-    M <- SS / cS
-    v <- s2 * d / cS
-    ## Satterthwaite degrees of freedom of SS, from Var(SS) / 2 =
-    ## tau2^2 q + 2 tau2 s2 c + s2^2 d (d under noise alone)
+    list(SS = SS, cS = cS, qS = qS, d = d)
+}
+
+## The variance factor of each group, shared by the features (#202): the
+## scale of group g is the ratio of sums
+## t_g = sum_j (SS_gj - s2_j d_gj) / sum_j cS_gj over the features in which
+## every group with a moment has one (linear in the sums of squares, so
+## that the skewed sum of squares of a group of two or three individuals
+## is not pulled down as by a trimmed mean), and the factors are the t_g
+## over their geometric mean weighted by the individuals of each group,
+## nInd. A scale below 1% of the largest (at or below 0: no variance
+## between the individuals of a group beyond the noise) is set to 1% of
+## the largest, so no two factors differ by more than 100; none above 0:
+## no factors. A group without a moment (fewer than two individuals with
+## information) has the factor 1 and is left out of the mean; so has a
+## group with a moment in half of the features or fewer (missing values:
+## the factors of all groups would rest on these few features alone), and
+## when the groups that take part have their moments together in half of
+## the features or fewer, there are no factors.
+## The factors are taken as known in the degrees of freedom of tau2, so
+## a group takes part only when its sums of squares have minDf or more
+## degrees of freedom over the features (with 3 individuals and K = 1, 9
+## features), and there are factors only when every group that takes
+## part has as many over the features the factors rest on. In fits of 1 and 3 features (3 + 6 individuals, equal
+## variances) factors from these features alone raised the share of null
+## p-values below 0.05 from 0.107 to 0.127 and from 0.074 to 0.084; with
+## 10 features (60 degrees of freedom) from 0.057 to 0.058.
+## gm: .rcMoments(); has: where a group has a moment.
+.rcFactors <- function(gm, has, s2, nInd, minDf = 50) {
+    rho <- rep(1, ncol(has))
+    fin <- is.finite(s2)
+    use <- colSums(has[fin, , drop = FALSE]) > sum(fin) / 2 &
+        colSums((gm$d * has)[fin, , drop = FALSE], na.rm = TRUE) >= minDf
+    if (sum(use) < 2L) {
+        return(rho)
+    }
+    ok <- fin & rowSums(!has[, use, drop = FALSE]) == 0
+    if (sum(ok) <= sum(fin) / 2 ||
+        any(colSums(gm$d[ok, use, drop = FALSE]) < minDf)) {
+        return(rho)
+    }
+    t <- colSums((gm$SS - s2 * gm$d)[ok, use, drop = FALSE]) /
+        colSums(gm$cS[ok, use, drop = FALSE])
+    if (anyNA(t) || !any(t > 0)) {
+        return(rho)
+    }
+    t <- pmax(t, 0.01 * max(t))
+    rho[use] <- t / exp(sum(nInd[use] * log(t)) / sum(nInd[use]))
+    rho
+}
+
+## The scale tau2 per feature, moderated, with the degrees of freedom dfM
+## of its moment and their prior d0, and the variance factor rho of each
+## group: the individuals of group g have the variance tau2 rho_g. gi: the
+## group of each individual.
+.rcScale <- function(ic, gi, g, S0, s2, avg, nthreads) {
+    J <- nrow(ic$ok)
+    G <- nlevels(g)
+    gm <- .rcMoments(ic, gi, G, S0, nthreads)
+    has <- matrix((gm$d >= 1 & gm$cS > 0 & is.finite(gm$SS)) %in% TRUE, J)
+    rho <- .rcFactors(gm, has, s2, tabulate(gi, G))
+    ## one scale per feature from the groups' sums of squares, each divided
+    ## by its factor: M = sum_g (SS_g / rho_g) / sum_g cS_g has the mean
+    ## tau2 + s2 sum_g (d_g / rho_g) / sum_g cS_g. With one group, or all
+    ## factors 1, the pooled moment over the groups.
+    r <- rep(rho, each = J)
+    z <- function(x) replace(x, !has, 0)
+    cS <- rowSums(z(gm$cS))
+    dR <- rowSums(z(gm$d / r))
+    M <- rowSums(z(gm$SS / r)) / cS
+    M[!((rowSums(z(gm$d)) >= 1 & cS > 0) %in% TRUE) | is.na(s2)] <- NA
+    v <- s2 * dR / cS
+    ## Satterthwaite degrees of freedom of the sum, from Var / 2 =
+    ## tau2^2 sum_g q_g + 2 tau2 s2 sum_g c_g / rho_g +
+    ## s2^2 sum_g d_g / rho_g^2 (d under noise alone); the factors are
+    ## taken as known
     t0 <- pmax(M - v, 0)
-    dfM <- (t0 * cS + s2 * d)^2 / (t0^2 * qS + 2 * t0 * s2 * cS + s2^2 * d)
+    dfM <- (t0 * cS + s2 * dR)^2 / (
+        t0^2 * rowSums(z(gm$qS)) + 2 * t0 * s2 * rowSums(z(gm$cS / r)) +
+            s2^2 * rowSums(z(gm$d / r^2))
+    )
     sq2 <- .squeeze(M, dfM, avg)
     ## ponytail: the prior df of tau2 capped at the residual df. With few
     ## individuals (dfM about 5) squeezeVar overestimated it (median 28, up
@@ -325,12 +417,14 @@
     sq2$var.post <- (d0 * sq2$var.prior + dfM * M) / (d0 + dfM)
     sq2$df.prior <- d0
     tau2 <- pmax(sq2$var.post - v, 0)
-    list(tau2 = tau2, dfM = dfM, d0 = sq2$df.prior)
+    list(tau2 = tau2, dfM = dfM, d0 = sq2$df.prior, rho = rho)
 }
 
 ## The covariance V of the coefficients and its two shares, of the noise
-## (Vs) and of the individuals (Vt). L: Sigma0 = L L'.
-.rcVcov <- function(fit, X, D, id, L, s2, tau2, nthreads) {
+## (Vs) and of the individuals (Vt). L: Sigma0 = L L'; rho: the variance
+## factor of each individual (that of its group).
+.rcVcov <- function(fit, X, D, id, L, s2, tau2, nthreads,
+    rho = rep(1, nlevels(id))) {
     m <- ncol(D)
     p <- ncol(X)
     J <- nrow(fit$coef)
@@ -345,7 +439,7 @@
                 .rowKron(X[s, , drop = FALSE], D[s, , drop = FALSE]),
             J * p, m
         ) %*% L
-        for (cc in seq_len(m)) N <- N + .rowKron(matrix(TL[, cc], J))
+        for (cc in seq_len(m)) N <- N + rho[i] * .rowKron(matrix(TL[, cc], J))
     }
     Vs <- Ainv * s2
     Vt <- .bmm(.bmm(Ainv, array(N, c(J, p, p))), Ainv) * tau2
@@ -361,7 +455,9 @@
 
 ## A random level per individual: the fit with the coefficients and
 ## working residuals of generalised least squares, and their covariance V.
-.rcLevel <- function(fit, X, id, V, s2, tau2, nthreads) {
+## rho: the variance factor of each individual (that of its group).
+.rcLevel <- function(fit, X, id, V, s2, tau2, nthreads,
+    rho = rep(1, nlevels(id))) {
     p <- ncol(X)
     J <- nrow(fit$coef)
     w <- fit$work$w
@@ -370,17 +466,19 @@
     ## within (Patterson and Thompson 1971); the fixed-weight fit with the
     ## sandwich lost a sixth of the power of plant fixed effects in
     ## simulations with plants sampled at half the times. Per individual
-    ## V_i = s2 W_i^-1 + tau2 1 1', whose inverse (Sherman-Morrison) is
-    ## (W_i - a_i w_i w_i') / s2 with a_i = tau2 / (s2 + tau2 sum(w_i)).
+    ## V_i = s2 W_i^-1 + t_i 1 1', t_i = tau2 rho_i, whose inverse
+    ## (Sherman-Morrison) is (W_i - a_i w_i w_i') / s2 with
+    ## a_i = t_i / (s2 + t_i sum(w_i)).
     use <- is.finite(s2) & is.finite(tau2) & rowSums(is.finite(fit$coef)) == p
     cf0 <- replace(fit$coef, is.na(fit$coef), 0)
     z <- fit$work$r + cf0 %*% t(X)
     G <- w %*% .rowKron(X)
     h <- (w * z) %*% X
-    for (i in levels(id)) {
-        s <- which(id == i)
+    for (i in seq_len(nlevels(id))) {
+        s <- which(id == levels(id)[i])
         ti <- w[, s, drop = FALSE] %*% X[s, , drop = FALSE]
-        a <- tau2 / (s2 + tau2 * rowSums(w[, s, drop = FALSE]))
+        t2 <- tau2 * rho[i]
+        a <- t2 / (s2 + t2 * rowSums(w[, s, drop = FALSE]))
         a[!use] <- 0
         G <- G - a * .rowKron(ti)
         h <- h - a * ti * rowSums(w[, s, drop = FALSE] * z[, s, drop = FALSE])

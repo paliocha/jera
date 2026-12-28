@@ -38,15 +38,19 @@ test_that("balanced split-plot case equals the hand-computed analysis of varianc
         ls <- t(qr.solve(D, t(y[, cols])))
         expect_equal(rd$coef[, i, ], ls, ignore_attr = TRUE)
     }
-    ## split-plot: the means of the individuals' curves of a group have
-    ## covariance (tau2 Sigma0 + s2 A^-1) / n; the coefficients are linear in
-    ## the two group means
+    ## split-plot: the means of the individuals' curves of group g have
+    ## covariance (tau2 rho_g Sigma0 + s2 A^-1) / n, rho_g the variance
+    ## factor of the group (#202); the coefficients are linear in the two
+    ## group means
     TA <- cbind(0, gr$Ghi, matrix(0, 2, 3))
     TB <- cbind(matrix(0, 2, 3), 0, gr$Ghi)
     Tm <- rbind(c(1, 0, 0, 0, 0, 0), c(-1, 0, 0, 1, 0, 0), TA, TB)
+    rho <- diag(unname(rd$groupFactors))
+    expect_equal(prod(rd$groupFactors), 1)
     for (j in c(1, 40, 150)) {
-        S <- (rd$tau2[j] * rd$Sigma0 + rd$s2[j] * Ainv) / 3
-        Vh <- Tm %*% (diag(2) %x% S) %*% t(Tm)
+        S <- rho %x% (rd$tau2[j] * rd$Sigma0 / 3) +
+            diag(2) %x% (rd$s2[j] * Ainv / 3)
+        Vh <- Tm %*% S %*% t(Tm)
         expect_equal(md$vcov[j, , ], Vh, ignore_attr = TRUE)
     }
     ## F-test of a set of coefficients (columns idx of coef; rows Tc of Tm)
@@ -54,7 +58,7 @@ test_that("balanced split-plot case equals the hand-computed analysis of varianc
     satt <- function(j, Tc, idx) {
         r <- nrow(Tc)
         Cs <- Tc %*% (diag(2) %x% (rd$s2[j] * Ainv / 3)) %*% t(Tc)
-        Ct <- Tc %*% (diag(2) %x% (rd$tau2[j] * rd$Sigma0 / 3)) %*% t(Tc)
+        Ct <- Tc %*% (rho %x% (rd$tau2[j] * rd$Sigma0 / 3)) %*% t(Tc)
         sh <- sum(solve(Cs + Ct) * Cs) / r
         nu <- 1 / (sh^2 / rd$nuS[j] + (1 - sh)^2 / rd$nuTau[j])
         b <- md$coef[j, idx]
@@ -196,6 +200,13 @@ test_that("few individuals with their own curve are warned about, counted from t
         expect_warning(fit(halfDay(se, "B1")), "1 degree.*A: 2, B: 1"),
         "B1 were not sampled"
     )
+    ## the individual sampled over half the day gives group B a sum of
+    ## squares where it is sampled, and so a variance factor of its own
+    ## (#202)
+    gf <- S4Vectors::metadata(suppressWarnings(fit(halfDay(se, "B1"))))$random$groupFactors
+    expect_named(gf, c("A", "B"))
+    expect_false(isTRUE(all.equal(gf[["B"]], 1)))
+    expect_equal(prod(gf), 1)
     ## 1 + 1: no between-individual variance at all, an error before the fit
     expect_error(
         suppressWarnings(fit(halfDay(se, c("A1", "B1")))),

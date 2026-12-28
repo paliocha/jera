@@ -2,6 +2,59 @@
 
 * Initial Bioconductor submission.
 
+* `compareCurves(individual = )`: the variance between individuals has a
+  factor per group, shared by the features (#202). Until now the scale
+  `tau2` of a feature was one number for all groups. When the individuals
+  of the group with fewer individuals differed more among themselves than
+  those of the other, that group got a covariance that was too small, and
+  the tests were liberal (conservative when the larger group varied
+  more): in simulations with 3 + 6 individuals at a
+  variance ratio of 4, 0.18 to 0.22 of the features without a difference
+  had `pDiff` < 0.05 and 51 to 157 of 2,000 were called (`method =
+  "test"`; 1 to 10 with `"mash"`). Now the individuals of group `g` have
+  the variance `tau2` times the factor of their group,
+  `metadata(res)$random$groupFactors` (named by group, geometric mean 1
+  over the individuals): the scale of a group is a ratio of sums over the
+  features of its moments, and `tau2` is estimated from the sums of
+  squares of the groups, each divided by its factor. In the same
+  simulations 0.05 to 0.09 of the features have `pDiff` < 0.05 and none is
+  called by either method; designs with equal variances keep their level
+  (within 0.003) and their true calls. Where the variances differ, fewer
+  true differences are found (of 200 in that design 5 to 18, where one
+  variance found 68 to 86 next to 111 to 224 false calls). A fit with
+  `individual` in which two or more groups have two or more individuals
+  changes wherever a factor is not exactly 1, which is the rule: the
+  covariance of the coefficients and all that rests on it (p-values,
+  q-values, bands, `df`, the mash posteriors, `tau2`, `sdIndividual`).
+  `sdIndividual` is the value at the factor 1: the standard deviation in
+  group `g` is `sdIndividual` times the square root of its factor. A
+  random level (`individualEffect = "level"`) takes the factors in the
+  same way. A group with fewer than two individuals has the factor 1 and
+  takes the variance of the others (with curves per individual a warning
+  says so), and so has a group whose individuals give a sum of squares in
+  half of the features or fewer. No two factors differ by more than 100. A
+  group has a factor only when its sums of squares have 50 or more degrees
+  of freedom over the features, so a fit of a few features keeps one
+  variance for all groups: the factors are taken as known, and from 1 or 3
+  features alone they raised the share of null p-values below 0.05 by 0.02
+  and 0.01 at equal variances. `switchIndividuals()` uses the factors of
+  the fit (the scale of an individual in both models, and the reliability
+  that bins the bootstrap); `curveUncertainty()`, `permuteIndividuals()`
+  and `leaveOneOut()` follow through the covariance or by refitting.
+  `rotationSets()` is unchanged: its variance factors of the samples by
+  group are estimated around the group curves and already hold most of a
+  larger variance between the individuals of a group (`?rotationSets`). A
+  feature in which the individuals of one group give no sum of squares (no
+  reads in that group) had `tau2` and its tests `NA`; it now takes the
+  scale from the other groups (7 to 8 of 10,000 features with edgeR and 0
+  to 1 with DESeq2 in two deals of trees, none with a `qDiff` below 0.05).
+  What is left: with edgeR and DESeq2, 0.08 to 0.10 of the features
+  without a difference have `pDiff` < 0.05 when the group that varies more
+  has 2 or 3 individuals, with at most one feature called in a data set.
+  With 2 to 4 individuals per group the factors are uncertain (0.53 to
+  1.70 for a true 1 in deals of trees of one population).
+  `inst/bench/individual_variance.R` runs the simulations.
+
 * `?compareCurves` says what the floor of `Sigma0` does (#193). The
   eigenvalues of the shape of the covariance between individuals are
   raised to at least 5% of the largest. Where individuals differ mostly
