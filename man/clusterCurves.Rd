@@ -112,7 +112,13 @@ of Gaussians for the true curves, observed with the known error
 covariance of each feature. A noisy feature is therefore assigned
 softly, not forced into the nearest centre, and the clusters are not
 inflated by the average estimation noise, as with \code{\link[stats:kmeans]{stats::kmeans()}} on
-curve coordinates or on \code{\link[=functionalPCA]{functionalPCA()}} scores.
+curve coordinates or on \code{\link[=functionalPCA]{functionalPCA()}} scores. Mfuzz (Kumar and
+Futschik 2007) and vsclust (Schwämmle and Jensen 2018; fuzzy c-means,
+in vsclust with a fuzzifier for every feature from its standard
+deviation) and coseq (Rau and Maugis-Rabusseau 2018; mixtures or
+K-means on counts, with or without a transformation) cluster the
+profiles as they were measured, where \code{clusterCurves()} clusters the
+fitted curves with their covariances.
 }
 \details{
 Each curve \eqn{f_j = \phi^\top c_j} is expressed in L2-orthonormal
@@ -314,5 +320,17 @@ Pattern Anal Mach Intell 22:719-725.
 Bell RM, McCaffrey DF (2002). Bias reduction in standard errors for
 linear regression with multi-stage samples. Surv Methodol
 28:169-181.
+
+Kumar L, Futschik ME (2007). Mfuzz: a software package for soft
+clustering of microarray data. Bioinformation 2:5-7.
+doi:10.6026/97320630002005
+
+Schwämmle V, Jensen ON (2018). VSClust: feature-based
+variance-sensitive clustering of omics data. Bioinformatics
+34:2965-2972. doi:10.1093/bioinformatics/bty224
+
+Rau A, Maugis-Rabusseau C (2018). Transformation and model choice
+for RNA-seq co-expression analysis. Brief Bioinform 19:425-436.
+doi:10.1093/bib/bbw128
 }\if{html}{\out{</div>}}
 }
