@@ -143,7 +143,7 @@ S4Vectors::metadata(comparePeriods(se))$groupPeriod
 \references{
 Zielinski T, Moore AM, Troup E, Halliday KJ, Millar AJ
 (2014). Strengths and limitations of period estimation methods for
-circadian data. PLoS ONE 9:e96462.
+circadian data. PLOS One 9:e96462.
 
 \if{html}{\out{<div class="sourceCode">}}\preformatted{Smyth GK (2004). Linear models and empirical Bayes methods for
 assessing differential expression in microarray experiments. Stat
