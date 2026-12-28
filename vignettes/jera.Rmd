@@ -614,15 +614,14 @@ ARSER, JTK_CYCLE and Lomb-Scargle.
 jēra treats the difference between two groups as one function of time.
 The change curve is tested as a whole, in a basis of several harmonics
 or of splines where one sine curve does not fit. Its size is an L2 norm,
-and a simultaneous band shows when the curves differ. Counts are
-modelled by edgeR or DESeq2 and log-scale data by limma, and an
+and `hoursDiff` gives the time over which the two curves differ. Counts
+are modelled by edgeR or DESeq2 and log-scale data by limma, and an
 individual that is sampled more than once has a random curve of its own.
-That two curves are the same is a statement of its own, `qSame`. With
-`method = "test"` it comes from an equivalence test, and with
-`method = "mash"` from the posterior probability of the class without a
-difference. With more than two groups, the patterns of shared, separate
-and flat curves that dryR enumerates are the classes of the mash prior,
-and their weights are estimated from all features.
+That two curves are the same is a statement of its own, `qSame`, which
+the next section describes for both methods. With more than two groups,
+the patterns of shared, separate and flat curves that dryR enumerates
+are the classes of the mash prior, and their weights are estimated from
+all features.
 
 mashr (Urbut et al. 2019, doi:10.1038/s41588-018-0268-8) estimates
 effects in many conditions together. Its prior is a mixture of
