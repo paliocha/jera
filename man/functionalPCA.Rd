@@ -59,7 +59,10 @@ covariance operator's eigenproblem becomes the matrix problem
 \eqn{G^{1/2} \Sigma G^{1/2} u = \lambda u}, with eigenfunctions
 \eqn{\psi = \tilde\phi^\top G^{-1/2} u}, orthonormal in \eqn{L^2(T)}.
 This differs from PCA on basis coefficients or on sampled values
-whenever the basis is not orthonormal (e.g. B-splines).
+whenever the basis is not orthonormal (e.g. B-splines). That the
+principal components of functions are those of their sampled values or
+coefficients in a metric goes back to Besse and Ramsay (1986) and
+Ramsay and Dalzell (1991).
 
 Fitted curves are estimates: \eqn{\hat c_i = c_i + e_i} with
 \eqn{e_i \sim N(0, V_i)} from the replicate-level fit. The covariance
@@ -106,10 +109,18 @@ matplot(fp$grid, fp$harmonics, type = "l", xlab = "time")
 
 }
 \references{
+Besse P, Ramsay JO (1986). Principal components analysis
+of sampled functions. Psychometrika 51:285-311.
+doi:10.1007/BF02293986
+
+\if{html}{\out{<div class="sourceCode">}}\preformatted{Ramsay JO, Dalzell CJ (1991). Some tools for functional data
+analysis. J R Stat Soc B 53:539-572.
+doi:10.1111/j.2517-6161.1991.tb01844.x
+
 Yao F, Müller HG, Wang JL (2005). Functional data analysis
 for sparse longitudinal data. J Am Stat Assoc 100:577-590.
 
-\if{html}{\out{<div class="sourceCode">}}\preformatted{Crainiceanu CM, Goldsmith J, Leroux A, Cui E (2024). Functional
+Crainiceanu CM, Goldsmith J, Leroux A, Cui E (2024). Functional
 Data Analysis with R. CRC Press. doi:10.1201/9781003278726
 
 Crainiceanu CM, Staicu AM, Di CZ (2009). Generalized multilevel
