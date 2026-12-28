@@ -2,6 +2,14 @@
 
 * Initial Bioconductor submission.
 
+* `?compareCurves` says what the floor of `Sigma0` does (#193). The
+  eigenvalues of the shape of the covariance between individuals are
+  raised to at least 5% of the largest. Where individuals differ mostly
+  in level, the tests of the curves are then conservative and the bands
+  too wide; with few individuals the floor guards the error rate. The
+  Details give the numbers of the simulations and of the real data sets
+  on which the floor was kept. No result changes.
+
 * Vignette: a section "Related packages" in "Design" says what
   compareRhythms, LimoRhyde, LimoRhyde2, dryR, diffCircadian, RAIN,
   MetaCycle, mashr, Mfuzz, vsclust and coseq cover and what jēra adds

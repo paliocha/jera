@@ -777,7 +777,24 @@ what it was sampled for (as PACE pools sparse curves, Yao et al. 2005),
 with Satterthwaite degrees of freedom, and moderated across features
 (\code{limma::squeezeVar()},
 Smyth 2004; Phipson et al. 2016): a fit by maximum likelihood per feature
-would have as few as four degrees of freedom for \code{tau2}. The covariance
+would have as few as four degrees of freedom for \code{tau2}. The eigenvalues
+of \code{Sigma0} have a floor: each is raised to at least 5\% of the largest.
+Where the individuals differ mostly in level and hardly in the shape of
+their curves, the floor gives the curves more variance between
+individuals than the data show, and the tests of the curves are
+conservative. In simulations with individuals that differed in level
+only (3 to 12 per group), 0.013 to 0.021 of the features without a
+difference had \code{pDiff} < 0.05; the 95\% band of the difference curve was
+10 to 15\% wider than with a floor of 1\% or 0.1\% and held the true curve
+in 0.99 of the features; and with 3 individuals per group 31 to 34 of
+200 differences were found where a floor of 1\% found 52. For
+luciferase readings of 96 seedlings per genotype, the band of the
+difference curve was 5 times as wide as bands built on the seedlings
+themselves. The floor stays because with few individuals it guards the
+error rate: when the Douglas-fir trees of one population (5 or 6 trees)
+were dealt into two groups in 35 ways, so that every call was false, a
+floor of 1\% gave 2.4 times and a floor of 0.1\% 3.5 times the false
+calls of the floor of 5\%. The covariance
 of the coefficients (\code{metadata(res)$vcov}) becomes the covariance with
 the random curves, with a degrees of freedom per feature
 (\code{metadata(res)$df}, that of the joint test of both curves) by
