@@ -617,10 +617,12 @@ or of splines where one sine curve does not fit. Its size is an L2 norm,
 and a simultaneous band shows when the curves differ. Counts are
 modelled by edgeR or DESeq2 and log-scale data by limma, and an
 individual that is sampled more than once has a random curve of its own.
-That two curves are the same is a statement of its own, from an
-equivalence test (`qSame`). With more than two groups, the patterns of
-shared, separate and flat curves that dryR enumerates are the classes of
-the mash prior, and their weights are estimated from all features.
+That two curves are the same is a statement of its own, `qSame`. With
+`method = "test"` it comes from an equivalence test, and with
+`method = "mash"` from the posterior probability of the class without a
+difference. With more than two groups, the patterns of shared, separate
+and flat curves that dryR enumerates are the classes of the mash prior,
+and their weights are estimated from all features.
 
 mashr (Urbut et al. 2019, doi:10.1038/s41588-018-0268-8) estimates
 effects in many conditions together. Its prior is a mixture of
@@ -634,8 +636,11 @@ mashr estimates part of its covariance matrices from the strongest
 signals, and LimoRhyde2 runs it in this way on the spline coefficients.
 In jēra the classes are instead the categories of the call. No class
 singles out a basis coefficient, so the calls do not move with the
-origin of time. The mixture is fitted by jēra's own compiled code, which
-is tested against `mashr::mash()`.
+origin of time. jēra fits the mixture with its own code. The weights are
+estimated with mixsqp, and the likelihoods and posteriors are computed
+in C++. A test checks that this fit reproduces `mashr::mash()` when the
+weight of no difference is left as estimated. In `compareCurves()` that
+weight is raised to a conservative bound (`?compareCurves`).
 
 Three packages cluster expression profiles as they were measured. Mfuzz
 (Kumar and Futschik 2007, doi:10.6026/97320630002005) clusters
