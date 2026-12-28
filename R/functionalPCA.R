@@ -13,7 +13,10 @@
 #' \eqn{G^{1/2} \Sigma G^{1/2} u = \lambda u}, with eigenfunctions
 #' \eqn{\psi = \tilde\phi^\top G^{-1/2} u}, orthonormal in \eqn{L^2(T)}.
 #' This differs from PCA on basis coefficients or on sampled values
-#' whenever the basis is not orthonormal (e.g. B-splines).
+#' whenever the basis is not orthonormal (e.g. B-splines). That the
+#' principal components of functions are those of their sampled values or
+#' coefficients in a metric goes back to Besse and Ramsay (1986) and
+#' Ramsay and Dalzell (1991).
 #'
 #' Fitted curves are estimates: \eqn{\hat c_i = c_i + e_i} with
 #' \eqn{e_i \sim N(0, V_i)} from the replicate-level fit. The covariance
@@ -72,7 +75,15 @@
 #'     with [stats::kmeans()], which ignores the scores' uncertainty;
 #'     [clusterCurves()] clusters the curves with it.
 #'
-#' @references Yao F, Müller HG, Wang JL (2005). Functional data analysis
+#' @references Besse P, Ramsay JO (1986). Principal components analysis
+#'     of sampled functions. Psychometrika 51:285-311.
+#'     doi:10.1007/BF02293986
+#'
+#'     Ramsay JO, Dalzell CJ (1991). Some tools for functional data
+#'     analysis. J R Stat Soc B 53:539-572.
+#'     doi:10.1111/j.2517-6161.1991.tb01844.x
+#'
+#'     Yao F, Müller HG, Wang JL (2005). Functional data analysis
 #'     for sparse longitudinal data. J Am Stat Assoc 100:577-590.
 #'
 #'     Crainiceanu CM, Goldsmith J, Leroux A, Cui E (2024). Functional
