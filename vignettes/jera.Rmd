@@ -645,11 +645,15 @@ Three packages cluster expression profiles as they were measured. Mfuzz
 (Kumar and Futschik 2007, doi:10.6026/97320630002005) clusters
 standardised profiles by fuzzy c-means. A feature gets a membership
 between 0 and 1 in every cluster, and one fuzzifier is chosen for all
-features. vsclust extends fuzzy c-means with a fuzzifier for every
-feature, calculated from its standard deviation. coseq clusters count
-profiles, with or without a transformation, by Gaussian or Poisson
-mixtures or by K-means, and chooses the number of clusters by a model
-selection criterion. `clusterCurves()` clusters the fitted curves. The
+features. vsclust (Schwämmle and Jensen 2018,
+doi:10.1093/bioinformatics/bty224) extends fuzzy c-means with a
+fuzzifier for every feature, calculated from its standard deviation
+over replicates, where standard fuzzy c-means runs on their means. coseq
+(Rau and Maugis-Rabusseau 2018, doi:10.1093/bib/bbw128) clusters the
+profiles of normalised counts. It fits Gaussian mixtures after an arcsine
+or logit transformation, and a model selection criterion chooses the
+number of clusters and the transformation. The package also has Poisson
+mixtures and K-means. `clusterCurves()` clusters the fitted curves. The
 covariance of every curve enters the likelihood, and the spread of a
 cluster is therefore estimated without the estimation noise. A feature
 gets a posterior probability for every cluster.
