@@ -586,6 +586,78 @@ with limma, because a level pooled over groups gives too many calls
 between noisy groups and too few between quiet ones (You et al. 2023,
 doi:10.1186/s13059-023-02949-2). With DESeq2 the argument has no effect.
 
+## Related packages
+
+Several packages compare rhythms between conditions. compareRhythms
+(Pelikan et al. 2022) sorts the features of two groups into the
+categories that jēra also uses, by hypothesis tests or by a choice among
+cosinor models. LimoRhyde (Singer and Hughey 2019,
+doi:10.1177/0748730418813785) writes time as the sine and cosine of a
+cosinor model, or as periodic splines, in a linear model. Differential
+rhythmicity is then the interaction of condition and time. LimoRhyde2
+(Obodo et al. 2023, doi:10.1371/journal.pone.0292089) leaves p-values
+aside. It fits periodic splines, moderates their coefficients with mashr
+and reports effect sizes such as the peak-to-trough amplitude, with
+credible intervals. dryR (Weger et al. 2021, doi:10.1073/pnas.2015803118)
+chooses a model for every feature by the Bayesian information criterion.
+In its models each of two or more groups is rhythmic or flat, and
+rhythmic groups may share amplitude and phase, as in Atger et al. (2015,
+doi:10.1073/pnas.1515308112). diffCircadian (Ding et al. 2021,
+doi:10.1093/bib/bbab224) tests two conditions for differences in the
+amplitude, phase, basal level and fit of a sinusoidal curve by
+likelihood-based tests. RAIN (Thaben and Westermark 2014,
+doi:10.1177/0748730414553029) and MetaCycle (Wu et al. 2016,
+doi:10.1093/bioinformatics/btw405) detect rhythms. RAIN is a
+nonparametric test for rhythms of any waveform, and MetaCycle combines
+ARSER, JTK_CYCLE and Lomb-Scargle.
+
+jēra treats the difference between two groups as one function of time.
+The change curve is tested as a whole, in a basis of several harmonics
+or of splines where one sine curve does not fit. Its size is an L2 norm,
+and a simultaneous band shows when the curves differ. Counts are
+modelled by edgeR or DESeq2 and log-scale data by limma, and an
+individual that is sampled more than once has a random curve of its own.
+That two curves are the same is a statement of its own, from an
+equivalence test (`qSame`). With more than two groups, the patterns of
+shared, separate and flat curves that dryR enumerates are the classes of
+the mash prior, and their weights are estimated from all features.
+
+mashr (Urbut et al. 2019, doi:10.1038/s41588-018-0268-8) estimates
+effects in many conditions together. Its prior is a mixture of
+multivariate normal distributions. Their covariance matrices stand for
+patterns of effects across the conditions, and the weights are estimated
+from all units. Every effect gets a posterior mean and a local false
+sign rate. `method = "mash"` applies this shrinkage to curves. The
+conditions are the coordinates of the group curves in an orthonormal
+basis, and every feature enters with the covariance of its own fit.
+mashr estimates part of its covariance matrices from the strongest
+signals, and LimoRhyde2 runs it in this way on the spline coefficients.
+In jēra the classes are instead the categories of the call. No class
+singles out a basis coefficient, so the calls do not move with the
+origin of time. The mixture is fitted by jēra's own compiled code, which
+is tested against `mashr::mash()`.
+
+Three packages cluster expression profiles as they were measured. Mfuzz
+(Kumar and Futschik 2007, doi:10.6026/97320630002005) clusters
+standardised profiles by fuzzy c-means. A feature gets a membership
+between 0 and 1 in every cluster, and one fuzzifier is chosen for all
+features. vsclust extends fuzzy c-means with a fuzzifier for every
+feature, calculated from its standard deviation. coseq clusters
+transformed count profiles by Gaussian or Poisson mixtures or by
+K-means, and chooses the number of clusters by a model selection
+criterion. `clusterCurves()` clusters the fitted curves. The covariance
+of every curve enters the likelihood, and the spread of a cluster is
+therefore estimated without the estimation noise. A feature gets a
+posterior probability for every cluster.
+
+greatR (Kristianingsih et al. 2026, doi:10.64898/2026.04.26.720911)
+compares time series that were sampled at different times and over
+different time scales. It searches for the shift and stretch of time
+that aligns two profiles and calls them registered when the Bayesian
+information criterion favours one joint curve over two. jēra does not
+stretch the time axis. `curveShift()` tests whether one periodic curve
+is the other shifted in time, and gives an interval for the shift.
+
 ## Two routes to a call
 
 `method = "test"` makes frequentist statements: q-values and simultaneous

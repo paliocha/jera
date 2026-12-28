@@ -2,6 +2,11 @@
 
 * Initial Bioconductor submission.
 
+* Vignette: a section "Related packages" in "Design" says what
+  compareRhythms, LimoRhyde, LimoRhyde2, dryR, diffCircadian, RAIN,
+  MetaCycle, mashr, Mfuzz, vsclust, coseq and greatR cover and what jēra
+  adds (#108). `?clusterCurves` names the clustering packages.
+
 * `clusterCurves()`: the mean curve of a cluster was too small, by 2%
   with three individuals per group and 1% with six (#194). The mean of a
   cluster is a weighted mean of its curves, and the weights came from

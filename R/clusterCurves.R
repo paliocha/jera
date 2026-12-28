@@ -6,7 +6,12 @@
 #' covariance of each feature. A noisy feature is therefore assigned
 #' softly, not forced into the nearest centre, and the clusters are not
 #' inflated by the average estimation noise, as with [stats::kmeans()] on
-#' curve coordinates or on [functionalPCA()] scores.
+#' curve coordinates or on [functionalPCA()] scores. Mfuzz (Kumar and
+#' Futschik 2007) and vsclust (fuzzy c-means, in vsclust with a fuzzifier
+#' for every feature from its standard deviation) and coseq (mixtures or
+#' K-means on transformed counts) cluster the profiles as they were
+#' measured, where `clusterCurves()` clusters the fitted curves with their
+#' covariances.
 #'
 #' Each curve \eqn{f_j = \phi^\top c_j} is expressed in L2-orthonormal
 #' coordinates \eqn{z_j} (as in [compareCurves()] with `method = "mash"`),
@@ -269,6 +274,10 @@
 #'     Bell RM, McCaffrey DF (2002). Bias reduction in standard errors for
 #'     linear regression with multi-stage samples. Surv Methodol
 #'     28:169-181.
+#'
+#'     Kumar L, Futschik ME (2007). Mfuzz: a software package for soft
+#'     clustering of microarray data. Bioinformation 2:5-7.
+#'     doi:10.6026/97320630002005
 #'
 #' @examples
 #' set.seed(1)
