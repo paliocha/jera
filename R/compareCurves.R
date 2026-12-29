@@ -78,8 +78,17 @@
 #' posterior statement: `pArrhythmic`, `pSame`, `pGain`, `pLoss`,
 #' `pChange`, `qDiff`, `qSame`, `lfsrMin`, `hoursDiff` and `l2Shrunk` are
 #' `NA`, with its rows of `metadata(res)$mash`, and it is not in the family
-#' of the Bayesian FDRs. With more than two groups `qDiffAny` and `pattern`
-#' are `NA` where any group has no estimable curve.
+#' of the Bayesian FDRs. It takes no part in the mixtures either: neither
+#' in the fit of their weights nor in the null draws that calibrate
+#' `qDiff`. With more than two groups `qDiffAny` and `pattern`
+#' are `NA` where any group has no estimable curve; a feature with a curve
+#' in both groups of the pair and none in a further group keeps its
+#' statements on the pair: it takes part in the mixtures that decide on
+#' the pair, and not in the fit of the joint weights of all groups, which
+#' the other features give. (With `engine = "limma"` a feature without any value
+#' in a further group has no coefficients there and no statement from
+#' `"mash"`.) Where no feature has an estimable curve in a group of the
+#' pair, the statements of `"mash"` are `NA` for all.
 #' A group with reads can still lack an estimable curve: the standard
 #' error of its fitted curve is above 10 (log2), or not finite, at one of
 #' the times at which the group was sampled, as when it has no or almost
@@ -2608,7 +2617,8 @@ compareCurves <- function(
     nthreads
 ) {
     G <- nlevels(g)
-    ## the prior from the family only: passengers (#173) get the rows NA
+    ## the prior from the family only: passengers (#173) get the rows NA;
+    ## and from the features with an estimable curve (est, #213)
     ms <- .mashJoint(
         .familyRows(fit),
         basis,
@@ -2616,24 +2626,20 @@ compareCurves <- function(
         ngrid,
         nthreads,
         levels(g),
-        ampCutoff
+        ampCutoff,
+        est[fit$family %||% TRUE, , drop = FALSE]
     )
     if (!is.null(fit$family)) {
         ms <- .padMash(ms, fit$family, rownames(fit$coef))
     }
     ## no posterior statement where the curve of a group is not estimable
     ## (no counts): the mash input of that group has a huge variance, so
-    ## the posterior is the prior and says nothing about the feature (as
-    ## for the equivalence tests in .ccTest). Such a feature also leaves
-    ## the family of the Bayesian FDRs; its category comes from the rhythm
-    ## tests and the level (.oneGroup). ne: the pair; neAny: any group
-    ne <- is.na(eff$ampA) | is.na(eff$ampB)
-    ms$prob[ne, ] <- NA
-    ms$l2Shrunk[ne] <- NA
-    ms$lfsr[ne, ] <- NA
-    for (k in c("lfsr", "exceed", "posteriorDiff")) {
-        ms$mash[[k]][ne, ] <- NA
-    }
+    ## the posterior would be the prior and say nothing about the feature
+    ## (as for the equivalence tests in .ccTest). .mashJoint() leaves such
+    ## a feature out, so its rows are NA and it is not in the family of
+    ## the Bayesian FDRs; its category comes from the rhythm tests and the
+    ## level (.oneGroup). ne: the pair; neAny: any group
+    ne <- !(est[, 1L] & est[, 2L])
     r <- .byMash(
         ms$prob,
         p,
@@ -2667,7 +2673,6 @@ compareCurves <- function(
     if (G > 2L) {
         ## any difference among all groups, and the most probable pattern
         neAny <- rowSums(!est) > 0
-        ms$any$lfdr[neAny] <- NA
         ms$mash$patterns[neAny, ] <- NA
         r$qDiffAny <- .lfdrQ(ms$any$lfdr, ms$any$null)
         pat <- ms$mash$patterns

@@ -2,6 +2,26 @@
 
 * Initial Bioconductor submission.
 
+* `compareCurves(method = "mash")`: a feature without an estimable curve
+  in a group takes no part in the mixtures any more, neither in the fit
+  of their weights nor in the null draws that calibrate `qDiff` (#213).
+  Its own results were `NA` already, but its coefficients, with variances
+  of up to 1e18, were among those the weights were learned from: in a
+  simulated fit of 500 features, 20 without counts in one group at one
+  time raised the weight of `loss` from 0.075 to 0.089, and their
+  covariances, which need not be positive definite in floating point,
+  gave a bare `NaNs produced` from the null draws. The weights are now
+  those of a fit without these features, so the posteriors, q-values and
+  calls of the other features move slightly wherever a fit has such
+  features. With more than two groups a feature with a curve in both
+  groups of the pair and none in a further group keeps its statements on
+  the pair; it is out of the joint weights and of `qDiffAny`.
+  `compareResponses(method = "mash")` leaves such features out of its
+  mixtures in the same way. Should a
+  covariance of a feature that is left in have no Cholesky factor, a
+  warning gives the number of such features and what they are left out
+  of.
+
 * `compareCurves()`: whether a group has an estimable curve is judged
   on the fitted curve, not on single coefficients (#213, #216). A group
   has no estimable curve in a feature where the standard error of its
