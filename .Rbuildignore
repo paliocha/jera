@@ -8,3 +8,5 @@
 ^\.github$
 ^CONTRIBUTING\.md$
 ^\.git-blame-ignore-revs$
+^[.]?air[.]toml$
+^\.vscode$

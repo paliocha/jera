@@ -1,0 +1,8 @@
+# Air (https://posit-dev.github.io/air/) formats the R code of jēra in
+# Bioconductor style: 4 spaces, lines of at most 80 characters where a
+# line can be broken. `air format .` formats, `air format . --check`
+# is what the workflow format-check.yaml runs, with the version of Air
+# named there.
+[format]
+line-width = 80
+indent-width = 4
