@@ -2,6 +2,32 @@
 
 * Initial Bioconductor submission.
 
+* `compareCurves(engine = "DESeq2")` without `individual`: the fit has
+  the residual degrees of freedom of its design, samples minus
+  coefficients, in `metadata(res)$df`, and its tests are the Wald F-tests
+  of the other engines on them, as `DESeq2::nbinomWaldTest(useT = TRUE)`
+  takes them for its t statistics (#217). They were chi-square likelihood
+  ratio tests, which take the estimated dispersions as known: on 12 null
+  splits of four public data sets, where no feature differs,
+  `method = "test"` called 399 features with them and calls 3 now
+  (`"mash"`: 162 and 2), and the share of `pDiff` below 0.05 was 0.049
+  to 0.074 per data set and is 0.010 to 0.030. Every p-value, q-value,
+  band, interval and call of such a fit moves: the bands of
+  `plotCurves()` and the intervals of `curveValues()`, `curveShift()`,
+  `curveUncertainty()` and `curveTimes()` take t and F quantiles where
+  they took normal and chi-square ones, and `"mash"` and
+  `clusterCurves()` inflate the covariances to the F-test as for the
+  other engines. A group without any read of a feature has no curve in a
+  DESeq2 fit either, so a feature with a rhythm in the other group is a
+  `loss` or `gain`, as with edgeR: DESeq2 keeps its fitted means off
+  zero, which gave such a group a flat curve with a standard error near
+  1, and the feature was `unchanged`. No function has a path for a fit
+  without degrees of freedom any more; a result saved by an earlier
+  version of such a fit stops with a message that says to fit again.
+  Earlier entries below that speak of DESeq2 fits without degrees of
+  freedom describe the package before this change. Fits with edgeR,
+  limma, or DESeq2 with `individual` are unchanged.
+
 * `compareCurves(method = "mash")`: a feature without an estimable curve
   in a group takes no part in the mixtures any more, neither in the fit
   of their weights nor in the null draws that calibrate `qDiff` (#213).

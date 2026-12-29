@@ -31,6 +31,8 @@ fakeFit <- function(
         basis = timeBasis("fourier", K = 2),
         coef = coef,
         vcov = vcov,
+        ## covariances that are known: infinitely many degrees of freedom
+        df = rep(Inf, J),
         filtered = stats::setNames(rep(FALSE, J), rownames(res))
     )
     list(res = res, truth = truth)

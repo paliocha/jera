@@ -25,8 +25,8 @@ y-axis.}
 
 \item{level}{Coverage of the pointwise confidence bands, from the
 coefficient covariance of the fit with t quantiles on its degrees
-of freedom (\code{metadata(res)$df}; normal quantiles for fits without,
-as DESeq2's); \code{NA} for none. The curves and bands are those of the
+of freedom (\code{metadata(res)$df}); \code{NA} for none. The curves and
+bands are those of the
 fit for \code{"mash"} too, not posterior ones.}
 
 \item{lfsrLevel}{Shade the times at which the curves credibly differ by

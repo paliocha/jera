@@ -457,21 +457,22 @@ test_that("the derivative of a mash fit is shaded by the band, and DESeq2 bands 
         )
     }
     expect_gt(min(table(seen)), 20L)
-    ## without degrees of freedom the band is that of the normal quantile
+    ## DESeq2: the residual degrees of freedom of the design (#217)
     rq <- .plotFit(engine = "DESeq2")
-    expect_null(S4Vectors::metadata(rq)$df)
+    dfq <- S4Vectors::metadata(rq)$df
+    expect_true(all(is.finite(dfq)) && length(unique(dfq)) == 1L)
     b <- .built(plotCurves(rq, 2, level = 0.9))
     cv <- curveValues(rq, b$curves$x[b$curves$group == 1], 2)
     for (g in 1:2) {
         bd <- b$bands[b$bands$group == g, ]
         expect_equal(
             bd$ymax,
-            cv$curve[, g] + stats::qnorm(0.95) * cv$curveSE[, g],
+            cv$curve[, g] + stats::qt(0.95, dfq[2]) * cv$curveSE[, g],
             tolerance = 1e-10
         )
         expect_equal(
             bd$ymin,
-            cv$curve[, g] - stats::qnorm(0.95) * cv$curveSE[, g],
+            cv$curve[, g] - stats::qt(0.95, dfq[2]) * cv$curveSE[, g],
             tolerance = 1e-10
         )
     }

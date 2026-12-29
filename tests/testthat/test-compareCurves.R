@@ -1694,11 +1694,11 @@ test_that("plotCurves draws pointwise bands with t quantiles on the df of the fi
         expect_true(b$y[1] <= min(b$bands$ymin) && b$y[2] >= max(b$bands$ymax))
         c(b$bands$ymin, b$bands$ymax)
     }
-    ## no df or infinite df: normal quantiles
-    expect_equal(usr(NULL), usr(rep(Inf, 50)))
-    ## 4 df: the normal band of the level with the same critical value
-    expect_equal(usr(rep(4, 50)), usr(NULL, 2 * pnorm(qt(0.975, 4)) - 1))
-    expect_gt(diff(range(usr(rep(4, 50)))), diff(range(usr(NULL))))
+    ## 4 df: the band of normal quantiles (infinite df) at the level with
+    ## the same critical value
+    inf <- rep(Inf, 50)
+    expect_equal(usr(rep(4, 50)), usr(inf, 2 * pnorm(qt(0.975, 4)) - 1))
+    expect_gt(diff(range(usr(rep(4, 50)))), diff(range(usr(inf))))
 })
 
 test_that("plotCurves draws whole cycles for a periodic basis", {
@@ -2508,10 +2508,13 @@ test_that("the shared-rhythm stratum of mash keeps its level at few degrees of f
             )
         }
     }
-    ## no degrees of freedom (DESeq2) or infinitely many: chi-square
+    ## infinitely many degrees of freedom: chi-square
     W <- stats::rchisq(2e5, 2)
-    expect_equal(mean(.rhythmGate(W, 2, NULL)), 0.05, tolerance = 0.05)
-    expect_identical(.rhythmGate(W, 2, Inf), .rhythmGate(W, 2, NULL))
+    expect_equal(mean(.rhythmGate(W, 2, Inf)), 0.05, tolerance = 0.05)
+    expect_identical(
+        .rhythmGate(W, 2, Inf),
+        stats::pchisq(W, 2, lower.tail = FALSE) < 0.05
+    )
     ## one df per feature
     expect_identical(
         .rhythmGate(c(7, 7), 2, c(8, 1e6)),

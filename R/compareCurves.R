@@ -28,11 +28,13 @@
 #' differing curves imply time variation in at least one group, so no
 #' rhythm prefilter is needed, and one would bias the q-values (its
 #' statistic contains the difference; Bourgon et al. 2010).
-#' With edgeR and limma the tests are Wald F-tests (DESeq2: likelihood
-#' ratio tests) of the coefficients with their covariance
+#' The tests are Wald F-tests of the coefficients with their covariance
 #' (`metadata(res)$vcov`) and degrees of freedom (`metadata(res)$df`;
 #' edgeR: the empirical Bayes quasi-likelihood variance and its residual
-#' plus prior degrees of freedom), the same as for random individuals and
+#' plus prior degrees of freedom; DESeq2: the residual degrees of freedom
+#' of the design, samples minus coefficients, as
+#' `DESeq2::nbinomWaldTest(useT = TRUE)`), the same as for random
+#' individuals and
 #' the inputs of `"mash"`. edgeR's quasi-likelihood F-test, a ratio of
 #' deviances, was used before and is anti-conservative on sparse features,
 #' whose spline coefficients nearly separate: in null splits of a chamber
@@ -60,8 +62,9 @@
 #' Features with a difference and a minimum amplitude are `gain`
 #' (`loss`) when the second (first) group is time-varying at `rhythmFDR`,
 #' the other is not, and the data favour a flat curve in the other group
-#' over a curve: by the Schwarz criterion (the likelihood ratio statistic
-#' of that group's curve below its degrees of freedom times log n). A
+#' over a curve: by the Schwarz criterion (the chi-square statistic that
+#' has the p-value of the test of that group's curve, below its degrees
+#' of freedom times log n). A
 #' rhythm that is missed but supported (e.g. a weak but large curve)
 #' leaves the call `change`; the others are `unchanged` if time-varying
 #' in either group, else `arrhythmic`. Strict evidence of absence, an
@@ -165,7 +168,7 @@
 #' amplitude and phase changes are fixed directions
 #' with prior classes of their own, and the mixture weights are learned
 #' separately for features with and without a shared rhythm (Wald F-test
-#' p < 0.05 on the degrees of freedom of the fit; chi-square for DESeq2),
+#' p < 0.05 on the degrees of freedom of the fit),
 #' as in covariate-weighted testing (Ignatiadis et al. 2016), so
 #' that an arrhythmic majority does not dilute the prior odds of a change.
 #' A feature with a singular joint covariance is left undecided.
@@ -258,8 +261,7 @@
 #' it may then exclude zero where the Wald test does not reject. Unadjusted
 #' (pointwise) bands are not used. The variances are estimated, so both
 #' bands take their critical values at the degrees of freedom of the Wald
-#' tests (`metadata(res)$df`; DESeq2 fits without `individual` have none
-#' and keep normal ones): the F quantile of the Wald test for
+#' tests (`metadata(res)$df`): the F quantile of the Wald test for
 #' `"scheffe"`, and for `"maxt"` the tube formula of a t-process (Liebl
 #' and Reimherr 2023), an upper bound that is close with many degrees of
 #' freedom and conservative with few (a nominal 95% band covered 97% of
@@ -483,8 +485,8 @@
 #' the period, or over the range of a `"bspline"` basis. With a Fourier basis
 #' it is the group coefficient of the design; spline basis functions do not
 #' have mean zero, so their time means enter as well. `pLevel` is its test,
-#' as for `pDiff` (a Wald test, or with `engine = "DESeq2"` a likelihood
-#' ratio test), and `qLevel` its Storey q-value, the same for both methods.
+#' as for `pDiff` (a Wald F-test), and `qLevel` its Storey q-value, the
+#' same for both methods.
 #' `levelDiff` is `NA` where the curve of a group is not estimable. With
 #' `trend = TRUE` the drifts are left out (they are zero at the mean sampling
 #' time). Of the categories, only the call of a feature without counts in a
@@ -584,8 +586,8 @@
 #'     individual).
 #' @param basis A [timeBasis()].
 #' @param method `"mash"` (default) or `"test"`.
-#' @param engine `"edgeR"` (quasi-likelihood fit, Wald F-tests) or `"DESeq2"`
-#'     (likelihood ratio tests) for counts; `"limma"` for log-scale data:
+#' @param engine `"edgeR"` (quasi-likelihood fit) or `"DESeq2"` for
+#'     counts, both with Wald F-tests; `"limma"` for log-scale data:
 #'     least squares on each feature's observed samples with empirical
 #'     Bayes variances (`limma::eBayes()`) and F-tests. A group in which a
 #'     feature has no observations (e.g. not detected by qPCR in any of its
@@ -606,12 +608,15 @@
 #'     `"DESeq2"` at least three (its dispersion trend is fitted across
 #'     features), and the curves of a handful of features are relative
 #'     to those few, not to the library they were counted in.
-#'     `"DESeq2"` needs the DESeq2 package (in Suggests). Its tests are
-#'     chi-square likelihood ratio tests (`DESeq2::nbinomLRT()`) at
-#'     dispersions estimated once under the full design. The fit has no
-#'     degrees of freedom, so intervals and bands use normal and chi-square
-#'     quantiles; a group without counts is `gain` or `loss` only through
-#'     the level test; `groupVariance` is ignored.
+#'     `"DESeq2"` needs the DESeq2 package (in Suggests). Its
+#'     dispersions are estimated once under the full design, and its
+#'     tests, intervals and bands take the residual degrees of freedom
+#'     of the design (samples minus coefficients, as
+#'     `DESeq2::nbinomWaldTest(useT = TRUE)`; with random curves of
+#'     `individual` those of that fit, as for edgeR). A group without
+#'     any read of a feature has no curve there, as with edgeR: DESeq2
+#'     keeps its fitted means off zero, and the covariance is taken at
+#'     means next to zero for such a group. `groupVariance` is ignored.
 #' @param assay Assay name or index.
 #' @param rhythmFDR,compareFDR FDR levels for detecting time variation
 #'     and differences between curves. For `"test"` they apply to Storey
@@ -803,9 +808,8 @@
 #'     such as a gene that is off in one group but for a few reads in a
 #'     few samples, and that can be one of the clearest differences in
 #'     the data. A group without any read counts as not expressed,
-#'     with `gain` or `loss` for a rhythm in the other (with
-#'     `engine = "DESeq2"` when the level test holds as well, see
-#'     `engine`). A group with reads in some, but fewer than half, of its
+#'     with `gain` or `loss` for a rhythm in the other. A group with
+#'     reads in some, but fewer than half, of its
 #'     samples, where the other has reads in at least half of its own
 #'     and `filterByExpr()` keeps the feature, counts as not expressed
 #'     (silent) too where its absence is replicated: with
@@ -901,7 +905,7 @@
 #'     `phase1_12.42`), the per-feature
 #'     covariance of the log2 coefficients (`vcov`, features x p x p), used by
 #'     [plotCurves()], [curveUncertainty()] and [functionalPCA()], the
-#'     degrees of freedom per feature (`df`, where the engine has them),
+#'     degrees of freedom per feature (`df`),
 #'     and the design matrix (`design`), with the batch columns that
 #'     were dropped as confounded (`batchDropped`: per variable the number
 #'     of columns, how many were dropped and what spans them; `NULL` if
@@ -2791,7 +2795,7 @@ compareCurves <- function(
         tg,
         1 - compareFDR * sel,
         type = band,
-        df = fit$df %||% Inf
+        df = fit$df
     )
     ch <- .changeHours(
         basis,
@@ -3211,8 +3215,9 @@ compareCurves <- function(
     ## stage-wise confirmation does not help either, as almost every gene
     ## passes the screen in rhythmic tissues)
     q$same <- .qvalue(pEquiv, fit$family)
-    ## Schwarz: the flat model of a group wins when its likelihood ratio
-    ## statistic is below df log n
+    ## Schwarz: the flat model of a group wins when the chi-square
+    ## statistic that has the p-value of its Wald F-test (what a likelihood
+    ## ratio statistic is to its own p-value) is below df log n
     pen <- ncol(L$A) * log(ncol(fit$logNorm))
     flat <- function(p) {
         (stats::qchisq(p, ncol(L$A), lower.tail = FALSE) < pen) %in% TRUE
@@ -3411,15 +3416,6 @@ compareCurves <- function(
     structure(q, pi0 = fit$pi0)
 }
 
-## Orthonormal basis of the null space of t(L): the reduced model is
-## X %*% .null(L), i.e. the full model with t(L) %*% beta = 0.
-.null <- function(L) {
-    q <- qr(L)
-    N <- qr.Q(q, complete = TRUE)[, -seq_len(q$rank), drop = FALSE]
-    colnames(N) <- paste0("r", seq_len(ncol(N)))
-    N
-}
-
 ## Fit the full model once; return log2-scale coefficients (intercept on
 ## the log2 normalized-count scale), log2 normalized data and a test for
 ## contrasts.
@@ -3505,7 +3501,7 @@ compareCurves <- function(
     if (engine == "edgeR") {
         return(.edgeREngine(y, X, nthreads, g, groupVariance, family))
     }
-    .deseq2Engine(y, X)
+    .deseq2Engine(y, X, nthreads, g)
 }
 
 ## The fit of .engine() for counts with edgeR (quasi-likelihood), with one
@@ -3765,8 +3761,15 @@ compareCurves <- function(
     ms
 }
 
-## The fit of .engine() for counts with DESeq2.
-.deseq2Engine <- function(y, X) {
+## The fit of .engine() for counts with DESeq2. Its degrees of freedom are
+## the residual ones of the design (samples minus coefficients), as
+## DESeq2::nbinomWaldTest(useT = TRUE) takes them for its t statistics,
+## and its tests the Wald F-tests of the other engines on them (#217): the
+## dispersions are estimated, and chi-square likelihood ratio tests gave
+## 399 false calls of method = "test" over 12 real null splits where the
+## Wald F-tests give 3. A group without reads counts as not expressed
+## (`absent`), as with edgeR, and has no estimable curve: see `muV`.
+.deseq2Engine <- function(y, X, nthreads = 1L, g = NULL) {
     storage.mode(y) <- "integer"
     dds <- DESeq2::DESeqDataSetFromMatrix(
         y,
@@ -3779,19 +3782,27 @@ compareCurves <- function(
     coef <- stats::coef(full)
     colnames(coef) <- colnames(X)
     mu <- SummarizedExperiment::assay(full, "mu")
+    ## DESeq2 keeps its fitted means off zero, which gives a group without
+    ## any read of a feature a level and a flat curve with finite standard
+    ## errors (1.1 log2 for the curve in a simulated design of 18 samples
+    ## per group). Such a group holds no information on either: for the
+    ## covariance its means are next to zero, as a fit without that floor
+    ## has them (edgeR), so that its curve is not estimable (.estimable())
+    muV <- mu
+    for (l in levels(g)) {
+        i <- g == l
+        muV[rowSums(y[, i, drop = FALSE]) == 0, i] <- 1e-8
+    }
+    V <- .nbVcov(X, muV, DESeq2::dispersions(full))
+    df <- rep(as.numeric(ncol(y) - ncol(X)), nrow(y))
     list(
         coef = coef,
-        vcov = .nbVcov(X, mu, DESeq2::dispersions(full)),
+        vcov = V,
+        df = df,
         work = .nbWork(y, mu, DESeq2::dispersions(full)),
         logNorm = log2(DESeq2::counts(dds, normalized = TRUE) + 1),
-        test = \(L) {
-            S4Vectors::mcols(DESeq2::nbinomLRT(
-                dds,
-                full = X,
-                reduced = X %*% .null(L),
-                quiet = TRUE
-            ))$LRTPvalue
-        }
+        absent = .absentGroup(y, X, g),
+        test = \(L) .waldTest(coef, V, df, L, nthreads)
     )
 }
 

@@ -8,8 +8,8 @@
 #' @param col Colours of the two groups.
 #' @param level Coverage of the pointwise confidence bands, from the
 #'     coefficient covariance of the fit with t quantiles on its degrees
-#'     of freedom (`metadata(res)$df`; normal quantiles for fits without,
-#'     as DESeq2's); `NA` for none. The curves and bands are those of the
+#'     of freedom (`metadata(res)$df`); `NA` for none. The curves and
+#'     bands are those of the
 #'     fit for `"mash"` too, not posterior ones.
 #' @param lfsrLevel Shade the times at which the curves credibly differ by
 #'     more than `ampCutoff` (as `hoursDiff` of [compareCurves()]): for
@@ -171,7 +171,7 @@ plotCurves <- function(
     n <- length(i)
     cv <- curveValues(res, tg, features = i, deriv = deriv)
     f <- rep(seq_len(n), each = length(tg))
-    z <- stats::qt(1 - (1 - level) / 2, if (is.null(md$df)) Inf else md$df[i])
+    z <- stats::qt(1 - (1 - level) / 2, md$df[i])
     half <- rep_len(z, n)[f] * cv$curveSE[, 1:2]
     cur <- data.frame(
         feature = rep(f, 2L),
@@ -238,7 +238,7 @@ plotCurves <- function(
             1 - lfsrLevel * (md$bandSelect %||% 1),
             deriv,
             type = md$band %||% "scheffe",
-            df = md$df[i] %||% Inf
+            df = md$df[i]
         )
         on <- which(bd$lower > delta | bd$upper < -delta)
     }

@@ -111,20 +111,17 @@
             for (j in seq_len(R)) {
                 Zs <- Zs + L[,, j] * ub[, j]
             }
-            k <- 1
-            if (!is.null(df)) {
-                W <- rowSums(ub^2)
-                k <- R *
-                    stats::qf(
-                        stats::pchisq(W, R, lower.tail = FALSE, log.p = TRUE),
-                        R,
-                        df,
-                        lower.tail = FALSE,
-                        log.p = TRUE
-                    ) /
-                    W
-                k <- ifelse(is.finite(k) & k > 1, k, 1)
-            }
+            W <- rowSums(ub^2)
+            k <- R *
+                stats::qf(
+                    stats::pchisq(W, R, lower.tail = FALSE, log.p = TRUE),
+                    R,
+                    df,
+                    lower.tail = FALSE,
+                    log.p = TRUE
+                ) /
+                W
+            k <- ifelse(is.finite(k) & k > 1, k, 1)
             ll <- .mixLoglik(
                 Zs * sqrt(k),
                 V * rep(k, each = R * R),
@@ -197,15 +194,12 @@
 ## prior degrees of freedom), so z_j is heavier-tailed than N(0, V_j):
 ## inflate V_j (R x R x J) so that its Wald statistic W_j keeps the
 ## p-value it has as F(R, df_j) (the multivariate form of mashr's
-## Shat = Bhat / qnorm(p / 2) for t statistics). NULL df: no inflation.
+## Shat = Bhat / qnorm(p / 2) for t statistics).
 ## D (R x r) takes W_j for the contrast z_j D instead: the statistic the
 ## mixture decides on. Matching a huge W_j (strong rhythms) would inflate
 ## by the ratio of F to chi-square tails far out, up to several-fold at
 ## 20 df, and drown the contrast.
 .tInflate <- function(Z, V, df, nthreads = 1L, D = NULL) {
-    if (is.null(df)) {
-        return(V)
-    }
     Zw <- Z
     Vw <- V
     if (!is.null(D)) {
@@ -270,15 +264,9 @@
 ## The stratum of features with a shared rhythm: Wald statistics W on r
 ## degrees of freedom with p < level. W uses the estimated covariance, so
 ## it is referred to F(r, df) as .waldTest does (a chi-square on r put the
-## gate at 0.07-0.14 instead of 0.05 for 8-30 df); chi-square only
-## without degrees of freedom (DESeq2).
+## gate at 0.07-0.14 instead of 0.05 for 8-30 df).
 .rhythmGate <- function(W, r, df, level = 0.05) {
-    p <- if (is.null(df)) {
-        stats::pchisq(W, r, lower.tail = FALSE)
-    } else {
-        stats::pf(W / r, r, df, lower.tail = FALSE)
-    }
-    p < level
+    stats::pf(W / r, r, df, lower.tail = FALSE) < level
 }
 
 ## The mixture on changes of the curves alone: the contrasts z D with their

@@ -89,8 +89,8 @@ individual).}
 
 \item{method}{\code{"mash"} (default) or \code{"test"}.}
 
-\item{engine}{\code{"edgeR"} (quasi-likelihood fit, Wald F-tests) or \code{"DESeq2"}
-(likelihood ratio tests) for counts; \code{"limma"} for log-scale data:
+\item{engine}{\code{"edgeR"} (quasi-likelihood fit) or \code{"DESeq2"} for
+counts, both with Wald F-tests; \code{"limma"} for log-scale data:
 least squares on each feature's observed samples with empirical
 Bayes variances (\code{limma::eBayes()}) and F-tests. A group in which a
 feature has no observations (e.g. not detected by qPCR in any of its
@@ -111,12 +111,15 @@ counts are constant. So \code{"edgeR"} needs more than one feature and
 \code{"DESeq2"} at least three (its dispersion trend is fitted across
 features), and the curves of a handful of features are relative
 to those few, not to the library they were counted in.
-\code{"DESeq2"} needs the DESeq2 package (in Suggests). Its tests are
-chi-square likelihood ratio tests (\code{DESeq2::nbinomLRT()}) at
-dispersions estimated once under the full design. The fit has no
-degrees of freedom, so intervals and bands use normal and chi-square
-quantiles; a group without counts is \code{gain} or \code{loss} only through
-the level test; \code{groupVariance} is ignored.}
+\code{"DESeq2"} needs the DESeq2 package (in Suggests). Its
+dispersions are estimated once under the full design, and its
+tests, intervals and bands take the residual degrees of freedom
+of the design (samples minus coefficients, as
+\code{DESeq2::nbinomWaldTest(useT = TRUE)}; with random curves of
+\code{individual} those of that fit, as for edgeR). A group without
+any read of a feature has no curve there, as with edgeR: DESeq2
+keeps its fitted means off zero, and the covariance is taken at
+means next to zero for such a group. \code{groupVariance} is ignored.}
 
 \item{assay}{Assay name or index.}
 
@@ -150,9 +153,8 @@ a feature that a group expresses in fewer than half its samples,
 such as a gene that is off in one group but for a few reads in a
 few samples, and that can be one of the clearest differences in
 the data. A group without any read counts as not expressed,
-with \code{gain} or \code{loss} for a rhythm in the other (with
-\code{engine = "DESeq2"} when the level test holds as well, see
-\code{engine}). A group with reads in some, but fewer than half, of its
+with \code{gain} or \code{loss} for a rhythm in the other. A group with
+reads in some, but fewer than half, of its
 samples, where the other has reads in at least half of its own
 and \code{filterByExpr()} keeps the feature, counts as not expressed
 (silent) too where its absence is replicated: with
@@ -419,7 +421,7 @@ columns of the basis do: \code{harmonic1_24}, \code{amplitude1_12.42},
 \code{phase1_12.42}), the per-feature
 covariance of the log2 coefficients (\code{vcov}, features x p x p), used by
 \code{\link[=plotCurves]{plotCurves()}}, \code{\link[=curveUncertainty]{curveUncertainty()}} and \code{\link[=functionalPCA]{functionalPCA()}}, the
-degrees of freedom per feature (\code{df}, where the engine has them),
+degrees of freedom per feature (\code{df}),
 and the design matrix (\code{design}), with the batch columns that
 were dropped as confounded (\code{batchDropped}: per variable the number
 of columns, how many were dropped and what spans them; \code{NULL} if
@@ -548,11 +550,13 @@ the group-by-basis interaction at \code{compareFDR}, among all features:
 differing curves imply time variation in at least one group, so no
 rhythm prefilter is needed, and one would bias the q-values (its
 statistic contains the difference; Bourgon et al. 2010).
-With edgeR and limma the tests are Wald F-tests (DESeq2: likelihood
-ratio tests) of the coefficients with their covariance
+The tests are Wald F-tests of the coefficients with their covariance
 (\code{metadata(res)$vcov}) and degrees of freedom (\code{metadata(res)$df};
 edgeR: the empirical Bayes quasi-likelihood variance and its residual
-plus prior degrees of freedom), the same as for random individuals and
+plus prior degrees of freedom; DESeq2: the residual degrees of freedom
+of the design, samples minus coefficients, as
+\code{DESeq2::nbinomWaldTest(useT = TRUE)}), the same as for random
+individuals and
 the inputs of \code{"mash"}. edgeR's quasi-likelihood F-test, a ratio of
 deviances, was used before and is anti-conservative on sparse features,
 whose spline coefficients nearly separate: in null splits of a chamber
@@ -580,8 +584,9 @@ chi-square p-value of each feature equals its F p-value.
 Features with a difference and a minimum amplitude are \code{gain}
 (\code{loss}) when the second (first) group is time-varying at \code{rhythmFDR},
 the other is not, and the data favour a flat curve in the other group
-over a curve: by the Schwarz criterion (the likelihood ratio statistic
-of that group's curve below its degrees of freedom times log n). A
+over a curve: by the Schwarz criterion (the chi-square statistic that
+has the p-value of the test of that group's curve, below its degrees
+of freedom times log n). A
 rhythm that is missed but supported (e.g. a weak but large curve)
 leaves the call \code{change}; the others are \code{unchanged} if time-varying
 in either group, else \code{arrhythmic}. Strict evidence of absence, an
@@ -685,7 +690,7 @@ it involves (the pair, or all groups for \code{qDiffAny}), estimated under
 amplitude and phase changes are fixed directions
 with prior classes of their own, and the mixture weights are learned
 separately for features with and without a shared rhythm (Wald F-test
-p < 0.05 on the degrees of freedom of the fit; chi-square for DESeq2),
+p < 0.05 on the degrees of freedom of the fit),
 as in covariate-weighted testing (Ignatiadis et al. 2016), so
 that an arrhythmic majority does not dilute the prior odds of a change.
 A feature with a singular joint covariance is left undecided.
@@ -778,8 +783,7 @@ sec. 2.4; Cui et al. 2022), from the tube formula of Sun and Loader
 it may then exclude zero where the Wald test does not reject. Unadjusted
 (pointwise) bands are not used. The variances are estimated, so both
 bands take their critical values at the degrees of freedom of the Wald
-tests (\code{metadata(res)$df}; DESeq2 fits without \code{individual} have none
-and keep normal ones): the F quantile of the Wald test for
+tests (\code{metadata(res)$df}): the F quantile of the Wald test for
 \code{"scheffe"}, and for \code{"maxt"} the tube formula of a t-process (Liebl
 and Reimherr 2023), an upper bound that is close with many degrees of
 freedom and conservative with few (a nominal 95\% band covered 97\% of
@@ -1003,8 +1007,8 @@ rather than phase.
 the period, or over the range of a \code{"bspline"} basis. With a Fourier basis
 it is the group coefficient of the design; spline basis functions do not
 have mean zero, so their time means enter as well. \code{pLevel} is its test,
-as for \code{pDiff} (a Wald test, or with \code{engine = "DESeq2"} a likelihood
-ratio test), and \code{qLevel} its Storey q-value, the same for both methods.
+as for \code{pDiff} (a Wald F-test), and \code{qLevel} its Storey q-value, the
+same for both methods.
 \code{levelDiff} is \code{NA} where the curve of a group is not estimable. With
 \code{trend = TRUE} the drifts are left out (they are zero at the mean sampling
 time). Of the categories, only the call of a feature without counts in a

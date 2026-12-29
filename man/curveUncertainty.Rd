@@ -64,9 +64,8 @@ Propagates the estimation uncertainty of each feature's fitted curves,
 which comes from the variation between biological replicates through
 the negative binomial fit, to the curve summaries of \code{\link[=compareCurves]{compareCurves()}}.
 Coefficients are drawn from their approximate sampling distribution
-\eqn{N(\hat\beta, \hat V)} (a multivariate t on the residual degrees of
-freedom when the fit stored them, because the covariance is itself
-estimated) and the summaries recomputed for each draw, on 96 grid
+\eqn{N(\hat\beta, \hat V)} (a multivariate t on the degrees of freedom
+of the fit, because the covariance is itself estimated) and the summaries recomputed for each draw, on 96 grid
 points (laid out as \code{ngrid} of \code{\link[=compareCurves]{compareCurves()}}).
 This handles summaries that are not smooth in the coefficients
 (amplitude and peak time are a max/argmax) where the delta method
@@ -97,7 +96,7 @@ that best maps the whole curve of A onto that of B after a shift.
 The difference in mean level, \code{levelDiff}, is linear in the
 coefficients, so it needs no draws: its interval is the estimate plus
 the quantiles of the t distribution on the degrees of freedom of its
-test \code{pLevel} (normal without them) times its standard error.
+test \code{pLevel} times its standard error.
 }
 \examples{
 set.seed(1)

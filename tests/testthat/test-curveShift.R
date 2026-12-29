@@ -30,7 +30,7 @@ test_that("curveShift recovers a known shift, its sign and a rescaling", {
     expect_true(sh$deltaLower[1] <= 3 && sh$deltaUpper[1] >= 3)
     expect_true(sh$deltaUpper[1] - sh$deltaLower[1] < 2)
     ## profile intervals: F critical values on the df of the fit, the
-    ## chi-square ones without or at infinite df
+    ## chi-square ones at infinite df
     ci <- function(df, level = 0.95) {
         S4Vectors::metadata(res)["df"] <- list(df)
         as.matrix(curveShift(res, features = 1:3, level = level)[, c(
@@ -38,9 +38,9 @@ test_that("curveShift recovers a known shift, its sign and a rescaling", {
             "deltaUpper"
         )])
     }
-    expect_equal(ci(NULL), ci(rep(Inf, 40)))
-    expect_equal(ci(rep(4, 40)), ci(NULL, pchisq(qf(0.95, 1, 4), 1)))
-    expect_gt(diff(ci(rep(4, 40))[1, ]), diff(ci(NULL)[1, ]))
+    inf <- rep(Inf, 40)
+    expect_equal(ci(rep(4, 40)), ci(inf, pchisq(qf(0.95, 1, 4), 1)))
+    expect_gt(diff(ci(rep(4, 40))[1, ]), diff(ci(inf)[1, ]))
     S4Vectors::metadata(res) <- md
     ## the same sign as curveTimes: positive is later in B
     ct <- curveTimes(res, "on", features = 1, nsim = 20)
@@ -716,7 +716,7 @@ test_that("curveShift gives a table without rows when no feature is selected", {
     }
 })
 
-test_that("curveShift: a p-value per feature in a fit without residual df", {
+test_that("curveShift: a p-value per feature, chi-square at infinite df", {
     set.seed(5)
     res <- compareCurves(
         simulateCurves(40),
@@ -726,20 +726,13 @@ test_that("curveShift: a p-value per feature in a fit without residual df", {
     md <- S4Vectors::metadata(res)
     expect_true(all(is.finite(md$df)))
     f <- 1:20
-    ## a fit without df, as of engine "DESeq2" (the element is there and
-    ## NULL), and one with infinite df for every feature: the same
-    ## chi-square tests and intervals
-    none <- inf <- res
-    mdNone <- md
-    mdNone["df"] <- list(NULL)
-    S4Vectors::metadata(none) <- mdNone
+    ## infinite df for every feature: chi-square tests and intervals
+    inf <- res
     S4Vectors::metadata(inf)$df <- rep(Inf, nrow(res))
-    shNone <- curveShift(none, features = f)
     shInf <- curveShift(inf, features = f)
-    expect_identical(as.data.frame(shNone), as.data.frame(shInf))
-    expect_false(anyNA(shNone$pShift))
-    expect_identical(anyDuplicated(shNone$pShift), 0L)
-    expect_identical(anyDuplicated(shNone$pShiftScale), 0L)
+    expect_false(anyNA(shInf$pShift))
+    expect_identical(anyDuplicated(shInf$pShift), 0L)
+    expect_identical(anyDuplicated(shInf$pShiftScale), 0L)
     ## the statistic is that of the F-test of the fit with df: Q = df1 F,
     ## with the four coefficients of a curve less one for the shift
     sh <- curveShift(res, features = f)
@@ -747,7 +740,7 @@ test_that("curveShift: a p-value per feature in a fit without residual df", {
     expect_identical(df1, 3L)
     Q <- df1 * stats::qf(sh$pShift, df1, md$df[f], lower.tail = FALSE)
     expect_equal(
-        shNone$pShift,
+        shInf$pShift,
         stats::pchisq(Q, df1, lower.tail = FALSE),
         tolerance = 1e-6
     )
