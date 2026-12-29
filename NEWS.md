@@ -2,6 +2,22 @@
 
 * Initial Bioconductor submission.
 
+* `?compareCurves` says why `method = "test"` keeps its Wald F-tests for
+  the features inside the default filter too (#65). edgeR's
+  quasi-likelihood F-test was run next to them on the 150 splits of 15
+  data sets of the benchmark, on the features that `filter = TRUE` keeps
+  and that have reads in both groups. On the 90
+  splits without a difference its share of p-values below 0.01 stayed
+  inside the bound in each data set, but it made 64 false calls at a
+  q-value of 0.05 where the Wald test made 29, and among features with
+  10 to 50% zeros its share below 0.01 reached 3 to 5% in three data
+  sets (Wald: 1 to 3%). On the 60 splits with spiked differences it
+  found 16,249 of 75,087 where the Wald test found 16,142 (0.7% more),
+  with 1,003 against 899 calls among the features without a spike; at 25
+  to 50% zeros the power at p < 0.01 was 6.8% against 6.7%. The gain in
+  power that simulated counts showed for sparse features does not appear
+  on real data inside the filter. No result changes.
+
 * `compareCurves(engine = "DESeq2")` without `individual`: the fit has
   the residual degrees of freedom of its design, samples minus
   coefficients, in `metadata(res)$df`, and its tests are the Wald F-tests

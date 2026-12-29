@@ -561,7 +561,13 @@ the inputs of \code{"mash"}. edgeR's quasi-likelihood F-test, a ratio of
 deviances, was used before and is anti-conservative on sparse features,
 whose spline coefficients nearly separate: in null splits of a chamber
 experiment 35\% of its p-values fell below 0.01 among features with more
-than 75\% zeros. A group without counts of a feature does not express
+than 75\% zeros. Among the features that the default filter keeps the
+two tests nearly agree, and the Wald test is kept there as well: on
+real data with spiked differences (60 splits of 15 data sets) the
+quasi-likelihood F-test found 0.7\% more of them, and on real data
+without a difference (90 splits) it made 64 false calls where the
+Wald test made 29.
+A group without counts of a feature does not express
 it, so a rhythm in the other group is \code{gain} or \code{loss} (as for limma).
 
 Each Wald statistic \eqn{W = b^\top (L^\top V L)^{-1} b} of r contrasts
