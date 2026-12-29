@@ -662,6 +662,46 @@
 #'     least 2 times the median library and p < 0.05 / samples.
 #'     RUV removes deviations several libraries share; this flags single
 #'     ones (degraded RNA, a failed library).
+#'     With `individual` and a curve per individual, the residuals of a
+#'     library are taken around the least-squares curve of its own
+#'     individual when that individual has two or more residual degrees of
+#'     freedom (its samples less the rank of its own design, and less what
+#'     a batch or trend column takes from it), and these
+#'     libraries are compared among themselves (`judged` is
+#'     `"individual"`). Around the group curve, a deviation of a whole
+#'     individual that the features share stays in the residuals of its
+#'     libraries: in simulations without an odd library, 0.20 to 0.65 of
+#'     the fits then flagged libraries, mostly of one individual, and none
+#'     with the own curves. An individual that deviates is the matter of
+#'     `metadata(res)$outlierIndividuals`. Every other library is judged
+#'     around the curve of its group and compared among all libraries
+#'     (`judged` is `"group"`): without `individual`, with a random level,
+#'     for individuals with too few samples (with 6 times and `K = 2`
+#'     every individual has one residual degree of freedom, and no
+#'     library can be scored around an own curve), and when fewer than 10
+#'     libraries can be. There a run of flagged libraries of one
+#'     individual, often at consecutive times, points to an individual
+#'     that deviates as a whole rather than to bad libraries. `judged`
+#'     is `NA` for a library that cannot be judged (a leverage of 0.95 or
+#'     more), `individual` is the individual of the library, and
+#'     `leverage` is that of the fit its residual comes from. The score
+#'     around the own curve has two costs. An odd library pulls the curve
+#'     of its individual, so that one or two other libraries of the same
+#'     individual are flagged with it (in simulations 0.6 to 1.2 others
+#'     when the library was odd in 5% of the features, and 2 when in
+#'     30%). And a library of Douglas-fir needles that the score around
+#'     the group curve flagged in 68 of 75 fits (three engines) is
+#'     flagged with limma only; whether that library is odd is not known.
+#'     The score
+#'     is not the usual residual of a mixed model, which is taken around
+#'     the fixed curve plus the shrunken deviation of the individual:
+#'     that one flagged a library in up to 0.25 of the simulated fits
+#'     without an odd library. When more than half of the flagged
+#'     libraries, and at least two, are of one individual, a warning
+#'     names the individual and says which of the two it points to: an
+#'     odd library that pulls the own curve, or an individual that
+#'     deviates as a whole (not when more than a fifth of all libraries
+#'     are flagged: that warning speaks of a shared factor).
 #'     With `method = "mash"` the table also says what a flagged library
 #'     does to the calls. A library that is odd in some features bends
 #'     the curve of its group at its time in these features; the
@@ -2266,7 +2306,15 @@ compareCurves <- function(se, time = "time", group = "group", batch = NULL,
 .ccAssemble <- function(se, res, eff, fit, random, keep, basis, tt, g, id, X, W,
     harmonics, contrast, gcols, gr, method, engine, band,
     ampCutoff, individualEffect, prevalence, info = NULL, nthreads = 1L) {
-    outliers <- .outlierLibraries(.familyRows(fit), X)
+    ## with a curve per individual the libraries are scored around the own
+    ## curve of their individual (#199)
+    Down <- if (!is.null(id) && individualEffect == "curve" && !is.null(gr)) {
+        cbind(1, .evalBasis(basis, tt) %*% gr$Ghi)
+    }
+    outliers <- .outlierLibraries(
+        .familyRows(fit), X,
+        id = id, D = Down, nuis = grep("^(batch|trend)", colnames(X))
+    )
     if (!is.null(outliers)) {
         if (method == "mash") {
             outliers <- .libraryInfluence(

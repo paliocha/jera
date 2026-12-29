@@ -252,8 +252,8 @@ test_that("a flagged library: the false calls it adds, and what the table says",
     o <- S4Vectors::metadata(res)$outliers
     expect_identical(names(o), c(
         "library", "leverage", "distance", "z", "p", "tail", "zTail",
-        "pTail", "flagged", "odd", "calls", "callsLost", "nullContrast",
-        "nullRhythmic", "nullArrhythmic"
+        "pTail", "flagged", "individual", "judged", "odd", "calls",
+        "callsLost", "nullContrast", "nullRhythmic", "nullArrhythmic"
     ))
     fl <- which(o$flagged)
     expect_identical(o$library[fl], c("s4", "s5"))
