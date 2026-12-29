@@ -11,7 +11,10 @@
     J <- 600L
     R <- 2L
     Z <- matrix(stats::rnorm(J * R), J)
-    V <- array(c(1, 0.2, 0.2, 1) * rep(stats::runif(J, 0.2, 1), each = 4L), c(R, R, J))
+    V <- array(
+        c(1, 0.2, 0.2, 1) * rep(stats::runif(J, 0.2, 1), each = 4L),
+        c(R, R, J)
+    )
     U <- array(c(diag(2), 4 * diag(2), matrix(1, 2, 2)), c(R, R, 3L))
     W <- matrix(stats::runif(J * 3L), J)
     Zn <- Z
@@ -19,7 +22,13 @@
     Vn <- V
     Vn[1L, 1L, 4L] <- NA
     list(
-        J = J, Z = Z, V = V, U = U, W = W / rowSums(W), Zn = Zn, Vn = Vn,
+        J = J,
+        Z = Z,
+        V = V,
+        U = U,
+        W = W / rowSums(W),
+        Zn = Zn,
+        Vn = Vn,
         A = rbind(c(1, 0), c(0, 1), c(1, -1))
     )
 }
@@ -76,12 +85,12 @@ test_that(".cholInverse(): NA for a matrix with a missing value (#107)", {
     d <- .cppInputs()
     ref <- .cholInverse(d$V)
     expect_false(anyNA(ref))
-    expect_equal(ref[, , 1L], solve(d$V[, , 1L]), tolerance = 1e-12)
+    expect_equal(ref[,, 1L], solve(d$V[,, 1L]), tolerance = 1e-12)
     for (nt in c(1L, 4L)) {
         expect_identical(.cholInverse(d$V, nt), ref)
         inv <- .cholInverse(d$Vn, nt)
-        expect_true(all(is.na(inv[, , 4L])))
-        expect_identical(inv[, , -4L], ref[, , -4L])
+        expect_true(all(is.na(inv[,, 4L])))
+        expect_identical(inv[,, -4L], ref[,, -4L])
     }
 })
 
@@ -118,7 +127,10 @@ test_that(".mixLfsr(): NA for a feature with a missing effect, variance or weigh
         lf <- .mixLfsr(d$Zn, d$Vn, d$U, Wn, d$A, 0.2, nt)
         for (v in c("lfsr", "exceed")) {
             expect_true(all(is.na(lf[[v]][c(2L, 4L, 6L), ])))
-            expect_identical(lf[[v]][-c(2L, 4L, 6L), ], ref[[v]][-c(2L, 4L, 6L), ])
+            expect_identical(
+                lf[[v]][-c(2L, 4L, 6L), ],
+                ref[[v]][-c(2L, 4L, 6L), ]
+            )
         }
         ## a missing size: no probability of exceeding it, the sign as before
         l0 <- .mixLfsr(d$Z, d$V, d$U, d$W, d$A, NA_real_, nt)
@@ -154,11 +166,11 @@ test_that("a missing value gives NA also where no component has a variance or a 
 test_that(".xdStep(): a feature with a missing effect or variance takes no part (#107)", {
     d <- .cppInputs()
     Mu <- matrix(c(0, 0, 1, -1), 2L)
-    Tc <- d$U[, , 1:2]
+    Tc <- d$U[,, 1:2]
     pi <- c(0.4, 0.4, 0.2)
     out <- c(2L, 4L)
     ## the step without the two features
-    ref <- .xdStep(d$Z[-out, ], d$V[, , -out], Mu, Tc, pi, TRUE)
+    ref <- .xdStep(d$Z[-out, ], d$V[,, -out], Mu, Tc, pi, TRUE)
     expect_false(anyNA(unlist(ref)))
     full <- .xdStep(d$Z, d$V, Mu, Tc, pi, TRUE)
     for (nt in c(1L, 4L)) {
@@ -185,13 +197,20 @@ test_that(".mixLfsr() agrees with R's pnorm() for one coordinate and one compone
     z <- c(-6, -2.5, -0.3, 0, 0.1, 1.7, 4, 9)
     v <- c(0.5, 1, 2, 0.1, 3, 0.7, 1.5, 1)
     u <- 2
-    lf <- .mixLfsr(matrix(z), array(v, c(1, 1, 8)), array(u, c(1, 1, 1)),
-        matrix(1, 8, 1), matrix(1), delta = 0.4
+    lf <- .mixLfsr(
+        matrix(z),
+        array(v, c(1, 1, 8)),
+        array(u, c(1, 1, 1)),
+        matrix(1, 8, 1),
+        matrix(1),
+        delta = 0.4
     )
     ## the posterior is N(m, s^2)
     m <- u / (u + v) * z
     s <- sqrt(u - u^2 / (u + v))
-    expect_equal(drop(lf$lfsr), pmin(stats::pnorm(m / s), 1 - stats::pnorm(m / s)),
+    expect_equal(
+        drop(lf$lfsr),
+        pmin(stats::pnorm(m / s), 1 - stats::pnorm(m / s)),
         tolerance = 1e-13
     )
     expect_equal(
@@ -202,8 +221,13 @@ test_that(".mixLfsr() agrees with R's pnorm() for one coordinate and one compone
     )
     ## a small probability in relative terms: the upper tail is computed
     ## as such, not as one minus the lower tail (2.3e-19 here)
-    far <- .mixLfsr(matrix(0), array(1, c(1, 1, 1)), array(1, c(1, 1, 1)),
-        matrix(1), matrix(1), delta = 9 / sqrt(2)
+    far <- .mixLfsr(
+        matrix(0),
+        array(1, c(1, 1, 1)),
+        array(1, c(1, 1, 1)),
+        matrix(1),
+        matrix(1),
+        delta = 9 / sqrt(2)
     )$exceed
     expect_equal(drop(far) / (2 * stats::pnorm(-9)), 1, tolerance = 1e-10)
 })
@@ -212,13 +236,22 @@ test_that("the saddlepoint of .equivP() agrees with one written with R's pnorm()
     ## Lugannani and Rice for sum lam (x + b)^2, as spaCdf() of src/mash.cpp
     spa <- function(lam, b2, x) {
         K1 <- \(s) sum(lam / (1 - 2 * lam * s) + lam * b2 / (1 - 2 * lam * s)^2)
-        K2 <- \(s) sum(2 * lam^2 / (1 - 2 * lam * s)^2 +
-            4 * lam^2 * b2 / (1 - 2 * lam * s)^3)
-        s <- stats::uniroot(\(s) K1(s) - x,
+        K2 <- \(s) {
+            sum(
+                2 *
+                    lam^2 /
+                    (1 - 2 * lam * s)^2 +
+                    4 * lam^2 * b2 / (1 - 2 * lam * s)^3
+            )
+        }
+        s <- stats::uniroot(
+            \(s) K1(s) - x,
             c(-1e4 / max(lam), 0.5 / max(lam) * (1 - 1e-10)),
             tol = 1e-12 / max(lam)
         )$root
-        for (it in 1:5) s <- s - (K1(s) - x) / K2(s)
+        for (it in 1:5) {
+            s <- s - (K1(s) - x) / K2(s)
+        }
         k <- sum(-0.5 * log(1 - 2 * lam * s) + lam * b2 * s / (1 - 2 * lam * s))
         w <- sign(s) * sqrt(2 * (s * x - k))
         stats::pnorm(w) + stats::dnorm(w) * (1 / w - 1 / (s * sqrt(K2(s))))
@@ -230,13 +263,21 @@ test_that("the saddlepoint of .equivP() agrees with one written with R's pnorm()
     l2 <- l1 * 10^stats::runif(J, 0, 2)
     ## observed squared norms around and above the bound
     x <- (delta2 + l1 + l2) * 10^stats::runif(J, -0.3, 1)
-    ref <- vapply(seq_len(J), \(j) {
-        lam <- c(l1[j], l2[j])
-        max(spa(lam, c(delta2 / l1[j], 0), x[j]), spa(lam, c(0, delta2 / l2[j]), x[j]))
-    }, 0)
+    ref <- vapply(
+        seq_len(J),
+        \(j) {
+            lam <- c(l1[j], l2[j])
+            max(
+                spa(lam, c(delta2 / l1[j], 0), x[j]),
+                spa(lam, c(0, delta2 / l2[j]), x[j])
+            )
+        },
+        0
+    )
     p <- .equivP(
         cbind(sqrt(x), 0),
-        vapply(seq_len(J), \(j) diag(c(l1[j], l2[j])), diag(2)), delta2
+        vapply(seq_len(J), \(j) diag(c(l1[j], l2[j])), diag(2)),
+        delta2
     )
     ## the p-values that keep the saddlepoint value (0.3 or more), away
     ## from the mean, where the formula has its limit

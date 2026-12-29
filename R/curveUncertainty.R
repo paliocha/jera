@@ -100,10 +100,13 @@
 #' ))
 #'
 #' @export
-curveUncertainty <- function(res,
+curveUncertainty <- function(
+    res,
     features = res$category %in% c("change", "gain", "loss"),
-    nsim = 500L, level = 0.95,
-    BPPARAM = BiocParallel::SerialParam()) {
+    nsim = 500L,
+    level = 0.95,
+    BPPARAM = BiocParallel::SerialParam()
+) {
     .wholeResult(res)
     features <- .featureRows(features, res)
     b <- S4Vectors::metadata(res)$basis
@@ -114,9 +117,17 @@ curveUncertainty <- function(res,
         P <- rep(b$period, each = 3)
         stats::setNames(P, paste0(c("peakA", "peakB", "shift"), "_", P))
     }
-    u <- .mcSummary(res, features, .curveEffects, circ, nsim, level, 96L,
+    u <- .mcSummary(
+        res,
+        features,
+        .curveEffects,
+        circ,
+        nsim,
+        level,
+        96L,
         BPPARAM,
-        ci = .signedInterval, extra = .ampRatio,
+        ci = .signedInterval,
+        extra = .ampRatio,
         extraArgs = list(circ, (1 - level) / 2)
     )
     u <- .levelInterval(u, res, features, level) |>
@@ -220,8 +231,20 @@ curveUncertainty <- function(res,
 ## and extraArgs are lists of further arguments of fun and extra. fun, ci
 ## and extra are top-level functions: they are sent to the workers, and a
 ## function made in the caller would take the caller's frame with it.
-.mcSummary <- function(res, features, fun, circ, nsim, level, ngrid, BPPARAM,
-    ci = NULL, extra = NULL, funArgs = list(), extraArgs = list()) {
+.mcSummary <- function(
+    res,
+    features,
+    fun,
+    circ,
+    nsim,
+    level,
+    ngrid,
+    BPPARAM,
+    ci = NULL,
+    extra = NULL,
+    funArgs = list(),
+    extraArgs = list()
+) {
     md <- S4Vectors::metadata(res)
     b <- md$basis
     K <- ncol(.evalBasis(b, .grid(b, 2L)))
@@ -235,17 +258,32 @@ curveUncertainty <- function(res,
     )
     items <- lapply(features, \(i) {
         list(
-            cf = md$coef[i, j], V = md$vcov[i, j, j], na = is.na(ok[i, ]),
+            cf = md$coef[i, j],
+            V = md$vcov[i, j, j],
+            na = is.na(ok[i, ]),
             df = md$df[i]
         )
     })
-    rows <- BiocParallel::bplapply(items, .mcDraw,
-        fun = fun, basis = b, K = K, nsim = nsim, ngrid = ngrid, a = a,
-        circ = circ, ci = ci, extra = extra, funArgs = funArgs,
-        extraArgs = extraArgs, BPPARAM = BPPARAM
+    rows <- BiocParallel::bplapply(
+        items,
+        .mcDraw,
+        fun = fun,
+        basis = b,
+        K = K,
+        nsim = nsim,
+        ngrid = ngrid,
+        a = a,
+        circ = circ,
+        ci = ci,
+        extra = extra,
+        funArgs = funArgs,
+        extraArgs = extraArgs,
+        BPPARAM = BPPARAM
     )
-    S4Vectors::DataFrame(do.call(rbind, rows),
-        row.names = rownames(res)[features], check.names = FALSE
+    S4Vectors::DataFrame(
+        do.call(rbind, rows),
+        row.names = rownames(res)[features],
+        check.names = FALSE
     )
 }
 
@@ -253,14 +291,34 @@ curveUncertainty <- function(res,
 ## summaries at the estimate and their intervals from nsim draws. A
 ## top-level function, so that a worker is sent its items and the named
 ## arguments, and not the calling frame with the whole fit.
-.mcDraw <- function(it, fun, basis, K, nsim, ngrid, a, circ, ci, extra,
-    funArgs, extraArgs) {
+.mcDraw <- function(
+    it,
+    fun,
+    basis,
+    K,
+    nsim,
+    ngrid,
+    a,
+    circ,
+    ci,
+    extra,
+    funArgs,
+    extraArgs
+) {
     cf <- matrix(it$cf, 1)
     cf[, it$na] <- NA
-    est <- do.call(fun, c(list(
-        basis, cf[, seq_len(K), drop = FALSE],
-        cf[, K + seq_len(K), drop = FALSE], ngrid
-    ), funArgs))
+    est <- do.call(
+        fun,
+        c(
+            list(
+                basis,
+                cf[, seq_len(K), drop = FALSE],
+                cf[, K + seq_len(K), drop = FALSE],
+                ngrid
+            ),
+            funArgs
+        )
+    )
     Z <- matrix(stats::rnorm(nsim * 2 * K), nsim)
     if (isTRUE(is.finite(it$df))) {
         Z <- Z * sqrt(it$df / stats::rchisq(nsim, it$df))
@@ -270,14 +328,24 @@ curveUncertainty <- function(res,
     D <- matrix(NA_real_, nsim, 2 * K)
     if (any(ix)) {
         D[, ix] <- sweep(
-            Z[, ix, drop = FALSE] %*% chol(it$V[ix, ix, drop = FALSE]), 2,
-            it$cf[ix], "+"
+            Z[, ix, drop = FALSE] %*% chol(it$V[ix, ix, drop = FALSE]),
+            2,
+            it$cf[ix],
+            "+"
         )
     }
-    sim <- do.call(fun, c(list(
-        basis, D[, seq_len(K), drop = FALSE],
-        D[, K + seq_len(K), drop = FALSE], ngrid
-    ), funArgs))
+    sim <- do.call(
+        fun,
+        c(
+            list(
+                basis,
+                D[, seq_len(K), drop = FALSE],
+                D[, K + seq_len(K), drop = FALSE],
+                ngrid
+            ),
+            funArgs
+        )
+    )
     out <- lapply(names(est), \(v) {
         d <- sim[[v]] - est[[v]]
         if (v %in% names(circ)) {
@@ -286,15 +354,20 @@ curveUncertainty <- function(res,
         }
         q <- est[[v]] +
             stats::quantile(d, c(a, 1 - a), names = FALSE, na.rm = TRUE)
-        if (!is.null(ci)) q <- ci(v, est, sim, q, circ, a)
+        if (!is.null(ci)) {
+            q <- ci(v, est, sim, q, circ, a)
+        }
         stats::setNames(
             c(est[[v]], stats::sd(d, na.rm = TRUE), q),
             paste0(v, c("", "SE", "Lower", "Upper"))
         )
     })
-    unlist(c(out, if (!is.null(extra)) {
-        list(do.call(extra, c(list(est, sim), extraArgs)))
-    }))
+    unlist(c(
+        out,
+        if (!is.null(extra)) {
+            list(do.call(extra, c(list(est, sim), extraArgs)))
+        }
+    ))
 }
 
 ## The interval of a signed amplitude, the `ci` of .mcSummary() in
@@ -305,8 +378,11 @@ curveUncertainty <- function(res,
     if (!grepl("^amp[AB]", v) || !pkv %in% names(circ)) {
         return(q)
     }
-    stats::quantile(.signedAmp(v, sim, circ[[pkv]]), c(a, 1 - a),
-        names = FALSE, na.rm = TRUE
+    stats::quantile(
+        .signedAmp(v, sim, circ[[pkv]]),
+        c(a, 1 - a),
+        names = FALSE,
+        na.rm = TRUE
     )
 }
 
@@ -320,7 +396,9 @@ curveUncertainty <- function(res,
     mp <- atan2(
         mean(sim[[v]] * sin(th), na.rm = TRUE),
         mean(sim[[v]] * cos(th), na.rm = TRUE)
-    ) * P / (2 * pi)
+    ) *
+        P /
+        (2 * pi)
     far <- abs((pk - mp + P / 2) %% P - P / 2) > P / 4
     sim[[v]] * (1 - 2 * far)
 }
@@ -347,7 +425,8 @@ curveUncertainty <- function(res,
         q(s$B / s$A)
     }
     c(
-        ampRatio = est$ampB / est$ampA, ampRatioLower = r[1],
+        ampRatio = est$ampB / est$ampA,
+        ampRatioLower = r[1],
         ampRatioUpper = r[2]
     )
 }

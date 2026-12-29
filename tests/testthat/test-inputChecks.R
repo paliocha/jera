@@ -22,8 +22,17 @@ test_that("features: row names, and an error for what is not a row of res (#170)
     seeded <- \() BiocParallel::SerialParam(RNGseed = 1L)
     run <- list(
         curveShift = \(x) curveShift(res, features = x),
-        curveUncertainty = \(x) curveUncertainty(res, features = x, nsim = 20L, BPPARAM = seeded()),
-        curveTimes = \(x) suppressMessages(curveTimes(res, features = x, nsim = 20L, BPPARAM = seeded())),
+        curveUncertainty = \(x) {
+            curveUncertainty(res, features = x, nsim = 20L, BPPARAM = seeded())
+        },
+        curveTimes = \(x) {
+            suppressMessages(curveTimes(
+                res,
+                features = x,
+                nsim = 20L,
+                BPPARAM = seeded()
+            ))
+        },
         curveValues = \(x) curveValues(res, c(0, 12), features = x),
         clusterCurves = \(x) {
             set.seed(1)
@@ -32,17 +41,36 @@ test_that("features: row names, and an error for what is not a row of res (#170)
         functionalPCA = \(x) functionalPCA(res, features = x)
     )
     lgl <- seq_len(nrow(res)) %in% i
-    expect_identical(rownames(curveShift(res, features = rownames(res)[rev(i)])), rownames(res)[rev(i)])
-    expect_identical(unique(curveValues(res, 0, features = rownames(res)[rev(i)])$feature), rownames(res)[rev(i)])
+    expect_identical(
+        rownames(curveShift(res, features = rownames(res)[rev(i)])),
+        rownames(res)[rev(i)]
+    )
+    expect_identical(
+        unique(curveValues(res, 0, features = rownames(res)[rev(i)])$feature),
+        rownames(res)[rev(i)]
+    )
     for (f in names(run)) {
         byIndex <- run[[f]](i)
         expect_identical(run[[f]](rownames(res)[i]), byIndex, label = f)
         expect_identical(run[[f]](lgl), byIndex, label = f)
         ## in the order asked for
-        expect_identical(run[[f]](rownames(res)[rev(i)]), run[[f]](rev(i)), label = f)
-        expect_error(run[[f]](c(i, nrow(res) + 1L)), "'features' must identify rows of 'res'")
-        expect_error(run[[f]](c(i, NA)), "'features' must identify rows of 'res'")
-        expect_error(run[[f]](c(rownames(res)[i], "nope")), "'features' must identify rows of 'res'")
+        expect_identical(
+            run[[f]](rownames(res)[rev(i)]),
+            run[[f]](rev(i)),
+            label = f
+        )
+        expect_error(
+            run[[f]](c(i, nrow(res) + 1L)),
+            "'features' must identify rows of 'res'"
+        )
+        expect_error(
+            run[[f]](c(i, NA)),
+            "'features' must identify rows of 'res'"
+        )
+        expect_error(
+            run[[f]](c(rownames(res)[i], "nope")),
+            "'features' must identify rows of 'res'"
+        )
     }
 })
 
@@ -51,7 +79,18 @@ test_that("curveShift: 'step' is one positive number of at most half the period 
     res <- compareCurves(simulateCurves(40), method = "test")
     i <- head(which(res$category %in% c("unchanged", "change")), 4L)
     msg <- "'step' must be one positive number of at most half the period"
-    for (s in list(24, 13, 0, -1, NA, NA_real_, Inf, c(1, 2), "1", numeric(0))) {
+    for (s in list(
+        24,
+        13,
+        0,
+        -1,
+        NA,
+        NA_real_,
+        Inf,
+        c(1, 2),
+        "1",
+        numeric(0)
+    )) {
         expect_error(curveShift(res, features = i, step = s), msg)
     }
     ## half the period is allowed; a step that does not divide the period
@@ -62,7 +101,9 @@ test_that("curveShift: 'step' is one positive number of at most half the period 
         curveShift(res, features = i, step = 4.8)
     )
     ## the grids, against values given here
-    grid <- \(s) S4Vectors::metadata(curveShift(res, features = i, step = s))$prior$delta
+    grid <- \(s) {
+        S4Vectors::metadata(curveShift(res, features = i, step = s))$prior$delta
+    }
     expect_equal(grid(5), c(-12, -7.2, -2.4, 2.4, 7.2), tolerance = 1e-12)
     expect_equal(grid(9.8), c(-12, 0), tolerance = 1e-12)
     ## a step just off a divisor keeps every cell
@@ -71,26 +112,41 @@ test_that("curveShift: 'step' is one positive number of at most half the period 
     g <- grid(0.10000000000008)
     expect_identical(length(g), 240L)
     expect_identical(g[240], 12 - 0.10000000000008)
-    expect_error(curveShift(res, features = i, step = 1e-8), "'step' is too small")
+    expect_error(
+        curveShift(res, features = i, step = 1e-8),
+        "'step' is too small"
+    )
     ## an integer step as a double (no overflow of the offsets)
     expect_identical(grid(3L), grid(3))
     expect_identical(grid(0.25), seq(-12, 11.75, by = 0.25))
     expect_identical(grid(3), seq(-12, 9, by = 3))
     ## a step whose ratio to the period is whole stays as given
-    r23 <- compareCurves(simulateCurves(40, times = seq(0, 22.4, by = 1.4)),
-        method = "test", basis = timeBasis(period = 23.8)
+    r23 <- compareCurves(
+        simulateCurves(40, times = seq(0, 22.4, by = 1.4)),
+        method = "test",
+        basis = timeBasis(period = 23.8)
     )
     j <- head(which(r23$category %in% c("unchanged", "change")), 2L)
     expect_identical(
-        S4Vectors::metadata(curveShift(r23, features = j, step = 1.4))$prior$delta,
+        S4Vectors::metadata(curveShift(
+            r23,
+            features = j,
+            step = 1.4
+        ))$prior$delta,
         -11.9 + seq(0, 23.8 - 1.4, by = 1.4)
     )
-    r24 <- compareCurves(simulateCurves(40, times = seq(0, 23.1, by = 1.1)),
-        method = "test", basis = timeBasis(period = 24.2)
+    r24 <- compareCurves(
+        simulateCurves(40, times = seq(0, 23.1, by = 1.1)),
+        method = "test",
+        basis = timeBasis(period = 24.2)
     )
     j <- head(which(r24$category %in% c("unchanged", "change")), 2L)
     expect_identical(
-        S4Vectors::metadata(curveShift(r24, features = j, step = 1.1))$prior$delta,
+        S4Vectors::metadata(curveShift(
+            r24,
+            features = j,
+            step = 1.1
+        ))$prior$delta,
         seq(-12.1, 12.1 - 1.1, by = 1.1)
     )
 })
@@ -98,7 +154,10 @@ test_that("curveShift: 'step' is one positive number of at most half the period 
 test_that("compareCurves names the column or argument that is wrong", {
     set.seed(501)
     se <- simulateCurves(30)
-    expect_error(compareCurves(SummarizedExperiment::assay(se)), "SummarizedExperiment")
+    expect_error(
+        compareCurves(SummarizedExperiment::assay(se)),
+        "SummarizedExperiment"
+    )
     ## a class that extends SummarizedExperiment is accepted
     rse <- as(se, "RangedSummarizedExperiment")
     expect_s4_class(rse, "RangedSummarizedExperiment")
@@ -112,8 +171,14 @@ test_that("compareCurves names the column or argument that is wrong", {
     na <- se
     na$time[1] <- NA
     expect_error(compareCurves(na), "numeric without NAs")
-    expect_error(compareCurves(se, contrast = c("A", "Z")), "'contrast' must name")
-    expect_error(compareCurves(se, contrast = c("A", "A")), "'contrast' must name")
+    expect_error(
+        compareCurves(se, contrast = c("A", "Z")),
+        "'contrast' must name"
+    )
+    expect_error(
+        compareCurves(se, contrast = c("A", "A")),
+        "'contrast' must name"
+    )
     neg <- se
     SummarizedExperiment::assay(neg)[1, 1] <- -1L
     expect_error(compareCurves(neg), "non-negative integer counts")
@@ -121,7 +186,9 @@ test_that("compareCurves names the column or argument that is wrong", {
     SummarizedExperiment::assay(frac) <- SummarizedExperiment::assay(frac) + 0.5
     expect_error(compareCurves(frac), "non-negative integer counts")
     inf <- se
-    SummarizedExperiment::assay(inf) <- log2(SummarizedExperiment::assay(inf) + 1)
+    SummarizedExperiment::assay(inf) <- log2(
+        SummarizedExperiment::assay(inf) + 1
+    )
     SummarizedExperiment::assay(inf)[1, 1] <- Inf
     expect_error(compareCurves(inf, engine = "limma"), "finite log-scale")
     expect_error(compareCurves(se, individual = "nope"), "must exist")
@@ -131,7 +198,10 @@ test_that("compareCurves names the column or argument that is wrong", {
     se$ind2 <- paste0(se$group, rep_len(1:2, ncol(se)))
     se$ind2[se$ind2 == "A2"] <- "A1"
     se$ind2[se$ind2 == "B2"] <- "B1"
-    expect_error(compareCurves(se, individual = "ind2"), "at least three individuals")
+    expect_error(
+        compareCurves(se, individual = "ind2"),
+        "at least three individuals"
+    )
     expect_error(compareCurves(se, method = "nope"))
     expect_error(compareCurves(se, band = "nope"))
 })
@@ -163,13 +233,27 @@ test_that("the contrast is checked in the same way wherever it is given", {
     ## permuteIndividuals() and leaveOneOut() said "two levels" and let a
     ## level named twice pass the check
     for (f in list(permuteIndividuals, leaveOneOut)) {
-        expect_error(f(se, "individual", contrast = c("A", "A")), msg, fixed = TRUE)
-        expect_error(f(se, "individual", contrast = c("A", "Z")), msg, fixed = TRUE)
+        expect_error(
+            f(se, "individual", contrast = c("A", "A")),
+            msg,
+            fixed = TRUE
+        )
+        expect_error(
+            f(se, "individual", contrast = c("A", "Z")),
+            msg,
+            fixed = TRUE
+        )
         expect_error(f(se, "individual", contrast = "A"), msg, fixed = TRUE)
     }
     ## by default the first two levels
-    expect_identical(.contrastPair(NULL, factor(c("b", "a", "c")), "group"), c("a", "b"))
-    expect_identical(.contrastPair(c("c", "a"), factor(c("b", "a", "c")), "group"), c("c", "a"))
+    expect_identical(
+        .contrastPair(NULL, factor(c("b", "a", "c")), "group"),
+        c("a", "b")
+    )
+    expect_identical(
+        .contrastPair(c("c", "a"), factor(c("b", "a", "c")), "group"),
+        c("c", "a")
+    )
 })
 
 ## #206: metadata() holds the fit by row position, so a table whose rows
@@ -183,13 +267,23 @@ test_that("a sorted or subsetted result stops every function that takes it (#206
         curveValues = \(r, i) curveValues(r, c(0, 12), features = i),
         plotCurves = \(r, i) .built(plotCurves(r, i[1])),
         curveShift = \(r, i) curveShift(r, features = i),
-        curveTimes = \(r, i) curveTimes(r, features = i, nsim = 20L, BPPARAM = seeded()),
-        curveUncertainty = \(r, i) curveUncertainty(r, features = i, nsim = 20L, BPPARAM = seeded()),
+        curveTimes = \(r, i) {
+            curveTimes(r, features = i, nsim = 20L, BPPARAM = seeded())
+        },
+        curveUncertainty = \(r, i) {
+            curveUncertainty(r, features = i, nsim = 20L, BPPARAM = seeded())
+        },
         functionalPCA = \(r, i) functionalPCA(r, features = i),
-        clusterCurves = \(r, i) clusterCurves(r, K = 2, nstart = 1, features = i),
-        rotationSets = \(r, i) rotationSets(r, list(s = i), nrot = 19L, minSize = 2L),
+        clusterCurves = \(r, i) {
+            clusterCurves(r, K = 2, nstart = 1, features = i)
+        },
+        rotationSets = \(r, i) {
+            rotationSets(r, list(s = i), nrot = 19L, minSize = 2L)
+        },
         switchIndividuals = \(r, i) switchIndividuals(r, B = 2L),
-        compareResponses = \(r, i) compareResponses(r, c("A", "B", "A", "B"), res2 = r)
+        compareResponses = \(r, i) {
+            compareResponses(r, c("A", "B", "A", "B"), res2 = r)
+        }
     )
     fits <- list(
         edgeR = list(engine = "edgeR", method = "test"),
@@ -197,13 +291,19 @@ test_that("a sorted or subsetted result stops every function that takes it (#206
         DESeq2 = list(engine = "DESeq2", method = "test"),
         mash = list(engine = "edgeR", method = "mash")
     )
-    if (!requireNamespace("DESeq2", quietly = TRUE)) fits$DESeq2 <- NULL
+    if (!requireNamespace("DESeq2", quietly = TRUE)) {
+        fits$DESeq2 <- NULL
+    }
     set.seed(206)
     se <- simulateCurves(60)
-    SummarizedExperiment::assay(se, "l") <- log2(SummarizedExperiment::assay(se) + 1)
+    SummarizedExperiment::assay(se, "l") <- log2(
+        SummarizedExperiment::assay(se) + 1
+    )
     for (f in fits) {
-        res <- compareCurves(se,
-            engine = f$engine, method = f$method,
+        res <- compareCurves(
+            se,
+            engine = f$engine,
+            method = f$method,
             assay = if (f$engine == "limma") "l" else 1L
         )
         ## the names of the features, in the order of the fit
@@ -215,13 +315,27 @@ test_that("a sorted or subsetted result stops every function that takes it (#206
         expect_gt(nrow(hits), 2L)
         expect_lt(nrow(hits), nrow(res))
         for (n in names(run)) {
-            expect_error(run[[n]](sorted, rownames(sorted)[1:3]), wholeMsg, info = paste(f$engine, f$method, n))
-            expect_error(run[[n]](hits, rownames(hits)[1:3]), wholeMsg, info = paste(f$engine, f$method, n))
+            expect_error(
+                run[[n]](sorted, rownames(sorted)[1:3]),
+                wholeMsg,
+                info = paste(f$engine, f$method, n)
+            )
+            expect_error(
+                run[[n]](hits, rownames(hits)[1:3]),
+                wholeMsg,
+                info = paste(f$engine, f$method, n)
+            )
         }
     }
     ## the second fit of compareResponses(), named in the message
-    expect_error(compareResponses(res, c("A", "B", "A", "B"), res2 = sorted), "'res2' is not a result")
-    expect_error(compareResponses(sorted, c("A", "B", "A", "B"), res2 = res), "'res' is not a result")
+    expect_error(
+        compareResponses(res, c("A", "B", "A", "B"), res2 = sorted),
+        "'res2' is not a result"
+    )
+    expect_error(
+        compareResponses(sorted, c("A", "B", "A", "B"), res2 = res),
+        "'res' is not a result"
+    )
     ## renamed rows, a table without the fit, and a fit without the names
     renamed <- res
     rownames(renamed) <- paste0("g", seq_len(nrow(res)))
@@ -233,7 +347,10 @@ test_that("a sorted or subsetted result stops every function that takes it (#206
     ## columns may be added or dropped: the rows are those of the fit
     wide <- res
     wide$mine <- seq_len(nrow(res))
-    expect_identical(curveValues(wide, c(0, 12), features = 1:3), curveValues(res, c(0, 12), features = 1:3))
+    expect_identical(
+        curveValues(wide, c(0, 12), features = 1:3),
+        curveValues(res, c(0, 12), features = 1:3)
+    )
     expect_identical(
         curveValues(res[, c("category", "qDiff")], c(0, 12), features = 1:3),
         curveValues(res, c(0, 12), features = 1:3)
@@ -243,7 +360,9 @@ test_that("a sorted or subsetted result stops every function that takes it (#206
 test_that("the result of an input without row names has its row numbers as row names (#206)", {
     set.seed(206)
     se <- simulateCurves(60)
-    SummarizedExperiment::assay(se, "l") <- log2(SummarizedExperiment::assay(se) + 1)
+    SummarizedExperiment::assay(se, "l") <- log2(
+        SummarizedExperiment::assay(se) + 1
+    )
     J <- nrow(se)
     ids <- as.character(seq_len(J))
     bare <- se
@@ -259,7 +378,12 @@ test_that("the result of an input without row names has its row numbers as row n
         expect_identical(md(r0)$filtered, stats::setNames(!keep, ids))
         expect_identical(md(res)$filtered, stats::setNames(!keep, rownames(se)))
         expect_identical(is.na(r0$category), !keep)
-        expect_equal(as.data.frame(r0), as.data.frame(res), ignore_attr = TRUE, tolerance = 0)
+        expect_equal(
+            as.data.frame(r0),
+            as.data.frame(res),
+            ignore_attr = TRUE,
+            tolerance = 0
+        )
         expect_true(md(r0)$rowNumbers)
         expect_null(md(res)$rowNumbers)
     }
@@ -273,23 +397,61 @@ test_that("the result of an input without row names has its row numbers as row n
         DESeq2 = list(engine = "DESeq2", method = "test"),
         mash = list(engine = "edgeR", method = "mash")
     )
-    if (!requireNamespace("DESeq2", quietly = TRUE)) fits$DESeq2 <- NULL
+    if (!requireNamespace("DESeq2", quietly = TRUE)) {
+        fits$DESeq2 <- NULL
+    }
     for (f in fits) {
         a <- if (f$engine == "limma") "l" else 1L
-        res <- compareCurves(se, method = f$method, engine = f$engine, assay = a)
-        r0 <- compareCurves(bare, method = f$method, engine = f$engine, assay = a)
+        res <- compareCurves(
+            se,
+            method = f$method,
+            engine = f$engine,
+            assay = a
+        )
+        r0 <- compareCurves(
+            bare,
+            method = f$method,
+            engine = f$engine,
+            assay = a
+        )
         info <- paste(f$engine, f$method)
         expect_identical(rownames(r0), ids, info = info)
         ## the columns that do not rest on the null draws of mash, whose
         ## streams go by name, or by position without names
-        same <- intersect(c("pRhythm", "pA", "pB", "pDiff", "levelDiff", "pLevel", "ampA", "peakB", "l2"), names(res))
+        same <- intersect(
+            c(
+                "pRhythm",
+                "pA",
+                "pB",
+                "pDiff",
+                "levelDiff",
+                "pLevel",
+                "ampA",
+                "peakB",
+                "l2"
+            ),
+            names(res)
+        )
         expect_gt(length(same), 5L)
-        expect_equal(as.data.frame(r0[, same]), as.data.frame(res[, same]), ignore_attr = TRUE, tolerance = 1e-10, info = info)
+        expect_equal(
+            as.data.frame(r0[, same]),
+            as.data.frame(res[, same]),
+            ignore_attr = TRUE,
+            tolerance = 1e-10,
+            info = info
+        )
         all <- which(!is.na(res$category))
-        s0 <- as.data.frame(md(curveShift(r0, features = all, sets = sets, minSize = 3L))$sets)
-        s1 <- as.data.frame(md(curveShift(res, features = all, sets = sets, minSize = 3L))$sets)
+        s0 <- as.data.frame(
+            md(curveShift(r0, features = all, sets = sets, minSize = 3L))$sets
+        )
+        s1 <- as.data.frame(
+            md(curveShift(res, features = all, sets = sets, minSize = 3L))$sets
+        )
         expect_identical(rownames(s0), c("s1", "s2"), info = info)
-        expect_true(all(is.finite(s0$delta)) && all(is.finite(s0$inflation)), info = info)
+        expect_true(
+            all(is.finite(s0$delta)) && all(is.finite(s0$inflation)),
+            info = info
+        )
         expect_equal(s0, s1, tolerance = 1e-10, info = info)
     }
     ## features set aside by the filter, and sets given by the row numbers
@@ -297,8 +459,22 @@ test_that("the result of an input without row names has its row numbers as row n
     res <- compareCurves(se, method = "test", filter = keep)
     r0 <- compareCurves(bare, method = "test", filter = keep)
     byName <- list(s1 = as.character(1:30), s2 = as.character(31:60))
-    s0 <- as.data.frame(md(curveShift(r0, features = which(keep), sets = byName, minSize = 3L))$sets)
-    s1 <- as.data.frame(md(curveShift(res, features = which(keep), sets = sets, minSize = 3L))$sets)
+    s0 <- as.data.frame(
+        md(curveShift(
+            r0,
+            features = which(keep),
+            sets = byName,
+            minSize = 3L
+        ))$sets
+    )
+    s1 <- as.data.frame(
+        md(curveShift(
+            res,
+            features = which(keep),
+            sets = sets,
+            minSize = 3L
+        ))$sets
+    )
     expect_equal(s0$size, c(20, 20))
     expect_equal(s0, s1, tolerance = 1e-10)
     set.seed(1)
@@ -310,7 +486,10 @@ test_that("the result of an input without row names has its row numbers as row n
     cl <- clusterCurves(r0, K = 2, nstart = 1, features = which(keep))
     expect_identical(rownames(cl), ids[keep])
     i <- which(!is.na(r0$category))[1:3]
-    expect_identical(curveValues(r0, c(0, 12), features = as.character(i))$curve, curveValues(r0, c(0, 12), features = i)$curve)
+    expect_identical(
+        curveValues(r0, c(0, 12), features = as.character(i))$curve,
+        curveValues(r0, c(0, 12), features = i)$curve
+    )
     expect_error(curveValues(r0[order(r0$qDiff), ], 0), wholeMsg)
     expect_error(curveValues(r0[which(r0$qDiff < 0.2), ], 0), wholeMsg)
     ## two fits are matched by the names of their features, and row

@@ -3,8 +3,12 @@
 ## messages of its warnings as the attribute "warnings". A refit that
 ## fails is returned as its error, for .keepFits()
 .refitLabels <- function(se, args, group, labels = NULL, keep = NULL) {
-    if (!is.null(keep)) se <- se[, keep]
-    if (!is.null(labels)) se[[group]] <- labels
+    if (!is.null(keep)) {
+        se <- se[, keep]
+    }
+    if (!is.null(labels)) {
+        se[[group]] <- labels
+    }
     w <- new.env()
     res <- withCallingHandlers(
         ## the failure meant: compareCurves() stops on the design of this
@@ -28,7 +32,9 @@
         return(res)
     }
     out <- S4Vectors::DataFrame(
-        category = res$category, qDiff = res$qDiff, l2 = res$l2,
+        category = res$category,
+        qDiff = res$qDiff,
+        l2 = res$l2,
         row.names = rownames(res)
     )
     attr(out, "warnings") <- as.character(w$messages)
@@ -49,19 +55,26 @@
 ## a warning. Returns the successful fits and the labels of the failed ones.
 .keepFits <- function(fits, labels) {
     bad <- vapply(fits, inherits, TRUE, "error")
-    if (bad[1L]) stop(conditionMessage(fits[[1L]]), call. = FALSE)
+    if (bad[1L]) {
+        stop(conditionMessage(fits[[1L]]), call. = FALSE)
+    }
     if (all(bad[-1L])) {
         stop("all refits failed: ", conditionMessage(fits[[2L]]), call. = FALSE)
     }
     if (any(bad)) {
-        warning(sprintf(
-            "%d of %d refits failed and are left out (%s): %s", sum(bad),
-            length(bad) - 1L, paste(labels[bad], collapse = ", "),
-            paste(
-                unique(vapply(fits[bad], conditionMessage, "")),
-                collapse = "; "
-            )
-        ), call. = FALSE)
+        warning(
+            sprintf(
+                "%d of %d refits failed and are left out (%s): %s",
+                sum(bad),
+                length(bad) - 1L,
+                paste(labels[bad], collapse = ", "),
+                paste(
+                    unique(vapply(fits[bad], conditionMessage, "")),
+                    collapse = "; "
+                )
+            ),
+            call. = FALSE
+        )
     }
     list(fits = fits[!bad], failed = labels[bad], ok = !bad)
 }
@@ -73,14 +86,20 @@
 .units <- function(se, individual, group, contrast = NULL) {
     cd <- SummarizedExperiment::colData(se)
     if (is.null(cd[[individual]]) || anyNA(cd[[individual]])) {
-        stop("colData column '", individual, "' must exist without NAs",
+        stop(
+            "colData column '",
+            individual,
+            "' must exist without NAs",
             call. = FALSE
         )
     }
     ind <- factor(cd[[individual]])
     g <- factor(cd[[group]])
     if (nlevels(g) < 2L || anyNA(g)) {
-        stop("colData column '", group, "' must have two or more levels",
+        stop(
+            "colData column '",
+            group,
+            "' must have two or more levels",
             call. = FALSE
         )
     }
@@ -90,7 +109,9 @@
     contrast <- .contrastPair(contrast, g, group)
     ug <- g[match(levels(ind), ind)]
     list(
-        ind = ind, unitGroup = ug, contrast = contrast,
+        ind = ind,
+        unitGroup = ug,
+        contrast = contrast,
         pair = ug %in% contrast
     )
 }
@@ -188,43 +209,66 @@
 #' S4Vectors::metadata(res)$falseShare
 #'
 #' @export
-permuteIndividuals <- function(se, individual, group = "group", ...,
-    random = FALSE, nmax = 50L,
-    BPPARAM = BiocParallel::SerialParam()) {
+permuteIndividuals <- function(
+    se,
+    individual,
+    group = "group",
+    ...,
+    random = FALSE,
+    nmax = 50L,
+    BPPARAM = BiocParallel::SerialParam()
+) {
     u <- .units(se, individual, group, list(...)$contrast)
     pu <- which(u$pair)
     n <- length(pu)
     lev <- u$contrast
     sp <- .splits(n, which(u$unitGroup[pu] == lev[1L]), nmax)
-    if (length(sp) < 2L) stop("the design has no other split of the individuals")
+    if (length(sp) < 2L) {
+        stop("the design has no other split of the individuals")
+    }
     args <- c(list(...), if (random) list(individual = individual))
     labels <- lapply(sp, \(s) {
         lab <- u$unitGroup
         lab[pu] <- ifelse(seq_len(n) %in% s, lev[1L], lev[2L])
         list(labels = lab[u$ind])
     })
-    fits <- BiocParallel::bplapply(labels, .refitItem,
-        se = se, args = args, group = group, BPPARAM = BPPARAM
+    fits <- BiocParallel::bplapply(
+        labels,
+        .refitItem,
+        se = se,
+        args = args,
+        group = group,
+        BPPARAM = BPPARAM
     )
-    kf <- .keepFits(fits, vapply(
-        sp, \(s) paste(levels(u$ind)[pu][s], collapse = "+"), ""
-    ))
+    kf <- .keepFits(
+        fits,
+        vapply(
+            sp,
+            \(s) paste(levels(u$ind)[pu][s], collapse = "+"),
+            ""
+        )
+    )
     fits <- kf$fits
     sp <- sp[kf$ok]
     cnt <- t(vapply(fits, \(f) tabulate(f$category, 5L), integer(5L)))
     colnames(cnt) <- .categories
     res <- S4Vectors::DataFrame(
         units = vapply(
-            sp, \(s) paste(levels(u$ind)[pu][s], collapse = "+"), ""
+            sp,
+            \(s) paste(levels(u$ind)[pu][s], collapse = "+"),
+            ""
         ),
-        real = seq_along(sp) == 1L, cnt, diffR = rowSums(cnt[, 3:5])
+        real = seq_along(sp) == 1L,
+        cnt,
+        diffR = rowSums(cnt[, 3:5])
     )
     mixed <- !res$real
     S4Vectors::metadata(res) <- list(
         falseShare = stats::median(res$diffR[mixed]) / res$diffR[1L],
         p = (1 + sum(res$diffR[mixed] >= res$diffR[1L])) / (1 + sum(mixed)),
         nullFreq = rowMeans(vapply(
-            fits[mixed], \(f) f$category %in% .categories[3:5],
+            fits[mixed],
+            \(f) f$category %in% .categories[3:5],
             logical(nrow(fits[[1L]]))
         )),
         warnings = unique(unlist(lapply(fits, attr, "warnings"))),
@@ -267,8 +311,15 @@ permuteIndividuals <- function(se, individual, group = "group", ...,
 #' table(res$stable, res$driver, useNA = "ifany")
 #'
 #' @export
-leaveOneOut <- function(se, individual, group = "group", ..., random = FALSE,
-    minRatio = 0.5, BPPARAM = BiocParallel::SerialParam()) {
+leaveOneOut <- function(
+    se,
+    individual,
+    group = "group",
+    ...,
+    random = FALSE,
+    minRatio = 0.5,
+    BPPARAM = BiocParallel::SerialParam()
+) {
     u <- .units(se, individual, group, list(...)$contrast)
     units <- levels(u$ind)[u$pair]
     if (any(table(u$unitGroup[u$pair])[u$contrast] < 3L)) {
@@ -278,8 +329,13 @@ leaveOneOut <- function(se, individual, group = "group", ..., random = FALSE,
     keep <- lapply(c(list(NULL), units), \(i) {
         list(keep = if (!is.null(i)) u$ind != i)
     })
-    fits <- BiocParallel::bplapply(keep, .refitItem,
-        se = se, args = args, group = group, BPPARAM = BPPARAM
+    fits <- BiocParallel::bplapply(
+        keep,
+        .refitItem,
+        se = se,
+        args = args,
+        group = group,
+        BPPARAM = BPPARAM
     )
     kf <- .keepFits(fits, c("none", units))
     fits <- kf$fits
@@ -287,14 +343,17 @@ leaveOneOut <- function(se, individual, group = "group", ..., random = FALSE,
     full <- fits[[1L]]
     diffR <- function(f) f$category %in% .categories[3:5]
     Q <- matrix(
-        vapply(fits[-1L], \(f) f$qDiff, numeric(nrow(full))), nrow(full)
+        vapply(fits[-1L], \(f) f$qDiff, numeric(nrow(full))),
+        nrow(full)
     )
     ## effect, not significance: with few individuals, leaving one out costs
     ## power, so a lost call alone does not show that one individual makes
     ## the difference; its removal shrinking the change curve does
     R <- matrix(
-        vapply(fits[-1L], \(f) f$l2, numeric(nrow(full))), nrow(full)
-    ) / full$l2
+        vapply(fits[-1L], \(f) f$l2, numeric(nrow(full))),
+        nrow(full)
+    ) /
+        full$l2
     R[is.na(R)] <- 0
     low <- max.col(-R, "first")
     ratio <- R[cbind(seq_len(nrow(R)), low)]

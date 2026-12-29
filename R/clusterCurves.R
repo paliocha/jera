@@ -297,11 +297,21 @@
 #' matplot(md$grid, md$meanCurve, type = "l", xlab = "time")
 #'
 #' @export
-clusterCurves <- function(res, K = 2:8, curves = c("difference", "A", "B"),
-    features = res$category %in% c("change", "gain", "loss"), flat = TRUE,
-    shape = FALSE, gate = 4, criterion = c("ICL", "BIC"), nstart = 3L,
-    minProb = 0.8, level = 0.95, band = c("samples", "features"),
-    BPPARAM = BiocParallel::SerialParam()) {
+clusterCurves <- function(
+    res,
+    K = 2:8,
+    curves = c("difference", "A", "B"),
+    features = res$category %in% c("change", "gain", "loss"),
+    flat = TRUE,
+    shape = FALSE,
+    gate = 4,
+    criterion = c("ICL", "BIC"),
+    nstart = 3L,
+    minProb = 0.8,
+    level = 0.95,
+    band = c("samples", "features"),
+    BPPARAM = BiocParallel::SerialParam()
+) {
     .wholeResult(res)
     curves <- match.arg(curves)
     criterion <- match.arg(criterion)
@@ -318,7 +328,8 @@ clusterCurves <- function(res, K = 2:8, curves = c("difference", "A", "B"),
     iA <- 2 + seq_len(Kb)
     iB <- iA + Kb
     GE <- gr$Gh %*% E
-    cc <- switch(curves,
+    cc <- switch(
+        curves,
         difference = .curveCoords(md, rbind(-GE, GE), c(iA, iB), features),
         A = .curveCoords(md, GE, iA, features),
         B = .curveCoords(md, GE, iB, features)
@@ -329,29 +340,36 @@ clusterCurves <- function(res, K = 2:8, curves = c("difference", "A", "B"),
     ## usable features: finite curve and a positive definite covariance
     ok <- rowSums(is.finite(Z)) == R &
         colSums(is.finite(matrix(V, R * R))) == R * R
-    ok[ok] <- !is.na(.cholInverse(V[, , ok, drop = FALSE], nthreads)[1L, 1L, ])
+    ok[ok] <- !is.na(.cholInverse(V[,, ok, drop = FALSE], nthreads)[1L, 1L, ])
     ## shape: curves too close to zero to have a direction go to cluster 0
     gated <- rep(FALSE, length(ok))
     if (shape) {
         flat <- FALSE
         n2 <- rowSums(Z^2)
-        gated <- ok & !(n2 >= gate * colSums(
-            matrix(V, R * R)[1L + (seq_len(R) - 1L) * (R + 1L), ]
-        ))
+        gated <- ok &
+            !(n2 >=
+                gate *
+                    colSums(
+                        matrix(V, R * R)[1L + (seq_len(R) - 1L) * (R + 1L), ]
+                    ))
         ok <- ok & !gated
     }
-    if (sum(ok) < 2 * (R + 2)) stop("too few usable features")
+    if (sum(ok) < 2 * (R + 2)) {
+        stop("too few usable features")
+    }
     Zo <- Z[ok, , drop = FALSE]
-    Vo <- V[, , ok, drop = FALSE]
+    Vo <- V[,, ok, drop = FALSE]
     ## the covariances as the fit gives them, for the mean of a cluster and
     ## its band (.clMeans); NULL for a fit without degrees of freedom, whose
     ## covariances .tInflate() returns as they are
-    Vm <- if (!is.null(md$df)) cc$V[, , ok, drop = FALSE]
+    Vm <- if (!is.null(md$df)) cc$V[,, ok, drop = FALSE]
     norm <- NULL
     if (shape) {
         norm <- sqrt(rowSums(Zo^2))
         u <- .unitShape(Zo, Vo)
-        if (!is.null(Vm)) Vm <- .unitShape(Zo, Vm)$V
+        if (!is.null(Vm)) {
+            Vm <- .unitShape(Zo, Vm)$V
+        }
         Zo <- u$Z
         Vo <- u$V
     }
@@ -361,7 +379,9 @@ clusterCurves <- function(res, K = 2:8, curves = c("difference", "A", "B"),
         matrix(Vo, R * R)[1L + (seq_len(R) - 1L) * (R + 1L), , drop = FALSE]
     ))
     K <- sort(unique(as.integer(K[K >= 1 & K * (R + 2) <= J])))
-    if (!length(K)) stop("'K' is too large for the number of features")
+    if (!length(K)) {
+        stop("'K' is too large for the number of features")
+    }
 
     ch <- .clChooseK(Zo, Vo, K, flat, tau2, criterion, nstart, nthreads)
     fit <- ch$fit
@@ -385,7 +405,9 @@ clusterCurves <- function(res, K = 2:8, curves = c("difference", "A", "B"),
     o <- .peakOrder(tg[max.col(t(meanCurve), ties.method = "first")], b)
     lab <- c(if (flat || shape) "0", seq_len(k))
     prob <- matrix(
-        NA_real_, length(features), length(lab),
+        NA_real_,
+        length(features),
+        length(lab),
         dimnames = list(ids, lab)
     )
     prob[ok, ] <- if (shape) {
@@ -400,7 +422,9 @@ clusterCurves <- function(res, K = 2:8, curves = c("difference", "A", "B"),
     cl <- factor(lab[w], levels = lab)
     cl[!(maxProb >= minProb)] <- NA
     out <- S4Vectors::DataFrame(
-        cluster = cl, maxProb = maxProb, row.names = ids
+        cluster = cl,
+        maxProb = maxProb,
+        row.names = ids
     )
     out$prob <- prob
     ## misfit: D^2 of each curve from its most probable cluster (the centre
@@ -416,13 +440,17 @@ clusterCurves <- function(res, K = 2:8, curves = c("difference", "A", "B"),
     z <- stats::qnorm((1 + level) / 2)
     ## solve() stops on a singular information matrix (a cluster that the
     ## features do not determine): no standard error for that cluster
-    Finv <- lapply(o, \(i) tryCatch(solve(cm$Fc[, , i]), error = \(e) NULL))
-    se <- vapply(seq_len(k), \(i) {
-        if (is.null(Finv[[i]])) {
-            return(rep(NA_real_, length(tg)))
-        }
-        sqrt(pmax(rowSums((H %*% Finv[[i]]) * H), 0))
-    }, numeric(length(tg)))
+    Finv <- lapply(o, \(i) tryCatch(solve(cm$Fc[,, i]), error = \(e) NULL))
+    se <- vapply(
+        seq_len(k),
+        \(i) {
+            if (is.null(Finv[[i]])) {
+                return(rep(NA_real_, length(tg)))
+            }
+            sqrt(pmax(rowSums((H %*% Finv[[i]]) * H), 0))
+        },
+        numeric(length(tg))
+    )
     ## half-widths of the bands: those of band = "features", and for
     ## band = "samples" those from the residuals of the fit where they exist
     hw <- z * se
@@ -430,10 +458,23 @@ clusterCurves <- function(res, K = 2:8, curves = c("difference", "A", "B"),
     bandDf <- matrix(NA_real_, length(tg), k)
     if (band == "samples") {
         M <- matrix(0, ncol(md$coef), ncol(GE))
-        if (curves != "B") M[iA, ] <- if (curves == "A") GE else -GE
-        if (curves != "A") M[iB, ] <- GE
+        if (curves != "B") {
+            M[iA, ] <- if (curves == "A") GE else -GE
+        }
+        if (curves != "A") {
+            M[iB, ] <- GE
+        }
         bs <- .clBands(
-            md, features[ok], Vm %||% Vo, fit, o, Finv, H, M, norm, level,
+            md,
+            features[ok],
+            Vm %||% Vo,
+            fit,
+            o,
+            Finv,
+            H,
+            M,
+            norm,
+            level,
             nthreads
         )
         got <- is.na(bs$why)
@@ -442,7 +483,7 @@ clusterCurves <- function(res, K = 2:8, curves = c("difference", "A", "B"),
         bandDf[, got] <- bs$df[, got]
     }
     bandK[vapply(Finv, is.null, NA)] <- NA
-    Tk <- fit$Tc[, , o, drop = FALSE]
+    Tk <- fit$Tc[,, o, drop = FALSE]
     mu <- cm$mu[, o, drop = FALSE]
     ## shape: the mean of unit directions is shorter than 1; report the
     ## direction, a unit-norm curve
@@ -452,28 +493,44 @@ clusterCurves <- function(res, K = 2:8, curves = c("difference", "A", "B"),
     S4Vectors::metadata(out) <- list(
         centers = `rownames<-`(t(mu) * sc, lab1),
         coef = `dimnames<-`(
-            t(gr$Ghi %*% E %*% mu) * sc, list(lab1, colnames(Bg))
+            t(gr$Ghi %*% E %*% mu) * sc,
+            list(lab1, colnames(Bg))
         ),
         cov = `dimnames<-`(Tk, list(NULL, NULL, lab1)),
-        pi = `names<-`(if (shape) {
-            g <- sum(gated) / sum(ok | gated)
-            c(g, (1 - g) * fit$pi[o])
-        } else {
-            fit$pi[c(if (flat) k + 1L, o)]
-        }, lab),
-        grid = tg, meanCurve = nm(H %*% mu * rep(sc, each = length(tg))),
+        pi = `names<-`(
+            if (shape) {
+                g <- sum(gated) / sum(ok | gated)
+                c(g, (1 - g) * fit$pi[o])
+            } else {
+                fit$pi[c(if (flat) k + 1L, o)]
+            },
+            lab
+        ),
+        grid = tg,
+        meanCurve = nm(H %*% mu * rep(sc, each = length(tg))),
         lower = nm((H %*% mu - hw) * rep(sc, each = length(tg))),
         upper = nm((H %*% mu + hw) * rep(sc, each = length(tg))),
-        band = `names<-`(bandK, lab1), bandDf = nm(bandDf),
-        spread = nm(vapply(seq_len(k), \(i) {
-            sc[i] * sqrt(pmax(rowSums((H %*% Tk[, , i]) * H), 0))
-        }, numeric(length(tg)))),
-        criteria = crit, curves = curves, shape = shape, minProb = minProb,
-        members = split(ids, cl), universe = ids[ok | gated]
+        band = `names<-`(bandK, lab1),
+        bandDf = nm(bandDf),
+        spread = nm(vapply(
+            seq_len(k),
+            \(i) {
+                sc[i] * sqrt(pmax(rowSums((H %*% Tk[,, i]) * H), 0))
+            },
+            numeric(length(tg))
+        )),
+        criteria = crit,
+        curves = curves,
+        shape = shape,
+        minProb = minProb,
+        members = split(ids, cl),
+        universe = ids[ok | gated]
     )
     ## row numbers in place of names (compareCurves()) are not names of
     ## features: matchClusters() needs to know
-    if (isTRUE(md$rowNumbers)) S4Vectors::metadata(out)$rowNumbers <- TRUE
+    if (isTRUE(md$rowNumbers)) {
+        S4Vectors::metadata(out)$rowNumbers <- TRUE
+    }
     out
 }
 
@@ -496,20 +553,23 @@ clusterCurves <- function(res, K = 2:8, curves = c("difference", "A", "B"),
     for (i in seq_len(ncol(mu))) {
         r <- fit$resp[, i]
         use <- which(r >= 1e-8)
-        if (!length(use)) next
+        if (!length(use)) {
+            next
+        }
         W <- .cholInverse(
-            V[, , use, drop = FALSE] + as.vector(fit$Tc[, , i]), nthreads
+            V[,, use, drop = FALSE] + as.vector(fit$Tc[,, i]),
+            nthreads
         )
         ## T_k + V_j without an inverse: left out, as in .xdStep()
         inv <- !is.na(W[1L, 1L, ])
         use <- use[inv]
-        W <- matrix(W[, , inv], R * R) * rep(r[use], each = R * R)
+        W <- matrix(W[,, inv], R * R) * rep(r[use], each = R * R)
         Fi <- matrix(rowSums(W), R)
         ## sum_j W_j z_j: the row (b - 1) R + a of W holds W_j[a, b]
         zt <- t(Z[use, , drop = FALSE])
         zt <- zt[rep(seq_len(R), each = R), , drop = FALSE]
         S <- rowSums(matrix(rowSums(W * zt), R))
-        Fc[, , i] <- Fi
+        Fc[,, i] <- Fi
         m <- tryCatch(solve(Fi, S), error = \(e) NULL)
         if (!is.null(m)) mu[, i] <- m
     }
@@ -563,7 +623,13 @@ clusterCurves <- function(res, K = 2:8, curves = c("difference", "A", "B"),
         "a singular information matrix, which leaves no band at all"
     for (i in which(is.na(why))) {
         b <- .clBandCluster(
-            d, V, fit$resp[, o[i]], fit$Tc[, , o[i]], Finv[[i]], H, nthreads
+            d,
+            V,
+            fit$resp[, o[i]],
+            fit$Tc[,, o[i]],
+            Finv[[i]],
+            H,
+            nthreads
         )
         if (is.character(b)) {
             why[i] <- b
@@ -578,7 +644,9 @@ clusterCurves <- function(res, K = 2:8, curves = c("difference", "A", "B"),
                 "%d of %d clusters have no band from the samples (%s);",
                 "see metadata()$band\n"
             ),
-            sum(!is.na(why)), k, toString(unique(why[!is.na(why)]))
+            sum(!is.na(why)),
+            k,
+            toString(unique(why[!is.na(why)]))
         )
         cnd <- structure(
             class = c("jeraClusterBand", "message", "condition"),
@@ -599,10 +667,12 @@ clusterCurves <- function(res, K = 2:8, curves = c("difference", "A", "B"),
     X <- md$design
     Y <- md$logNorm
     if (is.null(X) || is.null(Y) || ncol(X) != nrow(M) || ncol(Y) != nrow(X)) {
-        return(list(why = paste(
-            "no 'logNorm' and 'design' in metadata(res) that match the",
-            "coefficients"
-        )))
+        return(list(
+            why = paste(
+                "no 'logNorm' and 'design' in metadata(res) that match the",
+                "coefficients"
+            )
+        ))
     }
     n <- nrow(X)
     ## the columns on one scale and the QR decomposition, not X'X: a trend
@@ -617,7 +687,9 @@ clusterCurves <- function(res, K = 2:8, curves = c("difference", "A", "B"),
     IH <- diag(n) - tcrossprod(Q)
     Y <- Y[rows, , drop = FALSE]
     E <- Y - tcrossprod(Y %*% Q, Q)
-    if (!is.null(norm)) E <- E / norm
+    if (!is.null(norm)) {
+        E <- E / norm
+    }
     id <- md$individual %||% seq_len(n)
     u <- match(id, unique(id))
     ## X (X'X)^-1 M = Q R^-T M, with M in the scale and order of the columns
@@ -631,7 +703,8 @@ clusterCurves <- function(res, K = 2:8, curves = c("difference", "A", "B"),
     one <- tabulate(u)[u] == 1L
     h <- diag(IH)
     P[one, ] <- P[one, , drop = FALSE] *
-        (h[one] > 1e-8) / sqrt(pmax(h[one], 1e-8))
+        (h[one] > 1e-8) /
+        sqrt(pmax(h[one], 1e-8))
     for (i in unique(u[!one])) {
         s <- which(u == i)
         e <- eigen(IH[s, s], symmetric = TRUE)
@@ -646,10 +719,14 @@ clusterCurves <- function(res, K = 2:8, curves = c("difference", "A", "B"),
     tr <- if (all(one)) {
         rbind(colSums(h * a^2), colSums(a^2 * (IH^2 %*% a^2)))
     } else {
-        vapply(seq_len(nrow(H)), \(t) {
-            G <- rowsum(t(rowsum(IH * a[, t], u)) * a[, t], u)
-            c(sum(diag(G)), sum(G^2))
-        }, c(0, 0))
+        vapply(
+            seq_len(nrow(H)),
+            \(t) {
+                G <- rowsum(t(rowsum(IH * a[, t], u)) * a[, t], u)
+                c(sum(diag(G)), sum(G^2))
+            },
+            c(0, 0)
+        )
     }
     ## tr(G) is the expectation of sum_i (g_i' e_i)^2 and equals v0 when
     ## every I - H_ii has an inverse. Where a unit determines a part of the
@@ -657,10 +734,12 @@ clusterCurves <- function(res, K = 2:8, curves = c("difference", "A", "B"),
     ## 1), its residuals say nothing about that part and tr(G) is smaller:
     ## the variation between units cannot be estimated for the curve
     if (!all(tr[1L, ] >= (1 - 1e-6) * v0)) {
-        return(list(why = paste(
-            "a unit that determines a part of the curve alone, so that the",
-            "variation between units cannot be estimated"
-        )))
+        return(list(
+            why = paste(
+                "a unit that determines a part of the curve alone, so that the",
+                "variation between units cannot be estimated"
+            )
+        ))
     }
     df <- tr[1L, ]^2 / tr[2L, ]
     if (!all(is.finite(df))) {
@@ -683,13 +762,15 @@ clusterCurves <- function(res, K = 2:8, curves = c("difference", "A", "B"),
     if (anyNA(E)) {
         return("missing values in metadata(res)$logNorm")
     }
-    Wi <- .cholInverse(V[, , use, drop = FALSE] + as.vector(Tk), nthreads)
+    Wi <- .cholInverse(V[,, use, drop = FALSE] + as.vector(Tk), nthreads)
     W <- Wi * rep(r[use], each = R * R)
     ## sum_j W_j psi_ji of every unit: Q[, , s] = sum_j W_j e_js per sample,
     ## times the row of P of the sample, summed over the samples of the unit
     Q <- array(matrix(W, R * R) %*% E, c(R, R, ncol(E)))
     S <- 0
-    for (b in seq_len(R)) S <- S + matrix(Q[, b, ], R) * rep(d$P[, b], each = R)
+    for (b in seq_len(R)) {
+        S <- S + matrix(Q[, b, ], R) * rep(d$P[, b], each = R)
+    }
     D <- rowsum(t(S), d$u) %*% t(Finv)
     WT <- array(matrix(aperm(W, c(3, 1, 2)), J * R) %*% Tk, c(J, R, R))
     CT <- matrix(colSums(matrix(.bmm(WT, aperm(Wi, c(3, 1, 2))), J)), R)
@@ -710,23 +791,33 @@ clusterCurves <- function(res, K = 2:8, curves = c("difference", "A", "B"),
     sub <- if (J > 5000L) sort(sample.int(J, 5000L)) else seq_len(J)
     fits <- lapply(K, \(k) {
         Zs <- Zo[sub, , drop = FALSE]
-        Vs <- Vo[, , sub, drop = FALSE]
+        Vs <- Vo[,, sub, drop = FALSE]
         .xdFit(
-            Zs, Vs, .xdInit(Zs, Vs, k, flat, tau2, nstart), flat, tau2,
+            Zs,
+            Vs,
+            .xdInit(Zs, Vs, k, flat, tau2, nstart),
+            flat,
+            tau2,
             nthreads
         )
     })
-    crit <- do.call(rbind, lapply(seq_along(fits), \(i) {
-        f <- fits[[i]]
-        k <- ncol(f$mu)
-        npar <- k * (R + R * (R + 1) / 2) + k + flat - 1
-        bic <- -2 * f$ll + npar * log(length(sub))
-        ent <- -sum(f$resp * log(pmax(f$resp, 1e-300)))
-        data.frame(
-            K = K[i], Keff = k, logLik = f$ll, BIC = bic,
-            ICL = bic + 2 * ent
-        )
-    }))
+    crit <- do.call(
+        rbind,
+        lapply(seq_along(fits), \(i) {
+            f <- fits[[i]]
+            k <- ncol(f$mu)
+            npar <- k * (R + R * (R + 1) / 2) + k + flat - 1
+            bic <- -2 * f$ll + npar * log(length(sub))
+            ent <- -sum(f$resp * log(pmax(f$resp, 1e-300)))
+            data.frame(
+                K = K[i],
+                Keff = k,
+                logLik = f$ll,
+                BIC = bic,
+                ICL = bic + 2 * ent
+            )
+        })
+    )
     ## the best criterion; among ties (a larger K that lost components) the
     ## fewest clusters
     cr <- crit[[criterion]]
@@ -749,10 +840,12 @@ clusterCurves <- function(res, K = 2:8, curves = c("difference", "A", "B"),
         i <- which(a == cc)
         flatC <- cc > k
         D <- sweep(
-            Z[i, , drop = FALSE], 2, if (flatC) rep(0, R) else fit$mu[, cc]
+            Z[i, , drop = FALSE],
+            2,
+            if (flatC) rep(0, R) else fit$mu[, cc]
         )
-        A <- V[, , i, drop = FALSE] +
-            if (flatC) 0 else as.vector(fit$Tc[, , cc])
+        A <- V[,, i, drop = FALSE] +
+            if (flatC) 0 else as.vector(fit$Tc[,, cc])
         Ai <- .cholInverse(A, nthreads)
         d2[i] <- .rowQuad(D, Ai)
     }
@@ -777,20 +870,34 @@ clusterCurves <- function(res, K = 2:8, curves = c("difference", "A", "B"),
     ## start values only: MacQueen avoids Hartigan-Wong's Quick-TRANSfer
     ## warnings on large sets of nearly tied directions
     cl <- stats::kmeans(
-        Z, k,
-        nstart = nstart, iter.max = 200L, algorithm = "MacQueen"
+        Z,
+        k,
+        nstart = nstart,
+        iter.max = 200L,
+        algorithm = "MacQueen"
     )$cluster
-    Tc <- vapply(seq_len(k), \(i) {
-        S <- if (sum(cl == i) > R) stats::cov(Z[cl == i, , drop = FALSE]) else diag(tau2, R)
-        e <- eigen(S, symmetric = TRUE)
-        e$vectors %*% (pmax(e$values, tau2) * t(e$vectors))
-    }, matrix(0, R, R))
+    Tc <- vapply(
+        seq_len(k),
+        \(i) {
+            S <- if (sum(cl == i) > R) {
+                stats::cov(Z[cl == i, , drop = FALSE])
+            } else {
+                diag(tau2, R)
+            }
+            e <- eigen(S, symmetric = TRUE)
+            e$vectors %*% (pmax(e$values, tau2) * t(e$vectors))
+        },
+        matrix(0, R, R)
+    )
     w <- tabulate(cl, k) / nrow(Z)
     list(
         mu = vapply(
-            seq_len(k), \(i) colMeans(Z[cl == i, , drop = FALSE]), numeric(R)
+            seq_len(k),
+            \(i) colMeans(Z[cl == i, , drop = FALSE]),
+            numeric(R)
         ),
-        Tc = array(Tc, c(R, R, k)), pi = if (flat) c(0.9 * w, 0.1) else w
+        Tc = array(Tc, c(R, R, k)),
+        pi = if (flat) c(0.9 * w, 0.1) else w
     )
 }
 
@@ -817,18 +924,33 @@ clusterCurves <- function(res, K = 2:8, curves = c("difference", "A", "B"),
         ll <- sum(s$ll)
         done <- abs(ll - ll0) < tol * J
         ll0 <- ll
-        if (done || it == maxit) break
+        if (done || it == maxit) {
+            break
+        }
         n <- colSums(s$resp)
         keep <- n[seq_len(k)] >= nu
-        if (!any(keep)) break
-        if (!all(keep)) ll0 <- -Inf
+        if (!any(keep)) {
+            break
+        }
+        if (!all(keep)) {
+            ll0 <- -Inf
+        }
         mu <- s$S1[, keep, drop = FALSE] / rep(n[seq_len(k)][keep], each = R)
-        Tc <- array(vapply(which(keep), \(i) {
-            m <- mu[, match(i, which(keep))]
-            S <- (s$Sbb[, , i] - n[i] * tcrossprod(m) + nu * tau2 * diag(R)) /
-                (n[i] + nu)
-            (S + t(S)) / 2
-        }, matrix(0, R, R)), c(R, R, sum(keep)))
+        Tc <- array(
+            vapply(
+                which(keep),
+                \(i) {
+                    m <- mu[, match(i, which(keep))]
+                    S <- (s$Sbb[,, i] -
+                        n[i] * tcrossprod(m) +
+                        nu * tau2 * diag(R)) /
+                        (n[i] + nu)
+                    (S + t(S)) / 2
+                },
+                matrix(0, R, R)
+            ),
+            c(R, R, sum(keep))
+        )
         pi <- n[c(which(keep), if (flat) k + 1L)]
         pi <- pi / sum(pi)
     }

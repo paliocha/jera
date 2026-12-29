@@ -17,7 +17,11 @@
 
 ## DESeq2 is suggested: without it the other engines are still tested
 .engines <- function() {
-    c("limma", "edgeR", if (requireNamespace("DESeq2", quietly = TRUE)) "DESeq2")
+    c(
+        "limma",
+        "edgeR",
+        if (requireNamespace("DESeq2", quietly = TRUE)) "DESeq2"
+    )
 }
 
 test_that("every stop() and warning(): call. = FALSE in an internal helper, the call kept in an exported function (#102)", {
@@ -29,11 +33,15 @@ test_that("every stop() and warning(): call. = FALSE in an internal helper, the 
         if (!is.call(x)) {
             return(logical(0))
         }
-        own <- if (deparse(x[[1L]])[1L] %in%
-            c("stop", "warning", "base::stop", "base::warning")) {
+        own <- if (
+            deparse(x[[1L]])[1L] %in%
+                c("stop", "warning", "base::stop", "base::warning")
+        ) {
             isFALSE(x[["call."]])
         }
-        for (el in as.list(x)) if (!missing(el)) own <- c(own, noCall(el))
+        for (el in as.list(x)) {
+            if (!missing(el)) own <- c(own, noCall(el))
+        }
         own
     }
     fns <- Filter(is.function, mget(ls(ns, all.names = TRUE), envir = ns))
@@ -46,10 +54,12 @@ test_that("every stop() and warning(): call. = FALSE in an internal helper, the 
     isExported <- names(nc) %in% exported
     expect_gte(sum(lengths(nc[isExported])), 25L)
     expect_identical(
-        names(nc)[!isExported & !vapply(nc, all, NA)], character(0)
+        names(nc)[!isExported & !vapply(nc, all, NA)],
+        character(0)
     )
     expect_identical(
-        names(nc)[isExported & vapply(nc, any, NA)], character(0)
+        names(nc)[isExported & vapply(nc, any, NA)],
+        character(0)
     )
 })
 
@@ -70,12 +80,14 @@ test_that("the input checks of compareCurves() have no call and keep their words
         chr <- s
         chr$time <- as.character(chr$time)
         expect_identical(
-            msg(cc(chr)), "colData column 'time' must be numeric without NAs"
+            msg(cc(chr)),
+            "colData column 'time' must be numeric without NAs"
         )
         one <- s
         one$group <- "A"
         expect_identical(
-            msg(cc(one)), "colData column 'group' must have two or more levels"
+            msg(cc(one)),
+            "colData column 'group' must have two or more levels"
         )
         expect_identical(
             msg(cc(s, batch = "nope")),
@@ -83,11 +95,14 @@ test_that("the input checks of compareCurves() have no call and keep their words
         )
         bad <- s
         SummarizedExperiment::assay(bad)[1, 1] <- if (e == "limma") Inf else -1L
-        expect_identical(msg(cc(bad)), if (e == "limma") {
-            "the assay must contain finite log-scale values or NA"
-        } else {
-            "the assay must contain non-negative integer counts"
-        })
+        expect_identical(
+            msg(cc(bad)),
+            if (e == "limma") {
+                "the assay must contain finite log-scale values or NA"
+            } else {
+                "the assay must contain non-negative integer counts"
+            }
+        )
         expect_identical(
             msg(cc(s, individual = "nope")),
             "colData column 'nope' must exist without NAs"
@@ -107,8 +122,9 @@ test_that("the input checks of compareCurves() have no call and keep their words
             "random individual curves need at least three individuals"
         )
         ## one individual with its own curve in each group
-        half <- s[, !(s$individual %in% c("A1", "A2", "B1", "B2") &
-            s$time %% 24 >= 12)]
+        half <- s[,
+            !(s$individual %in% c("A1", "A2", "B1", "B2") & s$time %% 24 >= 12)
+        ]
         expect_match(
             msg(suppressWarnings(cc(half, individual = "individual"))),
             "random individual curves need two individuals with their own curve (sampled over the whole course at 3 or more distinct times) in a group",
@@ -167,7 +183,8 @@ test_that("the input checks of the other helpers have no call, those of the expo
     )
     se$both <- rep_len(c("i1", "i2", "i3"), ncol(se))
     expect_identical(
-        msg(leaveOneOut(se, "both")), "individuals must be nested in the groups"
+        msg(leaveOneOut(se, "both")),
+        "individuals must be nested in the groups"
     )
     expect_identical(
         msg(simulateCurves(10, waveform = \(x) 1)),
@@ -198,11 +215,13 @@ test_that("the input checks of the other helpers have no call, those of the expo
     }
     kept(timeBasis("bspline", df = 2), "timeBasis", "'df' must be at least 3")
     kept(
-        curveValues(r, 0, ref = "Z"), "curveValues",
+        curveValues(r, 0, ref = "Z"),
+        "curveValues",
         "'ref' must be one level of the groups: A, B"
     )
     kept(
-        plotCurves(r), "plotCurves",
+        plotCurves(r),
+        "plotCurves",
         "'features' must identify at least one row of 'res'"
     )
     kept(
@@ -211,28 +230,38 @@ test_that("the input checks of the other helpers have no call, those of the expo
         "the category `same` is now `unchanged`: rename it in `prop`"
     )
     kept(
-        leaveOneOut(simulateCurves(30, nRep = 2, individualSD = 0.1), "individual"),
+        leaveOneOut(
+            simulateCurves(30, nRep = 2, individualSD = 0.1),
+            "individual"
+        ),
         "leaveOneOut",
         "leaving out an individual would leave fewer than 2 in a group"
     )
     kept(
-        compareResponses(r4, c("A1", "B1")), "compareResponses",
+        compareResponses(r4, c("A1", "B1")),
+        "compareResponses",
         "contrast must be four group levels c(A, B, C, D)"
     )
     kept(
-        switchIndividuals(r), "switchIndividuals",
+        switchIndividuals(r),
+        "switchIndividuals",
         "needs a fit of compareCurves(individual = ) with random individual curves"
     )
     ## a warning of an exported function keeps its call too
     lg <- se
     SummarizedExperiment::assay(lg) <- log2(SummarizedExperiment::assay(lg) + 1)
-    small <- compareCurves(lg,
-        individual = "individual", engine = "limma", method = "test",
-        ruv = FALSE, groupVariance = FALSE
+    small <- compareCurves(
+        lg,
+        individual = "individual",
+        engine = "limma",
+        method = "test",
+        ruv = FALSE,
+        groupVariance = FALSE
     )
     kept(
         switchIndividuals(small, B = 1L, minIndividuals = 6L),
-        "switchIndividuals", "'minIndividuals' is below the default of 8",
+        "switchIndividuals",
+        "'minIndividuals' is below the default of 8",
         class = "warning"
     )
 })
@@ -242,8 +271,9 @@ test_that("the error of a failed refit reaches the user, with each engine (#102)
     ## only A2 and A3 have their own curve: a refit that parts them, or
     ## leaves one of them out, cannot be fitted with random curves
     se <- simulateCurves(60, nRep = 3, individualSD = 0.3)
-    se <- se[, !(se$individual %in% c("A1", "B1", "B2", "B3") &
-        se$time %% 24 >= 12)]
+    se <- se[,
+        !(se$individual %in% c("A1", "B1", "B2", "B3") & se$time %% 24 >= 12)
+    ]
     lg <- se
     SummarizedExperiment::assay(lg) <- log2(SummarizedExperiment::assay(lg) + 1)
     why <- "random individual curves need two individuals with their own curve"
@@ -251,8 +281,13 @@ test_that("the error of a failed refit reaches the user, with each engine (#102)
         s <- if (e == "limma") lg else se
         w <- NULL
         r <- withCallingHandlers(
-            leaveOneOut(s, "individual",
-                method = "test", ruv = FALSE, random = TRUE, engine = e
+            leaveOneOut(
+                s,
+                "individual",
+                method = "test",
+                ruv = FALSE,
+                random = TRUE,
+                engine = e
             ),
             warning = \(cnd) {
                 w <<- c(w, conditionMessage(cnd))
@@ -262,7 +297,8 @@ test_that("the error of a failed refit reaches the user, with each engine (#102)
         ## the warning names the refits and gives the error of the refit
         w <- grepv("refits failed", w, fixed = TRUE)
         expect_length(w, 1L)
-        expect_match(w,
+        expect_match(
+            w,
             "2 of 6 refits failed and are left out (A2, A3): ",
             fixed = TRUE
         )
@@ -272,8 +308,12 @@ test_that("the error of a failed refit reaches the user, with each engine (#102)
     ## the real design fails: its error, as the user's own call gives it
     ## (A3 alone has its own curve in A)
     e1 <- .cnd(suppressWarnings(permuteIndividuals(
-        se[, !(se$individual == "A2" & se$time %% 24 >= 12)], "individual",
-        method = "test", ruv = FALSE, random = TRUE, nmax = 3L
+        se[, !(se$individual == "A2" & se$time %% 24 >= 12)],
+        "individual",
+        method = "test",
+        ruv = FALSE,
+        random = TRUE,
+        nmax = 3L
     )))
     expect_s3_class(e1, "error")
     expect_match(conditionMessage(e1), why, fixed = TRUE)
@@ -290,14 +330,17 @@ test_that("only the refit is caught: an error of the steps around it is not a fa
     local_mocked_bindings(
         compareCurves = function(...) {
             calls$n <- calls$n + 1L
-            if (calls$n == 2L) stop("this refit cannot be fitted")
+            if (calls$n == 2L) {
+                stop("this refit cannot be fitted")
+            }
             real(...)
         },
         .package = "jera"
     )
     w <- .cnd(permuteIndividuals(se, "individual", method = "test", nmax = 3L))
     expect_s3_class(w, "warning")
-    expect_match(conditionMessage(w),
+    expect_match(
+        conditionMessage(w),
         "^1 of 2 refits failed and are left out \\(.*\\): this refit cannot be fitted$"
     )
     ## the second refit returns a table that cannot be read: an error of
@@ -307,7 +350,9 @@ test_that("only the refit is caught: an error of the steps around it is not a fa
         compareCurves = function(...) {
             calls$n <- calls$n + 1L
             res <- real(...)
-            if (calls$n == 2L) res <- list(category = 1:3, qDiff = 1:2)
+            if (calls$n == 2L) {
+                res <- list(category = 1:3, qDiff = 1:2)
+            }
             res
         },
         .package = "jera"
@@ -321,7 +366,8 @@ test_that("only the refit is caught: an error of the steps around it is not a fa
         e <- .cnd(f())
         expect_s3_class(e, "error")
         expect_no_match(conditionMessage(e), "refits failed")
-        expect_match(conditionMessage(e),
+        expect_match(
+            conditionMessage(e),
             "different row counts implied by arguments",
             fixed = TRUE
         )
@@ -330,7 +376,9 @@ test_that("only the refit is caught: an error of the steps around it is not a fa
 
 test_that("sample columns that are equal are found, whole columns only (#118)", {
     set.seed(118)
-    y <- matrix(stats::rpois(60 * 8, 20), 60,
+    y <- matrix(
+        stats::rpois(60 * 8, 20),
+        60,
         dimnames = list(NULL, paste0("s", 1:8))
     )
     expect_identical(.identicalColumns(y), list())
@@ -364,11 +412,17 @@ test_that("sample columns that are equal are found, whole columns only (#118)", 
         k <- ncol(y)
         set <- integer(k)
         for (i in seq_len(k)) {
-            if (set[i]) next
-            eq <- vapply(seq_len(k), \(j) {
-                identical(is.na(y[, i]), is.na(y[, j])) &&
-                    all(y[, i] == y[, j], na.rm = TRUE)
-            }, NA)
+            if (set[i]) {
+                next
+            }
+            eq <- vapply(
+                seq_len(k),
+                \(j) {
+                    identical(is.na(y[, i]), is.na(y[, j])) &&
+                        all(y[, i] == y[, j], na.rm = TRUE)
+                },
+                NA
+            )
             set[eq] <- i
         }
         s <- unname(split(seq_len(k), set))
@@ -389,9 +443,13 @@ test_that("sample columns that are equal are found, whole columns only (#118)", 
     sets <- .identicalColumns(y)
     expect_lt(proc.time()[["elapsed"]] - t0, 5)
     expect_gt(length(sets), 1000L)
-    expect_true(all(vapply(sets[1:50], \(i) {
-        all(y[, i] == y[, i[1]])
-    }, NA)))
+    expect_true(all(vapply(
+        sets[1:50],
+        \(i) {
+            all(y[, i] == y[, i[1]])
+        },
+        NA
+    )))
 })
 
 test_that("compareCurves() warns of identical sample columns and names them (#118)", {
@@ -399,9 +457,9 @@ test_that("compareCurves() warns of identical sample columns and names them (#11
     se <- simulateCurves(60)
     colnames(se) <- paste0("s", seq_len(ncol(se)))
     muffled <- function(expr) {
-        withCallingHandlers(expr,
-            jeraIdenticalSamples = \(w) invokeRestart("muffleWarning")
-        )
+        withCallingHandlers(expr, jeraIdenticalSamples = \(w) {
+            invokeRestart("muffleWarning")
+        })
     }
     caught <- function(expr) {
         tryCatch(expr, jeraIdenticalSamples = identity)
@@ -424,7 +482,9 @@ test_that("compareCurves() warns of identical sample columns and names them (#11
         y[, 5] <- y[, 2]
         SummarizedExperiment::assay(cp) <- y
         w <- caught(cc(cp))
-        expect_s3_class(w, c("jeraIdenticalSamples", "warning", "condition"),
+        expect_s3_class(
+            w,
+            c("jeraIdenticalSamples", "warning", "condition"),
             exact = TRUE
         )
         expect_identical(
@@ -478,22 +538,32 @@ test_that("compareCurves() warns of identical sample columns and names them (#11
         conditionMessage(caught(compareCurves(cp, method = "test"))),
         paste0(
             "identical sample columns in the assay (column 1 = column 3 = ",
-            "column 9): ", tail
+            "column 9): ",
+            tail
         )
     )
     ## a set of more than four columns: three are named
-    y <- matrix(stats::rpois(40 * 8, 30), 40, dimnames = list(NULL, letters[1:8]))
+    y <- matrix(
+        stats::rpois(40 * 8, 30),
+        40,
+        dimnames = list(NULL, letters[1:8])
+    )
     y[, c(2, 4:7)] <- y[, 1]
     expect_identical(
         conditionMessage(.ccCopies(y)),
         paste0(
             "identical sample columns in the assay (a = b = d = 3 more ",
-            "columns): ", tail
+            "columns): ",
+            tail
         )
     )
     ## exactly four columns are all named; five sets are all named, a
     ## sixth is "1 more set"
-    y <- matrix(stats::rpois(40 * 12, 30), 40, dimnames = list(NULL, letters[1:12]))
+    y <- matrix(
+        stats::rpois(40 * 12, 30),
+        40,
+        dimnames = list(NULL, letters[1:12])
+    )
     y4 <- y
     y4[, c(2, 4, 7)] <- y[, 1]
     expect_identical(
@@ -506,7 +576,8 @@ test_that("compareCurves() warns of identical sample columns and names them (#11
         conditionMessage(.ccCopies(y5)),
         paste0(
             "identical sample columns in the assay (a = f; b = g; c = h; ",
-            "d = i; e = j): ", tail
+            "d = i; e = j): ",
+            tail
         )
     )
     y5[, 12] <- y5[, 11]
@@ -514,42 +585,61 @@ test_that("compareCurves() warns of identical sample columns and names them (#11
         conditionMessage(.ccCopies(y5)),
         paste0(
             "identical sample columns in the assay (a = f; b = g; c = h; ",
-            "d = i; e = j; and 1 more set): ", tail
+            "d = i; e = j; and 1 more set): ",
+            tail
         )
     )
     ## a sample without a name of its own has its column number
-    y <- matrix(stats::rpois(40 * 5, 30), 40, dimnames = list(NULL, c("A", "A", "", NA, "B")))
+    y <- matrix(
+        stats::rpois(40 * 5, 30),
+        40,
+        dimnames = list(NULL, c("A", "A", "", NA, "B"))
+    )
     y[, 3] <- y[, 1]
     y[, 5] <- y[, 4]
     expect_identical(
         conditionMessage(.ccCopies(y)),
         paste0(
             "identical sample columns in the assay (A (column 1) = column ",
-            "3; column 4 = B): ", tail
+            "3; column 4 = B): ",
+            tail
         )
     )
     ## many features (the columns are sorted by all of them): equal sums
     ## in every column, one copy
-    y <- matrix(as.numeric(stats::rpois(3000 * 6, 30)), 3000, dimnames = list(NULL, letters[1:6]))
+    y <- matrix(
+        as.numeric(stats::rpois(3000 * 6, 30)),
+        3000,
+        dimnames = list(NULL, letters[1:6])
+    )
     y[1, ] <- y[1, ] - colSums(y) + 1e5
     expect_identical(.identicalColumns(y), list())
     y[, 4] <- y[, 2]
     expect_identical(.identicalColumns(y), list(c(2L, 4L)))
     ## NA and NaN in one place are the same missing value, also with a
     ## third column of the same sum that sorts by its later values
-    z <- matrix(c(1, NA, 3, 1, NaN, 3, 2, 2, 0), 3, dimnames = list(NULL, c("a", "b", "c")))
+    z <- matrix(
+        c(1, NA, 3, 1, NaN, 3, 2, 2, 0),
+        3,
+        dimnames = list(NULL, c("a", "b", "c"))
+    )
     expect_identical(.identicalColumns(z), list(1:2))
     z <- cbind(c(1, NA, 5, 7), c(1, NaN, 5, 7), c(1, NA, 6, 6))
     expect_identical(.identicalColumns(z), list(1:2))
     expect_identical(.identicalColumns(z[, c(1, 3, 2)]), list(c(1L, 3L)))
     ## a name that is the number of another column
-    y <- matrix(stats::rpois(40 * 4, 30), 40, dimnames = list(NULL, c("", "column 1", "C", "D")))
+    y <- matrix(
+        stats::rpois(40 * 4, 30),
+        40,
+        dimnames = list(NULL, c("", "column 1", "C", "D"))
+    )
     y[, 2] <- y[, 1]
     expect_identical(
         conditionMessage(.ccCopies(y)),
         paste0(
             "identical sample columns in the assay (column 1 = column 1 ",
-            "(column 2)): ", tail
+            "(column 2)): ",
+            tail
         )
     )
     ## the warning comes after the checks of the input, the filter and
@@ -559,11 +649,14 @@ test_that("compareCurves() warns of identical sample columns and names them (#11
     y <- SummarizedExperiment::assay(cp)
     y[, 5] <- y[, 2]
     SummarizedExperiment::assay(cp) <- y
-    expect_s3_class(caught(compareCurves(cp, method = "test")), "jeraIdenticalSamples")
+    expect_s3_class(
+        caught(compareCurves(cp, method = "test")),
+        "jeraIdenticalSamples"
+    )
     first <- function(expr) {
-        withCallingHandlers(expr,
-            jeraIdenticalSamples = \(w) stop("the warning came first")
-        )
+        withCallingHandlers(expr, jeraIdenticalSamples = \(w) {
+            stop("the warning came first")
+        })
     }
     expect_error(
         first(compareCurves(cp, method = "test", filter = c(TRUE, FALSE))),
@@ -579,18 +672,28 @@ test_that("compareCurves() warns of identical sample columns and names them (#11
         "jeraIdenticalSamples"
     )
     expect_error(
-        first(compareCurves(cp, method = "test", individual = "individual", ruv = 1)),
+        first(compareCurves(
+            cp,
+            method = "test",
+            individual = "individual",
+            ruv = 1
+        )),
         "'ruv' cannot be used with repeated individuals",
         fixed = TRUE
     )
     ## more than five sets: five are named and the others counted
-    y <- matrix(stats::rpois(40 * 14, 30), 40, dimnames = list(NULL, letters[1:14]))
+    y <- matrix(
+        stats::rpois(40 * 14, 30),
+        40,
+        dimnames = list(NULL, letters[1:14])
+    )
     y[, 8:14] <- y[, 1:7]
     expect_identical(
         conditionMessage(.ccCopies(y)),
         paste0(
             "identical sample columns in the assay (a = h; b = i; c = j; ",
-            "d = k; e = l; and 2 more sets): ", tail
+            "d = k; e = l; and 2 more sets): ",
+            tail
         )
     )
 })
@@ -600,9 +703,16 @@ test_that("identical columns that chance gives are not reported (#118)", {
     ## from the definition (two different samples)
     pairs <- function(y) {
         n <- ncol(y)
-        choose(n, 2) * prod(apply(y, 1L, \(r) {
-            sum(table(r, useNA = "ifany") * (table(r, useNA = "ifany") - 1))
-        }) / (n * (n - 1)))
+        choose(n, 2) *
+            prod(
+                apply(y, 1L, \(r) {
+                    sum(
+                        table(r, useNA = "ifany") *
+                            (table(r, useNA = "ifany") - 1)
+                    )
+                }) /
+                    (n * (n - 1))
+            )
     }
     ## one feature: the expected number is the number of equal pairs
     y1 <- matrix(c(1, 1, 2, 2), 1)
@@ -632,7 +742,8 @@ test_that("identical columns that chance gives are not reported (#118)", {
     two <- rbind(one, c(5, 6, 7, 5))
     expect_equal(pairs(two), 1 / 6)
     expect_match(
-        conditionMessage(.ccCopies(two)), "(column 1 = column 4)",
+        conditionMessage(.ccCopies(two)),
+        "(column 1 = column 4)",
         fixed = TRUE
     )
     ## most samples copies of one, two features: the copies count among
@@ -646,7 +757,8 @@ test_that("identical columns that chance gives are not reported (#118)", {
     seen <- c(chance = 0L, copy = 0L)
     for (i in 1:60) {
         y <- matrix(
-            sample(c(0:3, NA, NaN), sample(1:6, 1) * 12, TRUE), ncol = 12
+            sample(c(0:3, NA, NaN), sample(1:6, 1) * 12, TRUE),
+            ncol = 12
         )
         y[is.na(y) & stats::runif(length(y)) < 0.5] <- NA
         want <- pairs(`[<-`(y, is.na(y), NA)) >= 1
@@ -684,7 +796,8 @@ test_that("identical columns that chance gives are not reported (#118)", {
         round(2 * sin(2 * pi * tt / 24)) + sample(0:1, 240, TRUE)
     )
     dimnames(y) <- list(c("f1", "f2"), paste0("s", 1:240))
-    se <- SummarizedExperiment::SummarizedExperiment(list(expr = y),
+    se <- SummarizedExperiment::SummarizedExperiment(
+        list(expr = y),
         colData = S4Vectors::DataFrame(time = tt, group = g)
     )
     expect_gt(length(.identicalColumns(y)), 10L)

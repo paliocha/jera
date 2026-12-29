@@ -68,8 +68,15 @@
 #' timeBasis("fourier", K = c(2, 1), period = c(24, 12.42))
 #'
 #' @export
-timeBasis <- function(type = c("fourier", "pbspline", "bspline"), K = 1L,
-    period = 24, df = 5L, range = NULL, Kmax = 3L, minShare = 0.05) {
+timeBasis <- function(
+    type = c("fourier", "pbspline", "bspline"),
+    K = 1L,
+    period = 24,
+    df = 5L,
+    range = NULL,
+    Kmax = 3L,
+    minShare = 0.05
+) {
     type <- match.arg(type)
     auto <- identical(K, "auto")
     if (type != "fourier" && df < 3) {
@@ -79,19 +86,31 @@ timeBasis <- function(type = c("fourier", "pbspline", "bspline"), K = 1L,
         stop("'period' must be positive")
     }
     if (length(period) > 1L) {
-        if (type != "fourier") stop("several periods need type = \"fourier\"")
-        if (auto) stop("K = \"auto\" needs one period")
+        if (type != "fourier") {
+            stop("several periods need type = \"fourier\"")
+        }
+        if (auto) {
+            stop("K = \"auto\" needs one period")
+        }
         K <- rep_len(as.integer(K), length(period))
         fr <- unlist(lapply(seq_along(period), \(k) seq_len(K[k]) / period[k]))
         if (anyDuplicated(signif(fr, 8))) {
             stop("two harmonics of 'period' have the same frequency")
         }
     }
-    structure(list(
-        type = type, K = if (auto) 1L else as.integer(K), period = period,
-        df = as.integer(df), range = range, auto = auto,
-        Kmax = as.integer(Kmax), minShare = minShare
-    ), class = "timeBasis")
+    structure(
+        list(
+            type = type,
+            K = if (auto) 1L else as.integer(K),
+            period = period,
+            df = as.integer(df),
+            range = range,
+            auto = auto,
+            Kmax = as.integer(Kmax),
+            minShare = minShare
+        ),
+        class = "timeBasis"
+    )
 }
 
 ## Several periods: a sum of Fourier series, one per period
@@ -151,7 +170,8 @@ timeBasis <- function(type = c("fourier", "pbspline", "bspline"), K = 1L,
     design <- function(K) {
         B <- .evalBasis(`[[<-`(basis, "K", K), tt)
         cbind(
-            1, inG[, -1],
+            1,
+            inG[, -1],
             do.call(cbind, lapply(seq_len(ncol(inG)), \(k) B * inG[, k])),
             Xextra
         )
@@ -162,18 +182,22 @@ timeBasis <- function(type = c("fourier", "pbspline", "bspline"), K = 1L,
         q1 <- qr(design(h))
         df1 <- length(tt) - q1$rank
         q <- q1$rank - q0$rank
-        if (df1 < 2 || q < 1) break
+        if (df1 < 2 || q < 1) {
+            break
+        }
         r0 <- colSums(qr.resid(q0, Y)^2)
         r1 <- colSums(qr.resid(q1, Y)^2)
         p <- stats::pf((r0 - r1) / q / (r1 / df1), q, df1, lower.tail = FALSE)
         ## where the smoother of qvalue() fails (all p-values small), pi0
         ## at lambda = 0.5 as in .prevalence(): the pi0 = 1 that .qvalue()
         ## falls back on is right for q-values, not for a share
-        s <- tryCatch(1 - qvalue::qvalue(p[!is.na(p)])$pi0,
-            error = \(e) .prevalence(list(p))[[1]]
-        )
+        s <- tryCatch(1 - qvalue::qvalue(p[!is.na(p)])$pi0, error = \(e) {
+            .prevalence(list(p))[[1]]
+        })
         share[paste0("K", h)] <- if (is.na(s)) 0 else s
-        if (share[[paste0("K", h)]] < basis$minShare) break
+        if (share[[paste0("K", h)]] < basis$minShare) {
+            break
+        }
         K <- h
     }
     structure(K, share = share)
@@ -184,24 +208,30 @@ timeBasis <- function(type = c("fourier", "pbspline", "bspline"), K = 1L,
 ## (d^m/dt^m cos(wt) = w^m cos(wt + m pi/2)).
 .evalBasis <- function(basis, t, deriv = 0L) {
     P <- basis$period
-    B <- switch(basis$type,
-        fourier = do.call(cbind, lapply(seq_along(P), \(k) {
-            h <- seq_len(basis$K[k])
-            w <- 2 * pi * outer(t, h) / P[k] + deriv * pi / 2
-            cbind(cos(w), sin(w)) *
-                rep((2 * pi * h / P[k])^deriv, each = length(t))
-        })),
+    B <- switch(
+        basis$type,
+        fourier = do.call(
+            cbind,
+            lapply(seq_along(P), \(k) {
+                h <- seq_len(basis$K[k])
+                w <- 2 * pi * outer(t, h) / P[k] + deriv * pi / 2
+                cbind(cos(w), sin(w)) *
+                    rep((2 * pi * h / P[k])^deriv, each = length(t))
+            })
+        ),
         pbspline = {
             nb <- basis$df + 1L
             B <- splines::splineDesign(
-                seq(-3, nb + 3) * P / nb, t %% P,
+                seq(-3, nb + 3) * P / nb,
+                t %% P,
                 derivs = deriv
             )
             ## splines j and j + nb are the same periodic function
-            B <- B[, seq_len(nb), drop = FALSE] + cbind(
-                B[, nb + seq_len(3), drop = FALSE],
-                matrix(0, length(t), nb - 3)
-            )
+            B <- B[, seq_len(nb), drop = FALSE] +
+                cbind(
+                    B[, nb + seq_len(3), drop = FALSE],
+                    matrix(0, length(t), nb - 3)
+                )
             B[, -nb, drop = FALSE]
         },
         bspline = {
@@ -216,8 +246,10 @@ timeBasis <- function(type = c("fourier", "pbspline", "bspline"), K = 1L,
     } else if (.multiPeriod(basis)) {
         unlist(lapply(seq_along(P), \(k) {
             paste0(
-                rep(c("cos", "sin"), each = basis$K[k]), seq_len(basis$K[k]),
-                "_", P[k]
+                rep(c("cos", "sin"), each = basis$K[k]),
+                seq_len(basis$K[k]),
+                "_",
+                P[k]
             )
         }))
     } else {

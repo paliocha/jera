@@ -1,0 +1,31 @@
+# Checks that the R code is formatted by Air (air.toml; posit-dev/air):
+# `air format . --check` fails if a file would change. To repair, run
+# `air format .` and commit the result.
+#
+# Air is pinned to a version, since a new one may format differently and
+# would turn main red without a change here. To move the pin, format with
+# the new version in the same pull request. Derived from
+# https://github.com/posit-dev/setup-air/tree/main/examples
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+name: Format check
+
+permissions: read-all
+
+jobs:
+  format-check:
+    name: air format --check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install Air
+        uses: posit-dev/setup-air@v1
+        with:
+          version: "0.13.0"
+
+      - name: Check
+        run: air format . --check

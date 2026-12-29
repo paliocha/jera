@@ -93,21 +93,40 @@
 #' round(SummarizedExperiment::rowData(se)$curveB[1, ], 2)
 #'
 #' @export
-simulateCurves <- function(nFeatures = 1000L, times = seq(0, 44, by = 4),
-    nRep = 2L, period = 24,
+simulateCurves <- function(
+    nFeatures = 1000L,
+    times = seq(0, 44, by = 4),
+    nRep = 2L,
+    period = 24,
     prop = c(
-        arrhythmic = 0.5, unchanged = 0.2, change = 0.1, gain = 0.1,
+        arrhythmic = 0.5,
+        unchanged = 0.2,
+        change = 0.1,
+        gain = 0.1,
         loss = 0.1
     ),
-    dispersion = 0.05, individualSD = 0, gaps = NULL, dispersionSD = 0,
-    minDiff = c(0.5, 3), levelRange = c(5, 10), waveform = cos,
-    individualAmpSD = 0) {
+    dispersion = 0.05,
+    individualSD = 0,
+    gaps = NULL,
+    dispersionSD = 0,
+    minDiff = c(0.5, 3),
+    levelRange = c(5, 10),
+    waveform = cos,
+    individualAmpSD = 0
+) {
     stopifnot(
-        length(dispersionSD) == 1L, dispersionSD >= 0, length(minDiff) == 2L,
-        minDiff >= 0, minDiff <= c(1.5, 8), length(levelRange) == 2L,
-        levelRange[1] <= levelRange[2], is.function(waveform),
-        length(period) %in% 1:2, period > 0,
-        length(individualAmpSD) == 1L, individualAmpSD >= 0
+        length(dispersionSD) == 1L,
+        dispersionSD >= 0,
+        length(minDiff) == 2L,
+        minDiff >= 0,
+        minDiff <= c(1.5, 8),
+        length(levelRange) == 2L,
+        levelRange[1] <= levelRange[2],
+        is.function(waveform),
+        length(period) %in% 1:2,
+        period > 0,
+        length(individualAmpSD) == 1L,
+        individualAmpSD >= 0
     )
     if ("same" %in% names(prop)) {
         stop("the category `same` is now `unchanged`: rename it in `prop`")
@@ -122,8 +141,14 @@ simulateCurves <- function(nFeatures = 1000L, times = seq(0, 44, by = 4),
     phA <- stats::runif(n, 0, P[1])
     ch <- truth == "change"
     ampB <- ampA * ifelse(ch, stats::runif(n, 0.5, 2), 1)
-    phB <- (phA + ifelse(ch, sample(c(-1, 1), n, TRUE) *
-        stats::runif(n, minDiff[2], 8), 0)) %% P[2]
+    phB <- (phA +
+        ifelse(
+            ch,
+            sample(c(-1, 1), n, TRUE) *
+                stats::runif(n, minDiff[2], 8),
+            0
+        )) %%
+        P[2]
     ## a gained or lost rhythm: its amplitude from (0.5, 1.5) to
     ## (minDiff[1], 1.5); exact at the default
     gl <- truth %in% c("gain", "loss")
@@ -131,7 +156,9 @@ simulateCurves <- function(nFeatures = 1000L, times = seq(0, 44, by = 4),
     ampA[truth %in% c("arrhythmic", "gain")] <- 0
     ampB[truth %in% c("arrhythmic", "loss")] <- 0
     ## two periods: the curves differ even with the same amplitude and phase
-    if (P[1] != P[2]) truth[truth == "unchanged"] <- "change"
+    if (P[1] != P[2]) {
+        truth[truth == "unchanged"] <- "change"
+    }
     a <- cbind(ampA, ampB)[, as.integer(g)]
     ph <- cbind(phA, phB)[, as.integer(g)]
     Pg <- rep(P[as.integer(g)], each = n)
@@ -145,8 +172,8 @@ simulateCurves <- function(nFeatures = 1000L, times = seq(0, 44, by = 4),
     if (individualAmpSD > 0) {
         fi <- 1 + stats::rnorm(nlevels(ind), 0, individualAmpSD)
     }
-    eta <- lev + a * wave(2 * pi * (rep(tt, each = n) - ph) / Pg) *
-        rep(fi[ii], each = n)
+    eta <- lev +
+        a * wave(2 * pi * (rep(tt, each = n) - ph) / Pg) * rep(fi[ii], each = n)
     ## each individual with a random level and cosine and sine coefficient
     if (any(individualSD > 0)) {
         u <- array(
@@ -158,9 +185,12 @@ simulateCurves <- function(nFeatures = 1000L, times = seq(0, 44, by = 4),
     }
     disp <- rep(rep_len(dispersion, 2L)[as.integer(g)], each = n)
     ## a dispersion per feature: log-normal around the common value
-    if (dispersionSD > 0) disp <- disp * exp(stats::rnorm(n, 0, dispersionSD))
+    if (dispersionSD > 0) {
+        disp <- disp * exp(stats::rnorm(n, 0, dispersionSD))
+    }
     y <- matrix(
-        stats::rnbinom(length(eta), mu = 2^eta, size = 1 / disp), n,
+        stats::rnbinom(length(eta), mu = 2^eta, size = 1 / disp),
+        n,
         dimnames = list(paste0("f", seq_len(n)), paste0("s", seq_along(tt)))
     )
     rd <- S4Vectors::DataFrame(truth, ampA, ampB, phaseA = phA, phaseB = phB)
@@ -172,7 +202,8 @@ simulateCurves <- function(nFeatures = 1000L, times = seq(0, 44, by = 4),
     }
     rd$curveA <- expected(ampA, phA, P[1])
     rd$curveB <- expected(ampB, phB, P[2])
-    se <- SummarizedExperiment::SummarizedExperiment(list(counts = y),
+    se <- SummarizedExperiment::SummarizedExperiment(
+        list(counts = y),
         colData = if (hasInd) {
             S4Vectors::DataFrame(time = tt, group = g, individual = ind)
         } else {
@@ -182,9 +213,12 @@ simulateCurves <- function(nFeatures = 1000L, times = seq(0, 44, by = 4),
     )
     if (length(gaps)) {
         stopifnot(hasInd, all(names(gaps) %in% levels(ind)))
-        drop <- Reduce(`|`, lapply(names(gaps), \(i) {
-            ind == i & tt >= gaps[[i]][1] & tt <= gaps[[i]][2]
-        }))
+        drop <- Reduce(
+            `|`,
+            lapply(names(gaps), \(i) {
+                ind == i & tt >= gaps[[i]][1] & tt <= gaps[[i]][2]
+            })
+        )
         se <- se[, !drop]
     }
     se
@@ -199,13 +233,15 @@ simulateCurves <- function(nFeatures = 1000L, times = seq(0, 44, by = 4),
     x <- seq(0, 2 * pi, length.out = 1025L)[-1025L]
     v <- waveform(x)
     if (!is.numeric(v) || length(v) != length(x)) {
-        stop("'waveform' must return one number for each phase angle",
+        stop(
+            "'waveform' must return one number for each phase angle",
             call. = FALSE
         )
     }
     r <- range(v)
     if (!all(is.finite(r)) || r[2] <= r[1]) {
-        stop("'waveform' must be a non-constant function of the phase angle",
+        stop(
+            "'waveform' must be a non-constant function of the phase angle",
             call. = FALSE
         )
     }

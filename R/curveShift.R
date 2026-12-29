@@ -202,10 +202,17 @@
 #' S4Vectors::metadata(sh)$global
 #'
 #' @export
-curveShift <- function(res,
-    features = res$category %in% c("unchanged", "change"), scale = TRUE,
-    step = 0.25, center = 0, level = 0.95, sets = NULL, minSize = 10L,
-    BPPARAM = BiocParallel::SerialParam()) {
+curveShift <- function(
+    res,
+    features = res$category %in% c("unchanged", "change"),
+    scale = TRUE,
+    step = 0.25,
+    center = 0,
+    level = 0.95,
+    sets = NULL,
+    minSize = 10L,
+    BPPARAM = BiocParallel::SerialParam()
+) {
     .wholeResult(res)
     md <- S4Vectors::metadata(res)
     b <- md$basis
@@ -214,8 +221,13 @@ curveShift <- function(res,
     }
     features <- .featureRows(features, res)
     P <- b$period
-    if (!is.numeric(step) || length(step) != 1L || !is.finite(step) ||
-        step <= 0 || step > P / 2) {
+    if (
+        !is.numeric(step) ||
+            length(step) != 1L ||
+            !is.finite(step) ||
+            step <= 0 ||
+            step > P / 2
+    ) {
         stop("'step' must be one positive number of at most half the period")
     }
     step <- as.double(step)
@@ -251,16 +263,23 @@ curveShift <- function(res,
     df <- md$df
     ## a worker is sent the coefficients and covariances of its features
     items <- lapply(use, \(i) list(cc = md$coef[i, j], V = md$vcov[i, j, j]))
-    fits <- BiocParallel::bplapply(items, .shiftProfileItem,
-        Rm = Rm, scale = scale, BPPARAM = BPPARAM
+    fits <- BiocParallel::bplapply(
+        items,
+        .shiftProfileItem,
+        Rm = Rm,
+        scale = scale,
+        BPPARAM = BPPARAM
     )
     ## the profiles of the features as rows, also for a grid of one point
     ## (where vapply() returns a vector): vapply() checks that each has a
     ## value per grid point
     onGrid <- function(v) {
-        matrix(vapply(fits, `[[`, numeric(length(grid)), v),
-            length(fits), length(grid),
-            byrow = TRUE, dimnames = list(names(fits), NULL)
+        matrix(
+            vapply(fits, `[[`, numeric(length(grid)), v),
+            length(fits),
+            length(grid),
+            byrow = TRUE,
+            dimnames = list(names(fits), NULL)
         )
     }
     Q <- onGrid("Q")
@@ -285,10 +304,17 @@ curveShift <- function(res,
     ## column of length zero stopped the table of an empty selection
     na <- rep(NA_real_, length(features))
     out <- S4Vectors::DataFrame(
-        delta = na, deltaLower = na, deltaUpper = na,
-        pShift = na, qShift = na, scale = na,
-        deltaScale = na, pShiftScale = na, qShiftScale = na,
-        postDelta = na, postR = na,
+        delta = na,
+        deltaLower = na,
+        deltaUpper = na,
+        pShift = na,
+        qShift = na,
+        scale = na,
+        deltaScale = na,
+        pShiftScale = na,
+        qShiftScale = na,
+        postDelta = na,
+        postR = na,
         row.names = rownames(res)[features]
     )
     r <- match(use, features)
@@ -302,10 +328,18 @@ curveShift <- function(res,
         crit <- stats::qf(level, 1, rep_len(df[use] %||% Inf, length(use)))
         ## the profile region as the arc of its deviations from the estimate
         wr <- function(x) (x + P / 2) %% P - P / 2
-        arc <- t(vapply(seq_along(gi), \(k) {
-            d <- wr(grid[Q[k, ] <= Qmin[k] + crit[k]] - grid[gi[k]])
-            if (max(d) - min(d) >= P - 2 * step - 1e-8 * P) center + c(-P / 2, P / 2) else grid[gi[k]] + range(d)
-        }, numeric(2)))
+        arc <- t(vapply(
+            seq_along(gi),
+            \(k) {
+                d <- wr(grid[Q[k, ] <= Qmin[k] + crit[k]] - grid[gi[k]])
+                if (max(d) - min(d) >= P - 2 * step - 1e-8 * P) {
+                    center + c(-P / 2, P / 2)
+                } else {
+                    grid[gi[k]] + range(d)
+                }
+            },
+            numeric(2)
+        ))
         out$deltaLower[r] <- arc[, 1]
         out$deltaUpper[r] <- arc[, 2]
         out$pShift[r] <- pval(Qmin, K - 1L, use)
@@ -317,9 +351,13 @@ curveShift <- function(res,
             out$deltaScale[r] <- grid[gs]
             out$scale[r] <- S[cbind(seq_along(gs), gs)]
             out$pShiftScale[r] <- pval(
-                Qs[cbind(seq_along(gs), gs)], K - 2L, use
+                Qs[cbind(seq_along(gs), gs)],
+                K - 2L,
+                use
             )
-            if (K > 2L) out$qShiftScale[r] <- as.vector(.qvalue(out$pShiftScale[r]))
+            if (K > 2L) {
+                out$qShiftScale[r] <- as.vector(.qvalue(out$pShiftScale[r]))
+            }
         }
         ds <- .shiftDistribution(Q, Qmin, grid, P)
         w <- ds$w
@@ -327,7 +365,16 @@ curveShift <- function(res,
         sx <- ds$sx
         out$postDelta[r] <- .wrapPeriod(atan2(sx, cx) * P / (2 * pi), center, P)
         out$postR[r] <- sqrt(cx^2 + sx^2)
-        cm <- function(i) c(.wrapPeriod(atan2(mean(sx[i]), mean(cx[i])) * P / (2 * pi), center, P), sqrt(mean(sx[i])^2 + mean(cx[i])^2))
+        cm <- function(i) {
+            c(
+                .wrapPeriod(
+                    atan2(mean(sx[i]), mean(cx[i])) * P / (2 * pi),
+                    center,
+                    P
+                ),
+                sqrt(mean(sx[i])^2 + mean(cx[i])^2)
+            )
+        }
         g0 <- cm(seq_along(use))
         S4Vectors::metadata(out) <- list(
             prior = data.frame(delta = grid, weight = w),
@@ -338,13 +385,28 @@ curveShift <- function(res,
             ## the shift of all features, against which the sets are tested
             all <- .setProfile(Q, items, Rm, E, grid, P, center, level)
             ## a set's shift, interval and test from its features' profiles
-            prof <- \(i) .setProfile(
-                Q[i, , drop = FALSE], items[i], Rm,
-                E[i, , drop = FALSE], grid, P, center, level
-            )
+            prof <- \(i) {
+                .setProfile(
+                    Q[i, , drop = FALSE],
+                    items[i],
+                    Rm,
+                    E[i, , drop = FALSE],
+                    grid,
+                    P,
+                    center,
+                    level
+                )
+            }
             S4Vectors::metadata(out)$sets <- .shiftSets(
-                sets, rownames(res)[use], use, cbind(cx, sx), E, P, minSize,
-                prof, all
+                sets,
+                rownames(res)[use],
+                use,
+                cbind(cx, sx),
+                E,
+                P,
+                minSize,
+                prof,
+                all
             )
         }
     }
@@ -362,7 +424,9 @@ curveShift <- function(res,
         Pm <- L * rep(w, each = nrow(L))
         Pm <- Pm / rowSums(Pm)
         w1 <- colMeans(Pm)
-        if (max(abs(w1 - w)) < 1e-8) break
+        if (max(abs(w1 - w)) < 1e-8) {
+            break
+        }
         w <- w1
     }
     ang <- 2 * pi * grid / P
@@ -436,10 +500,17 @@ curveShift <- function(res,
             ## Each is scaled by its largest value, which leaves the
             ## roots where they are and keeps the products finite; D
             ## from the logarithm, since the determinant can overflow
-            ed <- vapply(half, \(phi) {
-                z <- stats::.lm.fit(cos(phi) * XA + sin(phi) * XB, y)
-                c(yy - sum(z$residuals^2), 2 * sum(log(abs(diag(z$qr)[iA]))))
-            }, numeric(2))
+            ed <- vapply(
+                half,
+                \(phi) {
+                    z <- stats::.lm.fit(cos(phi) * XA + sin(phi) * XB, y)
+                    c(
+                        yy - sum(z$residuals^2),
+                        2 * sum(log(abs(diag(z$qr)[iA])))
+                    )
+                },
+                numeric(2)
+            )
             D <- exp(ed[2L, ] - max(ed[2L, ]))
             N <- ed[1L, ] * D
             pN <- stats::fft(N / max(abs(N), .Machine$double.xmin))[neg]
@@ -472,10 +543,14 @@ curveShift <- function(res,
                 qp <- f(ph[i] + h)
                 den <- qm - 2 * q[i] + qp
                 if (qm < q[i] || qp < q[i] || den <= 0) {
-                    o <- stats::optimize(f, c(
-                        max(ph[i] - 0.01, ph[i - 1L]),
-                        min(ph[i] + 0.01, ph[i + 1L])
-                    ), tol = 1e-8)
+                    o <- stats::optimize(
+                        f,
+                        c(
+                            max(ph[i] - 0.01, ph[i - 1L]),
+                            min(ph[i] + 0.01, ph[i + 1L])
+                        ),
+                        tol = 1e-8
+                    )
                     x <- o$minimum
                     qx <- o$objective
                 } else {
@@ -530,14 +605,20 @@ curveShift <- function(res,
     pq <- .parabola(tn, Q[, nb, drop = FALSE])
     d2 <- 2 * pq$c
     d1 <- pq$b + d2 * x
-    a <- t(vapply(items, \(it) {
-        ps <- .parabola(tn, .shiftScoreCoef(it$cc, it$V, Rm[nb]))
-        ps$b + 2 * ps$c * x
-    }, numeric(length(items[[1]]$cc))))
+    a <- t(vapply(
+        items,
+        \(it) {
+            ps <- .parabola(tn, .shiftScoreCoef(it$cc, it$V, Rm[nb]))
+            ps$b + 2 * ps$c * x
+        },
+        numeric(length(items[[1]]$cc))
+    ))
     w <- pmax(d2, 0)
     Jw <- sum(d1^2 / (1 - pmin(w / sum(w), 0.99))) / 4
     J <- Jw + (sum(crossprod(E, a)^2) - sum(a^2)) / 4
-    if (!(J > 0)) J <- Jw
+    if (!(J > 0)) {
+        J <- Jw
+    }
     nu <- max(sum(w)^2 / sum(w^2) - 1, 1)
     ## J / H times the quantile, H = sum(d2) / 2 = pc$c; at least the
     ## likelihood interval, as the scores say little when one feature
@@ -552,8 +633,15 @@ curveShift <- function(res,
         c(th, th + arc)
     }
     list(
-        ci = ci, delta = th, J = J, Jw = Jw, H = pc$c, nu = nu,
-        d1 = d1, d2 = d2, a = a
+        ci = ci,
+        delta = th,
+        J = J,
+        Jw = Jw,
+        H = pc$c,
+        nu = nu,
+        d1 = d1,
+        d2 = d2,
+        a = a
     )
 }
 
@@ -564,9 +652,13 @@ curveShift <- function(res,
 ## beyond the outer one of another component as low. NA: no crossing.
 .profileArc <- function(CL, grid, P, g, x, CLmin, t0, first) {
     G <- length(CL)
-    ends <- vapply(c(1L, -1L), \(dir) {
-        .profileCrossing(CL, grid, P, g, x, CLmin, t0, first, dir)
-    }, numeric(1))
+    ends <- vapply(
+        c(1L, -1L),
+        \(dir) {
+            .profileCrossing(CL, grid, P, g, x, CLmin, t0, first, dir)
+        },
+        numeric(1)
+    )
     low <- which(CL <= CLmin + t0)
     d <- .wrapPeriod(grid[low] - grid[g] - x, 0, P)
     ## from the outer grid point k of another component to the crossing
@@ -576,13 +668,26 @@ curveShift <- function(res,
         j <- (k - 1L - dir) %% G + 1L
         s <- (dir * (grid[k] - grid[j])) %% P
         .profileCrossing(
-            CL, grid, P, j, 0, CL[j], CLmin + t0 - CL[j], s, dir
-        ) - s
+            CL,
+            grid,
+            P,
+            j,
+            0,
+            CL[j],
+            CLmin + t0 - CL[j],
+            s,
+            dir
+        ) -
+            s
     }
     lo <- -ends[2]
     hi <- ends[1]
-    if (isTRUE(max(d, hi) > hi)) hi <- max(d) + beyond(low[which.max(d)], 1L)
-    if (isTRUE(min(d, lo) < lo)) lo <- min(d) - beyond(low[which.min(d)], -1L)
+    if (isTRUE(max(d, hi) > hi)) {
+        hi <- max(d) + beyond(low[which.max(d)], 1L)
+    }
+    if (isTRUE(min(d, lo) < lo)) {
+        lo <- min(d) - beyond(low[which.min(d)], -1L)
+    }
     c(lo, hi)
 }
 
@@ -615,7 +720,9 @@ curveShift <- function(res,
                 return(first)
             }
             r <- .parabolaCross(c(t, d), c(y, v), thr)
-            if (is.na(r)) r <- t[2] + (thr - y[2]) / (v - y[2]) * (d - t[2])
+            if (is.na(r)) {
+                r <- t[2] + (thr - y[2]) / (v - y[2]) * (d - t[2])
+            }
             return(r)
         }
         t <- c(t[2], d)
@@ -637,8 +744,12 @@ curveShift <- function(res,
     ## with y[2] on the threshold and B < 0, the later root -B / c2
     u <- NA_real_
     den <- B + sqrt(max(disc, 0))
-    if (disc >= 0 && den > 0) u <- 2 * (thr - y[2]) / den
-    if (disc >= 0 && !(den > 0) && c2 > 0) u <- (sqrt(disc) - B) / (2 * c2)
+    if (disc >= 0 && den > 0) {
+        u <- 2 * (thr - y[2]) / den
+    }
+    if (disc >= 0 && !(den > 0) && c2 > 0) {
+        u <- (sqrt(disc) - B) / (2 * c2)
+    }
     if (is.finite(u) && u >= 0 && u <= D) t[2] + u else NA_real_
 }
 
@@ -649,11 +760,15 @@ curveShift <- function(res,
     W <- solve(V)
     ev <- eigen(V, symmetric = TRUE)
     Vh <- ev$vectors %*% (sqrt(pmax(ev$values, 0)) * t(ev$vectors))
-    vapply(Rm, \(R) {
-        M <- rbind(diag(K), R)
-        a <- solve(crossprod(M, W %*% M), crossprod(M, W %*% cc))
-        drop(Vh %*% (2 * W %*% (cc - M %*% a)))
-    }, numeric(length(cc)))
+    vapply(
+        Rm,
+        \(R) {
+            M <- rbind(diag(K), R)
+            a <- solve(crossprod(M, W %*% M), crossprod(M, W %*% cc))
+            drop(Vh %*% (2 * W %*% (cc - M %*% a)))
+        },
+        numeric(length(cc))
+    )
 }
 
 ## Set summaries: from prof(i) (indices into use; .setProfile() in
@@ -662,20 +777,40 @@ curveShift <- function(res,
 ## vectors v (features x 2) the resultant length of the set's mean.
 .shiftSets <- function(sets, ids, use, v, E, P, minSize, prof, all) {
     idx <- lapply(sets, \(s) {
-        if (is.character(s)) unique(stats::na.omit(match(s, ids))) else unique(stats::na.omit(match(s, use)))
+        if (is.character(s)) {
+            unique(stats::na.omit(match(s, ids)))
+        } else {
+            unique(stats::na.omit(match(s, use)))
+        }
     })
     idx <- idx[lengths(idx) >= minSize]
     if (!length(idx)) {
         return(NULL)
     }
     EaA <- if (!is.null(all$a)) crossprod(E, all$a)
-    st <- t(vapply(idx, \(i) {
-        pr <- prof(i)
-        vb <- colMeans(v[i, , drop = FALSE])
-        c(length(i), pr$ci, sqrt(sum(vb^2)), .setWald(pr, all, i, E, EaA, P))
-    }, numeric(8)))
+    st <- t(vapply(
+        idx,
+        \(i) {
+            pr <- prof(i)
+            vb <- colMeans(v[i, , drop = FALSE])
+            c(
+                length(i),
+                pr$ci,
+                sqrt(sum(vb^2)),
+                .setWald(pr, all, i, E, EaA, P)
+            )
+        },
+        numeric(8)
+    ))
     colnames(st) <- c(
-        "size", "delta", "lower", "upper", "R", "inflation", "stat", "df"
+        "size",
+        "delta",
+        "lower",
+        "upper",
+        "R",
+        "inflation",
+        "stat",
+        "df"
     )
     st <- S4Vectors::DataFrame(st, row.names = names(idx))
     st$p <- stats::pf(st$stat, 1, st$df, lower.tail = FALSE)
@@ -703,12 +838,16 @@ curveShift <- function(res,
     EaR <- EaA - crossprod(Ei, all$a[i, , drop = FALSE])
     VwR <- sum(all$d1[-i]^2)
     VR <- VwR + sum(EaR^2) - sum(all$a[-i, ]^2)
-    if (!(VR > 0)) VR <- VwR
+    if (!(VR > 0)) {
+        VR <- VwR
+    }
     CSR <- sum(crossprod(Ei, s$a) * EaR)
     den <- (2 * s$H)^2
     vw <- ((1 - f)^2 * 4 * s$Jw + f^2 * VwR) / den
     v <- ((1 - f)^2 * 4 * s$J + f^2 * VR - 2 * f * (1 - f) * CSR) / den
-    if (!(v > 0)) v <- vw
+    if (!(v > 0)) {
+        v <- vw
+    }
     ## the model's variance of D, (1 - f) / H_S where the other features
     ## curve up; a thousandth of it is no noise, only rounding and the error
     ## of the parabolic step (B a copy of A); 0 for a set of all features

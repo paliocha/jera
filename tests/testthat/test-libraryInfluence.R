@@ -42,7 +42,7 @@ test_that("mixture weights fitted without some features: .mixFit(fitRows = )", {
     out <- setdiff(61:160, c(which.max(z2), which.min(z2)))
     fr <- !(seq_len(J) %in% out)
     part <- jera:::.mixFit(Z, V, Ul, fitRows = fr)
-    sub <- jera:::.mixFit(Z[fr, ], V[, , fr], Ul)
+    sub <- jera:::.mixFit(Z[fr, ], V[,, fr], Ul)
     expect_identical(dim(part$U), dim(sub$U))
     expect_equal(part$U, sub$U, tolerance = 1e-12)
     ## the weights are those of the features that take part
@@ -51,7 +51,7 @@ test_that("mixture weights fitted without some features: .mixFit(fitRows = )", {
     ## these features have the posterior of their own fit, and the others
     ## are judged with the same weights: their likelihoods times the weights
     expect_equal(part$lfdr[fr], sub$lfdr, tolerance = 1e-10)
-    ll <- jera:::.mixLoglik(Z[out, ], V[, , out], part$U, 1L)
+    ll <- jera:::.mixLoglik(Z[out, ], V[,, out], part$U, 1L)
     w <- exp(ll - apply(ll, 1, max)) * rep(part$pi, each = length(out))
     expect_equal(part$lfdr[out], w[, 1] / rowSums(w), tolerance = 1e-10)
     expect_identical(rownames(part$posteriorMean), rownames(Z))
@@ -72,22 +72,34 @@ test_that("mixture weights fitted without some features: .mixFit(fitRows = )", {
     Z0 <- matrix(0, 201L, 2L, dimnames = list(paste0("f", 1:201), NULL))
     Z0[201L, 1L] <- 50
     V0 <- array(rep(diag(2), 201L), c(2L, 2L, 201L))
-    far <- jera:::.mixFit(Z0, V0, list(any = diag(2)), fitRows = seq_len(201L) < 201L)
+    far <- jera:::.mixFit(
+        Z0,
+        V0,
+        list(any = diag(2)),
+        fitRows = seq_len(201L) < 201L
+    )
     expect_identical(far$lfdr, rep(1, 201L))
 })
 
 test_that("the decision is shared among the categories, also for one feature", {
     lev <- c("arrhythmic", "same", "gain", "loss", "change")
-    prob <- matrix(c(0.1, 0.3, 0.3, 0.2, 0.1, 0, 0, 0.5, 0.5, 0),
-        2, 5,
-        byrow = TRUE, dimnames = list(c("f1", "f2"), lev)
+    prob <- matrix(
+        c(0.1, 0.3, 0.3, 0.2, 0.1, 0, 0, 0.5, 0.5, 0),
+        2,
+        5,
+        byrow = TRUE,
+        dimnames = list(c("f1", "f2"), lev)
     )
     p <- jera:::.shareProb(prob, c(0.8, 0.4))
     expect_identical(dimnames(p), dimnames(prob))
     ## arrhythmic and same share the probability of no difference in the
     ## proportions of the joint fit (evenly where it gives them none), and
     ## gain, loss and change the rest
-    expect_equal(unname(p[1, ]), c(0.2, 0.6, 0.1, 0.2 / 3, 0.1 / 3), tolerance = 1e-12)
+    expect_equal(
+        unname(p[1, ]),
+        c(0.2, 0.6, 0.1, 0.2 / 3, 0.1 / 3),
+        tolerance = 1e-12
+    )
     expect_equal(unname(p[2, ]), c(0.2, 0.2, 0.3, 0.3, 0), tolerance = 1e-12)
     ## one feature: a matrix of one row, not a vector (#198)
     p1 <- jera:::.shareProb(prob[1, , drop = FALSE], 0.8)
@@ -118,11 +130,22 @@ test_that("metadata()$mash$piDecide holds the weights of the deciding mixtures",
     expect_lt(pd$rhythmic[["null"]], pd$arrhythmic[["null"]])
     ## no differences in the data: null weights near 1 in every mixture
     set.seed(12)
-    se0 <- simulateCurves(600, prop = c(
-        arrhythmic = 0.5, unchanged = 0.5, change = 0, gain = 0, loss = 0
-    ))
-    pd0 <- S4Vectors::metadata(suppressMessages(compareCurves(se0)))$mash$piDecide
-    for (w in pd0) expect_gt(w[["null"]], 0.95)
+    se0 <- simulateCurves(
+        600,
+        prop = c(
+            arrhythmic = 0.5,
+            unchanged = 0.5,
+            change = 0,
+            gain = 0,
+            loss = 0
+        )
+    )
+    pd0 <- S4Vectors::metadata(suppressMessages(compareCurves(
+        se0
+    )))$mash$piDecide
+    for (w in pd0) {
+        expect_gt(w[["null"]], 0.95)
+    }
     expect_gt(pd0$rhythmic[["null"]], pd$rhythmic[["null"]] + 0.2)
     ## fewer than 50 features in a stratum: one mixture of all features
     ## decides it, and the stratum holds its weights
@@ -135,25 +158,40 @@ test_that("metadata()$mash$piDecide holds the weights of the deciding mixtures",
     ## phase of each
     k2 <- suppressMessages(compareCurves(
         se[1:300, ],
-        basis = timeBasis(K = 2), filter = FALSE
+        basis = timeBasis(K = 2),
+        filter = FALSE
     ))
     p2 <- S4Vectors::metadata(k2)$mash$piDecide
     expect_true(all(c("harmonic1", "harmonic2") %in% names(p2$contrast)))
-    expect_true(all(c(
-        "harmonic1", "harmonic2", "amplitude", "phase", "amplitude1",
-        "amplitude2", "phase1", "phase2"
-    ) %in% names(p2$rhythmic)))
+    expect_true(all(
+        c(
+            "harmonic1",
+            "harmonic2",
+            "amplitude",
+            "phase",
+            "amplitude1",
+            "amplitude2",
+            "phase1",
+            "phase2"
+        ) %in%
+            names(p2$rhythmic)
+    ))
     ## two periods: the harmonics are those of each period and carry it
     ## in their names (#203). Features 1 to 20 shift the phase of the
     ## tidal component, and the mixtures put their weight there
     set.seed(8)
     tt <- rep(seq(0, 239, by = 3), each = 4)
     g <- rep(c("A", "A", "B", "B"), length.out = length(tt))
-    y <- t(vapply(seq_len(100), \(i) {
-        5 + cos(2 * pi * (tt - i) / 24) +
-            cos(2 * pi * (tt - i - 3 * (g == "B" & i <= 20)) / 12.42) +
-            rnorm(length(tt), 0, 0.4)
-    }, numeric(length(tt))))
+    y <- t(vapply(
+        seq_len(100),
+        \(i) {
+            5 +
+                cos(2 * pi * (tt - i) / 24) +
+                cos(2 * pi * (tt - i - 3 * (g == "B" & i <= 20)) / 12.42) +
+                rnorm(length(tt), 0, 0.4)
+        },
+        numeric(length(tt))
+    ))
     two2 <- .withDecide(\() {
         compareCurves(
             SummarizedExperiment::SummarizedExperiment(
@@ -168,10 +206,16 @@ test_that("metadata()$mash$piDecide holds the weights of the deciding mixtures",
     pt <- S4Vectors::metadata(two)$mash$piDecide
     hp <- c("1_24", "1_12.42")
     expect_true(all(paste0("harmonic", hp) %in% names(pt$contrast)))
-    expect_true(all(c(
-        paste0("harmonic", hp), "amplitude", "phase",
-        paste0("amplitude", hp), paste0("phase", hp)
-    ) %in% names(pt$rhythmic)))
+    expect_true(all(
+        c(
+            paste0("harmonic", hp),
+            "amplitude",
+            "phase",
+            paste0("amplitude", hp),
+            paste0("phase", hp)
+        ) %in%
+            names(pt$rhythmic)
+    ))
     for (w in Filter(Negate(is.null), pt)) {
         expect_identical(names(w)[1:2], c("null", "class1"))
         expect_equal(sum(w), 1, tolerance = 1e-8)
@@ -184,7 +228,8 @@ test_that("metadata()$mash$piDecide holds the weights of the deciding mixtures",
     ## a basis that is not Fourier: the mixture on the change decides alone
     bs <- suppressWarnings(suppressMessages(compareCurves(
         se[1:200, ],
-        basis = timeBasis("pbspline", df = 5), filter = FALSE
+        basis = timeBasis("pbspline", df = 5),
+        filter = FALSE
     )))
     pb <- S4Vectors::metadata(bs)$mash$piDecide
     expect_identical(names(pb), c("contrast", "rhythmic", "arrhythmic"))
@@ -203,30 +248,53 @@ test_that("metadata()$mash$piDecide holds the weights of the deciding mixtures",
     set.seed(12001)
     n <- 2000L
     times <- seq(0, 20, 4)
-    base <- simulateCurves(n,
-        times = times, nRep = 3L, period = 24,
-        prop = c(arrhythmic = 0.1, unchanged = 0.88, change = 0.02, gain = 0, loss = 0)
+    base <- simulateCurves(
+        n,
+        times = times,
+        nRep = 3L,
+        period = 24,
+        prop = c(
+            arrhythmic = 0.1,
+            unchanged = 0.88,
+            change = 0.02,
+            gain = 0,
+            loss = 0
+        )
     )
     rd <- SummarizedExperiment::rowData(base)
     tt <- base$time
     g <- base$group
     ind <- factor(paste0(g, rep(1:3, length(tt) / 3L)))
     ii <- as.integer(ind)
-    eta <- cbind(rd$curveA, rd$curveB)[, match(tt, times) + length(times) * (g == "B")]
-    u <- array(stats::rnorm(n * nlevels(ind) * 3L, 0, 0.1), c(n, nlevels(ind), 3L))
+    eta <- cbind(rd$curveA, rd$curveB)[,
+        match(tt, times) + length(times) * (g == "B")
+    ]
+    u <- array(
+        stats::rnorm(n * nlevels(ind) * 3L, 0, 0.1),
+        c(n, nlevels(ind), 3L)
+    )
     w <- 2 * pi * tt / 24
-    eta <- eta + u[, ii, 1] + u[, ii, 2] * rep(cos(w), each = n) +
+    eta <- eta +
+        u[, ii, 1] +
+        u[, ii, 2] * rep(cos(w), each = n) +
         u[, ii, 3] * rep(sin(w), each = n)
-    y <- matrix(stats::rnbinom(length(eta), mu = 2^eta, size = 20), n,
+    y <- matrix(
+        stats::rnbinom(length(eta), mu = 2^eta, size = 20),
+        n,
         dimnames = dimnames(SummarizedExperiment::assay(base))
     )
     hit <- sample(n)[seq_len(0.05 * n)]
     high <- stats::rnbinom(n, mu = 2^(eta[, 5L] + 2), size = 20)
-    if (odd) y[hit, 5L] <- high[hit]
+    if (odd) {
+        y[hit, 5L] <- high[hit]
+    }
     se <- SummarizedExperiment::SummarizedExperiment(
         list(counts = y[, -6L]),
         colData = S4Vectors::DataFrame(
-            time = tt, group = g, individual = ind, row.names = colnames(y)
+            time = tt,
+            group = g,
+            individual = ind,
+            row.names = colnames(y)
         )[-6L, ]
     )
     list(se = se, differ = rd$truth %in% c("change", "gain", "loss"), hit = hit)
@@ -235,7 +303,8 @@ test_that("metadata()$mash$piDecide holds the weights of the deciding mixtures",
 test_that("a flagged library: the false calls it adds, and what the table says", {
     isCall <- \(res) res$category %in% c("gain", "loss", "change")
     fitIt <- \(se) {
-        suppressWarnings(suppressMessages(compareCurves(se,
+        suppressWarnings(suppressMessages(compareCurves(
+            se,
             basis = timeBasis("fourier", K = 2, period = 24),
             individual = "individual"
         )))
@@ -250,16 +319,40 @@ test_that("a flagged library: the false calls it adds, and what the table says",
     expect_gte(sum(isCall(res) & !d$differ & seq_along(d$differ) %in% d$hit), 5)
     ## the library and the other one of its cell are flagged, and no other
     o <- S4Vectors::metadata(res)$outliers
-    expect_identical(names(o), c(
-        "library", "leverage", "distance", "z", "p", "tail", "zTail",
-        "pTail", "flagged", "individual", "judged", "odd", "calls",
-        "callsLost", "nullContrast", "nullRhythmic", "nullArrhythmic"
-    ))
+    expect_identical(
+        names(o),
+        c(
+            "library",
+            "leverage",
+            "distance",
+            "z",
+            "p",
+            "tail",
+            "zTail",
+            "pTail",
+            "flagged",
+            "individual",
+            "judged",
+            "odd",
+            "calls",
+            "callsLost",
+            "nullContrast",
+            "nullRhythmic",
+            "nullArrhythmic"
+        )
+    )
     fl <- which(o$flagged)
     expect_identical(o$library[fl], c("s4", "s5"))
     expect_true(all(d$se$time[fl] == 4 & d$se$group[fl] == "A"))
     ## the report: only for the flagged, the same for the libraries of a cell
-    new <- c("odd", "calls", "callsLost", "nullContrast", "nullRhythmic", "nullArrhythmic")
+    new <- c(
+        "odd",
+        "calls",
+        "callsLost",
+        "nullContrast",
+        "nullRhythmic",
+        "nullArrhythmic"
+    )
     expect_true(all(is.na(o[-fl, new])))
     expect_false(anyNA(o[fl, new]))
     expect_identical(nrow(unique(o[fl, new])), 1L)
@@ -295,7 +388,11 @@ test_that("the report: libraries of a cell together, lost and gained calls", {
     ## overlap in part; library 11 is flagged without an odd feature;
     ## libraries 15 and 16 are of one time and of two groups
     attr(o, "odd") <- list(
-        `2` = 1:4, `3` = 3:6, `11` = integer(0), `15` = 9:10, `16` = 11:12
+        `2` = 1:4,
+        `3` = 3:6,
+        `11` = integer(0),
+        `15` = 9:10,
+        `16` = 11:12
     )
     tt <- replace(seq_len(n), c(3L, 16L), c(2L, 15L))
     g <- factor(replace(rep("A", n), 16L, "B"))
@@ -304,9 +401,11 @@ test_that("the report: libraries of a cell together, lost and gained calls", {
         c("arrhythmic", "unchanged", "change", "gain", "loss")
     )
     dw <- list(
-        category = base, decided = !(seq_len(12) %in% c(6L, 12L)),
+        category = base,
+        decided = !(seq_len(12) %in% c(6L, 12L)),
         piDecide = list(
-            contrast = c(null = 0.7, class1 = 0.3), rhythmic = NULL,
+            contrast = c(null = 0.7, class1 = 0.3),
+            rhythmic = NULL,
             arrhythmic = c(null = 0.95, class1 = 0.05)
         )
     )
@@ -320,19 +419,31 @@ test_that("the report: libraries of a cell together, lost and gained calls", {
                 cat[c(1:3, 6L)] <- "unchanged"
                 cat[7:8] <- "gain"
             }
-            list(category = cat, piDecide = list(
-                contrast = c(null = 0.8, class1 = 0.2), rhythmic = NULL,
-                arrhythmic = c(null = NA_real_, class1 = NA_real_)
-            ))
+            list(
+                category = cat,
+                piDecide = list(
+                    contrast = c(null = 0.8, class1 = 0.2),
+                    rhythmic = NULL,
+                    arrhythmic = c(null = NA_real_, class1 = NA_real_)
+                )
+            )
         },
         .package = "jera"
     )
     r <- jera:::.libraryInfluence(o, dw, tt, g)
     ## one pass per cell with odd features, on the union of the cell
     expect_identical(
-        asked[order(vapply(asked, min, 1L))], list(1:6, 9:10, 11:12)
+        asked[order(vapply(asked, min, 1L))],
+        list(1:6, 9:10, 11:12)
     )
-    new <- c("odd", "calls", "callsLost", "nullContrast", "nullRhythmic", "nullArrhythmic")
+    new <- c(
+        "odd",
+        "calls",
+        "callsLost",
+        "nullContrast",
+        "nullRhythmic",
+        "nullArrhythmic"
+    )
     expect_true(all(is.na(r[!o$flagged, new])))
     expect_identical(r$odd[c(2, 3, 11, 15, 16)], c(6L, 6L, 0L, 2L, 2L))
     ## five calls are decided by the mixtures in the fit; in the cell of 2
@@ -355,12 +466,19 @@ test_that("the calls again: passengers and features without a decision", {
     ph <- runif(n, 0, 24)
     amp <- runif(n, 0, 1.5)
     shift <- ifelse(seq_len(n) > 350L, 6, 0)
-    mu <- 2^(runif(n, 4, 10) + amp * cos(
-        2 * pi * (outer(-ph, cd$time, "+") - outer(shift, cd$group == "B")) / 24
-    ))
+    mu <- 2^(runif(n, 4, 10) +
+        amp *
+            cos(
+                2 *
+                    pi *
+                    (outer(-ph, cd$time, "+") - outer(shift, cd$group == "B")) /
+                    24
+            ))
     mu[1:40, cd$group == "A"] <- 0.2
     mu[41:50, cd$group == "B"] <- 0
-    y <- matrix(stats::rnbinom(length(mu), mu = mu, size = 10), n,
+    y <- matrix(
+        stats::rnbinom(length(mu), mu = mu, size = 10),
+        n,
         dimnames = list(sprintf("f%03d", seq_len(n)), NULL)
     )
     se <- SummarizedExperiment::SummarizedExperiment(
@@ -419,12 +537,22 @@ test_that("the calls again: passengers and features without a decision", {
 })
 
 test_that("the report of a flagged library: when there is none", {
-    o <- data.frame(library = paste0("s", 1:10), flagged = rep(c(TRUE, FALSE), c(3, 7)))
+    o <- data.frame(
+        library = paste0("s", 1:10),
+        flagged = rep(c(TRUE, FALSE), c(3, 7))
+    )
     attr(o, "odd") <- list(`1` = 1:3, `2` = 2:4, `3` = 5L)
     ## more than a fifth of the libraries flagged: a shared factor, and no
     ## pass of the mixtures (dw is not touched)
     r <- jera:::.libraryInfluence(o, NULL, rep(0, 10), factor(rep("A", 10)))
-    new <- c("odd", "calls", "callsLost", "nullContrast", "nullRhythmic", "nullArrhythmic")
+    new <- c(
+        "odd",
+        "calls",
+        "callsLost",
+        "nullContrast",
+        "nullRhythmic",
+        "nullArrhythmic"
+    )
     expect_identical(names(r), c("library", "flagged", new))
     expect_true(all(is.na(r[, new])))
     expect_type(r$odd, "integer")

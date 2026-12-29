@@ -134,8 +134,14 @@
 #' rotationSets(res, sets, nrot = 199)
 #'
 #' @export
-rotationSets <- function(res, sets, test = c("diff", "rhythm"), nrot = 999L,
-    minSize = 5L, maxSize = 500L) {
+rotationSets <- function(
+    res,
+    sets,
+    test = c("diff", "rhythm"),
+    nrot = 999L,
+    minSize = 5L,
+    maxSize = 500L
+) {
     .wholeResult(res)
     test <- match.arg(test)
     md <- S4Vectors::metadata(res)
@@ -147,7 +153,11 @@ rotationSets <- function(res, sets, test = c("diff", "rhythm"), nrot = 999L,
     iA <- md$gcols$basis[[1]]
     iB <- md$gcols$basis[[2]]
     C <- diag(ncol(X))
-    C <- if (test == "diff") C[, iB, drop = FALSE] - C[, iA, drop = FALSE] else C[, c(iA, iB)]
+    C <- if (test == "diff") {
+        C[, iB, drop = FALSE] - C[, iA, drop = FALSE]
+    } else {
+        C[, c(iA, iB)]
+    }
     Wh <- .rsWhiten(md, y, X)
     y <- y %*% Wh
     X <- Wh %*% X
@@ -156,7 +166,9 @@ rotationSets <- function(res, sets, test = c("diff", "rhythm"), nrot = 999L,
     pN <- rb$pN
     k <- rb$k
     dfE <- rb$dfE
-    if (dfE < 1L) stop("no residual degrees of freedom")
+    if (dfE < 1L) {
+        stop("no residual degrees of freedom")
+    }
     G <- y %*% Q[, -seq_len(pN), drop = FALSE]
     ## sets as row indices among the analysed features
     idx <- lapply(sets, \(s) {
@@ -165,21 +177,32 @@ rotationSets <- function(res, sets, test = c("diff", "rhythm"), nrot = 999L,
     })
     size <- lengths(idx)
     keep <- size >= minSize & size <= maxSize
-    if (!any(keep)) stop("no set with between minSize and maxSize analysed features")
+    if (!any(keep)) {
+        stop("no set with between minSize and maxSize analysed features")
+    }
     idx <- idx[keep]
     st <- .rsStatistic(G, k, idx, nrot)
     obs <- st$obs
     null <- st$null
     ## share of changing features per set (Storey pi0 at lambda = 0.5 on
     ## the features' F p-values), an effect size next to p
-    pg <- stats::pf(rowMeans(G[, seq_len(k), drop = FALSE]^2) /
-        rowMeans(G[, -seq_len(k), drop = FALSE]^2), k, dfE, lower.tail = FALSE)
+    pg <- stats::pf(
+        rowMeans(G[, seq_len(k), drop = FALSE]^2) /
+            rowMeans(G[, -seq_len(k), drop = FALSE]^2),
+        k,
+        dfE,
+        lower.tail = FALSE
+    )
     out <- data.frame(
-        set = names(idx), size = size[keep],
+        set = names(idx),
+        size = size[keep],
         prevalence = 1 - pmin(1, vapply(idx, \(i) mean(pg[i] > 0.5), 1) / 0.5),
-        score = obs, z = st$z, p = st$p,
+        score = obs,
+        z = st$z,
+        p = st$p,
         fdr = stats::p.adjust(st$p, "BH"),
-        pRotation = (rowSums(null >= obs) + 1) / (nrot + 1), row.names = NULL
+        pRotation = (rowSums(null >= obs) + 1) / (nrot + 1),
+        row.names = NULL
     )
     out[order(out$p), , drop = FALSE]
 }
@@ -211,8 +234,10 @@ rotationSets <- function(res, sets, test = c("diff", "rhythm"), nrot = 999L,
         ## individuals). Without the variance factors of the groups (#202):
         ## aw is estimated around the group curves and holds most of a
         ## larger variance between the individuals of a group already
-        V <- V + stats::median(rd$tau2 / rd$s2, na.rm = TRUE) *
-            (D %*% rd$Sigma0 %*% t(D)) * tcrossprod(Z)
+        V <- V +
+            stats::median(rd$tau2 / rd$s2, na.rm = TRUE) *
+                (D %*% rd$Sigma0 %*% t(D)) *
+                tcrossprod(Z)
     }
     V <- V / sqrt(tcrossprod(aw))
     e <- eigen(V, symmetric = TRUE)
@@ -256,10 +281,14 @@ rotationSets <- function(res, sets, test = c("diff", "rhythm"), nrot = 999L,
         drop(rowsum(v[o][top], si[top], reorder = FALSE)) / h
     }
     obs <- stat(.rotatedF(G, tot, k))
-    null <- vapply(seq_len(nrot), \(b) {
-        R <- qr.Q(qr(matrix(stats::rnorm(m * m), m)))
-        stat(.rotatedF(G, tot, k, R))
-    }, numeric(length(obs)))
+    null <- vapply(
+        seq_len(nrot),
+        \(b) {
+            R <- qr.Q(qr(matrix(stats::rnorm(m * m), m)))
+            stat(.rotatedF(G, tot, k, R))
+        },
+        numeric(length(obs))
+    )
     null <- matrix(null, length(obs))
     ## each set standardised by its own rotation distribution, so that
     ## p-values are not bounded below by 1 / (nrot + 1); the top-half mean
@@ -294,7 +323,9 @@ rotationSets <- function(res, sets, test = c("diff", "rhythm"), nrot = 999L,
     i <- which(den < 1e-8 * tot)
     if (length(i)) {
         Gi <- G[i, , drop = FALSE]
-        if (!is.null(R)) Gi <- Gi %*% R
+        if (!is.null(R)) {
+            Gi <- Gi %*% R
+        }
         den[i] <- rowSums(Gi[, -j, drop = FALSE]^2)
     }
     (num / k) / (den / (ncol(G) - k))

@@ -4,30 +4,44 @@
 ## Log-scale values: n individuals per group at 12 times, each with a curve
 ## of its own (level and first harmonic, SD sd per group; curve = FALSE: the
 ## individuals differ in level only); noise SD 0.3.
-unequalSE <- function(n = c(3, 6), sd = c(0.6, 0.3), nf = 400, seed = 1,
-    curve = TRUE) {
+unequalSE <- function(
+    n = c(3, 6),
+    sd = c(0.6, 0.3),
+    nf = 400,
+    seed = 1,
+    curve = TRUE
+) {
     set.seed(seed)
     tt <- seq(0, 22, by = 2)
     D <- cbind(1, cos(2 * pi * tt / 24), sin(2 * pi * tt / 24))
     gI <- rep(seq_along(n), n)
     mu <- cbind(stats::rnorm(nf, 5), matrix(stats::rnorm(2 * nf, 0, 0.4), nf))
-    y <- do.call(cbind, lapply(seq_along(gI), \(i) {
-        s <- sd[gI[i]] * c(1, curve, curve)
-        (mu + matrix(stats::rnorm(3 * nf), nf) * rep(s, each = nf)) %*% t(D)
-    }))
+    y <- do.call(
+        cbind,
+        lapply(seq_along(gI), \(i) {
+            s <- sd[gI[i]] * c(1, curve, curve)
+            (mu + matrix(stats::rnorm(3 * nf), nf) * rep(s, each = nf)) %*% t(D)
+        })
+    )
     y <- y + stats::rnorm(length(y), 0, 0.3)
     dimnames(y) <- list(paste0("f", seq_len(nf)), paste0("s", seq_len(ncol(y))))
-    SummarizedExperiment::SummarizedExperiment(list(logc = y),
+    SummarizedExperiment::SummarizedExperiment(
+        list(logc = y),
         colData = S4Vectors::DataFrame(
-            time = rep(tt, length(gI)), group = rep(LETTERS[gI], each = 12),
+            time = rep(tt, length(gI)),
+            group = rep(LETTERS[gI], each = 12),
             individual = rep(paste0("i", seq_along(gI)), each = 12)
         )
     )
 }
 fitUnequal <- function(se, ...) {
-    suppressMessages(suppressWarnings(compareCurves(se,
-        individual = "individual", engine = "limma", method = "test",
-        basis = timeBasis("fourier", K = 1, period = 24), ...
+    suppressMessages(suppressWarnings(compareCurves(
+        se,
+        individual = "individual",
+        engine = "limma",
+        method = "test",
+        basis = timeBasis("fourier", K = 1, period = 24),
+        ...
     )))
 }
 ## one variance for all groups, as before #202
@@ -94,7 +108,8 @@ test_that("the factors are ratios of sums of the groups' moments", {
     fac <- function(...) .rcFactors(..., minDf = 0)
     ## scales 7 and 1 from SS - s2 d over cS, summed over the features
     gm <- list(
-        SS = cbind(rep(8, 5), rep(2, 5)), cS = matrix(1, 5, 2),
+        SS = cbind(rep(8, 5), rep(2, 5)),
+        cS = matrix(1, 5, 2),
         d = matrix(1, 5, 2)
     )
     has <- matrix(TRUE, 5, 2)
@@ -102,7 +117,8 @@ test_that("the factors are ratios of sums of the groups' moments", {
     expect_equal(fac(gm, has, s2, c(2, 2)), c(sqrt(7), 1 / sqrt(7)))
     ## weighted by the individuals of each group
     expect_equal(
-        fac(gm, has, s2, c(1, 3)), c(7, 1) / exp(log(7) / 4)
+        fac(gm, has, s2, c(1, 3)),
+        c(7, 1) / exp(log(7) / 4)
     )
     ## a feature without a moment in one group is left out of both sums
     gm2 <- gm
@@ -120,12 +136,14 @@ test_that("the factors are ratios of sums of the groups' moments", {
     expect_identical(fac(gm, has, s2, c(2, 2)), c(1, 1))
     ## a third group without a moment: 1, and not in the mean
     gm3 <- list(
-        SS = cbind(rep(8, 5), rep(2, 5), 0), cS = cbind(matrix(1, 5, 2), 0),
+        SS = cbind(rep(8, 5), rep(2, 5), 0),
+        cS = cbind(matrix(1, 5, 2), 0),
         d = cbind(matrix(1, 5, 2), 0)
     )
     has3 <- cbind(matrix(TRUE, 5, 2), FALSE)
     expect_equal(
-        fac(gm3, has3, s2, c(2, 2, 1)), c(sqrt(7), 1 / sqrt(7), 1)
+        fac(gm3, has3, s2, c(2, 2, 1)),
+        c(sqrt(7), 1 / sqrt(7), 1)
     )
     ## a third group with a moment in 2 of 5 features (missing values):
     ## 1 too, and the other factors rest on all features, not on these 2
@@ -155,7 +173,8 @@ test_that("the factors are ratios of sums of the groups' moments", {
     has3[3, 3] <- TRUE
     t3 <- c((21 + 21 + 7) / 3, 1, 2)
     expect_equal(
-        fac(gm3, has3, s2, c(2, 2, 2)), t3 / exp(mean(log(t3)))
+        fac(gm3, has3, s2, c(2, 2, 2)),
+        t3 / exp(mean(log(t3)))
     )
     ## a group takes part with 50 degrees of freedom over the features:
     ## 5 here, no factors; and none when the features the groups have
@@ -163,10 +182,16 @@ test_that("the factors are ratios of sums of the groups' moments", {
     gmD <- lapply(gmX, \(x) x * 0 + 1)
     gmD$d <- gmD$d * 20
     gmD$SS <- gmX$SS * 20
-    expect_identical(.rcFactors(gmD, cbind(1:5 <= 3, 1:5 >= 3), s2, c(2, 2)), c(1, 1))
+    expect_identical(
+        .rcFactors(gmD, cbind(1:5 <= 3, 1:5 >= 3), s2, c(2, 2)),
+        c(1, 1)
+    )
     hasD <- cbind(1:5 <= 4, 1:5 >= 2)
     expect_identical(.rcFactors(gmD, hasD, s2, c(2, 2), minDf = 61), c(1, 1))
-    expect_false(identical(.rcFactors(gmD, hasD, s2, c(2, 2), minDf = 60), c(1, 1)))
+    expect_false(identical(
+        .rcFactors(gmD, hasD, s2, c(2, 2), minDf = 60),
+        c(1, 1)
+    ))
     expect_identical(.rcFactors(gmX, has3[, 1:2], s2, c(2, 2)), c(1, 1))
     gmX$d <- gmX$d * 10
     gmX$SS <- gmX$SS + 9
@@ -201,7 +226,11 @@ test_that("switchIndividuals() takes the factors of the fit, rotationSets() does
     S4Vectors::metadata(one)$random$groupFactors[] <- 1
     S4Vectors::metadata(none)$random$groupFactors <- NULL
     sw <- function(r) {
-        switchIndividuals(r, B = 5L, BPPARAM = BiocParallel::SerialParam(RNGseed = 3L))
+        switchIndividuals(
+            r,
+            B = 5L,
+            BPPARAM = BiocParallel::SerialParam(RNGseed = 3L)
+        )
     }
     s <- sw(res)
     s1 <- sw(one)
@@ -220,16 +249,22 @@ test_that("switchIndividuals() takes the factors of the fit, rotationSets() does
     expect_equal(s4$lrt, s$lrt, tolerance = 1e-8)
     expect_equal(s4$pSwitch, s$pSwitch, tolerance = 1e-8)
     expect_equal(
-        S4Vectors::metadata(s4)$posteriorOn, S4Vectors::metadata(s)$posteriorOn,
+        S4Vectors::metadata(s4)$posteriorOn,
+        S4Vectors::metadata(s)$posteriorOn,
         tolerance = 1e-6
     )
     ## a feature without a curve in one group is not tested: its state
     ## curves are at the mean of the group curves
     gone <- res
-    S4Vectors::metadata(gone)$random$ok[2, S4Vectors::metadata(res)$random$group == 2] <- FALSE
+    S4Vectors::metadata(gone)$random$ok[
+        2,
+        S4Vectors::metadata(res)$random$group == 2
+    ] <- FALSE
     sw5 <- function(r) {
-        suppressWarnings(switchIndividuals(r,
-            B = 2L, minIndividuals = 5L,
+        suppressWarnings(switchIndividuals(
+            r,
+            B = 2L,
+            minIndividuals = 5L,
             BPPARAM = BiocParallel::SerialParam(RNGseed = 3L)
         ))
     }
@@ -252,20 +287,29 @@ test_that("a feature without a moment in one group takes the scale of the others
     set.seed(1)
     gm <- list(
         SS = cbind(6 * 5 * rchisq(J, 6) / 6, 6 * 2 * rchisq(J, 6) / 6),
-        cS = matrix(6, J, 2), qS = matrix(4, J, 2), d = matrix(6, J, 2)
+        cS = matrix(6, J, 2),
+        qS = matrix(4, J, 2),
+        d = matrix(6, J, 2)
     )
     gmNA <- gm
     gmNA$SS[1, 2] <- NA
     ## the same feature with a group that has no individuals to compare
     gm0 <- gm
-    for (v in names(gm0)) gm0[[v]][1, 2] <- 0
+    for (v in names(gm0)) {
+        gm0[[v]][1, 2] <- 0
+    }
     scale <- function(gm) {
         testthat::local_mocked_bindings(
-            .rcMoments = function(...) gm, .package = "jera"
+            .rcMoments = function(...) gm,
+            .package = "jera"
         )
         .rcScale(
-            list(ok = matrix(TRUE, J, 4)), c(1L, 1L, 2L, 2L),
-            factor(c("A", "B")), diag(2), rep(1, J), seq(5, 10, length.out = J),
+            list(ok = matrix(TRUE, J, 4)),
+            c(1L, 1L, 2L, 2L),
+            factor(c("A", "B")),
+            diag(2),
+            rep(1, J),
+            seq(5, 10, length.out = J),
             1L
         )
     }

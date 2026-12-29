@@ -74,11 +74,19 @@
 #' ri <- compareResponses(ra, c("A", "B", "A", "B"), res2 = rb)
 #' table(ri$differs)
 #' @export
-compareResponses <- function(res, contrast, res2 = NULL,
-    method = c("test", "mash"), compareFDR = 0.05, ampCutoff = NULL,
-    BPPARAM = BiocParallel::SerialParam()) {
+compareResponses <- function(
+    res,
+    contrast,
+    res2 = NULL,
+    method = c("test", "mash"),
+    compareFDR = 0.05,
+    ampCutoff = NULL,
+    BPPARAM = BiocParallel::SerialParam()
+) {
     .wholeResult(res)
-    if (!is.null(res2)) .wholeResult(res2, "res2")
+    if (!is.null(res2)) {
+        .wholeResult(res2, "res2")
+    }
     method <- match.arg(method)
     if (!is.character(contrast) || length(contrast) != 4L) {
         stop("contrast must be four group levels c(A, B, C, D)")
@@ -93,7 +101,9 @@ compareResponses <- function(res, contrast, res2 = NULL,
     coef <- inp$coef
     V <- inp$V
     df <- inp$df
-    if (all(w == 0)) stop("the contrast is zero: (B - A) equals (D - C) by construction")
+    if (all(w == 0)) {
+        stop("the contrast is zero: (B - A) equals (D - C) by construction")
+    }
     K <- length(md$gcols$basis[[1]])
     G <- length(w)
     colnames(coef) <- NULL
@@ -103,13 +113,18 @@ compareResponses <- function(res, contrast, res2 = NULL,
     ok <- is.finite(rowSums(coef)) & rowSums(!is.finite(V)) == 0
     ## the largest amplitude (half the range on the grid) of the curves involved
     H <- .evalBasis(basis, .grid(basis, 100L))
-    amp <- vapply(seq_len(G), \(k) {
-        y <- coef[, (k - 1L) * K + seq_len(K), drop = FALSE] %*% t(H)
-        (matrixStats::rowMaxs(y) - matrixStats::rowMins(y)) / 2
-    }, numeric(J))
+    amp <- vapply(
+        seq_len(G),
+        \(k) {
+            y <- coef[, (k - 1L) * K + seq_len(K), drop = FALSE] %*% t(H)
+            (matrixStats::rowMaxs(y) - matrixStats::rowMins(y)) / 2
+        },
+        numeric(J)
+    )
     big <- matrixStats::rowMaxs(matrix(amp, J)) >= ampCutoff
     out <- S4Vectors::DataFrame(
-        l2Interaction = rep(NA_real_, J), row.names = ids
+        l2Interaction = rep(NA_real_, J),
+        row.names = ids
     )
     meta <- list(
         contrast = contrast,
@@ -117,7 +132,9 @@ compareResponses <- function(res, contrast, res2 = NULL,
         method = method
     )
     dcoef <- matrix(
-        NA_real_, J, K,
+        NA_real_,
+        J,
+        K,
         dimnames = list(ids, colnames(md$coef)[md$gcols$basis[[1]]])
     )
     if (method == "test") {
@@ -125,7 +142,10 @@ compareResponses <- function(res, contrast, res2 = NULL,
         if (any(ok)) {
             dfo <- if (is.null(df)) Inf else df[ok]
             p[ok] <- .waldTest(
-                coef[ok, , drop = FALSE], V[ok, , , drop = FALSE], dfo, L,
+                coef[ok, , drop = FALSE],
+                V[ok, , , drop = FALSE],
+                dfo,
+                L,
                 nthreads
             )
         }
@@ -136,12 +156,19 @@ compareResponses <- function(res, contrast, res2 = NULL,
         meta$pi0 <- attr(q, "pi0")
     } else {
         cc <- .curveCoords(
-            list(coef = coef, vcov = V), kronecker(diag(G), gr$Gh),
+            list(coef = coef, vcov = V),
+            kronecker(diag(G), gr$Gh),
             seq_len(ncol(coef))
         )
         Ul <- .jointClasses(basis, G, K)$Ul
         m <- .mashContrast(
-            cc$Z, cc$V, L, Ul, df, nthreads, .harmonicPairs(basis)
+            cc$Z,
+            cc$V,
+            L,
+            Ul,
+            df,
+            nthreads,
+            .harmonicPairs(basis)
         )
         ## no posterior statement where a curve of the contrast is not
         ## estimable (no counts in a group): its input has a huge variance
@@ -166,7 +193,8 @@ compareResponses <- function(res, contrast, res2 = NULL,
 ## (metadata()$rowNumbers) are not names: stop on them.
 .crNamed <- function(md, m2) {
     if (isTRUE(md$rowNumbers) || isTRUE(m2$rowNumbers)) {
-        stop("res and res2 need the names of their features as row ",
+        stop(
+            "res and res2 need the names of their features as row ",
             "names: the row numbers of a fit of an input without row ",
             "names do not match features between two fits",
             call. = FALSE
@@ -213,14 +241,17 @@ compareResponses <- function(res, contrast, res2 = NULL,
         }
         .crNamed(md, m2)
         ids <- intersect(rownames(res), rownames(res2))
-        if (!length(ids)) stop("res and res2 share no row names", call. = FALSE)
+        if (!length(ids)) {
+            stop("res and res2 share no row names", call. = FALSE)
+        }
         i1 <- match(ids, rownames(res))
         i2 <- match(ids, rownames(res2))
         c1 <- unlist(cols(md, contrast[1:2]))
         c2 <- unlist(cols(m2, contrast[3:4]))
         w <- w4
         coef <- cbind(
-            md$coef[i1, c1, drop = FALSE], m2$coef[i2, c2, drop = FALSE]
+            md$coef[i1, c1, drop = FALSE],
+            m2$coef[i2, c2, drop = FALSE]
         )
         p1 <- length(c1)
         p <- p1 + length(c2)
@@ -228,7 +259,11 @@ compareResponses <- function(res, contrast, res2 = NULL,
         V[, seq_len(p1), seq_len(p1)] <- md$vcov[i1, c1, c1, drop = FALSE]
         V[, p1 + seq_along(c2), p1 + seq_along(c2)] <-
             m2$vcov[i2, c2, c2, drop = FALSE]
-        df <- if (is.null(md$df) && is.null(m2$df)) NULL else pmin(md$df[i1] %||% Inf, m2$df[i2] %||% Inf)
+        df <- if (is.null(md$df) && is.null(m2$df)) {
+            NULL
+        } else {
+            pmin(md$df[i1] %||% Inf, m2$df[i2] %||% Inf)
+        }
     }
     list(w = w, ids = ids, coef = coef, V = V, df = df)
 }

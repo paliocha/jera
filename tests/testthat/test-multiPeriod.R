@@ -1,21 +1,34 @@
 ## a daily and a tidal rhythm, hourly over 20 days, two groups; the tidal
 ## component of the first nDiff features is shifted by 3 h in group B, and
 ## the last nFlat features are flat
-simTwoPeriods <- function(n = 200L, nDiff = 40L, nFlat = 0L, days = 20, nRep = 2L,
-    sd = 0.4) {
+simTwoPeriods <- function(
+    n = 200L,
+    nDiff = 40L,
+    nFlat = 0L,
+    days = 20,
+    nRep = 2L,
+    sd = 0.4
+) {
     tt <- rep(seq(0, 24 * days - 1), each = 2L * nRep)
     g <- rep(rep(c("A", "B"), each = nRep), length.out = length(tt))
     ph24 <- stats::runif(n, 0, 24)
     ph12 <- stats::runif(n, 0, 12.42)
     shift <- c(rep(3, nDiff), rep(0, n - nDiff))
     a <- c(rep(0.8, n - nFlat), rep(0, nFlat))
-    y <- t(vapply(seq_len(n), \(i) {
-        p12 <- ph12[i] + shift[i] * (g == "B")
-        5 + a[i] * cos(2 * pi * (tt - ph24[i]) / 24) +
-            a[i] * cos(2 * pi * (tt - p12) / 12.42) + stats::rnorm(length(tt), 0, sd)
-    }, numeric(length(tt))))
+    y <- t(vapply(
+        seq_len(n),
+        \(i) {
+            p12 <- ph12[i] + shift[i] * (g == "B")
+            5 +
+                a[i] * cos(2 * pi * (tt - ph24[i]) / 24) +
+                a[i] * cos(2 * pi * (tt - p12) / 12.42) +
+                stats::rnorm(length(tt), 0, sd)
+        },
+        numeric(length(tt))
+    ))
     rownames(y) <- paste0("f", seq_len(n))
-    SummarizedExperiment::SummarizedExperiment(list(expr = y),
+    SummarizedExperiment::SummarizedExperiment(
+        list(expr = y),
         colData = S4Vectors::DataFrame(time = tt, group = g),
         rowData = S4Vectors::DataFrame(diff = shift != 0)
     )
@@ -25,7 +38,10 @@ test_that("one period keeps the basis as before", {
     b <- timeBasis("fourier", K = 2)
     expect_identical(b$K, 2L)
     expect_identical(b$period, 24)
-    expect_identical(colnames(.evalBasis(b, 0)), c("cos1", "cos2", "sin1", "sin2"))
+    expect_identical(
+        colnames(.evalBasis(b, 0)),
+        c("cos1", "cos2", "sin1", "sin2")
+    )
     expect_true(.periodic(b))
 })
 
@@ -34,10 +50,13 @@ test_that("several periods: basis, Gram and argument checks", {
     expect_identical(b$K, c(2L, 1L))
     expect_false(.periodic(b))
     B <- .evalBasis(b, 0:5)
-    expect_equal(unname(B), unname(cbind(
-        .evalBasis(timeBasis("fourier", K = 2), 0:5),
-        .evalBasis(timeBasis("fourier", K = 1, period = 12.42), 0:5)
-    )))
+    expect_equal(
+        unname(B),
+        unname(cbind(
+            .evalBasis(timeBasis("fourier", K = 2), 0:5),
+            .evalBasis(timeBasis("fourier", K = 1, period = 12.42), 0:5)
+        ))
+    )
     expect_identical(colnames(B)[5:6], c("cos1_12.42", "sin1_12.42"))
     ## the long-course Gram matrix against the mean over 2000 days
     t <- seq(0, 48000, by = 0.25)
@@ -48,8 +67,14 @@ test_that("several periods: basis, Gram and argument checks", {
         drop(.evalBasis(b, 2) %*% .shiftMatrix(b, 1.5) %*% 1:6),
         drop(.evalBasis(b, 2 - 1.5) %*% 1:6)
     )
-    expect_error(timeBasis("fourier", K = c(2, 1), period = c(24, 12)), "same frequency")
-    expect_error(timeBasis("fourier", K = "auto", period = c(24, 12.42)), "one period")
+    expect_error(
+        timeBasis("fourier", K = c(2, 1), period = c(24, 12)),
+        "same frequency"
+    )
+    expect_error(
+        timeBasis("fourier", K = "auto", period = c(24, 12.42)),
+        "one period"
+    )
     expect_error(timeBasis("bspline", period = c(24, 12.42)), "fourier")
 })
 
@@ -57,11 +82,16 @@ test_that("a tidal phase change is found in the tidal component only", {
     set.seed(1)
     se <- simTwoPeriods()
     truth <- SummarizedExperiment::rowData(se)$diff
-    res <- compareCurves(se,
-        engine = "limma", method = "test",
-        basis = timeBasis("fourier", K = c(2, 1), period = c(24, 12.42)), ngrid = 24L
+    res <- compareCurves(
+        se,
+        engine = "limma",
+        method = "test",
+        basis = timeBasis("fourier", K = c(2, 1), period = c(24, 12.42)),
+        ngrid = 24L
     )
-    expect_true(all(c("pDiff_24", "qDiff_12.42", "ampA_12.42", "shift_24") %in% names(res)))
+    expect_true(all(
+        c("pDiff_24", "qDiff_12.42", "ampA_12.42", "shift_24") %in% names(res)
+    ))
     expect_true(mean(res$qDiff_12.42[truth] < 0.05) > 0.9)
     expect_true(mean(res$qDiff_12.42[!truth] < 0.05) < 0.1)
     expect_true(mean(res$qDiff_24 < 0.05) < 0.1)
@@ -75,7 +105,10 @@ test_that("a tidal phase change is found in the tidal component only", {
     ## hoursDiff over the observed course (480 h)
     expect_true(all(res$hoursDiff <= 480))
     expect_gt(stats::median(res$hoursDiff[truth]), 0)
-    expect_equal(nrow(S4Vectors::metadata(res)$timeDiff), ceiling(24 * 479 / 12.42) + 1)
+    expect_equal(
+        nrow(S4Vectors::metadata(res)$timeDiff),
+        ceiling(24 * 479 / 12.42) + 1
+    )
     u <- curveUncertainty(res, features = 1:3, nsim = 50)
     expect_true(all(c("shift_12.42Lower", "ampA_24Upper") %in% names(u)))
     expect_silent(b <- .built(plotCurves(res, 1)))
@@ -86,11 +119,19 @@ test_that("a tidal phase change is found in the tidal component only", {
 
 test_that("mash with several periods", {
     set.seed(2)
-    se <- simTwoPeriods(n = 300L, nDiff = 60L, nFlat = 100L, days = 15, nRep = 1L)
+    se <- simTwoPeriods(
+        n = 300L,
+        nDiff = 60L,
+        nFlat = 100L,
+        days = 15,
+        nRep = 1L
+    )
     truth <- SummarizedExperiment::rowData(se)$diff
-    res <- compareCurves(se,
+    res <- compareCurves(
+        se,
         engine = "limma",
-        basis = timeBasis("fourier", K = 1, period = c(24, 12.42)), ngrid = 12L
+        basis = timeBasis("fourier", K = 1, period = c(24, 12.42)),
+        ngrid = 12L
     )
     expect_true(mean(res$qDiff[truth] < 0.05) > 0.8)
     expect_true(mean(res$qDiff[!truth] < 0.05) < 0.1)
@@ -105,13 +146,19 @@ test_that("mash with several periods", {
 test_that("the harmonics of the mash decision are those of each period (#203)", {
     hp <- jera:::.harmonicPairs
     expect_identical(hp(timeBasis(K = 1)), list(`1` = c(1L, 2L)))
-    expect_identical(hp(timeBasis(K = 3)), list(`1` = c(1L, 4L), `2` = c(2L, 5L), `3` = c(3L, 6L)))
+    expect_identical(
+        hp(timeBasis(K = 3)),
+        list(`1` = c(1L, 4L), `2` = c(2L, 5L), `3` = c(3L, 6L))
+    )
     expect_identical(
         hp(timeBasis("fourier", K = c(1, 1), period = c(24, 12.42))),
         list(`1_24` = c(1L, 2L), `1_12.42` = c(3L, 4L))
     )
     two <- timeBasis("fourier", K = c(2, 1), period = c(24, 12.42))
-    expect_identical(hp(two), list(`1_24` = c(1L, 3L), `2_24` = c(2L, 4L), `1_12.42` = c(5L, 6L)))
+    expect_identical(
+        hp(two),
+        list(`1_24` = c(1L, 3L), `2_24` = c(2L, 4L), `1_12.42` = c(5L, 6L))
+    )
     expect_identical(hp(timeBasis("bspline", df = 5)), list())
     ## the pairs are the columns of the basis: cos h and sin h of a period
     cn <- colnames(jera:::.evalBasis(two, 0:3))
@@ -138,7 +185,10 @@ test_that("two periods: a change of amplitude or phase of one component is a fix
         zB[j, p] <- if (j <= 20L) {
             f[j] * zA[j, p]
         } else {
-            c(cos(th[j]) * zA[j, p[1]] - sin(th[j]) * zA[j, p[2]], sin(th[j]) * zA[j, p[1]] + cos(th[j]) * zA[j, p[2]])
+            c(
+                cos(th[j]) * zA[j, p[1]] - sin(th[j]) * zA[j, p[2]],
+                sin(th[j]) * zA[j, p[1]] + cos(th[j]) * zA[j, p[2]]
+            )
         }
     }
     Z <- cbind(zA, zB)
@@ -155,7 +205,11 @@ test_that("two periods: a change of amplitude or phase of one component is a fix
     expect_equal(at(ci)[1:20], ((f - 1) * amp)[1:20], tolerance = 1e-10)
     expect_equal(at(si)[1:20], rep(0, 20), tolerance = 1e-10)
     ## phase: the whole change on the sine of its harmonic (a chord)
-    expect_equal(at(si)[21:40], (2 * amp * sin(th / 2))[21:40], tolerance = 1e-10)
+    expect_equal(
+        at(si)[21:40],
+        (2 * amp * sin(th / 2))[21:40],
+        tolerance = 1e-10
+    )
     expect_equal(at(ci)[21:40], rep(0, 20), tolerance = 1e-10)
     ## nothing in the other harmonics, and the size of the change is kept
     expect_equal(rowSums(r$Zr^2), at(ci)^2 + at(si)^2, tolerance = 1e-10)
@@ -164,7 +218,10 @@ test_that("two periods: a change of amplitude or phase of one component is a fix
     Ud <- jera:::.mcClasses(D, list(diag(2L * K)), pairs)
     expect_identical(names(Ud), c("class1", paste0("harmonic", names(pairs))))
     for (n in names(pairs)) {
-        expect_identical(which(diag(Ud[[paste0("harmonic", n)]]) == 1), pairs[[n]])
+        expect_identical(
+            which(diag(Ud[[paste0("harmonic", n)]]) == 1),
+            pairs[[n]]
+        )
     }
 })
 
@@ -174,17 +231,26 @@ test_that("compareResponses(method = \"mash\") with two periods finds a change o
     g <- rep(c("A", "A", "B", "B", "C", "C"), length.out = length(tt))
     J <- 150L
     ## group C shifts the tidal component of features 1 to 30 by 2 h
-    y <- t(vapply(seq_len(J), \(i) {
-        5 + cos(2 * pi * (tt - i) / 24) +
-            0.8 * cos(2 * pi * (tt - i - 2 * (g == "C" & i <= 30)) / 12.42) +
-            stats::rnorm(length(tt), 0, 0.5)
-    }, numeric(length(tt))))
+    y <- t(vapply(
+        seq_len(J),
+        \(i) {
+            5 +
+                cos(2 * pi * (tt - i) / 24) +
+                0.8 *
+                    cos(2 * pi * (tt - i - 2 * (g == "C" & i <= 30)) / 12.42) +
+                stats::rnorm(length(tt), 0, 0.5)
+        },
+        numeric(length(tt))
+    ))
     rownames(y) <- paste0("f", seq_len(J))
-    se <- SummarizedExperiment::SummarizedExperiment(list(expr = y),
+    se <- SummarizedExperiment::SummarizedExperiment(
+        list(expr = y),
         colData = S4Vectors::DataFrame(time = tt, group = g)
     )
-    res <- suppressMessages(compareCurves(se,
-        engine = "limma", method = "test",
+    res <- suppressMessages(compareCurves(
+        se,
+        engine = "limma",
+        method = "test",
         basis = timeBasis("fourier", K = c(1, 1), period = c(24, 12.42))
     ))
     cn <- c("A", "B", "A", "C")
@@ -202,12 +268,18 @@ test_that("compareResponses(method = \"mash\") with two periods finds a change o
     G <- length(inp$w)
     cc <- jera:::.curveCoords(
         list(coef = unname(inp$coef), vcov = inp$V),
-        kronecker(diag(G), jera:::.centredGram(md$basis)$Gh), seq_len(ncol(inp$coef))
+        kronecker(diag(G), jera:::.centredGram(md$basis)$Gh),
+        seq_len(ncol(inp$coef))
     )
     decide <- function(pairs) {
         jera:::.mashContrast(
-            cc$Z, cc$V, kronecker(inp$w, diag(4)), jera:::.jointClasses(md$basis, G, 4L)$Ul,
-            inp$df, 1L, pairs
+            cc$Z,
+            cc$V,
+            kronecker(inp$w, diag(4)),
+            jera:::.jointClasses(md$basis, G, 4L)$Ul,
+            inp$df,
+            1L,
+            pairs
         )$lfdr
     }
     expect_equal(ri$lfdr, decide(list(c(1L, 2L), c(3L, 4L))), tolerance = 1e-12)
@@ -221,14 +293,21 @@ test_that("three groups and two periods with two harmonics: the decision and its
     J <- 150L
     ## group B shifts the daily phase of features 1 to 30 by 3 h; group C
     ## halves the tidal amplitude of features 31 to 60
-    y <- t(vapply(seq_len(J), \(i) {
-        5 + cos(2 * pi * (tt - i - 3 * (g == "B" & i <= 30)) / 24) +
-            0.3 * cos(4 * pi * (tt - i) / 24) +
-            (1 - 0.5 * (g == "C" & i > 30 & i <= 60)) * cos(2 * pi * (tt - i) / 12.42) +
-            stats::rnorm(length(tt), 0, 0.4)
-    }, numeric(length(tt))))
+    y <- t(vapply(
+        seq_len(J),
+        \(i) {
+            5 +
+                cos(2 * pi * (tt - i - 3 * (g == "B" & i <= 30)) / 24) +
+                0.3 * cos(4 * pi * (tt - i) / 24) +
+                (1 - 0.5 * (g == "C" & i > 30 & i <= 60)) *
+                    cos(2 * pi * (tt - i) / 12.42) +
+                stats::rnorm(length(tt), 0, 0.4)
+        },
+        numeric(length(tt))
+    ))
     rownames(y) <- paste0("f", seq_len(J))
-    se <- SummarizedExperiment::SummarizedExperiment(list(expr = y),
+    se <- SummarizedExperiment::SummarizedExperiment(
+        list(expr = y),
         colData = S4Vectors::DataFrame(time = tt, group = g)
     )
     b <- timeBasis("fourier", K = c(2, 1), period = c(24, 12.42))
@@ -236,17 +315,41 @@ test_that("three groups and two periods with two harmonics: the decision and its
     ## the pair A, B: a change of the daily phase, named as such
     pd <- S4Vectors::metadata(res)$mash$piDecide
     hp <- c("1_24", "2_24", "1_12.42")
-    expect_true(all(c(paste0("harmonic", hp), "amplitude", "phase", paste0("amplitude", hp), paste0("phase", hp)) %in% names(pd$rhythmic)))
+    expect_true(all(
+        c(
+            paste0("harmonic", hp),
+            "amplitude",
+            "phase",
+            paste0("amplitude", hp),
+            paste0("phase", hp)
+        ) %in%
+            names(pd$rhythmic)
+    ))
     expect_gt(pd$rhythmic[["phase1_24"]], 0.1)
-    expect_lt(pd$rhythmic[["amplitude1_12.42"]] + pd$rhythmic[["phase1_12.42"]] + pd$rhythmic[["phase2_24"]], 0.03)
+    expect_lt(
+        pd$rhythmic[["amplitude1_12.42"]] +
+            pd$rhythmic[["phase1_12.42"]] +
+            pd$rhythmic[["phase2_24"]],
+        0.03
+    )
     expect_gte(sum(res$qDiff[1:30] < 0.05), 28L)
     expect_lte(sum(res$qDiff[-(1:30)] < 0.05), 3L)
     ## any difference among the three groups: both sets of features
     expect_gte(sum(res$qDiffAny[1:60] < 0.05), 55L)
     expect_lte(sum(res$qDiffAny[-(1:60)] < 0.05), 4L)
     ## the pair A, C through the contrast: a change of the tidal amplitude
-    rc <- suppressMessages(compareCurves(se, engine = "limma", basis = b, contrast = c("A", "C")))
+    rc <- suppressMessages(compareCurves(
+        se,
+        engine = "limma",
+        basis = b,
+        contrast = c("A", "C")
+    ))
     pc <- S4Vectors::metadata(rc)$mash$piDecide
     expect_gt(pc$rhythmic[["amplitude1_12.42"]], 0.1)
-    expect_lt(pc$rhythmic[["phase1_24"]] + pc$rhythmic[["phase1_12.42"]] + pc$rhythmic[["amplitude1_24"]], 0.03)
+    expect_lt(
+        pc$rhythmic[["phase1_24"]] +
+            pc$rhythmic[["phase1_12.42"]] +
+            pc$rhythmic[["amplitude1_24"]],
+        0.03
+    )
 })

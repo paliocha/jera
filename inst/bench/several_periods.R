@@ -45,15 +45,24 @@ suppressPackageStartupMessages({
 a <- commandArgs(TRUE)
 seeds <- seq_len(if (length(a) >= 1L) as.integer(a[1]) else 5L)
 out <- if (length(a) >= 2L && nzchar(a[2])) a[2]
-engines <- if (length(a) >= 3L) strsplit(a[3], ",")[[1]] else c("edgeR", "limma", "DESeq2")
+engines <- if (length(a) >= 3L) {
+    strsplit(a[3], ",")[[1]]
+} else {
+    c("edgeR", "limma", "DESeq2")
+}
 changed <- c("ampDay", "phaseDay", "ampTide", "phaseTide")
 
 simTwo <- function(J = 2000L, seed = 1L, null = FALSE) {
     set.seed(seed)
     tt <- seq(0, 94, by = 2)
     P <- c(24, 12.42)
-    cls <- rep(c("flat", "same", changed), c(1000, 500, 125, 125, 125, 125) * J / 2000)
-    if (null) cls[cls %in% changed] <- "same"
+    cls <- rep(
+        c("flat", "same", changed),
+        c(1000, 500, 125, 125, 125, 125) * J / 2000
+    )
+    if (null) {
+        cls[cls %in% changed] <- "same"
+    }
     amp <- cbind(day = runif(J, 0.4, 1.2), tide = runif(J, 0.4, 1.2))
     amp[cls == "flat", ] <- 0
     ph <- cbind(runif(J, 0, 24), runif(J, 0, 12.42))
@@ -66,15 +75,20 @@ simTwo <- function(J = 2000L, seed = 1L, null = FALSE) {
     phB[cls == "phaseDay", 1] <- (ph[, 1] + 2 * sh)[cls == "phaseDay"]
     phB[cls == "phaseTide", 2] <- (ph[, 2] + 1 * sh)[cls == "phaseTide"]
     curve <- function(a, p) {
-        a[, 1] * cos(2 * pi * outer(p[, 1], tt, \(x, y) y - x) / P[1]) +
+        a[, 1] *
+            cos(2 * pi * outer(p[, 1], tt, \(x, y) y - x) / P[1]) +
             a[, 2] * cos(2 * pi * outer(p[, 2], tt, \(x, y) y - x) / P[2])
     }
     lev <- runif(J, 5, 9)
     eta <- cbind(lev + curve(amp, ph), lev + curve(ampB, phB))
     y <- matrix(rnbinom(length(eta), mu = 2^eta, size = 1 / 0.15), J)
     dimnames(y) <- list(paste0("f", seq_len(J)), paste0("s", seq_len(ncol(y))))
-    se <- SummarizedExperiment(list(counts = y),
-        colData = DataFrame(time = rep(tt, 2), group = rep(c("A", "B"), each = length(tt)))
+    se <- SummarizedExperiment(
+        list(counts = y),
+        colData = DataFrame(
+            time = rep(tt, 2),
+            group = rep(c("A", "B"), each = length(tt))
+        )
     )
     rowData(se)$truth <- cls
     se
@@ -91,21 +105,40 @@ for (null in c(FALSE, TRUE)) {
                 y <- assay(se)
                 assay(se) <- log2(t(t(y + 0.5) / (colSums(y) + 1)) * 1e6)
             }
-            r <- suppressWarnings(suppressMessages(compareCurves(se, basis = basis, engine = e)))
+            r <- suppressWarnings(suppressMessages(compareCurves(
+                se,
+                basis = basis,
+                engine = e
+            )))
             call <- (r$qDiff < 0.05) %in% TRUE
             tab <- tapply(call, factor(cls, c("flat", "same", changed)), sum)
             tab[is.na(tab)] <- 0
-            res <- rbind(res, data.frame(
-                null = null, engine = e, seed = seed, t(tab),
-                false = sum(call & !cls %in% changed), true = sum(call & cls %in% changed)
-            ))
+            res <- rbind(
+                res,
+                data.frame(
+                    null = null,
+                    engine = e,
+                    seed = seed,
+                    t(tab),
+                    false = sum(call & !cls %in% changed),
+                    true = sum(call & cls %in% changed)
+                )
+            )
             if (!is.null(out)) saveRDS(res, out)
         }
     }
 }
 cat("jera", as.character(packageVersion("jera")), "\n")
-cat("calls at qDiff < 0.05, means of", length(seeds), "seeds; 125 features per kind of change, 1,500 without\n")
-m <- aggregate(cbind(ampDay, phaseDay, ampTide, phaseTide, true, false) ~ engine + null, res, mean)
+cat(
+    "calls at qDiff < 0.05, means of",
+    length(seeds),
+    "seeds; 125 features per kind of change, 1,500 without\n"
+)
+m <- aggregate(
+    cbind(ampDay, phaseDay, ampTide, phaseTide, true, false) ~ engine + null,
+    res,
+    mean
+)
 m$arm <- ifelse(m$null, "no change", "500 changed")
 print(m[, c("arm", "engine", changed, "true", "false")], row.names = FALSE)
 s <- aggregate(cbind(true, false) ~ engine + null, res, sum)

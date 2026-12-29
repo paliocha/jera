@@ -8,14 +8,19 @@ fitCosines <- function(n = 40, K = 1) {
     amp <- cbind(stats::runif(n, 1, 2), stats::runif(n, 1, 2))
     ph <- cbind(stats::runif(n, 0, 24), stats::runif(n, 0, 24))
     k <- ifelse(g == "A", 1L, 2L)
-    y <- 6 + amp[, k] * cos(2 * pi * (rep(tt, each = n) - ph[, k]) / 24) +
+    y <- 6 +
+        amp[, k] * cos(2 * pi * (rep(tt, each = n) - ph[, k]) / 24) +
         matrix(stats::rnorm(n * length(tt), 0, 0.2), n)
     dimnames(y) <- list(paste0("f", seq_len(n)), paste0("s", seq_along(tt)))
-    se <- SummarizedExperiment::SummarizedExperiment(list(expr = y),
+    se <- SummarizedExperiment::SummarizedExperiment(
+        list(expr = y),
         colData = S4Vectors::DataFrame(time = tt, group = g)
     )
-    compareCurves(se,
-        engine = "limma", method = "test", groupVariance = FALSE,
+    compareCurves(
+        se,
+        engine = "limma",
+        method = "test",
+        groupVariance = FALSE,
         basis = timeBasis("fourier", K = K)
     )
 }
@@ -27,12 +32,22 @@ test_that("curveUncertainty: estimates of the table, delta-method SEs", {
     set.seed(401)
     res <- fitCosines()
     md <- S4Vectors::metadata(res)
-    u <- curveUncertainty(res,
-        features = TRUE, nsim = 4000L,
+    u <- curveUncertainty(
+        res,
+        features = TRUE,
+        nsim = 4000L,
         BPPARAM = BiocParallel::SerialParam(RNGseed = 1L)
     )
     expect_identical(rownames(u), rownames(res))
-    for (v in c("ampA", "ampB", "peakA", "peakB", "l2", "shift", "l2Registered")) {
+    for (v in c(
+        "ampA",
+        "ampB",
+        "peakA",
+        "peakB",
+        "l2",
+        "shift",
+        "l2Registered"
+    )) {
         expect_equal(u[[v]], res[[v]], tolerance = 1e-10)
         expect_true(all(u[[paste0(v, "Lower")]] <= u[[paste0(v, "Upper")]]))
     }
@@ -43,27 +58,41 @@ test_that("curveUncertainty: estimates of the table, delta-method SEs", {
     cf <- md$coef[, iA]
     a <- sqrt(rowSums(cf^2))
     tfac <- md$df / (md$df - 2)
-    seAmp <- vapply(seq_len(nrow(cf)), \(i) {
-        g <- cf[i, ] / a[i]
-        sqrt(drop(g %*% md$vcov[i, iA, iA] %*% g) * tfac[i])
-    }, 0)
-    sePeak <- vapply(seq_len(nrow(cf)), \(i) {
-        g <- c(-cf[i, 2], cf[i, 1]) / a[i]^2 * 24 / (2 * pi)
-        sqrt(drop(g %*% md$vcov[i, iA, iA] %*% g) * tfac[i])
-    }, 0)
+    seAmp <- vapply(
+        seq_len(nrow(cf)),
+        \(i) {
+            g <- cf[i, ] / a[i]
+            sqrt(drop(g %*% md$vcov[i, iA, iA] %*% g) * tfac[i])
+        },
+        0
+    )
+    sePeak <- vapply(
+        seq_len(nrow(cf)),
+        \(i) {
+            g <- c(-cf[i, 2], cf[i, 1]) / a[i]^2 * 24 / (2 * pi)
+            sqrt(drop(g %*% md$vcov[i, iA, iA] %*% g) * tfac[i])
+        },
+        0
+    )
     ## Monte Carlo error of an SD from 4000 draws: about 1-2%. The peak of
     ## each draw is read off the grid (step h = 24 / 96), which adds the
     ## variance of rounding, h^2 / 12.
     expect_equal(u$ampASE, seAmp, tolerance = 0.06)
     expect_equal(u$peakASE, sqrt(sePeak^2 + (24 / 96)^2 / 12), tolerance = 0.06)
     ## a narrower level gives narrower intervals from the same draws
-    u8 <- curveUncertainty(res,
-        features = 1:10, nsim = 4000L, level = 0.8,
+    u8 <- curveUncertainty(
+        res,
+        features = 1:10,
+        nsim = 4000L,
+        level = 0.8,
         BPPARAM = BiocParallel::SerialParam(RNGseed = 1L)
     )
-    expect_true(all(u8$l2Upper - u8$l2Lower < u$l2Upper[1:10] - u$l2Lower[1:10]))
+    expect_true(all(
+        u8$l2Upper - u8$l2Lower < u$l2Upper[1:10] - u$l2Lower[1:10]
+    ))
     ## intervals of +-1.96 delta SEs (t quantiles on the df) for the peak
-    w <- (u$peakAUpper - u$peakALower) / (2 * stats::qt(0.975, md$df) * sePeak / sqrt(tfac))
+    w <- (u$peakAUpper - u$peakALower) /
+        (2 * stats::qt(0.975, md$df) * sePeak / sqrt(tfac))
     expect_equal(median(w), 1, tolerance = 0.05)
 })
 
@@ -71,9 +100,11 @@ test_that("curveTimes: one harmonic puts every event a quarter period from the p
     set.seed(402)
     res <- fitCosines()
     expect_message(
-        tm <- curveTimes(res,
+        tm <- curveTimes(
+            res,
             events = c("on", "off", "rise", "fall"),
-            features = TRUE, nsim = 200L
+            features = TRUE,
+            nsim = 200L
         ),
         "peak time plus a constant"
     )
@@ -115,7 +146,9 @@ test_that("curveShift: with the scale, the shift and scale of one harmonic are e
     expect_lt(max(abs(cdiff(sh$deltaScale, dph))), 0.026)
     ## the scale is the least-squares one at the shift on the grid, also
     ## far from 1 (here 0.6 to 2)
-    expect_equal(sh$scale, unname(sqrt(rowSums(cB^2) / rowSums(cA^2))),
+    expect_equal(
+        sh$scale,
+        unname(sqrt(rowSums(cB^2) / rowSums(cA^2))),
         tolerance = 1e-3
     )
     expect_true(all(sh$deltaLower <= sh$delta & sh$delta <= sh$deltaUpper))
@@ -131,11 +164,13 @@ gapData <- function(n = 120) {
     g <- rep(c("A", "B"), each = 30)
     ph <- cbind(seq(0, 24, length.out = n + 1)[-1], stats::runif(n, 0, 24))
     k <- ifelse(g == "A", 1L, 2L)
-    y <- 6 + 1.5 * cos(2 * pi * (rep(tt, each = n) - ph[, k]) / 24) +
+    y <- 6 +
+        1.5 * cos(2 * pi * (rep(tt, each = n) - ph[, k]) / 24) +
         matrix(stats::rnorm(n * length(tt), 0, 0.2), n)
     y[1, g == "B"] <- NA
     dimnames(y) <- list(paste0("f", seq_len(n)), paste0("s", seq_along(tt)))
-    se <- SummarizedExperiment::SummarizedExperiment(list(expr = y),
+    se <- SummarizedExperiment::SummarizedExperiment(
+        list(expr = y),
         colData = S4Vectors::DataFrame(time = tt, group = g)
     )
     list(se = se, phase = ph)
@@ -156,12 +191,18 @@ test_that("largestGap: each group's largest gap around the cycle, flagged by bot
     expect_false(gap(c(seq(0, 20, 4), 24.5 + seq(0, 20, 4)))$flagged)
     ## a gap across the end of the period, less than twice the median
     late <- gap(c(2, 6, 10, 14, 18, 24))
-    expect_identical(unlist(late[1, -1]), c(start = 18, end = 0, length = 6, median = 4, flagged = 0))
+    expect_identical(
+        unlist(late[1, -1]),
+        c(start = 18, end = 0, length = 6, median = 4, flagged = 0)
+    )
     ## the gap of a fifth of the period in one group only, times pooled
     ## over two cycles
     tm <- seq(0, 19.2, length.out = 10)
     expect_warning(
-        two <- gap(c(tm, tm + 24, seq(0, 22, by = 2)), rep(c("A", "B"), c(20, 12))),
+        two <- gap(
+            c(tm, tm + 24, seq(0, 22, by = 2)),
+            rep(c("A", "B"), c(20, 12))
+        ),
         "no samples over a part of the cycle.*group 'A' from time 19.2 to 0\\)"
     )
     expect_identical(two$group, c("A", "B"))
@@ -180,7 +221,10 @@ test_that("largestGap: each group's largest gap around the cycle, flagged by bot
         half <- gap(c(0, 6, 12)),
         "at least 1.9 times the median gap.*from time 12 to 0\\)"
     )
-    expect_identical(unlist(half[1, -1]), c(start = 12, end = 0, length = 12, median = 6, flagged = 1))
+    expect_identical(
+        unlist(half[1, -1]),
+        c(start = 12, end = 0, length = 12, median = 6, flagged = 1)
+    )
     expect_warning(gap(seq(0, 16, by = 4)), "from time 16 to 0\\)")
     expect_warning(gap(setdiff(seq(0, 21, by = 3), 9)), "from time 6 to 12\\)")
     expect_warning(gap(seq(0, 20, by = 2)), "from time 20 to 0\\)")
@@ -191,9 +235,13 @@ test_that("largestGap: each group's largest gap around the cycle, flagged by bot
     day <- timeBasis(period = 1)
     for (n in c(6, 8, 12)) {
         at <- (seq_len(n) - 1) / n
-        one <- vapply(at, \(m) {
-            suppressWarnings(gap(setdiff(at, m), basis = day))$flagged
-        }, NA)
+        one <- vapply(
+            at,
+            \(m) {
+                suppressWarnings(gap(setdiff(at, m), basis = day))$flagged
+            },
+            NA
+        )
         expect_identical(one, rep(TRUE, n))
         expect_false(gap(at, basis = day)$flagged)
     }
@@ -213,9 +261,13 @@ test_that("largestGap: each group's largest gap around the cycle, flagged by bot
     ## (a period of 1/3: rounding flagged seven of the sixteen)
     at <- (0:15) / 48
     third <- timeBasis(period = 1 / 3)
-    expect_false(any(vapply(at, \(m) {
-        gap(setdiff(at, m), basis = third)$flagged
-    }, NA)))
+    expect_false(any(vapply(
+        at,
+        \(m) {
+            gap(setdiff(at, m), basis = third)$flagged
+        },
+        NA
+    )))
     ## silent where the long gaps make up the median: two times in a
     ## cycle, two clusters of times (help)
     expect_false(gap(c(0, 4))$flagged)
@@ -238,7 +290,10 @@ test_that("largestGap: each group's largest gap around the cycle, flagged by bot
     expect_identical(two$start, c(0, 12))
     expect_identical(two$flagged, c(TRUE, TRUE))
     ## a gap of 0.95 of the largest is among the longest, one shorter not
-    expect_identical(suppressWarnings(gap(c(0, 6, 9, 12, 15, 18.3)))$start, c(0, 18.3))
+    expect_identical(
+        suppressWarnings(gap(c(0, 6, 9, 12, 15, 18.3)))$start,
+        c(0, 18.3)
+    )
     short <- suppressWarnings(gap(c(0, 6, 9, 12, 15, 18.31)))
     expect_identical(short$start, 0)
     expect_true(short$flagged)
@@ -246,18 +301,29 @@ test_that("largestGap: each group's largest gap around the cycle, flagged by bot
     expect_identical(nrow(gap(c(0, 4, 12, 16))), 1L)
     ## no cycle to go around
     expect_null(gap(1:10, basis = timeBasis("bspline")))
-    expect_null(gap(1:10, basis = timeBasis(K = c(1, 1), period = c(24, 12.42))))
+    expect_null(gap(
+        1:10,
+        basis = timeBasis(K = c(1, 1), period = c(24, 12.42))
+    ))
 })
 
 test_that("largestGap: the warning of a fit, and the peaks and troughs inside the gap", {
     set.seed(404)
     d <- gapData()
     expect_warning(
-        res <- compareCurves(d$se, engine = "limma", method = "test", groupVariance = FALSE),
+        res <- compareCurves(
+            d$se,
+            engine = "limma",
+            method = "test",
+            groupVariance = FALSE
+        ),
         "group 'A' from time 19.2 to 0, group 'B' from time 19.2 to 0"
     )
     lg <- S4Vectors::metadata(res)$largestGap
-    expect_identical(names(lg), c("group", "start", "end", "length", "median", "flagged"))
+    expect_identical(
+        names(lg),
+        c("group", "start", "end", "length", "median", "flagged")
+    )
     expect_equal(lg$length, c(4.8, 4.8))
     expect_identical(lg$flagged, c(TRUE, TRUE))
     u <- curveUncertainty(res, features = TRUE, nsim = 20L)
@@ -286,14 +352,20 @@ test_that("largestGap: the warning of a fit, and the peaks and troughs inside th
     expect_identical(tm$peakInGapB, u$peakInGapB[1:30])
     ## a basis that is not periodic: no element, no warning, no columns
     expect_no_warning(
-        sp <- compareCurves(d$se,
-            engine = "limma", method = "test", groupVariance = FALSE,
+        sp <- compareCurves(
+            d$se,
+            engine = "limma",
+            method = "test",
+            groupVariance = FALSE,
             basis = timeBasis("bspline", df = 3)
         ),
         message = "no samples over"
     )
     expect_null(S4Vectors::metadata(sp)$largestGap)
-    expect_false(any(grepl("peakInGap", names(curveUncertainty(sp, 2:6, nsim = 20L)))))
+    expect_false(any(grepl(
+        "peakInGap",
+        names(curveUncertainty(sp, 2:6, nsim = 20L))
+    )))
 })
 
 ## Peaks and troughs on the 96 grid points of the period P (one feature
@@ -303,14 +375,22 @@ test_that("largestGap: the warning of a fit, and the peaks and troughs inside th
 gridPeaks <- function(tt, P = 24, peak = (0:95) / 96 * 24, ttB = tt) {
     g <- rep(c("A", "B"), 2 * c(length(tt), length(ttB)))
     tt <- rep(c(tt, ttB), each = 2) * P / 24
-    y <- 6 + cos(2 * pi * outer(peak * P / 24, tt, \(p, t) t - p) / P) +
+    y <- 6 +
+        cos(2 * pi * outer(peak * P / 24, tt, \(p, t) t - p) / P) +
         matrix(stats::rnorm(length(peak) * length(tt), 0, 1e-3), length(peak))
-    dimnames(y) <- list(paste0("f", seq_along(peak)), paste0("s", seq_along(tt)))
-    se <- SummarizedExperiment::SummarizedExperiment(list(expr = y),
+    dimnames(y) <- list(
+        paste0("f", seq_along(peak)),
+        paste0("s", seq_along(tt))
+    )
+    se <- SummarizedExperiment::SummarizedExperiment(
+        list(expr = y),
         colData = S4Vectors::DataFrame(time = tt, group = g)
     )
-    compareCurves(se,
-        engine = "limma", method = "test", groupVariance = FALSE,
+    compareCurves(
+        se,
+        engine = "limma",
+        method = "test",
+        groupVariance = FALSE,
         basis = timeBasis(K = 1, period = P)
     )
 }
@@ -337,15 +417,23 @@ test_that("largestGap: several gaps of the largest length, a peak in any is mark
     res <- suppressWarnings(
         gridPeaks(c(seq(0, 12, by = 2), 16, 20), peak = c(14, 18, 22, 4))
     )
-    expect_identical(S4Vectors::metadata(res)$largestGap$start, c(12, 16, 20, 12, 16, 20))
+    expect_identical(
+        S4Vectors::metadata(res)$largestGap$start,
+        c(12, 16, 20, 12, 16, 20)
+    )
     u <- curveUncertainty(res, features = TRUE, nsim = 20L)
     expect_identical(u$peakInGapA, c(TRUE, TRUE, TRUE, FALSE))
     ## each group its own gaps: A with gaps 9 to 15 and 18 to 0, B every
     ## 3 h with one gap, 9 to 15
-    res <- suppressWarnings(gridPeaks(c(0, 3, 6, 9, 15, 18),
-        peak = c(21, 12), ttB = setdiff(seq(0, 21, by = 3), 12)
+    res <- suppressWarnings(gridPeaks(
+        c(0, 3, 6, 9, 15, 18),
+        peak = c(21, 12),
+        ttB = setdiff(seq(0, 21, by = 3), 12)
     ))
-    expect_identical(S4Vectors::metadata(res)$largestGap$group, c("A", "A", "B"))
+    expect_identical(
+        S4Vectors::metadata(res)$largestGap$group,
+        c("A", "A", "B")
+    )
     u <- curveUncertainty(res, features = TRUE, nsim = 20L)
     expect_identical(u$peakInGapA, c(TRUE, TRUE))
     expect_identical(u$peakInGapB, c(FALSE, TRUE))
@@ -392,10 +480,12 @@ ratioData <- function(n = 60, ratio = 1, flatA = NULL, flatB = NULL) {
     ph <- stats::runif(n, 0, 24)
     ph <- cbind(ph, ph + 3)
     k <- ifelse(g == "A", 1L, 2L)
-    y <- 6 + amp[, k] * cos(2 * pi * (rep(tt, each = n) - ph[, k]) / 24) +
+    y <- 6 +
+        amp[, k] * cos(2 * pi * (rep(tt, each = n) - ph[, k]) / 24) +
         matrix(stats::rnorm(n * length(tt), 0, 0.2), n)
     dimnames(y) <- list(paste0("f", seq_len(n)), paste0("s", seq_along(tt)))
-    SummarizedExperiment::SummarizedExperiment(list(expr = y),
+    SummarizedExperiment::SummarizedExperiment(
+        list(expr = y),
         colData = S4Vectors::DataFrame(time = tt, group = g)
     )
 }
@@ -403,9 +493,16 @@ ratioData <- function(n = 60, ratio = 1, flatA = NULL, flatB = NULL) {
 test_that("peakDefined: FALSE where the amplitude interval includes zero", {
     set.seed(406)
     se <- ratioData(flatB = 1:20)
-    res <- compareCurves(se, engine = "limma", method = "test", groupVariance = FALSE)
-    u <- curveUncertainty(res,
-        features = TRUE, BPPARAM = BiocParallel::SerialParam(RNGseed = 1L)
+    res <- compareCurves(
+        se,
+        engine = "limma",
+        method = "test",
+        groupVariance = FALSE
+    )
+    u <- curveUncertainty(
+        res,
+        features = TRUE,
+        BPPARAM = BiocParallel::SerialParam(RNGseed = 1L)
     )
     expect_identical(u$peakDefinedA, !(u$ampALower <= 0 & u$ampAUpper >= 0))
     expect_identical(u$peakDefinedB, !(u$ampBLower <= 0 & u$ampBUpper >= 0))
@@ -422,22 +519,33 @@ test_that("peakDefined: FALSE where the amplitude interval includes zero", {
     expect_false(any(grepl("peakDefined", names(tm))))
     expect_true(all(is.na(tm$onB[1:20])))
     ## nor for a basis whose amplitude intervals are not signed
-    sp <- compareCurves(se,
-        engine = "limma", method = "test", groupVariance = FALSE,
+    sp <- compareCurves(
+        se,
+        engine = "limma",
+        method = "test",
+        groupVariance = FALSE,
         basis = timeBasis("bspline", df = 3)
     )
-    expect_false(any(grepl("peakDefined", names(curveUncertainty(sp, 1:5, nsim = 20L)))))
+    expect_false(any(grepl(
+        "peakDefined",
+        names(curveUncertainty(sp, 1:5, nsim = 20L))
+    )))
 })
 
 test_that("ampRatio: the ratio of the amplitudes, with an interval that covers the truth", {
     set.seed(407)
     ## group B at 0.3 times the amplitude of A; features 1 to 20 are flat
     ## in A
-    res <- compareCurves(ratioData(120, ratio = 0.3, flatA = 1:20),
-        engine = "limma", method = "test", groupVariance = FALSE
+    res <- compareCurves(
+        ratioData(120, ratio = 0.3, flatA = 1:20),
+        engine = "limma",
+        method = "test",
+        groupVariance = FALSE
     )
-    u <- curveUncertainty(res,
-        features = TRUE, BPPARAM = BiocParallel::SerialParam(RNGseed = 1L)
+    u <- curveUncertainty(
+        res,
+        features = TRUE,
+        BPPARAM = BiocParallel::SerialParam(RNGseed = 1L)
     )
     expect_equal(u$ampRatio, u$ampB / u$ampA)
     expect_false("ampRatioSE" %in% names(u))
@@ -453,22 +561,36 @@ test_that("ampRatio: the ratio of the amplitudes, with an interval that covers t
     i <- 21:120
     expect_equal(median(u$ampRatio[i]), 0.3, tolerance = 0.05)
     expect_gt(mean(u$ampRatioLower[i] <= 0.3 & u$ampRatioUpper[i] >= 0.3), 0.9)
-    expect_true(all(u$ampRatioLower[i] < u$ampRatio[i] & u$ampRatio[i] < u$ampRatioUpper[i]))
+    expect_true(all(
+        u$ampRatioLower[i] < u$ampRatio[i] & u$ampRatio[i] < u$ampRatioUpper[i]
+    ))
     ## no bounds where the interval of ampA includes zero: in most of the
     ## features that are flat in A (the interval is liberal at zero), in
     ## none of the others
-    expect_identical(is.na(u$ampRatioLower), u$ampALower <= 0 & u$ampAUpper >= 0)
+    expect_identical(
+        is.na(u$ampRatioLower),
+        u$ampALower <= 0 & u$ampAUpper >= 0
+    )
     expect_identical(is.na(u$ampRatioUpper), is.na(u$ampRatioLower))
     expect_gt(mean(is.na(u$ampRatioLower[1:20])), 0.75)
     expect_false(anyNA(u$ampRatioLower[i]))
     ## a narrower level gives a narrower interval
-    u8 <- curveUncertainty(res,
-        features = 21:30, level = 0.8, BPPARAM = BiocParallel::SerialParam(RNGseed = 1L)
+    u8 <- curveUncertainty(
+        res,
+        features = 21:30,
+        level = 0.8,
+        BPPARAM = BiocParallel::SerialParam(RNGseed = 1L)
     )
-    expect_true(all(u8$ampRatioUpper - u8$ampRatioLower < (u$ampRatioUpper - u$ampRatioLower)[21:30]))
+    expect_true(all(
+        u8$ampRatioUpper - u8$ampRatioLower <
+            (u$ampRatioUpper - u$ampRatioLower)[21:30]
+    ))
     ## a basis without signed amplitudes: the ratio of the unsigned draws
-    sp <- compareCurves(ratioData(20, ratio = 0.3),
-        engine = "limma", method = "test", groupVariance = FALSE,
+    sp <- compareCurves(
+        ratioData(20, ratio = 0.3),
+        engine = "limma",
+        method = "test",
+        groupVariance = FALSE,
         basis = timeBasis("bspline", df = 3)
     )
     us <- curveUncertainty(sp, features = TRUE, nsim = 100L)

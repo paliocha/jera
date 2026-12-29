@@ -13,9 +13,21 @@ test_that("permuteIndividuals fits every split and is reproducible", {
     set.seed(1)
     se <- simulateCurves(60, nRep = 3, individualSD = 0.3)
     set.seed(5)
-    r1 <- permuteIndividuals(se, "individual", method = "test", ruv = FALSE, nmax = 4L)
+    r1 <- permuteIndividuals(
+        se,
+        "individual",
+        method = "test",
+        ruv = FALSE,
+        nmax = 4L
+    )
     set.seed(5)
-    r2 <- permuteIndividuals(se, "individual", method = "test", ruv = FALSE, nmax = 4L)
+    r2 <- permuteIndividuals(
+        se,
+        "individual",
+        method = "test",
+        ruv = FALSE,
+        nmax = 4L
+    )
     expect_identical(r1, r2)
     expect_identical(nrow(r1), 4L)
     expect_identical(r1$real, c(TRUE, FALSE, FALSE, FALSE))
@@ -30,11 +42,16 @@ test_that("permuteIndividuals fits every split and is reproducible", {
 
 test_that("leaveOneOut finds a planted atypical individual", {
     set.seed(7)
-    se <- simulateCurves(300,
-        nRep = 4, individualSD = 0.1,
+    se <- simulateCurves(
+        300,
+        nRep = 4,
+        individualSD = 0.1,
         prop = c(
-            arrhythmic = 0.4, unchanged = 0.3, change = 0.1,
-            gain = 0.1, loss = 0.1
+            arrhythmic = 0.4,
+            unchanged = 0.3,
+            change = 0.1,
+            gain = 0.1,
+            loss = 0.1
         )
     )
     truth <- SummarizedExperiment::rowData(se)$truth
@@ -44,7 +61,9 @@ test_that("leaveOneOut finds a planted atypical individual", {
     i <- which(se$individual == "A1")
     planted <- sample(which(truth %in% c("arrhythmic", "unchanged")), 15)
     w <- 2 * pi * se$time[i] / 24
-    y[planted, i] <- round(y[planted, i] * 2^(2 * rep(cos(w), each = length(planted))))
+    y[planted, i] <- round(
+        y[planted, i] * 2^(2 * rep(cos(w), each = length(planted)))
+    )
     SummarizedExperiment::assay(se) <- y
     res <- leaveOneOut(se, "individual", method = "test", ruv = FALSE)
     diffR <- res$category %in% c("change", "gain", "loss")
@@ -63,14 +82,25 @@ test_that("crossed designs and too few individuals are errors", {
     expect_error(permuteIndividuals(se, "both"), "nested")
     expect_error(leaveOneOut(se, "both"), "nested")
     expect_error(leaveOneOut(se, "nope"), "colData column")
-    expect_error(leaveOneOut(simulateCurves(30, nRep = 2, individualSD = 0.1), "individual"), "fewer than 2")
+    expect_error(
+        leaveOneOut(
+            simulateCurves(30, nRep = 2, individualSD = 0.1),
+            "individual"
+        ),
+        "fewer than 2"
+    )
 })
 
 test_that("compareCurves(individual = ) gives the splits of the individuals and the smallest permutation p", {
     set.seed(1)
     se <- simulateCurves(60, nRep = 3, individualSD = 0.3)
     expect_message(
-        res <- compareCurves(se, individual = "individual", method = "test", ruv = FALSE),
+        res <- compareCurves(
+            se,
+            individual = "individual",
+            method = "test",
+            ruv = FALSE
+        ),
         "3 and 3 individuals in the groups give 10 distinct splits.*a p-value below 0.1,",
         class = "jeraFewSplits"
     )
@@ -81,8 +111,13 @@ test_that("compareCurves(individual = ) gives the splits of the individuals and 
     ## its refits with random curves do not repeat the message
     set.seed(5)
     expect_no_message(
-        permuteIndividuals(se, "individual",
-            method = "test", ruv = FALSE, nmax = 3L, random = TRUE
+        permuteIndividuals(
+            se,
+            "individual",
+            method = "test",
+            ruv = FALSE,
+            nmax = 3L,
+            random = TRUE
         ),
         class = "jeraFewSplits"
     )
@@ -91,26 +126,48 @@ test_that("compareCurves(individual = ) gives the splits of the individuals and 
     s43 <- simulateCurves(60, nRep = 4, individualSD = 0.3)
     s43 <- s43[, s43$individual != "B4"]
     expect_no_message(
-        r43 <- compareCurves(s43, individual = "individual", method = "test", ruv = FALSE),
+        r43 <- compareCurves(
+            s43,
+            individual = "individual",
+            method = "test",
+            ruv = FALSE
+        ),
         class = "jeraFewSplits"
     )
-    expect_identical(S4Vectors::metadata(r43)$permutation, list(splits = 35, minP = 1 / 35))
+    expect_identical(
+        S4Vectors::metadata(r43)$permutation,
+        list(splits = 35, minP = 1 / 35)
+    )
     expect_length(.splits(7L, 1:4, Inf), 35L)
     ## the pair of the contrast: B (3) against A (4) is the same count
     expect_identical(.nSplits(7L, 3L), 35)
     ## 4 + 4: mirror images count once
     expect_identical(.nSplits(8L, 4L), 35)
     ## without individuals there is no such element
-    expect_null(S4Vectors::metadata(compareCurves(se, method = "test", ruv = FALSE))$permutation)
+    expect_null(
+        S4Vectors::metadata(compareCurves(
+            se,
+            method = "test",
+            ruv = FALSE
+        ))$permutation
+    )
 })
 
 test_that("leaveOneOut: qDiffMax is the largest qDiff of the fits without one individual", {
     set.seed(11)
     se <- simulateCurves(60, nRep = 3, individualSD = 0.1)
     res <- leaveOneOut(se, "individual", method = "test", ruv = FALSE)
-    q <- vapply(unique(as.character(se$individual)), \(i) {
-        compareCurves(se[, se$individual != i], method = "test", ruv = FALSE)$qDiff
-    }, numeric(nrow(se)))
+    q <- vapply(
+        unique(as.character(se$individual)),
+        \(i) {
+            compareCurves(
+                se[, se$individual != i],
+                method = "test",
+                ruv = FALSE
+            )$qDiff
+        },
+        numeric(nrow(se))
+    )
     expect_identical(dim(q), c(60L, 6L))
     expect_equal(res$qDiffMax, vapply(seq_len(60), \(j) max(q[j, ]), 0))
     expect_gt(sum(res$qDiffMax < 0.05, na.rm = TRUE), 0)
@@ -123,15 +180,24 @@ test_that("a misspelled argument in ... stops with a message that names it, with
     for (e in c("limma", "edgeR", "DESeq2")) {
         for (random in c(FALSE, TRUE)) {
             expect_error(
-                permuteIndividuals(se, "individual",
-                    metod = "test", engine = e, random = random, nmax = 3L
+                permuteIndividuals(
+                    se,
+                    "individual",
+                    metod = "test",
+                    engine = e,
+                    random = random,
+                    nmax = 3L
                 ),
                 msg,
                 fixed = TRUE
             )
             expect_error(
-                leaveOneOut(se, "individual",
-                    metod = "test", engine = e, random = random
+                leaveOneOut(
+                    se,
+                    "individual",
+                    metod = "test",
+                    engine = e,
+                    random = random
                 ),
                 msg,
                 fixed = TRUE

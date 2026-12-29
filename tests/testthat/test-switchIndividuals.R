@@ -11,7 +11,10 @@ switchSE <- function(nf = 240, nInd = 12, seed = 1) {
     tt <- rep(times, length(ids))
     ii <- match(ind, ids)
     I <- length(ids)
-    type <- rep(c("null", "level", "amp"), c(nf - 2 * (nf %/% 6), nf %/% 6, nf %/% 6))
+    type <- rep(
+        c("null", "level", "amp"),
+        c(nf - 2 * (nf %/% 6), nf %/% 6, nf %/% 6)
+    )
     state <- matrix(stats::rbinom(nf * I, 1, 0.5), nf, I)
     u <- array(stats::rnorm(nf * I * 3, 0, 0.3), c(nf, I, 3))
     ph <- 2 * pi * stats::runif(nf)
@@ -19,17 +22,26 @@ switchSE <- function(nf = 240, nInd = 12, seed = 1) {
     amp <- amp + (type == "amp") * (1.5 * state - amp)
     lev <- (type == "level") * 1.5 * state
     w <- 2 * pi * rep(tt, each = nf) / 24
-    y <- stats::rnorm(nf, 5) + rep(substr(ind, 1, 1) == "B", each = nf) * stats::rnorm(nf, 0, 0.3) +
-        lev[, ii] + u[, ii, 1] + (amp[, ii] * cos(ph) + u[, ii, 2]) * cos(w) +
+    y <- stats::rnorm(nf, 5) +
+        rep(substr(ind, 1, 1) == "B", each = nf) * stats::rnorm(nf, 0, 0.3) +
+        lev[, ii] +
+        u[, ii, 1] +
+        (amp[, ii] * cos(ph) + u[, ii, 2]) * cos(w) +
         (amp[, ii] * sin(ph) + u[, ii, 3]) * sin(w) +
         stats::rnorm(nf * length(tt), 0, 0.3)
     y <- matrix(y, nf, dimnames = list(paste0("f", seq_len(nf)), NULL))
     colnames(state) <- ids
     list(
-        se = SummarizedExperiment::SummarizedExperiment(list(logc = y),
-            colData = S4Vectors::DataFrame(time = tt, group = substr(ind, 1, 1), individual = ind)
+        se = SummarizedExperiment::SummarizedExperiment(
+            list(logc = y),
+            colData = S4Vectors::DataFrame(
+                time = tt,
+                group = substr(ind, 1, 1),
+                individual = ind
+            )
         ),
-        type = type, state = state
+        type = type,
+        state = state
     )
 }
 
@@ -38,16 +50,32 @@ switchSeed <- 1L
 
 test_that("switchIndividuals keeps its size, finds switch features and their states", {
     s <- switchSE(seed = switchSeed)
-    res <- compareCurves(s$se,
-        individual = "individual", engine = "limma", method = "test",
-        ruv = FALSE, groupVariance = FALSE
+    res <- compareCurves(
+        s$se,
+        individual = "individual",
+        engine = "limma",
+        method = "test",
+        ruv = FALSE,
+        groupVariance = FALSE
     )
     seeded <- function() BiocParallel::SerialParam(RNGseed = switchSeed + 1L)
     sw <- switchIndividuals(res, B = 10L, BPPARAM = seeded())
-    expect_named(sw, c(
-        "pSwitch", "qSwitch", "lrt", "nIndividuals", "piOn", "levelDiff",
-        "ampOn", "ampOff", "peakOn", "peakOff", "l2"
-    ))
+    expect_named(
+        sw,
+        c(
+            "pSwitch",
+            "qSwitch",
+            "lrt",
+            "nIndividuals",
+            "piOn",
+            "levelDiff",
+            "ampOn",
+            "ampOff",
+            "peakOn",
+            "peakOff",
+            "l2"
+        )
+    )
     null <- s$type == "null"
     ## 160 null features: 0.1 is two standard errors above 0.06
     expect_lt(mean(sw$pSwitch[null] < 0.05), 0.1)
@@ -71,24 +99,47 @@ test_that("switchIndividuals keeps its size, finds switch features and their sta
     state <- .Random.seed
     one <- switchIndividuals(res, B = 3L, BPPARAM = seeded())
     expect_identical(.Random.seed, state)
-    expect_identical(one$pSwitch, switchIndividuals(res, B = 3L, BPPARAM = seeded())$pSwitch)
+    expect_identical(
+        one$pSwitch,
+        switchIndividuals(res, B = 3L, BPPARAM = seeded())$pSwitch
+    )
     two <- BiocParallel::SnowParam(2, RNGseed = switchSeed + 1L)
-    expect_identical(one$pSwitch, switchIndividuals(res, B = 3L, BPPARAM = two)$pSwitch)
+    expect_identical(
+        one$pSwitch,
+        switchIndividuals(res, B = 3L, BPPARAM = two)$pSwitch
+    )
     ## too few individuals: not tested
     sw2 <- switchIndividuals(res, B = 2L, minIndividuals = 30L)
     expect_true(all(is.na(sw2$pSwitch)))
     ## below the default the calibration is uncertain: a warning (on a
     ## small fit, to be quick)
-    small <- compareCurves(s$se[1:40, ],
-        individual = "individual", engine = "limma", method = "test",
-        ruv = FALSE, groupVariance = FALSE
+    small <- compareCurves(
+        s$se[1:40, ],
+        individual = "individual",
+        engine = "limma",
+        method = "test",
+        ruv = FALSE,
+        groupVariance = FALSE
     )
     expect_warning(
-        switchIndividuals(small, B = 1L, minIndividuals = 6L, BPPARAM = seeded()),
+        switchIndividuals(
+            small,
+            B = 1L,
+            minIndividuals = 6L,
+            BPPARAM = seeded()
+        ),
         "'minIndividuals' is below the default of 8"
     )
     expect_no_warning(switchIndividuals(small, B = 1L, BPPARAM = seeded()))
-    expect_error(switchIndividuals(compareCurves(s$se[1:20, ], engine = "limma", method = "test", ruv = FALSE)), "random")
+    expect_error(
+        switchIndividuals(compareCurves(
+            s$se[1:20, ],
+            engine = "limma",
+            method = "test",
+            ruv = FALSE
+        )),
+        "random"
+    )
 })
 
 test_that(".split2 splits every row where the between sum of squares is largest", {
