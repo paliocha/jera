@@ -45,8 +45,8 @@ expected shift when shifts reach half a period, so that a shift of
 -13 h is not reported as +11 h (e.g. \code{center = -6} for advances).}
 
 \item{level}{Coverage of the profile intervals (F critical values on
-the degrees of freedom of the fit, \code{metadata(res)$df}; chi-square
-for fits without) and of the intervals of the \code{sets} (F critical
+the degrees of freedom of the fit, \code{metadata(res)$df}) and of
+the intervals of the \code{sets} (F critical
 values on the effective number of the set's features less one).}
 
 \item{sets}{Optional named list of character vectors (row names of
@@ -92,8 +92,8 @@ generalised least squares fit gives
 \eqn{\hat\delta} minimises it. \eqn{Q(\hat\delta)} is a Wald statistic
 for the shape difference left after the shift, on \eqn{2K - (K + 1)}
 degrees of freedom (one fewer with the scale) for \eqn{K} coefficients
-per curve, referred to an F distribution on the residual degrees of
-freedom when the fit stored them and to a chi-squared otherwise. A
+per curve, referred to an F distribution on the degrees of freedom of
+the fit. A
 large p-value says the data are compatible with a pure shift, not that
 the curves are shifted: a flat or noisy curve is compatible with any
 shift, which its interval shows.

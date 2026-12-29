@@ -4,9 +4,8 @@
 #' which comes from the variation between biological replicates through
 #' the negative binomial fit, to the curve summaries of [compareCurves()].
 #' Coefficients are drawn from their approximate sampling distribution
-#' \eqn{N(\hat\beta, \hat V)} (a multivariate t on the residual degrees of
-#' freedom when the fit stored them, because the covariance is itself
-#' estimated) and the summaries recomputed for each draw, on 96 grid
+#' \eqn{N(\hat\beta, \hat V)} (a multivariate t on the degrees of freedom
+#' of the fit, because the covariance is itself estimated) and the summaries recomputed for each draw, on 96 grid
 #' points (laid out as `ngrid` of [compareCurves()]).
 #' This handles summaries that are not smooth in the coefficients
 #' (amplitude and peak time are a max/argmax) where the delta method
@@ -37,7 +36,7 @@
 #' The difference in mean level, `levelDiff`, is linear in the
 #' coefficients, so it needs no draws: its interval is the estimate plus
 #' the quantiles of the t distribution on the degrees of freedom of its
-#' test `pLevel` (normal without them) times its standard error.
+#' test `pLevel` times its standard error.
 #'
 #' @param res Output of [compareCurves()].
 #' @param features Row names, or a logical or integer index, of rows of
@@ -208,7 +207,7 @@ curveUncertainty <- function(
     se <- sqrt(drop(matrix(V, length(features)) %*% (L[nz, ] %x% L[nz, ])))
     se[is.na(est)] <- NA_real_
     ## the df of pLevel: its own with random individuals (Satterthwaite)
-    df <- (md$random$dfLevel %||% md$df)[features] %||% Inf
+    df <- (md$random$dfLevel %||% md$df)[features]
     df[!is.finite(df)] <- Inf
     h <- stats::qt(1 - (1 - level) / 2, df) * se
     u$levelDiff <- est

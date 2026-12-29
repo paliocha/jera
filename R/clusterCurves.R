@@ -41,9 +41,7 @@
 #' curve of a cluster was about 2% too small in simulations with three
 #' individuals per group and about 1% with six. The inflation stays in the
 #' mixture itself, where it keeps curves of noise in the flat component and
-#' below the gate of `shape = TRUE`. A fit without stored degrees of
-#' freedom (DESeq2 without `individual`) is not inflated, and the mean
-#' curves are then the centres of the mixture.
+#' below the gate of `shape = TRUE`.
 #'
 #' The number of clusters is chosen from `K` by the integrated completed
 #' likelihood (Biernacki et al. 2000), which adds the entropy of the
@@ -82,13 +80,14 @@
 #' \eqn{(z_j - \mu_k)^\top (T_k + V_j)^{-1} (z_j - \mu_k)}
 #' (for the flat component \eqn{z_j^\top V_j^{-1} z_j}; \eqn{\mu_k} is the
 #' centre of the mixture, with the inflated \eqn{V_j}, from which `centers`
-#' differs slightly where the covariances are inflated, and with `shape =
-#' TRUE` by its scaling to unit norm), and `pMisfit`
+#' differs slightly, and with `shape = TRUE` by its scaling to unit
+#' norm), and `pMisfit`
 #' its upper tail on a chi-square with \eqn{r} degrees of freedom, its
-#' distribution if the curve came from that cluster (with stored degrees
-#' of freedom \eqn{V_j} is inflated to the F-test, so the chi-square
-#' still applies; with `shape = TRUE` only approximately, the directions
-#' lying on a sphere). Small
+#' distribution if the curve came from that cluster and the covariances
+#' were known (\eqn{V_j} is inflated to the F-test: for the flat
+#' component the chi-square then has the p-value of the F-test, about a
+#' centre it is an approximation; with `shape = TRUE` also because the
+#' directions lie on a sphere). Small
 #' values mark curves that no cluster explains, such as a response shape
 #' shared by too few features to form a cluster of their own. When the
 #' clusters fit, at most about a fraction \eqn{\alpha} of curves fall
@@ -359,17 +358,14 @@ clusterCurves <- function(
     }
     Zo <- Z[ok, , drop = FALSE]
     Vo <- V[,, ok, drop = FALSE]
-    ## the covariances as the fit gives them, for the mean of a cluster and
-    ## its band (.clMeans); NULL for a fit without degrees of freedom, whose
-    ## covariances .tInflate() returns as they are
-    Vm <- if (!is.null(md$df)) cc$V[,, ok, drop = FALSE]
+    ## the covariances as the fit gives them, without the inflation, for
+    ## the mean of a cluster and its band (.clMeans)
+    Vm <- cc$V[,, ok, drop = FALSE]
     norm <- NULL
     if (shape) {
         norm <- sqrt(rowSums(Zo^2))
         u <- .unitShape(Zo, Vo)
-        if (!is.null(Vm)) {
-            Vm <- .unitShape(Zo, Vm)$V
-        }
+        Vm <- .unitShape(Zo, Vm)$V
         Zo <- u$Z
         Vo <- u$V
     }
@@ -386,14 +382,9 @@ clusterCurves <- function(
     ch <- .clChooseK(Zo, Vo, K, flat, tau2, criterion, nstart, nthreads)
     fit <- ch$fit
     crit <- ch$crit
-    ## the mean of every cluster and its information: those of the mixture
-    ## where the covariances were not inflated, otherwise from the
-    ## covariances without the inflation
-    cm <- if (is.null(Vm)) {
-        fit[c("mu", "Fc")]
-    } else {
-        .clMeans(Zo, Vm, fit, nthreads)
-    }
+    ## the mean of every cluster and its information, from the covariances
+    ## without the inflation
+    cm <- .clMeans(Zo, Vm, fit, nthreads)
 
     ## clusters in order of the peak time of their mean curve, around the
     ## cycle of a periodic basis of one period (.peakOrder)
@@ -467,7 +458,7 @@ clusterCurves <- function(
         bs <- .clBands(
             md,
             features[ok],
-            Vm %||% Vo,
+            Vm,
             fit,
             o,
             Finv,

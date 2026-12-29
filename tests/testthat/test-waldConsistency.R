@@ -196,7 +196,7 @@ test_that("compareResponses: the interaction is a Wald test of both fits", {
     expect_equal(unname(rw$l2Interaction), 2 * r1$l2, tolerance = 1e-8)
 })
 
-test_that("DESeq2 engine: likelihood ratio tests of DESeq2 itself", {
+test_that("DESeq2 engine: the Wald tests of DESeq2 itself on the residual degrees of freedom (#217)", {
     skip_if_not_installed("DESeq2")
     set.seed(205)
     se <- simulateCurves(60)
@@ -205,15 +205,95 @@ test_that("DESeq2 engine: likelihood ratio tests of DESeq2 itself", {
         engine = "DESeq2",
         method = "test"
     ))
+    md <- S4Vectors::metadata(res)
+    ## samples minus coefficients, for every feature
+    expect_identical(
+        unname(md$df),
+        rep(as.numeric(ncol(se) - ncol(md$design)), nrow(res))
+    )
     se$c1 <- cos(2 * pi * se$time / 24)
     se$s1 <- sin(2 * pi * se$time / 24)
     dds <- suppressMessages(DESeq2::DESeq(
         DESeq2::DESeqDataSet(se, ~ group + group:c1 + group:s1),
-        test = "LRT",
-        reduced = ~ group + c1 + s1,
+        test = "Wald",
+        useT = TRUE,
+        minReplicatesForReplace = Inf,
         quiet = TRUE
     ))
-    p <- DESeq2::results(dds)$pvalue
-    expect_equal(res$pDiff, p, tolerance = 1e-4)
-    expect_null(S4Vectors::metadata(res)$df)
+    ## the level difference is the group coefficient of a Fourier design:
+    ## its t-test in DESeq2 is the Wald F-test on one coefficient
+    w <- DESeq2::results(
+        dds,
+        name = "group_B_vs_A",
+        cooksCutoff = FALSE,
+        independentFiltering = FALSE
+    )
+    expect_equal(unique(S4Vectors::mcols(dds)$tDegreesFreedom), md$df[1])
+    expect_equal(res$pLevel, w$pvalue, tolerance = 1e-4)
+    ## and the difference of the curves is tested on the same covariance:
+    ## the two coefficients of B against those of A
+    L <- matrix(0, ncol(md$design), 2)
+    L[cbind(md$gcols$basis[[2]], 1:2)] <- 1
+    L[cbind(md$gcols$basis[[1]], 1:2)] <- -1
+    d <- md$coef %*% L
+    W <- vapply(
+        seq_len(nrow(res)),
+        \(j) drop(d[j, ] %*% solve(t(L) %*% md$vcov[j, , ] %*% L, d[j, ])),
+        0
+    )
+    expect_equal(
+        res$pDiff,
+        stats::pf(W / 2, 2, md$df, lower.tail = FALSE),
+        tolerance = 1e-8
+    )
+})
+
+test_that("DESeq2 engine: a group without any read of a feature has no curve, and a rhythm in the other group is lost or gained", {
+    skip_if_not_installed("DESeq2")
+    set.seed(4)
+    se <- simulateCurves(200, times = seq(0, 20, by = 4), nRep = 3)
+    y <- SummarizedExperiment::assay(se)
+    ## strongly rhythmic features, without any read in one group
+    mu <- round(200 * 2^(2 * cos(2 * pi * se$time / 24)))
+    for (j in 1:10) {
+        y[j, ] <- stats::rnbinom(ncol(y), mu = mu, size = 20)
+    }
+    y[1:5, se$group == "B"] <- 0L
+    y[6:10, se$group == "A"] <- 0L
+    SummarizedExperiment::assay(se) <- y
+    for (m in c("test", "mash")) {
+        res <- suppressWarnings(suppressMessages(
+            compareCurves(se, engine = "DESeq2", method = m)
+        ))
+        expect_identical(as.character(res$category[1:5]), rep("loss", 5))
+        expect_identical(as.character(res$category[6:10]), rep("gain", 5))
+        expect_true(all(is.na(res$ampB[1:5])) && !anyNA(res$ampA[1:5]))
+        expect_true(all(is.na(res$ampA[6:10])) && !anyNA(res$ampB[6:10]))
+    }
+    ## DESeq2 keeps its fitted means off zero: the covariance must not
+    ## read that as information on the group (a standard error of 1.1 for
+    ## its curve before, which every reader of the fit took for a curve)
+    md <- S4Vectors::metadata(res)
+    est <- .estimable(md)
+    expect_identical(unname(est[1:10, 1]), rep(c(TRUE, FALSE), each = 5))
+    expect_identical(unname(est[1:10, 2]), rep(c(FALSE, TRUE), each = 5))
+    expect_true(all(est[-(1:10), ]))
+    cv <- curveValues(res, c(0, 8), c(1, 6))
+    expect_identical(is.na(cv$curve[, 2]), c(TRUE, TRUE, FALSE, FALSE))
+    expect_identical(is.na(cv$curve[, 1]), c(FALSE, FALSE, TRUE, TRUE))
+    ## the curve of the group with reads keeps its standard error
+    se1 <- sqrt(md$vcov[1, md$gcols$basis[[1]][1], md$gcols$basis[[1]][1]])
+    expect_lt(se1, 0.5)
+})
+
+test_that("a result without degrees of freedom, as an earlier version stored for DESeq2, stops with a message", {
+    set.seed(3)
+    res <- compareCurves(simulateCurves(40), method = "test")
+    S4Vectors::metadata(res)["df"] <- list(NULL)
+    msg <- "'res' has no degrees of freedom.*fit again with compareCurves"
+    expect_error(curveValues(res, 0, 1), msg)
+    expect_error(plotCurves(res, 1), msg)
+    expect_error(curveShift(res), msg)
+    expect_error(curveUncertainty(res, features = 1:2), msg)
+    expect_error(clusterCurves(res), msg)
 })

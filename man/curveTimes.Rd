@@ -68,8 +68,8 @@ The events are not smooth functions of the coefficients (an argmax, a
 crossing of a level defined by the range), so the delta method fails
 where the slope is shallow, which is the regime of interest. As in
 \code{\link[=curveUncertainty]{curveUncertainty()}}, coefficients are drawn from their approximate
-sampling distribution, a multivariate t on the residual degrees of
-freedom when the fit stored them, and the events recomputed for each
+sampling distribution, a multivariate t on the degrees of freedom of
+the fit, and the events recomputed for each
 draw; the intervals are percentile intervals of the deviations from the
 estimate. An event is \code{NA} for a curve whose range is below \code{minRange}
 (the estimate and every draw): half of the range of noise is not a

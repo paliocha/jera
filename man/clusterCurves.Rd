@@ -148,9 +148,7 @@ covariances favour the small curves of a cluster: with them the mean
 curve of a cluster was about 2\% too small in simulations with three
 individuals per group and about 1\% with six. The inflation stays in the
 mixture itself, where it keeps curves of noise in the flat component and
-below the gate of \code{shape = TRUE}. A fit without stored degrees of
-freedom (DESeq2 without \code{individual}) is not inflated, and the mean
-curves are then the centres of the mixture.
+below the gate of \code{shape = TRUE}.
 
 The number of clusters is chosen from \code{K} by the integrated completed
 likelihood (Biernacki et al. 2000), which adds the entropy of the
@@ -189,12 +187,14 @@ most probable cluster,
 \eqn{(z_j - \mu_k)^\top (T_k + V_j)^{-1} (z_j - \mu_k)}
 (for the flat component \eqn{z_j^\top V_j^{-1} z_j}; \eqn{\mu_k} is the
 centre of the mixture, with the inflated \eqn{V_j}, from which \code{centers}
-differs slightly where the covariances are inflated, and with \code{shape = TRUE} by its scaling to unit norm), and \code{pMisfit}
+differs slightly, and with \code{shape = TRUE} by its scaling to unit
+norm), and \code{pMisfit}
 its upper tail on a chi-square with \eqn{r} degrees of freedom, its
-distribution if the curve came from that cluster (with stored degrees
-of freedom \eqn{V_j} is inflated to the F-test, so the chi-square
-still applies; with \code{shape = TRUE} only approximately, the directions
-lying on a sphere). Small
+distribution if the curve came from that cluster and the covariances
+were known (\eqn{V_j} is inflated to the F-test: for the flat
+component the chi-square then has the p-value of the F-test, about a
+centre it is an approximation; with \code{shape = TRUE} also because the
+directions lie on a sphere). Small
 values mark curves that no cluster explains, such as a response shape
 shared by too few features to form a cluster of their own. When the
 clusters fit, at most about a fraction \eqn{\alpha} of curves fall

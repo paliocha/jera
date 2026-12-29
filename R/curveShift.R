@@ -13,8 +13,8 @@
 #' \eqn{\hat\delta} minimises it. \eqn{Q(\hat\delta)} is a Wald statistic
 #' for the shape difference left after the shift, on \eqn{2K - (K + 1)}
 #' degrees of freedom (one fewer with the scale) for \eqn{K} coefficients
-#' per curve, referred to an F distribution on the residual degrees of
-#' freedom when the fit stored them and to a chi-squared otherwise. A
+#' per curve, referred to an F distribution on the degrees of freedom of
+#' the fit. A
 #' large p-value says the data are compatible with a pure shift, not that
 #' the curves are shifted: a flat or noisy curve is compatible with any
 #' shift, which its interval shows.
@@ -129,8 +129,8 @@
 #'     expected shift when shifts reach half a period, so that a shift of
 #'     -13 h is not reported as +11 h (e.g. `center = -6` for advances).
 #' @param level Coverage of the profile intervals (F critical values on
-#'     the degrees of freedom of the fit, `metadata(res)$df`; chi-square
-#'     for fits without) and of the intervals of the `sets` (F critical
+#'     the degrees of freedom of the fit, `metadata(res)$df`) and of
+#'     the intervals of the `sets` (F critical
 #'     values on the effective number of the set's features less one).
 #' @param sets Optional named list of character vectors (row names of
 #'     `res`) or integer indices of rows.
@@ -284,21 +284,12 @@ curveShift <- function(
     }
     Q <- onGrid("Q")
     ## p-value of the shape difference left after a fit with k parameters:
-    ## F on the residual df of the feature, chi-square at infinite df and
-    ## for fits without df (DESeq2 without `individual`). Each is computed
-    ## for its own features, one value per feature: a choice by element on
-    ## the single Inf of a fit without df gave every feature the p-value
-    ## of the first one
+    ## F on the df of the feature (chi-square at infinite df)
     pval <- function(q, df1, i) {
         if (df1 < 1) {
             return(rep(NA_real_, length(q)))
         }
-        d2 <- rep_len(df[i] %||% Inf, length(q))
-        fin <- is.finite(d2)
-        p <- rep(NA_real_, length(q))
-        p[fin] <- stats::pf(q[fin] / df1, df1, d2[fin], lower.tail = FALSE)
-        p[!fin] <- stats::pchisq(q[!fin], df1, lower.tail = FALSE)
-        p
+        stats::pf(q / df1, df1, df[i], lower.tail = FALSE)
     }
     ## every column at the length of the selection: a single NA beside a
     ## column of length zero stopped the table of an empty selection
@@ -322,10 +313,8 @@ curveShift <- function(
         gi <- max.col(-Q, ties.method = "first")
         Qmin <- Q[cbind(seq_along(gi), gi)]
         out$delta[r] <- grid[gi]
-        ## F(1, df) of the fit; the chi-square value at infinite df and for
-        ## fits without df (one value per feature: a single one left the
-        ## intervals of all features but the first undefined, an error)
-        crit <- stats::qf(level, 1, rep_len(df[use] %||% Inf, length(use)))
+        ## F(1, df) of the fit (the chi-square value at infinite df)
+        crit <- stats::qf(level, 1, df[use])
         ## the profile region as the arc of its deviations from the estimate
         wr <- function(x) (x + P / 2) %% P - P / 2
         arc <- t(vapply(

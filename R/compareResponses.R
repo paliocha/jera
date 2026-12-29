@@ -141,11 +141,10 @@ compareResponses <- function(
     if (method == "test") {
         p <- rep(NA_real_, J)
         if (any(ok)) {
-            dfo <- if (is.null(df)) Inf else df[ok]
             p[ok] <- .waldTest(
                 coef[ok, , drop = FALSE],
                 V[ok, , , drop = FALSE],
-                dfo,
+                df[ok],
                 L,
                 nthreads
             )
@@ -276,11 +275,7 @@ compareResponses <- function(
                 drop = FALSE
             ]
         )
-        df <- if (is.null(md$df) && is.null(m2$df)) {
-            NULL
-        } else {
-            pmin(md$df[i1] %||% Inf, m2$df[i2] %||% Inf)
-        }
+        df <- pmin(md$df[i1], m2$df[i2])
     }
     list(w = w, ids = ids, coef = coef, V = V, df = df, est = est)
 }
