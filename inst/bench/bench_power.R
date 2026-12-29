@@ -11,7 +11,9 @@ suppressMessages({
     library(SummarizedExperiment)
 })
 reps <- as.integer(commandArgs(TRUE))
-if (!length(reps)) reps <- c(2L, 3L, 4L)
+if (!length(reps)) {
+    reps <- c(2L, 3L, 4L)
+}
 basis <- timeBasis("fourier", K = 1, period = 24)
 diffR <- c("change", "gain", "loss")
 
@@ -20,20 +22,29 @@ methods <- list(
     test = function(se) {
         r <- compareCurves(se, basis = basis, method = "test")
         big <- pmax(r$ampA, r$ampB) >= 0.25
-        list(score = ifelse(big %in% TRUE, r$qDiff, Inf), call = r$category %in% diffR)
+        list(
+            score = ifelse(big %in% TRUE, r$qDiff, Inf),
+            call = r$category %in% diffR
+        )
     },
     mash = function(se) {
         r <- compareCurves(se, basis = basis, method = "mash")
         big <- pmax(r$ampA, r$ampB) >= 0.25
-        list(score = ifelse(big %in% TRUE, r$qDiff, Inf), call = r$category %in% diffR)
+        list(
+            score = ifelse(big %in% TRUE, r$qDiff, Inf),
+            call = r$category %in% diffR
+        )
     },
     cr_edger = function(se) .cr(se, "edger"),
     cr_deseq2 = function(se) .cr(se, "deseq2")
 )
 .cr <- function(se, m) {
     d <- data.frame(group = se$group, time = se$time)
-    r <- compareRhythms::compareRhythms(assay(se), d,
-        method = m, just_classify = FALSE
+    r <- compareRhythms::compareRhythms(
+        assay(se),
+        d,
+        method = m,
+        just_classify = FALSE
     )
     i <- match(r$id, rownames(se))
     score <- rep(Inf, nrow(se))
@@ -61,28 +72,46 @@ out <- NULL
 for (n in reps) {
     for (seed in 1:3) {
         x <- fauxseq::generate_diffrhythmic_rnaseq(
-            t = seq(0, 20, 4), reps = n, n_genes = 10000, rhy_frac = 0.2,
-            DR_probs = c(4, 1, 1, 1), seed = seed
+            t = seq(0, 20, 4),
+            reps = n,
+            n_genes = 10000,
+            rhy_frac = 0.2,
+            DR_probs = c(4, 1, 1, 1),
+            seed = seed
         )
         y <- round(x$counts)
         storage.mode(y) <- "integer"
         keep <- rowSums(y) > 0
-        se <- SummarizedExperiment(list(counts = y[keep, ]), colData = DataFrame(
-            time = x$exp_design$time, group = factor(x$exp_design$group)
-        ))
+        se <- SummarizedExperiment(
+            list(counts = y[keep, ]),
+            colData = DataFrame(
+                time = x$exp_design$time,
+                group = factor(x$exp_design$group)
+            )
+        )
         truth <- x$params$category[match(rownames(se), x$params$id)] %in% diffR
         for (m in names(methods)) {
             r <- methods[[m]](se)
-            out <- rbind(out, data.frame(
-                reps = n, seed, method = m,
-                power5 = powerAt(r$score, truth, 0.05),
-                power10 = powerAt(r$score, truth, 0.10),
-                nominalFDR = mean(!truth[r$call]), nominalPower = mean(r$call[truth])
-            ))
+            out <- rbind(
+                out,
+                data.frame(
+                    reps = n,
+                    seed,
+                    method = m,
+                    power5 = powerAt(r$score, truth, 0.05),
+                    power10 = powerAt(r$score, truth, 0.10),
+                    nominalFDR = mean(!truth[r$call]),
+                    nominalPower = mean(r$call[truth])
+                )
+            )
         }
     }
 }
-print(aggregate(
-    cbind(power5, power10, nominalFDR, nominalPower) ~ reps + method,
-    out, mean
-), digits = 3)
+print(
+    aggregate(
+        cbind(power5, power10, nominalFDR, nominalPower) ~ reps + method,
+        out,
+        mean
+    ),
+    digits = 3
+)

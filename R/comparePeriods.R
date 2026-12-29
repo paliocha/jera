@@ -103,25 +103,41 @@
 #' S4Vectors::metadata(comparePeriods(se))$groupPeriod
 #'
 #' @export
-comparePeriods <- function(se, time = "time", group = "group", assay = 1L,
-    period = 24, periods = period * seq(0.75, 1.25, by = 0.005),
-    engine = c("edgeR", "limma"), ampCutoff = 0.25, rhythmFDR = 0.05,
-    trend = TRUE, K = 1L, contrast = NULL, individual = NULL) {
+comparePeriods <- function(
+    se,
+    time = "time",
+    group = "group",
+    assay = 1L,
+    period = 24,
+    periods = period * seq(0.75, 1.25, by = 0.005),
+    engine = c("edgeR", "limma"),
+    ampCutoff = 0.25,
+    rhythmFDR = 0.05,
+    trend = TRUE,
+    K = 1L,
+    contrast = NULL,
+    individual = NULL
+) {
     engine <- match.arg(engine)
     cd <- SummarizedExperiment::colData(se)
     tt <- cd[[time]]
     g <- factor(cd[[group]])
-    if (nlevels(g) < 2L) stop("colData column '", group, "' must have two or more levels")
+    if (nlevels(g) < 2L) {
+        stop("colData column '", group, "' must have two or more levels")
+    }
     contrast <- .contrastPair(contrast, g, group)
     K <- as.integer(K)
-    if (length(K) != 1L || is.na(K) || K < 1L) stop("'K' must be a positive integer")
+    if (length(K) != 1L || is.na(K) || K < 1L) {
+        stop("'K' must be a positive integer")
+    }
     y <- as.matrix(SummarizedExperiment::assay(se, assay))
     L <- if (engine == "limma") {
         y
     } else {
         edgeR::cpm(
             edgeR::normLibSizes(edgeR::DGEList(y)),
-            log = TRUE, prior.count = 2
+            log = TRUE,
+            prior.count = 2
         )
     }
     id <- if (!is.null(individual)) factor(cd[[individual]])
@@ -131,11 +147,18 @@ comparePeriods <- function(se, time = "time", group = "group", assay = 1L,
     .checkCycles(tt, id, period)
     fits <- lapply(levels(g), \(l) {
         .periodFit(
-            L[, g == l, drop = FALSE], tt[g == l], periods, trend, period, K
+            L[, g == l, drop = FALSE],
+            tt[g == l],
+            periods,
+            trend,
+            period,
+            K
         )
     })
     names(fits) <- levels(g)
-    ok <- function(f) (.qvalue(f$pRhythm) < rhythmFDR & f$amp >= ampCutoff) %in% TRUE
+    ok <- function(f) {
+        (.qvalue(f$pRhythm) < rhythmFDR & f$amp >= ampCutoff) %in% TRUE
+    }
     fA <- fits[[contrast[1]]]
     fB <- fits[[contrast[2]]]
     both <- ok(fA) & ok(fB)
@@ -143,10 +166,15 @@ comparePeriods <- function(se, time = "time", group = "group", assay = 1L,
     p <- .periodF(fA, fB, both, g, contrast, trend, K)
     na <- function(f, x) ifelse(ok(f), x, NA_real_)
     out <- S4Vectors::DataFrame(
-        periodA = na(fA, fA$period), periodB = na(fB, fB$period),
-        sePeriodA = na(fA, fA$se), sePeriodB = na(fB, fB$se),
-        ampA = fA$amp, ampB = fB$amp,
-        shift = ifelse(both, d, NA_real_), pPeriod = p, qPeriod = .qvalue(p),
+        periodA = na(fA, fA$period),
+        periodB = na(fB, fB$period),
+        sePeriodA = na(fA, fA$se),
+        sePeriodB = na(fB, fB$se),
+        ampA = fA$amp,
+        ampB = fB$amp,
+        shift = ifelse(both, d, NA_real_),
+        pPeriod = p,
+        qPeriod = .qvalue(p),
         row.names = rownames(se)
     )
     ind <- NULL
@@ -155,12 +183,22 @@ comparePeriods <- function(se, time = "time", group = "group", assay = 1L,
         out <- .periodBetween(out, ind, id, g, contrast, both)
     }
     S4Vectors::metadata(out) <- list(
-        groupPeriod = vapply(fits, \(f) {
-            k <- ok(f)
-            ## a group period needs rhythmic features (none: arrhythmic group)
-            if (sum(k) < 10) NA_real_ else .refine(colSums(f$rss[k, , drop = FALSE]), periods)
-        }, numeric(1)),
-        periods = periods, contrast = contrast, individualPeriod = ind
+        groupPeriod = vapply(
+            fits,
+            \(f) {
+                k <- ok(f)
+                ## a group period needs rhythmic features (none: arrhythmic group)
+                if (sum(k) < 10) {
+                    NA_real_
+                } else {
+                    .refine(colSums(f$rss[k, , drop = FALSE]), periods)
+                }
+            },
+            numeric(1)
+        ),
+        periods = periods,
+        contrast = contrast,
+        individualPeriod = ind
     )
     out
 }
@@ -176,10 +214,13 @@ comparePeriods <- function(se, time = "time", group = "group", assay = 1L,
         min(tapply(tt, id, \(x) diff(range(x)))) / period
     }
     if (cycles < 3) {
-        warning(sprintf(
-            "the sampling covers %.1f cycles: periods need about 3 (5 for +-0.5 h at 24 h; Zielinski et al. 2014), and fewer resolve small differences poorly",
-            cycles
-        ), call. = FALSE)
+        warning(
+            sprintf(
+                "the sampling covers %.1f cycles: periods need about 3 (5 for +-0.5 h at 24 h; Zielinski et al. 2014), and fewer resolve small differences poorly",
+                cycles
+            ),
+            call. = FALSE
+        )
     }
 }
 
@@ -192,10 +233,16 @@ comparePeriods <- function(se, time = "time", group = "group", assay = 1L,
     rssSep <- matrixStats::rowMins(fA$rss) + matrixStats::rowMins(fB$rss)
     rssCommon <- matrixStats::rowMins(fA$rss + fB$rss)
     df <- sum(table(g)[contrast]) - 2 * (1 + trend + 2 * K + 1)
-    p <- ifelse(both, stats::pf(
-        pmax(rssCommon - rssSep, 0) / (rssSep / df), 1, df,
-        lower.tail = FALSE
-    ), NA_real_)
+    p <- ifelse(
+        both,
+        stats::pf(
+            pmax(rssCommon - rssSep, 0) / (rssSep / df),
+            1,
+            df,
+            lower.tail = FALSE
+        ),
+        NA_real_
+    )
     p
 }
 
@@ -205,14 +252,23 @@ comparePeriods <- function(se, time = "time", group = "group", assay = 1L,
     ## with the individuals as replicates (moderated t): the residuals
     ## within an individual's long series are autocorrelated, the
     ## individuals are independent
-    ind <- vapply(levels(id), \(i) {
-        s <- id == i
-        P <- .periodFit(
-            L[, s, drop = FALSE], tt[s], periods, trend, period, K
-        )$period
-        ## a period at the end of the grid is no estimate
-        replace(P, P %in% range(periods), NA_real_)
-    }, numeric(nrow(L)))
+    ind <- vapply(
+        levels(id),
+        \(i) {
+            s <- id == i
+            P <- .periodFit(
+                L[, s, drop = FALSE],
+                tt[s],
+                periods,
+                trend,
+                period,
+                K
+            )$period
+            ## a period at the end of the grid is no estimate
+            replace(P, P %in% range(periods), NA_real_)
+        },
+        numeric(nrow(L))
+    )
     ind <- matrix(ind, nrow(L), dimnames = list(rownames(se), levels(id)))
     ind
 }
@@ -266,10 +322,14 @@ comparePeriods <- function(se, time = "time", group = "group", assay = 1L,
         cbind(cos(w), sin(w))
     }
     ss <- colSums(Y^2)
-    rss <- vapply(periods, \(P) {
-        Q <- qr.Q(qr(cbind(base, harm(P))))
-        ss - colSums(crossprod(Q, Y)^2)
-    }, numeric(ncol(Y)))
+    rss <- vapply(
+        periods,
+        \(P) {
+            Q <- qr.Q(qr(cbind(base, harm(P))))
+            ss - colSums(crossprod(Q, Y)^2)
+        },
+        numeric(ncol(Y))
+    )
     rss <- matrix(rss, ncol(Y))
     ## rhythm F-test at the nominal period (no search, so no selection bias)
     n <- length(t)
@@ -278,7 +338,9 @@ comparePeriods <- function(se, time = "time", group = "group", assay = 1L,
     r1 <- ss - colSums(crossprod(Q1, Y)^2)
     d1 <- n - ncol(Q1)
     pRhythm <- stats::pf(
-        (r0 - r1) / (2 * K) / (r1 / d1), 2 * K, d1,
+        (r0 - r1) / (2 * K) / (r1 / d1),
+        2 * K,
+        d1,
         lower.tail = FALSE
     )
     P <- apply(rss, 1, .refine, periods = periods)
@@ -289,32 +351,44 @@ comparePeriods <- function(se, time = "time", group = "group", assay = 1L,
     q <- ncol(base)
     ph <- 2 * pi * seq(0, 1, length.out = 97)[-97]
     Hg <- cbind(cos(outer(ph, h)), sin(outer(ph, h)))
-    fit <- vapply(seq_along(P), \(j) {
-        X <- cbind(base, harm(P[j]))
-        b <- qr.coef(qr(X), Yt[j, ])
-        r <- Yt[j, ] - X %*% b
-        a <- b[q + h]
-        bs <- b[q + K + h]
-        ## derivative of the series in the period
-        th <- 2 * pi * outer(t, h) / P[j]
-        D <- drop((sin(th) * th) %*% a - (cos(th) * th) %*% bs) / P[j]
-        J <- cbind(X, D)
-        p <- ncol(J)
-        ## solve() stops on a singular J'J (the derivative in the period
-        ## lies in the span of the harmonics at the sampled times): no
-        ## standard error of the period
-        V <- tryCatch(solve(crossprod(J)), error = \(e) matrix(NA, p, p)) *
-            sum(r^2) / (n - p)
-        amp <- if (K == 1L) sqrt(a^2 + bs^2) else diff(range(Hg %*% c(a, bs))) / 2
-        c(amp, sqrt(V[p, p]))
-    }, numeric(2))
+    fit <- vapply(
+        seq_along(P),
+        \(j) {
+            X <- cbind(base, harm(P[j]))
+            b <- qr.coef(qr(X), Yt[j, ])
+            r <- Yt[j, ] - X %*% b
+            a <- b[q + h]
+            bs <- b[q + K + h]
+            ## derivative of the series in the period
+            th <- 2 * pi * outer(t, h) / P[j]
+            D <- drop((sin(th) * th) %*% a - (cos(th) * th) %*% bs) / P[j]
+            J <- cbind(X, D)
+            p <- ncol(J)
+            ## solve() stops on a singular J'J (the derivative in the period
+            ## lies in the span of the harmonics at the sampled times): no
+            ## standard error of the period
+            V <- tryCatch(solve(crossprod(J)), error = \(e) matrix(NA, p, p)) *
+                sum(r^2) /
+                (n - p)
+            amp <- if (K == 1L) {
+                sqrt(a^2 + bs^2)
+            } else {
+                diff(range(Hg %*% c(a, bs))) / 2
+            }
+            c(amp, sqrt(V[p, p]))
+        },
+        numeric(2)
+    )
     nr <- nrow(L)
     full <- function(x) replace(rep(NA_real_, nr), which(okRow), x)
     R <- matrix(NA_real_, nr, length(periods))
     R[okRow, ] <- rss
     list(
-        period = full(P), amp = full(fit[1, ]), pRhythm = full(pRhythm),
-        se = full(fit[2, ]), rss = R
+        period = full(P),
+        amp = full(fit[1, ]),
+        pRhythm = full(pRhythm),
+        se = full(fit[2, ]),
+        rss = R
     )
 }
 
@@ -331,9 +405,12 @@ comparePeriods <- function(se, time = "time", group = "group", assay = 1L,
     x <- periods[i + -1:1]
     f <- r[i + -1:1]
     den <- (x[1] - x[2]) * (x[1] - x[3]) * (x[2] - x[3])
-    a <- (x[3] * (f[2] - f[1]) + x[2] * (f[1] - f[3]) +
-        x[1] * (f[3] - f[2])) / den
-    b <- (x[3]^2 * (f[1] - f[2]) + x[2]^2 * (f[3] - f[1]) +
-        x[1]^2 * (f[2] - f[3])) / den
+    a <- (x[3] * (f[2] - f[1]) + x[2] * (f[1] - f[3]) + x[1] * (f[3] - f[2])) /
+        den
+    b <- (x[3]^2 *
+        (f[1] - f[2]) +
+        x[2]^2 * (f[3] - f[1]) +
+        x[1]^2 * (f[2] - f[3])) /
+        den
     if (a <= 0) periods[i] else -b / (2 * a)
 }

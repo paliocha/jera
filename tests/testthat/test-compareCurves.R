@@ -26,7 +26,11 @@ test_that("both count engines find true DiffR with few false hits", {
     truth <- SummarizedExperiment::rowData(se)$truth
     deseq2 <- if (requireNamespace("DESeq2", quietly = TRUE)) "DESeq2"
     for (engine in c("edgeR", deseq2)) {
-        res <- suppressMessages(compareCurves(se, engine = engine, method = "test"))
+        res <- suppressMessages(compareCurves(
+            se,
+            engine = engine,
+            method = "test"
+        ))
         hit <- res$category %in% c("change", "gain", "loss")
         trueDiff <- truth %in% c("change", "gain", "loss")
         expect_gt(mean(trueDiff[hit]), 0.9)
@@ -39,10 +43,16 @@ test_that("both count engines find true DiffR with few false hits", {
 
 test_that("no DiffR is called when both groups share rhythms", {
     set.seed(7)
-    se <- simulateCurves(300, prop = c(
-        arrhythmic = 0.5, unchanged = 0.5,
-        change = 0, gain = 0, loss = 0
-    ))
+    se <- simulateCurves(
+        300,
+        prop = c(
+            arrhythmic = 0.5,
+            unchanged = 0.5,
+            change = 0,
+            gain = 0,
+            loss = 0
+        )
+    )
     res <- compareCurves(se)
     rhythmic <- res$category != "arrhythmic"
     expect_lt(mean(res$category[rhythmic] != "unchanged"), 0.05)
@@ -72,7 +82,9 @@ test_that("L2 summaries are exact integrals over the time domain", {
         r <- if (b$type == "pbspline") c(0, 24) else b$range
         tf <- seq(r[1], r[2], length.out = 2e5)
         Bf <- .evalBasis(b, tf)
-        expect_equal(crossprod(Bq, q$w * Bq), crossprod(Bf) * diff(r) / 2e5,
+        expect_equal(
+            crossprod(Bq, q$w * Bq),
+            crossprod(Bf) * diff(r) / 2e5,
             tolerance = 1e-4
         )
     }
@@ -89,8 +101,11 @@ test_that("functional PCA is orthonormal in L2 and reconstructs curves", {
     fp <- functionalPCA(res, nComp = 6, ngrid = 2e4)
     H <- fp$harmonics
     tw <- c(0.5, rep(1, nrow(H) - 2), 0.5) / (nrow(H) - 1)
-    expect_equal(crossprod(H, tw * H), diag(ncol(H)),
-        tolerance = 1e-3, ignore_attr = TRUE
+    expect_equal(
+        crossprod(H, tw * H),
+        diag(ncol(H)),
+        tolerance = 1e-3,
+        ignore_attr = TRUE
     )
     expect_equal(sum(fp$varExplained), 1)
 
@@ -102,9 +117,11 @@ test_that("functional PCA is orthonormal in L2 and reconstructs curves", {
     cf <- S4Vectors::metadata(res)$coef[i, ]
     Bg <- .evalBasis(timeBasis(), fp$grid)
     d <- Bg %*% (cf[5:6] - cf[3:4])
-    expect_equal(drop(fp$meanCurve + fp$harmonics %*% fp$scores[1, ]),
+    expect_equal(
+        drop(fp$meanCurve + fp$harmonics %*% fp$scores[1, ]),
         drop(d - mean(d)),
-        tolerance = 1e-8, ignore_attr = TRUE
+        tolerance = 1e-8,
+        ignore_attr = TRUE
     )
 })
 
@@ -117,9 +134,13 @@ test_that("coefficient covariance matches DESeq2 standard errors", {
     se$s1 <- sin(2 * pi * se$time / 24)
     dds <- DESeq2::DESeqDataSet(se, ~ group + group:c1 + group:s1)
     dds <- suppressMessages(DESeq2::DESeq(dds, quiet = TRUE))
-    se1 <- unlist(S4Vectors::mcols(dds)[1, grep(
-        "^SE_", names(S4Vectors::mcols(dds))
-    )])
+    se1 <- unlist(S4Vectors::mcols(dds)[
+        1,
+        grep(
+            "^SE_",
+            names(S4Vectors::mcols(dds))
+        )
+    ])
     V <- S4Vectors::metadata(res)$vcov[1, , ]
     ## same model, different parametrisation: compare the group-B intercept
     expect_equal(sqrt(V[2, 2]), unname(se1[2]), tolerance = 1e-2)
@@ -133,11 +154,14 @@ test_that("coefficient covariance matches edgeR quasi-likelihood F-tests", {
     B <- .evalBasis(md$basis, md$time)
     X <- cbind(1, inB, B * (1 - inB), B * inB)
     d <- edgeR::estimateDisp(
-        edgeR::normLibSizes(edgeR::DGEList(SummarizedExperiment::assay(se))), X
+        edgeR::normLibSizes(edgeR::DGEList(SummarizedExperiment::assay(se))),
+        X
     )
     F <- edgeR::glmQLFTest(edgeR::glmQLFit(d, X), coef = 5)$table$F
     ## one-coefficient Wald statistics from vcov reproduce the QL F
-    expect_equal(median(md$coef[, 5]^2 / md$vcov[, 5, 5] / F), 1,
+    expect_equal(
+        median(md$coef[, 5]^2 / md$vcov[, 5, 5] / F),
+        1,
         tolerance = 0.05
     )
 })
@@ -147,10 +171,16 @@ test_that("propagated intervals cover the true values", {
     ## library-size normalisation picks up their joint rhythm and shifts all
     ## coefficients alike
     set.seed(11)
-    se <- simulateCurves(1000, prop = c(
-        arrhythmic = 0.6, unchanged = 0.2,
-        change = 0.2, gain = 0, loss = 0
-    ))
+    se <- simulateCurves(
+        1000,
+        prop = c(
+            arrhythmic = 0.6,
+            unchanged = 0.2,
+            change = 0.2,
+            gain = 0,
+            loss = 0
+        )
+    )
     rd <- SummarizedExperiment::rowData(se)
     res <- compareCurves(se)
     i <- which(rd$truth != "arrhythmic")[1:150]
@@ -182,7 +212,11 @@ test_that("q-values follow Storey and fall back to BH", {
     expect_lt(attr(q, "pi0"), 1)
     ## too few p-values to estimate pi0: BH
     p <- runif(20) * 0.5
-    expect_equal(.qvalue(c(p, NA)), c(p.adjust(p, "BH"), NA), ignore_attr = TRUE)
+    expect_equal(
+        .qvalue(c(p, NA)),
+        c(p.adjust(p, "BH"), NA),
+        ignore_attr = TRUE
+    )
     res <- compareCurves(simulateCurves(200), method = "test")
     pi0 <- S4Vectors::metadata(res)$pi0
     expect_named(pi0, c("rhythm", "A", "B", "diff", "same"))
@@ -198,7 +232,13 @@ test_that("mash finds true DiffR and gives shrunk change curves", {
     trueDiff <- truth %in% c("change", "gain", "loss")
     expect_gt(mean(trueDiff[hit]), 0.9)
     expect_gt(mean(hit[trueDiff]), 0.8)
-    pr <- as.matrix(res[, c("pArrhythmic", "pSame", "pGain", "pLoss", "pChange")])
+    pr <- as.matrix(res[, c(
+        "pArrhythmic",
+        "pSame",
+        "pGain",
+        "pLoss",
+        "pChange"
+    )])
     expect_equal(unname(rowSums(pr)), rep(1, nrow(pr)), tolerance = 1e-8)
     pNo <- res$pArrhythmic + res$pSame
     expect_lt(mean(pNo[trueDiff]), mean(pNo[!trueDiff]))
@@ -208,7 +248,10 @@ test_that("mash finds true DiffR and gives shrunk change curves", {
     pr <- S4Vectors::metadata(res)$prevalence
     expect_named(pr, c("rhythm", "A", "B", "diff"))
     expect_lt(abs(pr[["diff"]] - mean(trueDiff)), 0.08)
-    expect_lt(abs(pr[["A"]] - mean(truth %in% c("unchanged", "change", "loss"))), 0.08)
+    expect_lt(
+        abs(pr[["A"]] - mean(truth %in% c("unchanged", "change", "loss"))),
+        0.08
+    )
     te <- compareCurves(se, method = "test")
     expect_equal(S4Vectors::metadata(te)$prevalence, pr)
     ## when the groups differ: counts of credible changes over the grid
@@ -221,7 +264,10 @@ test_that("mash finds true DiffR and gives shrunk change curves", {
     }
     fp <- functionalPCA(res, curves = "mash")
     expect_equal(nrow(fp$scores), sum(hit))
-    expect_error(functionalPCA(compareCurves(se, method = "test"), curves = "mash"), "mash")
+    expect_error(
+        functionalPCA(compareCurves(se, method = "test"), curves = "mash"),
+        "mash"
+    )
 })
 
 test_that("lfdr-based q-values are running means of sorted lfdr", {
@@ -230,7 +276,10 @@ test_that("lfdr-based q-values are running means of sorted lfdr", {
     ## a difference expected among the first 1, 2 and 3
     nl <- list(lfdr = c(0.15, 0.25), n = c(1, 2))
     expect_equal(.lfdrQ(c(0.3, 0.1, 0.2, NA), nl), c(2 / 3, 0.1, 0.5, NA))
-    expect_equal(.lfdrQ(c(0.3, 0.1, 0.2), list(lfdr = NULL, n = numeric(0))), c(0.2, 0.1, 0.15))
+    expect_equal(
+        .lfdrQ(c(0.3, 0.1, 0.2), list(lfdr = NULL, n = numeric(0))),
+        c(0.2, 0.1, 0.15)
+    )
 })
 
 test_that("the stream of the null draws is its own and leaves R's alone", {
@@ -270,12 +319,27 @@ test_that("mash qDiff holds the FDR when every true difference is large", {
     res <- suppressWarnings(compareCurves(se, basis = b))
     call <- res$category %in% dr
     expect_lte(sum(call & !truth %in% dr) / sum(call), 0.05 + 2 * 0.009)
-    expect_true(all(res$qDiff >= .lfdrQ(res$pArrhythmic + res$pSame), na.rm = TRUE))
+    expect_true(all(
+        res$qDiff >= .lfdrQ(res$pArrhythmic + res$pSame),
+        na.rm = TRUE
+    ))
     ## no differences: no calls
     set.seed(2)
-    se <- simulateCurves(1000, prop = c(arrhythmic = 0.6, unchanged = 0.4, change = 0, gain = 0, loss = 0))
+    se <- simulateCurves(
+        1000,
+        prop = c(
+            arrhythmic = 0.6,
+            unchanged = 0.4,
+            change = 0,
+            gain = 0,
+            loss = 0
+        )
+    )
     for (K in 1:2) {
-        res <- suppressWarnings(compareCurves(se, basis = timeBasis("fourier", K = K, period = 24)))
+        res <- suppressWarnings(compareCurves(
+            se,
+            basis = timeBasis("fourier", K = K, period = 24)
+        ))
         expect_identical(sum(res$category %in% dr), 0L)
     }
 })
@@ -288,14 +352,20 @@ test_that("compiled mixture fit reproduces mashr::mash", {
     V <- array(0, c(R, R, J))
     for (j in seq_len(J)) {
         A <- matrix(rnorm(R * R, sd = 0.3), R)
-        V[, , j] <- crossprod(A) + diag(R)
+        V[,, j] <- crossprod(A) + diag(R)
     }
     B <- rbind(matrix(0, 200, R), matrix(rnorm(100 * R, sd = 2), 100)) +
-        t(vapply(seq_len(J), \(j) {
-            drop(t(chol(V[, , j])) %*% rnorm(R))
-        }, numeric(R)))
-    S <- t(vapply(seq_len(J), \(j) sqrt(diag(V[, , j])), numeric(R)))
-    d <- mashr::mash_set_data(B, S,
+        t(vapply(
+            seq_len(J),
+            \(j) {
+                drop(t(chol(V[,, j])) %*% rnorm(R))
+            },
+            numeric(R)
+        ))
+    S <- t(vapply(seq_len(J), \(j) sqrt(diag(V[,, j])), numeric(R)))
+    d <- mashr::mash_set_data(
+        B,
+        S,
         V = array(apply(V, 3, stats::cov2cor), c(R, R, J))
     )
     U <- mashr::cov_canonical(d, c("identity", "singletons"))
@@ -304,11 +374,24 @@ test_that("compiled mixture fit reproduces mashr::mash", {
     gmax <- 2 * sqrt(max(rowSums(B^2) - s2))
     gmin <- sqrt(min(s2) / R) / 10
     grid <- sqrt(2)^(-ceiling(log2(gmax / gmin) / log2(sqrt(2))):0) * gmax
-    m <- mashr::mash(d, U, grid = grid, algorithm.version = "R", verbose = FALSE)
+    m <- mashr::mash(
+        d,
+        U,
+        grid = grid,
+        algorithm.version = "R",
+        verbose = FALSE
+    )
     f <- .mixFit(B, V, U, calibrate = FALSE)
-    expect_equal(f$lfdr, unname(m$posterior_weights[, "null"]), tolerance = 1e-6)
-    expect_equal(f$posteriorMean, m$result$PosteriorMean,
-        tolerance = 1e-6, ignore_attr = TRUE
+    expect_equal(
+        f$lfdr,
+        unname(m$posterior_weights[, "null"]),
+        tolerance = 1e-6
+    )
+    expect_equal(
+        f$posteriorMean,
+        m$result$PosteriorMean,
+        tolerance = 1e-6,
+        ignore_attr = TRUE
     )
 })
 
@@ -331,7 +414,9 @@ test_that("every row of .mixFit() is normalised: no lfdr is NaN (#204)", {
         expect_equal(rowSums(m$W), rep(1, 2000L), tolerance = 1e-12)
         expect_true(all(is.finite(m$posteriorMean)))
         expect_gt(min(m$lfdr[-1]), 0.5)
-        if (seed == 1) expect_lt(m$lfdr[1], 1e-10)
+        if (seed == 1) {
+            expect_lt(m$lfdr[1], 1e-10)
+        }
         if (seed == 3) {
             expect_identical(m$pi[1], 1)
             expect_identical(m$lfdr, rep(1, 2000L))
@@ -352,7 +437,12 @@ test_that("the log-scale normalisation of .mixFit() gives the posterior weights 
     ## likelihoods times the mixture weights worked out here
     byHand <- function(m, Z, V, rows) {
         on <- m$pi > 0
-        lw <- .mixLoglik(Z[rows, , drop = FALSE], V[, , rows, drop = FALSE], m$U, 1L)
+        lw <- .mixLoglik(
+            Z[rows, , drop = FALSE],
+            V[,, rows, drop = FALSE],
+            m$U,
+            1L
+        )
         lw <- lw[, on, drop = FALSE] + rep(log(m$pi[on]), each = length(rows))
         w <- exp(lw - apply(lw, 1, max))
         W <- matrix(0, length(rows), length(m$pi))
@@ -370,7 +460,7 @@ test_that("the log-scale normalisation of .mixFit() gives the posterior weights 
     Z[J - 1, ] <- c(150, 0.5)
     Z[J, ] <- c(-200, 2)
     V <- array(diag(2), c(2L, 2L, J))
-    V[, , J] <- diag(c(1, 3))
+    V[,, J] <- diag(c(1, 3))
     far <- (J - 1):J
     m <- .mixFit(Z, V, Ul, fitRows = seq_len(J) <= J - 2L)
     expect_gt(sum(m$pi > 0), 3L)
@@ -410,7 +500,8 @@ test_that("a difference that is alone: mash gives a q-value, method = \"test\" c
     mu[i, ] <- 6 + ifelse(g == "A", 1, -1) * cos(2 * pi * (tm - ph[i]) / 24)
     y <- mu + stats::rnorm(length(mu), 0, 0.3)
     rownames(y) <- paste0("f", seq_len(J))
-    se <- SummarizedExperiment::SummarizedExperiment(list(expr = y),
+    se <- SummarizedExperiment::SummarizedExperiment(
+        list(expr = y),
         colData = S4Vectors::DataFrame(time = tm, group = g)
     )
     ## the route that ?compareCurves names for one or very few differences
@@ -430,10 +521,14 @@ test_that("a difference that is alone: mash gives a q-value, method = \"test\" c
 test_that("tensor sandwich equals the per-slice product", {
     set.seed(1)
     A <- array(0, c(5, 3, 3))
-    for (j in 1:5) A[j, , ] <- crossprod(matrix(rnorm(9), 3))
+    for (j in 1:5) {
+        A[j, , ] <- crossprod(matrix(rnorm(9), 3))
+    }
     M <- matrix(rnorm(6), 2)
     X <- .sandwich(A, M)
-    for (j in 1:5) expect_equal(X[j, , ], M %*% A[j, , ] %*% t(M))
+    for (j in 1:5) {
+        expect_equal(X[j, , ], M %*% A[j, , ] %*% t(M))
+    }
 })
 
 test_that("FFT shift search resolves sub-grid shifts and flat curves", {
@@ -485,11 +580,15 @@ test_that("curveUncertainty is reproducible across BiocParallel backends", {
     set.seed(4)
     res <- compareCurves(simulateCurves(100))
     i <- which(res$category %in% c("change", "gain", "loss"))[1:6]
-    a <- curveUncertainty(res, i,
+    a <- curveUncertainty(
+        res,
+        i,
         nsim = 50,
         BPPARAM = BiocParallel::SerialParam(RNGseed = 1)
     )
-    b <- curveUncertainty(res, i,
+    b <- curveUncertainty(
+        res,
+        i,
         nsim = 50,
         BPPARAM = BiocParallel::MulticoreParam(2, RNGseed = 1)
     )
@@ -502,7 +601,10 @@ test_that("the melica example data are clean counts with clock and ZT axes", {
     expect_type(y, "integer")
     expect_true(all(rowSums(y) > 0))
     expect_setequal(melica$clock, c(3, 7, 11, 15, 19, 23))
-    expect_identical(unname(melica$ZT[melica$clock == 3]), rep(c(23, 19), table(melica$photoperiod[melica$clock == 3])))
+    expect_identical(
+        unname(melica$ZT[melica$clock == 3]),
+        rep(c(23, 19), table(melica$photoperiod[melica$clock == 3]))
+    )
     expect_identical(levels(melica$photoperiod), c("LD", "SD"))
 })
 
@@ -535,8 +637,16 @@ test_that("mash makes no posterior statement without counts in a group", {
     ne <- 1:10
     res <- compareCurves(se)
     post <- c(
-        "pArrhythmic", "pSame", "pGain", "pLoss", "pChange", "qDiff",
-        "qSame", "lfsrMin", "hoursDiff", "l2Shrunk"
+        "pArrhythmic",
+        "pSame",
+        "pGain",
+        "pLoss",
+        "pChange",
+        "qDiff",
+        "qSame",
+        "lfsrMin",
+        "hoursDiff",
+        "l2Shrunk"
     )
     tab <- as.matrix(as.data.frame(res[, post]))
     expect_true(all(is.na(tab[ne, ])))
@@ -570,8 +680,10 @@ test_that("mash makes no posterior statement without counts in a group", {
     s2 <- simulateCurves(300, times = seq(0, 20, by = 4), nRep = 4)
     r2 <- compareCurves(s2)
     cr <- compareResponses(
-        res, c("A", "B", "A", "B"),
-        res2 = r2, method = "mash"
+        res,
+        c("A", "B", "A", "B"),
+        res2 = r2,
+        method = "mash"
     )
     int <- c("lfdr", "qInteraction", "l2Interaction")
     int <- as.matrix(as.data.frame(cr[, int]))
@@ -591,13 +703,20 @@ test_that("the L2 equivalence test holds its size on the boundary", {
     e <- eigen(V, symmetric = TRUE)
     L <- t(chol(V))
     ## worst case on the boundary ||theta|| = delta, and theta = 0
-    rate <- vapply(list(e$vectors[, 1] * 0.25, e$vectors[, R] * 0.25), \(th) {
-        Z <- t(th + L %*% matrix(stats::rnorm(R * 5000), R))
-        mean(.equivP(Z, array(V, c(R, R, 5000)), 0.25^2) < 0.05)
-    }, 1)
+    rate <- vapply(
+        list(e$vectors[, 1] * 0.25, e$vectors[, R] * 0.25),
+        \(th) {
+            Z <- t(th + L %*% matrix(stats::rnorm(R * 5000), R))
+            mean(.equivP(Z, array(V, c(R, R, 5000)), 0.25^2) < 0.05)
+        },
+        1
+    )
     expect_true(all(rate < 0.06))
     Z0 <- t(L %*% matrix(stats::rnorm(R * 2000), R)) * 0.2
-    expect_gt(mean(.equivP(Z0, array(V * 0.04, c(R, R, 2000)), 0.25^2) < 0.05), 0.5)
+    expect_gt(
+        mean(.equivP(Z0, array(V * 0.04, c(R, R, 2000)), 0.25^2) < 0.05),
+        0.5
+    )
 })
 
 test_that("the L2 equivalence test of one dimension is the noncentral chi-square", {
@@ -622,16 +741,33 @@ test_that("the L2 equivalence test of one dimension is the noncentral chi-square
 ## integrated over a positive function.
 ## l1 (x1 + b1)^2 + l2 (x2 + b2)^2 <= x, with y = u^2 for the second term
 refCdf2 <- function(lam, b2, x) {
-    stats::integrate(\(u) {
-        stats::pchisq((x - u^2) / lam[1], 1, b2[1]) *
-            stats::dchisq(u^2 / lam[2], 1, b2[2]) / lam[2] * 2 * u
-    }, 0, sqrt(x), rel.tol = 1e-12, abs.tol = 0, subdivisions = 2000L)$value
+    stats::integrate(
+        \(u) {
+            stats::pchisq((x - u^2) / lam[1], 1, b2[1]) *
+                stats::dchisq(u^2 / lam[2], 1, b2[2]) /
+                lam[2] *
+                2 *
+                u
+        },
+        0,
+        sqrt(x),
+        rel.tol = 1e-12,
+        abs.tol = 0,
+        subdivisions = 2000L
+    )$value
 }
 ## eigenvalues (l1, l1, l2, l2), the noncentrality on one direction of l1
 refCdf4 <- function(l1, l2, ncp, x) {
-    stats::integrate(\(y) {
-        stats::pchisq((x - y) / l1, 2, ncp) * stats::dchisq(y / l2, 2) / l2
-    }, 0, x, rel.tol = 1e-12, abs.tol = 0, subdivisions = 2000L)$value
+    stats::integrate(
+        \(y) {
+            stats::pchisq((x - y) / l1, 2, ncp) * stats::dchisq(y / l2, 2) / l2
+        },
+        0,
+        x,
+        rel.tol = 1e-12,
+        abs.tol = 0,
+        subdivisions = 2000L
+    )$value
 }
 
 test_that("the L2 equivalence p-values are exact in the lower tail", {
@@ -646,12 +782,16 @@ test_that("the L2 equivalence p-values are exact in the lower tail", {
     Q <- cbind(u, c(-u[2], u[1]))
     ## two dimensions, in a rotated frame
     V <- vapply(seq_len(J), \(j) Q %*% (c(l1[j], l2[j]) * t(Q)), diag(2))
-    ref <- vapply(seq_len(J), \(j) {
-        max(
-            refCdf2(c(l1[j], l2[j]), c(delta2 / l1[j], 0), x[j]),
-            refCdf2(c(l1[j], l2[j]), c(0, delta2 / l2[j]), x[j])
-        )
-    }, 0)
+    ref <- vapply(
+        seq_len(J),
+        \(j) {
+            max(
+                refCdf2(c(l1[j], l2[j]), c(delta2 / l1[j], 0), x[j]),
+                refCdf2(c(l1[j], l2[j]), c(0, delta2 / l2[j]), x[j])
+            )
+        },
+        0
+    )
     p <- .equivP(sqrt(x) %o% u, V, delta2)
     ## where the saddlepoint is refined (p below 0.3)
     s <- ref < 0.2
@@ -661,12 +801,16 @@ test_that("the L2 equivalence p-values are exact in the lower tail", {
     ## four dimensions with two pairs of equal eigenvalues
     V4 <- vapply(seq_len(J), \(j) diag(c(l1[j], l1[j], l2[j], l2[j])), diag(4))
     x4 <- (delta2 + 2 * l1 + 2 * l2) * 10^stats::runif(J, -6, -0.5)
-    ref4 <- vapply(seq_len(J), \(j) {
-        max(
-            refCdf4(l1[j], l2[j], delta2 / l1[j], x4[j]),
-            refCdf4(l2[j], l1[j], delta2 / l2[j], x4[j])
-        )
-    }, 0)
+    ref4 <- vapply(
+        seq_len(J),
+        \(j) {
+            max(
+                refCdf4(l1[j], l2[j], delta2 / l1[j], x4[j]),
+                refCdf4(l2[j], l1[j], delta2 / l2[j], x4[j])
+            )
+        },
+        0
+    )
     p4 <- .equivP(cbind(sqrt(x4), 0, 0, 0), V4, delta2)
     s <- ref4 < 0.2
     expect_gt(sum(s), 60)
@@ -680,12 +824,16 @@ test_that("the L2 equivalence p-values hold where the series gives up", {
     delta2 <- 0.25^2 / 2
     lam <- c(2e-5, 3e-5)
     x <- delta2 * c(0.9, 0.92, 0.94, 0.96)
-    ref <- vapply(x, \(x) {
-        max(
-            refCdf2(lam, c(delta2 / lam[1], 0), x),
-            refCdf2(lam, c(0, delta2 / lam[2]), x)
-        )
-    }, 0)
+    ref <- vapply(
+        x,
+        \(x) {
+            max(
+                refCdf2(lam, c(delta2 / lam[1], 0), x),
+                refCdf2(lam, c(0, delta2 / lam[2]), x)
+            )
+        },
+        0
+    )
     ## small enough to be refined (below 0.3) and far above the error
     expect_true(all(ref > 1e-3 & ref < 0.28))
     p <- .equivP(cbind(sqrt(x), 0), array(diag(lam), c(2, 2, 4)), delta2)
@@ -697,13 +845,19 @@ test_that("the L2 equivalence test does not depend on the number of threads", {
     R <- 4
     J <- 2000
     Z <- matrix(stats::rnorm(J * R, sd = 0.3), J, R)
-    V <- vapply(seq_len(J), \(j) {
-        crossprod(matrix(stats::rnorm(R * R), R) / 4) + diag(0.01, R)
-    }, matrix(0, R, R))
+    V <- vapply(
+        seq_len(J),
+        \(j) {
+            crossprod(matrix(stats::rnorm(R * R), R) / 4) + diag(0.01, R)
+        },
+        matrix(0, R, R)
+    )
     p1 <- .equivP(Z, V, 0.5, 1L)
     ## most features take the exact series (p below 0.3)
     expect_gt(mean(p1 < 0.3), 0.5)
-    for (nt in c(2L, 4L)) expect_identical(.equivP(Z, V, 0.5, nt), p1)
+    for (nt in c(2L, 4L)) {
+        expect_identical(.equivP(Z, V, 0.5, nt), p1)
+    }
 })
 
 test_that("lfsr of curve functionals matches the mixture posterior", {
@@ -712,28 +866,40 @@ test_that("lfsr of curve functionals matches the mixture posterior", {
     V <- array(diag(R) * 0.05, c(R, R, 2))
     S <- diag(2) * 0.3
     U <- array(0, c(R, R, 3))
-    U[, , 2] <- kronecker(matrix(1, 2, 2), S) # equal curves: difference 0
-    U[, , 3] <- diag(R) * 0.3
+    U[,, 2] <- kronecker(matrix(1, 2, 2), S) # equal curves: difference 0
+    U[,, 3] <- diag(R) * 0.3
     Z <- matrix(c(0.5, -0.2, 0.1, 0.4, 0.3, 0.3, 0.3, 0.3), 2, byrow = TRUE)
     W <- matrix(c(0.1, 0.4, 0.5), 2, 3, byrow = TRUE)
     A <- cbind(-diag(2), diag(2))[c(1, 2, 1), ]
     A[3, ] <- A[3, ] + c(0, -0.5, 0, 0.5)
-    mc <- t(vapply(1:2, \(j) {
-        d <- do.call(rbind, lapply(1:3, \(p) {
-            n <- round(2e5 * W[j, p])
-            Up <- U[, , p]
-            m <- Up %*% solve(Up + V[, , j], Z[j, ])
-            Sp <- Up - Up %*% solve(Up + V[, , j], Up)
-            e <- eigen((Sp + t(Sp)) / 2, symmetric = TRUE)
-            x <- sweep(matrix(stats::rnorm(n * R), n) %*%
-                (t(e$vectors) * sqrt(pmax(e$values, 0))), 2, m, "+")
-            x %*% t(A)
-        }))
-        c(
-            pmin(colMeans(d <= 1e-6), colMeans(d >= -1e-6)), # rank-deficient draws: ~1e-9
-            colMeans(abs(d) > 0.2)
-        )
-    }, numeric(6)))
+    mc <- t(vapply(
+        1:2,
+        \(j) {
+            d <- do.call(
+                rbind,
+                lapply(1:3, \(p) {
+                    n <- round(2e5 * W[j, p])
+                    Up <- U[,, p]
+                    m <- Up %*% solve(Up + V[,, j], Z[j, ])
+                    Sp <- Up - Up %*% solve(Up + V[,, j], Up)
+                    e <- eigen((Sp + t(Sp)) / 2, symmetric = TRUE)
+                    x <- sweep(
+                        matrix(stats::rnorm(n * R), n) %*%
+                            (t(e$vectors) * sqrt(pmax(e$values, 0))),
+                        2,
+                        m,
+                        "+"
+                    )
+                    x %*% t(A)
+                })
+            )
+            c(
+                pmin(colMeans(d <= 1e-6), colMeans(d >= -1e-6)), # rank-deficient draws: ~1e-9
+                colMeans(abs(d) > 0.2)
+            )
+        },
+        numeric(6)
+    ))
     lf <- .mixLfsr(Z, V, U, W, A, delta = 0.2)
     expect_equal(lf$lfsr, mc[, 1:3], tolerance = 0.01)
     expect_equal(lf$exceed, mc[, 4:6], tolerance = 0.01)
@@ -741,9 +907,16 @@ test_that("lfsr of curve functionals matches the mixture posterior", {
 
 test_that("a rhythm in one group only is loss even without reads in the other", {
     set.seed(13)
-    se <- simulateCurves(400, prop = c(
-        arrhythmic = 0.5, unchanged = 0.2, change = 0.1, gain = 0, loss = 0.2
-    ))
+    se <- simulateCurves(
+        400,
+        prop = c(
+            arrhythmic = 0.5,
+            unchanged = 0.2,
+            change = 0.1,
+            gain = 0,
+            loss = 0.2
+        )
+    )
     rd <- SummarizedExperiment::rowData(se)
     y <- SummarizedExperiment::assay(se)
     i <- which(rd$truth == "loss" & rd$ampA > 1)[1]
@@ -803,7 +976,9 @@ test_that("lfsr shading follows features when some are filtered", {
     expect_identical(nrow(lf), nrow(res))
     expect_true(all(is.na(lf[1:5, ])))
     expect_equal(unname(apply(lf, 1, min)), res$lfsrMin)
-    for (i in c(6, which(res$lfsrMin > 0.5)[1])) .built(plotCurves(res, i))
+    for (i in c(6, which(res$lfsrMin > 0.5)[1])) {
+        .built(plotCurves(res, i))
+    }
 })
 
 test_that("limma engine reproduces limma's moderated F-tests", {
@@ -811,7 +986,12 @@ test_that("limma engine reproduces limma's moderated F-tests", {
     se <- simulateCurves(200)
     y <- log2(SummarizedExperiment::assay(se) + 1)
     SummarizedExperiment::assay(se) <- y
-    res <- compareCurves(se, engine = "limma", method = "test", groupVariance = FALSE)
+    res <- compareCurves(
+        se,
+        engine = "limma",
+        method = "test",
+        groupVariance = FALSE
+    )
     B <- .evalBasis(timeBasis(), se$time)
     inB <- as.numeric(se$group == "B")
     X <- cbind(1, inB, B * (1 - inB), B * inB)
@@ -825,7 +1005,9 @@ test_that("limma engine calls a rhythm undetected in the other group loss", {
     se <- simulateCurves(200)
     y <- log2(SummarizedExperiment::assay(se) + 1)
     inA <- se$group == "A"
-    y[1, inA] <- 5 + 2 * cos(2 * pi * se$time[inA] / 24) + rnorm(sum(inA), sd = 0.2)
+    y[1, inA] <- 5 +
+        2 * cos(2 * pi * se$time[inA] / 24) +
+        rnorm(sum(inA), sd = 0.2)
     y[1, !inA] <- NA # not detected
     y[2, sample(ncol(y), 3)] <- NA # scattered missing values
     SummarizedExperiment::assay(se) <- y
@@ -847,10 +1029,18 @@ test_that("a batch nested in the groups is fitted, not rejected", {
         "batch 'ind': 1 of its 5 columns cannot be estimated apart from the group levels and was dropped"
     )
     expect_identical(ncol(S4Vectors::metadata(res)$coef), 6L + 4L)
-    expect_gt(mean(res$category == SummarizedExperiment::rowData(se)$truth), 0.7)
+    expect_gt(
+        mean(res$category == SummarizedExperiment::rowData(se)$truth),
+        0.7
+    )
     expect_identical(
         S4Vectors::metadata(res)$batchDropped,
-        data.frame(batch = "ind", columns = 5L, dropped = 1L, confounded = "the group levels")
+        data.frame(
+            batch = "ind",
+            columns = 5L,
+            dropped = 1L,
+            confounded = "the group levels"
+        )
     )
 })
 
@@ -872,7 +1062,10 @@ test_that("confounded batch columns are reported, a crossed batch is silent", {
         r1n <- compareCurves(se, batch = c(b = "lane"), method = "test"),
         "batch 'lane' cannot be estimated apart from the group levels"
     )
-    expect_identical(S4Vectors::metadata(r1n)$batchDropped, S4Vectors::metadata(r1)$batchDropped)
+    expect_identical(
+        S4Vectors::metadata(r1n)$batchDropped,
+        S4Vectors::metadata(r1)$batchDropped
+    )
     ## a covariate that the group and another covariate span: both are named
     se$x <- rnorm(ncol(se))
     se$z <- se$x + as.numeric(se$group == levels(factor(se$group))[2])
@@ -880,7 +1073,10 @@ test_that("confounded batch columns are reported, a crossed batch is silent", {
         r4 <- compareCurves(se, batch = c("x", "z"), method = "test"),
         "batch 'z' cannot be estimated apart from the group levels and batch 'x' and was dropped"
     )
-    expect_identical(S4Vectors::metadata(r4)$batchDropped$confounded, "the group levels and batch 'x'")
+    expect_identical(
+        S4Vectors::metadata(r4)$batchDropped$confounded,
+        "the group levels and batch 'x'"
+    )
     ## the unit of a covariate plays no part in what is named
     se$tiny <- 1e-9 * as.numeric(se$group == levels(factor(se$group))[2])
     expect_warning(
@@ -893,7 +1089,12 @@ test_that("confounded batch columns are reported, a crossed batch is silent", {
     se$lane <- factor(se$half)
     r5 <- compareCurves(se, batch = "half", method = "test", ruv = 1)
     expect_warning(
-        r6 <- compareCurves(se, batch = c("half", "lane"), method = "test", ruv = 1),
+        r6 <- compareCurves(
+            se,
+            batch = c("half", "lane"),
+            method = "test",
+            ruv = 1
+        ),
         "batch 'lane' cannot be estimated apart from batch 'half' and was dropped"
     )
     expect_identical(ncol(S4Vectors::metadata(r5)$ruv$W), 1L)
@@ -922,7 +1123,10 @@ test_that("the design report: variance inflation by batch, residual degrees of f
     ## four samples each per group
     m0 <- md(compareCurves(se, method = "test"))
     expect_null(m0$batchInflation)
-    expect_identical(m0$dfResidual, c(model = 48L - 6L, A = 24L - 6L, B = 24L - 6L))
+    expect_identical(
+        m0$dfResidual,
+        c(model = 48L - 6L, A = 24L - 6L, B = 24L - 6L)
+    )
     ## a balanced batch costs nothing, and the replicates are counted
     ## against the time alone (#155)
     se$prep <- rep_len(c("p1", "p2", "p2", "p1"), ncol(se))
@@ -943,8 +1147,16 @@ test_that("the design report: variance inflation by batch, residual degrees of f
     V0 <- solve(crossprod(X[, colnames(X) != "batchb2"]))
     d <- rbind(0, -diag(2), diag(2))
     gv <- \(V) det(t(d) %*% V[1:5 + 1, 1:5 + 1] %*% d)
-    expect_equal(m2$batchInflation[["level"]], V1[2, 2] / V0[2, 2], tolerance = 1e-10)
-    expect_equal(m2$batchInflation[["curve"]], sqrt(gv(V1) / gv(V0)), tolerance = 1e-10)
+    expect_equal(
+        m2$batchInflation[["level"]],
+        V1[2, 2] / V0[2, 2],
+        tolerance = 1e-10
+    )
+    expect_equal(
+        m2$batchInflation[["curve"]],
+        sqrt(gv(V1) / gv(V0)),
+        tolerance = 1e-10
+    )
     expect_gt(m2$batchInflation[["level"]], 4)
     expect_lt(m2$batchInflation[["curve"]], 1.2)
     ## the unit of a covariate plays no part
@@ -972,11 +1184,19 @@ test_that("the design report: variance inflation by batch, residual degrees of f
     ms <- se
     ms$time <- se$time * 3.6e6
     expect_equal(
-        md(compareCurves(ms,
-            batch = "part", method = "test", trend = TRUE,
+        md(compareCurves(
+            ms,
+            batch = "part",
+            method = "test",
+            trend = TRUE,
             basis = timeBasis(period = 24 * 3.6e6)
         ))$batchInflation,
-        md(compareCurves(se, batch = "part", method = "test", trend = TRUE))$batchInflation,
+        md(compareCurves(
+            se,
+            batch = "part",
+            method = "test",
+            trend = TRUE
+        ))$batchInflation,
         tolerance = 1e-6
     )
     ## one sample per time of day: no replicates, and with two harmonics few
@@ -1002,7 +1222,11 @@ test_that("the design report: variance inflation by batch, residual degrees of f
         "only 4 residual degrees of freedom"
     )
     expect_warning(
-        suppressMessages(compareCurves(s1, method = "test", basis = timeBasis(K = 2))),
+        suppressMessages(compareCurves(
+            s1,
+            method = "test",
+            basis = timeBasis(K = 2)
+        )),
         "only 2 residual degrees of freedom"
     )
 })
@@ -1015,7 +1239,11 @@ test_that("numeric batch covariates are fitted centred, next to factors", {
     gs <- ifelse(se$time %% 24 < 12, 1, -1) + stats::rnorm(ncol(se), sd = 0.3)
     y <- SummarizedExperiment::assay(se)
     lo <- stats::rnorm(nrow(se), sd = 0.8)
-    SummarizedExperiment::assay(se) <- matrix(stats::rpois(length(y), y * exp(outer(lo, gs))), nrow(y), dimnames = dimnames(y))
+    SummarizedExperiment::assay(se) <- matrix(
+        stats::rpois(length(y), y * exp(outer(lo, gs))),
+        nrow(y),
+        dimnames = dimnames(y)
+    )
     se$gs <- gs
     se$f <- factor(rep_len(c("a", "b"), ncol(se)))
     truth <- SummarizedExperiment::rowData(se)$truth
@@ -1034,7 +1262,11 @@ test_that("numeric batch covariates are fitted centred, next to factors", {
 test_that("K = 'auto' keeps one harmonic for cosines and adds one for square waves", {
     set.seed(18)
     se <- simulateCurves(400)
-    res <- compareCurves(se, basis = timeBasis("fourier", K = "auto"), ruv = FALSE)
+    res <- compareCurves(
+        se,
+        basis = timeBasis("fourier", K = "auto"),
+        ruv = FALSE
+    )
     expect_identical(S4Vectors::metadata(res)$harmonics$K, 1L)
     y <- SummarizedExperiment::assay(se)
     ## 16:8 on/off waveforms with random phases (a symmetric square wave has
@@ -1043,7 +1275,11 @@ test_that("K = 'auto' keeps one harmonic for cosines and adds one for square wav
     on <- outer(ph, se$time, \(p, t) as.numeric((t - p) %% 24 < 16))
     y[1:200, ] <- rnbinom(200 * ncol(y), mu = 2^(6 + 2 * on), size = 20)
     SummarizedExperiment::assay(se) <- y
-    res <- compareCurves(se, basis = timeBasis("fourier", K = "auto"), ruv = FALSE)
+    res <- compareCurves(
+        se,
+        basis = timeBasis("fourier", K = "auto"),
+        ruv = FALSE
+    )
     expect_gte(S4Vectors::metadata(res)$harmonics$K, 2L)
 })
 
@@ -1057,16 +1293,28 @@ test_that("comparePeriods recovers group periods and holds its size", {
         ## library size, which normalisation removes
         P <- matrix(ifelse(g == "B", PB, 24), n, length(g), byrow = TRUE)
         ph <- runif(n, 0, 2 * pi)
-        mu <- 6 + runif(n, 0.8, 1.5) * cos(2 * pi * outer(rep(1, n), tt) / P + ph)
+        mu <- 6 +
+            runif(n, 0.8, 1.5) * cos(2 * pi * outer(rep(1, n), tt) / P + ph)
         y <- matrix(rnbinom(length(mu), mu = 2^mu, size = 50), n)
         ## two cycles: warned (periods need about three)
-        expect_warning(r <- comparePeriods(SummarizedExperiment::SummarizedExperiment(list(counts = y),
-            colData = S4Vectors::DataFrame(time = tt, group = g)
-        ), K = K), "cycles")
+        expect_warning(
+            r <- comparePeriods(
+                SummarizedExperiment::SummarizedExperiment(
+                    list(counts = y),
+                    colData = S4Vectors::DataFrame(time = tt, group = g)
+                ),
+                K = K
+            ),
+            "cycles"
+        )
         r
     }
     r <- sim(27)
-    expect_equal(unname(S4Vectors::metadata(r)$groupPeriod), c(24, 27), tolerance = 0.02)
+    expect_equal(
+        unname(S4Vectors::metadata(r)$groupPeriod),
+        c(24, 27),
+        tolerance = 0.02
+    )
     expect_gt(mean(r$qPeriod < 0.05, na.rm = TRUE), 0.5)
     r0 <- sim(24)
     expect_lt(mean(r0$pPeriod < 0.05, na.rm = TRUE), 0.1)
@@ -1082,7 +1330,11 @@ test_that("native RUV finds an injected sample factor and none in clean data", {
     expect_identical(S4Vectors::metadata(res)$ruv$k, 0L)
     y <- SummarizedExperiment::assay(se)
     w <- rnorm(ncol(y)) * (seq_len(ncol(y)) %in% sample(ncol(y), 8))
-    y[] <- rnbinom(length(y), mu = y * exp(outer(rnorm(nrow(y), 0, 0.5), w)), size = 50)
+    y[] <- rnbinom(
+        length(y),
+        mu = y * exp(outer(rnorm(nrow(y), 0, 0.5), w)),
+        size = 50
+    )
     SummarizedExperiment::assay(se) <- y
     ## off by default (the factor's libraries then stand out as outliers,
     ## by their median and by their tail)
@@ -1101,20 +1353,34 @@ test_that("RUV removes a harvest factor that shifts the cell means", {
     ## cell (harvest) plus a per-library part. Scores kept within cells left
     ## the cell-mean part in the curves and called many false DiffR
     set.seed(3)
-    se <- simulateCurves(2000,
-        times = seq(0, 20, 4), nRep = 3,
+    se <- simulateCurves(
+        2000,
+        times = seq(0, 20, 4),
+        nRep = 3,
         prop = c(
-            arrhythmic = 0.6, unchanged = 0.4, change = 0, gain = 0, loss = 0
+            arrhythmic = 0.6,
+            unchanged = 0.4,
+            change = 0,
+            gain = 0,
+            loss = 0
         )
     )
     y <- SummarizedExperiment::assay(se)
     cell <- factor(paste(se$time, se$group))
     u <- rnorm(nlevels(cell), 0, 0.6)[cell] + rnorm(ncol(y), 0, 0.6)
-    y[] <- rnbinom(length(y), mu = y * 2^outer(rnorm(nrow(y), 0, 0.5), u), size = 50)
+    y[] <- rnbinom(
+        length(y),
+        mu = y * 2^outer(rnorm(nrow(y), 0, 0.5), u),
+        size = 50
+    )
     SummarizedExperiment::assay(se) <- y
     ## a harvest factor shifts whole cells, so it lines up with the design
     expect_warning(
-        res <- compareCurves(se, basis = timeBasis("fourier", K = 2), ruv = "auto"),
+        res <- compareCurves(
+            se,
+            basis = timeBasis("fourier", K = 2),
+            ruv = "auto"
+        ),
         "lines up with the design"
     )
     expect_gte(S4Vectors::metadata(res)$ruv$k, 1L)
@@ -1126,9 +1392,16 @@ test_that("RUV warns about a factor that lines up with the design", {
     se <- simulateCurves(1500, nRep = 3)
     y <- SummarizedExperiment::assay(se)
     u <- (se$group == "B") + rnorm(ncol(y), 0, 0.5)
-    y[] <- rnbinom(length(y), mu = y * 2^outer(rnorm(nrow(y), 0, 0.5), u), size = 50)
+    y[] <- rnbinom(
+        length(y),
+        mu = y * 2^outer(rnorm(nrow(y), 0, 0.5), u),
+        size = 50
+    )
     SummarizedExperiment::assay(se) <- y
-    expect_warning(res <- compareCurves(se, ruv = 1), "lines up with the design")
+    expect_warning(
+        res <- compareCurves(se, ruv = 1),
+        "lines up with the design"
+    )
     expect_lt(S4Vectors::metadata(res)$ruv$overlap$p[1], 0.01)
 })
 
@@ -1137,7 +1410,11 @@ test_that("RUV auto is mash-only and flags discrete sample groups", {
     se <- simulateCurves(1500, nRep = 3)
     y <- SummarizedExperiment::assay(se)
     w <- rep(c(-1, 1), length.out = ncol(y))
-    y[] <- rnbinom(length(y), mu = y * exp(outer(rnorm(nrow(y), 0, 0.5), w)), size = 50)
+    y[] <- rnbinom(
+        length(y),
+        mu = y * exp(outer(rnorm(nrow(y), 0, 0.5), w)),
+        size = 50
+    )
     SummarizedExperiment::assay(se) <- y
     expect_warning(res <- compareCurves(se, ruv = "auto"), "discrete groups")
     expect_gt(max(S4Vectors::metadata(res)$ruv$clusters), 1L)
@@ -1147,8 +1424,12 @@ test_that("RUV auto is mash-only and flags discrete sample groups", {
 
 test_that("gain and loss need support for a flat curve in the other group", {
     call <- jera:::.classify(
-        rep(TRUE, 3), rep(TRUE, 3), rep(FALSE, 3), rep(TRUE, 3),
-        c(TRUE, FALSE, FALSE), rep(FALSE, 3)
+        rep(TRUE, 3),
+        rep(TRUE, 3),
+        rep(FALSE, 3),
+        rep(TRUE, 3),
+        c(TRUE, FALSE, FALSE),
+        rep(FALSE, 3)
     )
     expect_identical(call, c("gain", "change", "change"))
 })
@@ -1163,14 +1444,21 @@ test_that("the simultaneous band of the change curve matches the Wald test", {
     bd <- jera:::.changeBand(b, d, Vd, tg, 0.95)
     ## band excludes zero somewhere iff the Wald statistic exceeds its quantile
     wald <- rowSums(d^2) / 0.04
-    expect_identical(apply(bd$lower > 0 | bd$upper < 0, 1, any), wald > qchisq(0.95, 2) * 1.0005 | FALSE)
+    expect_identical(
+        apply(bd$lower > 0 | bd$upper < 0, 1, any),
+        wald > qchisq(0.95, 2) * 1.0005 | FALSE
+    )
 })
 
 test_that("a degraded library is flagged by its residual profile", {
     set.seed(5)
     se <- simulateCurves(1500, nRep = 3)
     y <- SummarizedExperiment::assay(se)
-    y[, 7] <- rnbinom(nrow(y), mu = y[, 7] * exp(rnorm(nrow(y), 0, 0.8)), size = 50)
+    y[, 7] <- rnbinom(
+        nrow(y),
+        mu = y[, 7] * exp(rnorm(nrow(y), 0, 0.8)),
+        size = 50
+    )
     SummarizedExperiment::assay(se) <- y
     res <- suppressWarnings(compareCurves(se, method = "test"))
     o <- S4Vectors::metadata(res)$outliers
@@ -1184,8 +1472,11 @@ test_that("a library odd in a minority of features is flagged by its tail", {
     fitOdd <- \(frac) {
         w <- character()
         res <- withCallingHandlers(
-            compareCurves(.oddLibrary(frac),
-                basis = b, individual = "individual", method = "test"
+            compareCurves(
+                .oddLibrary(frac),
+                basis = b,
+                individual = "individual",
+                method = "test"
             ),
             warning = \(c) {
                 w <<- c(w, conditionMessage(c))
@@ -1199,10 +1490,22 @@ test_that("a library odd in a minority of features is flagged by its tail", {
     expect_false(any(grepl("stand out", f0$w)))
     f5 <- fitOdd(0.05)
     o <- f5$o
-    expect_identical(names(o), c(
-        "library", "leverage", "distance", "z", "p", "tail", "zTail",
-        "pTail", "flagged", "individual", "judged"
-    ))
+    expect_identical(
+        names(o),
+        c(
+            "library",
+            "leverage",
+            "distance",
+            "z",
+            "p",
+            "tail",
+            "zTail",
+            "pTail",
+            "flagged",
+            "individual",
+            "judged"
+        )
+    )
     ## the median score misses it (#131); the tail score flags it. Around
     ## the own curves (#199) the odd library pulls the curve of its
     ## individual, and one or two more of its libraries are flagged
@@ -1211,7 +1514,8 @@ test_that("a library odd in a minority of features is flagged by its tail", {
     expect_gt(o$p[5], 0.05 / nrow(o))
     expect_lt(o$pTail[5], 0.05 / nrow(o))
     expect_gt(o$tail[5], 0.04)
-    expect_match(f5$w,
+    expect_match(
+        f5$w,
         "^libraries (.*, )?s5 \\(0\\.0[0-9]+\\).* stand out in a minority",
         all = FALSE
     )
@@ -1220,15 +1524,19 @@ test_that("a library odd in a minority of features is flagged by its tail", {
 
 test_that("the tail score flags in at most 1 of 20 data sets without one", {
     ## direct calls on log counts per million fitted by cell means
-    flags <- vapply(1:20, \(seed) {
-        se <- .oddLibrary(0, seed)
-        y <- SummarizedExperiment::assay(se)
-        L <- log2(t(t(y + 0.5) / (colSums(y) + 1) * 1e6))
-        X <- stats::model.matrix(~ 0 + interaction(se$group, se$time))
-        fit <- list(logNorm = L, coef = t(qr.coef(qr(X), t(L))))
-        o <- suppressWarnings(jera:::.outlierLibraries(fit, X))
-        any(o$flagged)
-    }, logical(1))
+    flags <- vapply(
+        1:20,
+        \(seed) {
+            se <- .oddLibrary(0, seed)
+            y <- SummarizedExperiment::assay(se)
+            L <- log2(t(t(y + 0.5) / (colSums(y) + 1) * 1e6))
+            X <- stats::model.matrix(~ 0 + interaction(se$group, se$time))
+            fit <- list(logNorm = L, coef = t(qr.coef(qr(X), t(L))))
+            o <- suppressWarnings(jera:::.outlierLibraries(fit, X))
+            any(o$flagged)
+        },
+        logical(1)
+    )
     expect_lte(sum(flags), 1)
 })
 
@@ -1242,15 +1550,31 @@ test_that("mash results are those of the inline coordinate code", {
     ## coefficients that differ by 1e-5 and these values by up to 2e-5
     ## (relative); a change of the mash code moves them by far more
     set.seed(1)
-    res <- suppressMessages(compareCurves(simulateCurves(150), groupVariance = FALSE))
+    res <- suppressMessages(compareCurves(
+        simulateCurves(150),
+        groupVariance = FALSE
+    ))
     m <- S4Vectors::metadata(res)$mash
-    expect_equal(as.vector(m$pi), c(
-        0.5006656733, 0.2193343267, 0.0684406766, 0.0766566135, 0.1349027100
-    ), tolerance = 1e-4)
-    expect_equal(sum(res$l2Shrunk, na.rm = TRUE), 34.3239512844, tolerance = 1e-4)
+    expect_equal(
+        as.vector(m$pi),
+        c(
+            0.5006656733,
+            0.2193343267,
+            0.0684406766,
+            0.0766566135,
+            0.1349027100
+        ),
+        tolerance = 1e-4
+    )
+    expect_equal(
+        sum(res$l2Shrunk, na.rm = TRUE),
+        34.3239512844,
+        tolerance = 1e-4
+    )
     expect_equal(sum(m$lfsr, na.rm = TRUE), 10179.0947824954, tolerance = 1e-4)
     expect_equal(
-        sum(abs(m$posteriorDiff), na.rm = TRUE), 62.0997301935,
+        sum(abs(m$posteriorDiff), na.rm = TRUE),
+        62.0997301935,
         tolerance = 1e-4
     )
 })
@@ -1268,11 +1592,14 @@ test_that("mash decides same or different on the change, not on the group blocks
     m <- 6 + amp * cos(2 * pi * (outer(rep(1, J), t2) - runif(J, 0, 24)) / 24)
     s <- 0.3 * ifelse(g == "A", sqrt(1.7), sqrt(0.55))
     y <- m + matrix(rnorm(length(m)), J) * rep(s, each = J)
-    se <- SummarizedExperiment::SummarizedExperiment(list(logcpm = y),
+    se <- SummarizedExperiment::SummarizedExperiment(
+        list(logcpm = y),
         colData = S4Vectors::DataFrame(time = t2, group = g)
     )
-    r <- suppressWarnings(compareCurves(se,
-        engine = "limma", groupVariance = FALSE,
+    r <- suppressWarnings(compareCurves(
+        se,
+        engine = "limma",
+        groupVariance = FALSE,
         basis = timeBasis("fourier", K = 2, period = 24)
     ))
     expect_lte(sum(r$category %in% c("change", "gain", "loss")), 3)
@@ -1289,14 +1616,18 @@ test_that("mash calls a change confined to one harmonic", {
     ## 30%: B adds a second harmonic, the first unchanged
     ch <- seq_len(J) <= 0.3 * J
     a2 <- ifelse(ch, runif(J, 0.3, 0.6), 0)
-    m <- m + outer(a2, as.numeric(g == "B")) *
-        cos(4 * pi * (outer(rep(1, J), t2) - runif(J, 0, 12)) / 24)
+    m <- m +
+        outer(a2, as.numeric(g == "B")) *
+            cos(4 * pi * (outer(rep(1, J), t2) - runif(J, 0, 12)) / 24)
     y <- m + matrix(rnorm(length(m), sd = 0.3), J)
-    se <- SummarizedExperiment::SummarizedExperiment(list(logcpm = y),
+    se <- SummarizedExperiment::SummarizedExperiment(
+        list(logcpm = y),
         colData = S4Vectors::DataFrame(time = t2, group = g)
     )
-    r <- suppressWarnings(compareCurves(se,
-        engine = "limma", basis = timeBasis("fourier", K = 2, period = 24)
+    r <- suppressWarnings(compareCurves(
+        se,
+        engine = "limma",
+        basis = timeBasis("fourier", K = 2, period = 24)
     ))
     d <- r$category %in% c("change", "gain", "loss")
     ## without the one-harmonic classes: 251 of 600 (1 false)
@@ -1317,11 +1648,14 @@ test_that("mash finds amplitude changes when most features are arrhythmic", {
         (1 + outer(0.8 * ch, as.numeric(g == "B")))
     m <- 6 + a * cos(2 * pi * (outer(rep(1, J), t2) - runif(J, 0, 24)) / 24)
     y <- m + matrix(rnorm(length(m), sd = 0.4), J)
-    se <- SummarizedExperiment::SummarizedExperiment(list(logcpm = y),
+    se <- SummarizedExperiment::SummarizedExperiment(
+        list(logcpm = y),
         colData = S4Vectors::DataFrame(time = t2, group = g)
     )
-    r <- suppressWarnings(compareCurves(se,
-        engine = "limma", basis = timeBasis("fourier", K = 1, period = 24)
+    r <- suppressWarnings(compareCurves(
+        se,
+        engine = "limma",
+        basis = timeBasis("fourier", K = 1, period = 24)
     ))
     d <- r$category %in% c("change", "gain", "loss")
     ## deciding among all features, without the shared-curve frame and the
@@ -1336,7 +1670,8 @@ test_that("the plot of plotCurves() takes a title, axis labels and limits from g
     p <- plotCurves(res, 1)
     expect_identical(.built(p)$title, paste0("f1: ", res$category[1]))
     expect_identical(p$labels$x, "time")
-    q <- p + ggplot2::labs(title = "my title", x = "ZT") +
+    q <- p +
+        ggplot2::labs(title = "my title", x = "ZT") +
         ggplot2::coord_cartesian(xlim = c(0, 20), expand = FALSE)
     b <- .built(q)
     expect_identical(b$title, "my title")
@@ -1398,7 +1733,11 @@ test_that("plotCurves draws whole cycles for a periodic basis", {
     S4Vectors::metadata(res)$time <- md$time + 28
     expect_equal(usr(res)[1:2], c(24, 48))
     ## a basis that is not periodic is drawn between the samples
-    rs <- compareCurves(se, basis = timeBasis("bspline", df = 4), method = "test")
+    rs <- compareCurves(
+        se,
+        basis = timeBasis("bspline", df = 4),
+        method = "test"
+    )
     expect_equal(usr(rs)[1:2], c(0, 20))
 })
 
@@ -1413,15 +1752,25 @@ test_that("trend = TRUE estimates a drift apart from the curves", {
     ## gene-specific drifts in B (a drift shared by all genes would be
     ## absorbed by the library-size normalisation)
     slope <- stats::rnorm(J, 0, 0.04)
-    mu <- exp(5 + outer(amp, cos(2 * pi * t2 / 24) * (g == "A")) +
-        outer(slope, (t2 - 54) * (g == "B")))
+    mu <- exp(
+        5 +
+            outer(amp, cos(2 * pi * t2 / 24) * (g == "A")) +
+            outer(slope, (t2 - 54) * (g == "B"))
+    )
     y <- matrix(rnbinom(length(mu), mu = mu, size = 20), J)
-    se <- SummarizedExperiment::SummarizedExperiment(list(counts = y),
+    se <- SummarizedExperiment::SummarizedExperiment(
+        list(counts = y),
         colData = S4Vectors::DataFrame(time = t2, group = g)
     )
     b <- timeBasis("fourier", K = 1, period = 24)
     r0 <- compareCurves(se, basis = b, method = "test", ruv = FALSE)
-    r1 <- compareCurves(se, basis = b, method = "test", ruv = FALSE, trend = TRUE)
+    r1 <- compareCurves(
+        se,
+        basis = b,
+        method = "test",
+        ruv = FALSE,
+        trend = TRUE
+    )
     ## the drifts go to the nuisance columns (log2 slopes), not into the
     ## curves: B's apparent rhythms shrink, and A's rhythms are lost in B
     cf <- S4Vectors::metadata(r1)$coef
@@ -1429,7 +1778,10 @@ test_that("trend = TRUE estimates a drift apart from the curves", {
     expect_lt(median(r1$ampB), median(r0$ampB))
     expect_gt(mean(r1$category[seq_len(J / 2)] == "loss"), 0.8)
     expect_silent(b <- .built(plotCurves(r1, 1)))
-    expect_identical(nrow(b$points), sum(is.finite(S4Vectors::metadata(r1)$logNorm[1, ])))
+    expect_identical(
+        nrow(b$points),
+        sum(is.finite(S4Vectors::metadata(r1)$logNorm[1, ]))
+    )
 })
 
 test_that("max-t band: exact for one harmonic, valid and narrower otherwise", {
@@ -1439,7 +1791,14 @@ test_that("max-t band: exact for one harmonic, valid and narrower otherwise", {
         K <- ncol(V)
         gr <- .centredGram(b)
         Bc <- sweep(.evalBasis(b, tg), 2, gr$m)
-        bd <- .changeBand(b, matrix(0, 1, K), array(V, c(1, K, K)), tg, 0.95, type = type)
+        bd <- .changeBand(
+            b,
+            matrix(0, 1, K),
+            array(V, c(1, K, K)),
+            tg,
+            0.95,
+            type = type
+        )
         bd$upper[1, ] / sqrt(rowSums((Bc %*% V) * Bc))
     }
     ## one harmonic: the standardised curve is a great circle, both exact
@@ -1473,8 +1832,15 @@ test_that("band critical values: Gaussian at df = Inf, t otherwise", {
     ref <- c(scheffe = 3.080215745168049, maxt = 2.9117652931171603)
     for (type in names(ref)) {
         z <- .changeBand(b, d, V, tg, 0.95, type = type)
-        expect_equal(((z$upper - z$fit)[1, ] / se)[1], ref[[type]], tolerance = 1e-13)
-        expect_identical(.changeBand(b, d, V, tg, 0.95, type = type, df = rep(Inf, 3)), z)
+        expect_equal(
+            ((z$upper - z$fit)[1, ] / se)[1],
+            ref[[type]],
+            tolerance = 1e-13
+        )
+        expect_identical(
+            .changeBand(b, d, V, tg, 0.95, type = type, df = rep(Inf, 3)),
+            z
+        )
         ## one df per feature: fewer df, wider band; Inf stays as it was
         w <- .changeBand(b, d, V, tg, 0.95, type = type, df = c(5, 10, Inf))
         expect_identical(w$fit, z$fit)
@@ -1482,14 +1848,19 @@ test_that("band critical values: Gaussian at df = Inf, t otherwise", {
         cr <- (w$upper - w$fit)[, 1] / se[1]
         expect_gt(cr[1], cr[2])
         expect_gt(cr[2], 1.15 * cr[3])
-        if (type == "scheffe") expect_equal(cr[1:2], sqrt(4 * qf(0.95, 4, c(5, 10))))
+        if (type == "scheffe") {
+            expect_equal(cr[1:2], sqrt(4 * qf(0.95, 4, c(5, 10))))
+        }
     }
     ## one harmonic: the Scheffe value is exact, max-t the same, and the band
     ## excludes zero somewhere only if the Wald F-test rejects
     set.seed(43)
     b1 <- timeBasis(K = 1)
     d1 <- matrix(rnorm(80, 0, 1.5), 40)
-    W1 <- aperm(array(crossprod(matrix(rnorm(4), 2)) + diag(2), c(2, 2, 40)), c(3, 1, 2))
+    W1 <- aperm(
+        array(crossprod(matrix(rnorm(4), 2)) + diag(2), c(2, 2, 40)),
+        c(3, 1, 2)
+    )
     s1 <- .changeBand(b1, d1, W1, tg, 0.95, df = 6)
     expect_equal(.changeBand(b1, d1, W1, tg, 0.95, type = "maxt", df = 6), s1)
     p <- .waldTest(d1, W1, 6, diag(2))
@@ -1503,7 +1874,11 @@ test_that("the max-t band covers a t-process, Gaussian critical values do not", 
     set.seed(8)
     n <- 2000
     nu <- 8
-    for (b in list(timeBasis(K = 2), timeBasis(K = 3), timeBasis("bspline", df = 5, range = c(0, 48)))) {
+    for (b in list(
+        timeBasis(K = 2),
+        timeBasis(K = 3),
+        timeBasis("bspline", df = 5, range = c(0, 48))
+    )) {
         tg <- .grid(b, 96)
         K <- ncol(.evalBasis(b, tg))
         S <- crossprod(matrix(rnorm(K * K), K)) / K
@@ -1526,15 +1901,30 @@ test_that("the max-t band covers a t-process, Gaussian critical values do not", 
 ## The band behind hoursDiff over all features at `level`, rebuilt from
 ## the result as plotCurves() does, and whether it holds the true change
 ## curve of simulateCurves() (centred: the levels are equal).
-resultBand <- function(res, level, df = S4Vectors::metadata(res)$df, inflate = 1) {
+resultBand <- function(
+    res,
+    level,
+    df = S4Vectors::metadata(res)$df,
+    inflate = 1
+) {
     md <- S4Vectors::metadata(res)
     dc <- .diffCoords(md, md$basis, md$gcols$basis[[1]], md$gcols$basis[[2]])
-    .changeBand(md$basis, dc$d, dc$Vd * inflate, .grid(md$basis, 96L), level, type = md$band, df = df)
+    .changeBand(
+        md$basis,
+        dc$d,
+        dc$Vd * inflate,
+        .grid(md$basis, 96L),
+        level,
+        type = md$band,
+        df = df
+    )
 }
 covers <- function(bd, se) {
     rd <- SummarizedExperiment::rowData(se)
     w <- 2 * pi * outer(rep(1, nrow(se)), seq(0, 24, length.out = 97)[-97]) / 24
-    tr <- rd$ampB * cos(w - 2 * pi * rd$phaseB / 24) - rd$ampA * cos(w - 2 * pi * rd$phaseA / 24)
+    tr <- rd$ampB *
+        cos(w - 2 * pi * rd$phaseB / 24) -
+        rd$ampA * cos(w - 2 * pi * rd$phaseA / 24)
     mean(rowSums(tr < bd$lower | tr > bd$upper) == 0, na.rm = TRUE)
 }
 
@@ -1548,17 +1938,31 @@ test_that("bands of the change curve cover it with few replicates and few df", {
     rd <- SummarizedExperiment::rowData(se)
     amp <- cbind(rd$ampA, rd$ampB)[, as.integer(se$group)]
     ph <- cbind(rd$phaseA, rd$phaseB)[, as.integer(se$group)]
-    eta <- runif(n, 5, 10) + amp * cos(2 * pi * (rep(se$time, each = n) - ph) / 24)
-    SummarizedExperiment::assay(se)[] <- rnbinom(length(eta), mu = 2^eta, size = rchisq(n, 3) / 3 / 0.05)
+    eta <- runif(n, 5, 10) +
+        amp * cos(2 * pi * (rep(se$time, each = n) - ph) / 24)
+    SummarizedExperiment::assay(se)[] <- rnbinom(
+        length(eta),
+        mu = 2^eta,
+        size = rchisq(n, 3) / 3 / 0.05
+    )
     res <- compareCurves(se, method = "test")
     md <- S4Vectors::metadata(res)
     expect_lt(median(md$df, na.rm = TRUE), 20)
     ## hoursDiff is of the band with the df of the Wald tests
-    flag <- function(bd) rowSums(bd$lower > md$ampCutoff | bd$upper < -md$ampCutoff) * 0.25
+    flag <- function(bd) {
+        rowSums(bd$lower > md$ampCutoff | bd$upper < -md$ampCutoff) * 0.25
+    }
     dr <- res$category %in% c("change", "gain", "loss")
     lv <- 1 - 0.05 * md$bandSelect
-    expect_equal(res$hoursDiff[dr], flag(resultBand(res, lv))[dr], ignore_attr = TRUE)
-    expect_lt(sum(res$hoursDiff[dr]), 0.9 * sum(flag(resultBand(res, lv, Inf))[dr]))
+    expect_equal(
+        res$hoursDiff[dr],
+        flag(resultBand(res, lv))[dr],
+        ignore_attr = TRUE
+    )
+    expect_lt(
+        sum(res$hoursDiff[dr]),
+        0.9 * sum(flag(resultBand(res, lv, Inf))[dr])
+    )
     ## coverage at 95% over all features (Monte Carlo standard error 0.006):
     ## 0.94 with t critical values, as the Wald test here has 6% of null
     ## p-values below 0.05, and 0.91 with Gaussian ones (6 seeds)
@@ -1569,14 +1973,28 @@ test_that("bands of the change curve cover it with few replicates and few df", {
 test_that("with random curves the band takes t critical values on the fitted covariance", {
     set.seed(45)
     se <- simulateCurves(300, nRep = 3, individualSD = 0.2)
-    res <- compareCurves(se, individual = "individual", method = "test", ruv = FALSE)
+    res <- compareCurves(
+        se,
+        individual = "individual",
+        method = "test",
+        ruv = FALSE
+    )
     md <- S4Vectors::metadata(res)
     dr <- which(res$category %in% c("change", "gain", "loss"))
-    flag <- function(bd) (rowSums(bd$lower > md$ampCutoff | bd$upper < -md$ampCutoff) * 0.25)[dr]
+    flag <- function(bd) {
+        (rowSums(bd$lower > md$ampCutoff | bd$upper < -md$ampCutoff) * 0.25)[dr]
+    }
     lv <- 1 - 0.05 * md$bandSelect
-    expect_equal(res$hoursDiff[dr], flag(resultBand(res, lv)), ignore_attr = TRUE)
+    expect_equal(
+        res$hoursDiff[dr],
+        flag(resultBand(res, lv)),
+        ignore_attr = TRUE
+    )
     ## not also the covariance times df / (df - 2) of the equivalence tests
-    expect_gt(sum(res$hoursDiff[dr]), sum(flag(resultBand(res, lv, inflate = md$df / (md$df - 2)))))
+    expect_gt(
+        sum(res$hoursDiff[dr]),
+        sum(flag(resultBand(res, lv, inflate = md$df / (md$df - 2))))
+    )
 })
 
 test_that("hoursDiff counts only changes larger than ampCutoff", {
@@ -1600,13 +2018,21 @@ test_that("hoursDiff counts only changes larger than ampCutoff", {
     expect_gt(sum(hd[!dr] > 0), 0)
     expect_identical(res$hoursDiff[!dr], rep(0, sum(!dr)))
     expect_equal(res$hoursDiff[dr], hd[dr], ignore_attr = TRUE)
-    expect_equal(sum(md$timeDiff$higher + md$timeDiff$lower) * 24 / ncol(ex), sum(hd[dr]))
+    expect_equal(
+        sum(md$timeDiff$higher + md$timeDiff$lower) * 24 / ncol(ex),
+        sum(hd[dr])
+    )
     ## plotCurves() shades the hours of hoursDiff: none for a feature that
     ## is not called, also where times are flagged
     shaded <- function(res, i) nrow(.built(plotCurves(res, i))$shade) > 0L
     expect_false(shaded(res, which(!dr & hd > 0)[1]))
     expect_true(shaded(res, which(dr & hd > 0)[1]))
-    rt <- compareCurves(se, method = "test", basis = timeBasis(K = 2), band = "maxt")
+    rt <- compareCurves(
+        se,
+        method = "test",
+        basis = timeBasis(K = 2),
+        band = "maxt"
+    )
     r2 <- compareCurves(se, method = "test", basis = timeBasis(K = 2))
     expect_identical(S4Vectors::metadata(rt)$band, "maxt")
     expect_true(all(rt$hoursDiff >= r2$hoursDiff, na.rm = TRUE))
@@ -1628,10 +2054,14 @@ test_that("leverages of the negative binomial fit are the hat diagonal", {
     h <- .nbLeverage(X, mu, 0.2, w = w)
     expect_equal(dim(h), dim(mu))
     expect_equal(rowSums(h), rep(ncol(X), 5))
-    ref <- t(vapply(seq_len(5), \(i) {
-        W <- w[i, ] * mu[i, ] / (1 + 0.2 * mu[i, ])
-        rowSums(qr.Q(qr(sqrt(W) * X))^2)
-    }, numeric(12)))
+    ref <- t(vapply(
+        seq_len(5),
+        \(i) {
+            W <- w[i, ] * mu[i, ] / (1 + 0.2 * mu[i, ])
+            rowSums(qr.Q(qr(sqrt(W) * X))^2)
+        },
+        numeric(12)
+    ))
     expect_equal(h, ref, ignore_attr = TRUE)
     ## the default engine with group dispersions runs on the installed edgeR
     r <- compareCurves(simulateCurves(200), method = "test")
@@ -1640,9 +2070,17 @@ test_that("leverages of the negative binomial fit are the hat diagonal", {
 
 test_that("groupVariance recovers group dispersions and calibrates rhythm tests", {
     set.seed(2)
-    se <- simulateCurves(1500, dispersion = c(0.05, 0.9), prop = c(
-        arrhythmic = 1, unchanged = 0, change = 0, gain = 0, loss = 0
-    ))
+    se <- simulateCurves(
+        1500,
+        dispersion = c(0.05, 0.9),
+        prop = c(
+            arrhythmic = 1,
+            unchanged = 0,
+            change = 0,
+            gain = 0,
+            loss = 0
+        )
+    )
     res <- compareCurves(se, method = "test")
     gf <- S4Vectors::metadata(res)$groupFactors
     ## the ratio; the level is edgeR's pooled dispersion
@@ -1667,7 +2105,12 @@ test_that("test-method bands are adjusted for the selection of DiffR features", 
 
 test_that("ruv is not used with repeated individuals", {
     set.seed(5)
-    se <- simulateCurves(200, times = seq(0, 22, 2), nRep = 3, individualSD = 0.3)
+    se <- simulateCurves(
+        200,
+        times = seq(0, 22, 2),
+        nRep = 3,
+        individualSD = 0.3
+    )
     set.seed(6)
     r0 <- compareCurves(se, individual = "individual", ruv = FALSE)
     set.seed(6)
@@ -1698,8 +2141,17 @@ test_that("rotation set test finds DiffR sets and keeps its level", {
     null <- split(sample(rownames(se)), rep(1:30, 10))
     expect_lt(mean(rotationSets(res, null, nrot = 99)$p < 0.05), 0.2)
     ## repeated individuals: decorrelated by the random curves
-    se2 <- simulateCurves(300, times = seq(0, 22, 2), nRep = 4, individualSD = 0.3)
-    r2 <- suppressWarnings(compareCurves(se2, individual = "individual", method = "test"))
+    se2 <- simulateCurves(
+        300,
+        times = seq(0, 22, 2),
+        nRep = 4,
+        individualSD = 0.3
+    )
+    r2 <- suppressWarnings(compareCurves(
+        se2,
+        individual = "individual",
+        method = "test"
+    ))
     t2 <- SummarizedExperiment::rowData(se2)$truth
     rs2 <- rotationSets(r2, split(rownames(se2), t2), nrot = 99)
     expect_lt(rs2$p[rs2$set == "change"], 0.05)
@@ -1764,7 +2216,10 @@ test_that("rotationSets(test = \"rhythm\") finds rhythmic sets, with or without 
     expect_lt(rd$prevalence[rd$set == "unchanged"], 0.3)
     ## random sets under the null: p-values roughly uniform
     null <- split(sample(rownames(se)), rep(1:30, 10))
-    expect_lt(mean(rotationSets(res, null, test = "rhythm", nrot = 99)$p < 0.05), 0.2)
+    expect_lt(
+        mean(rotationSets(res, null, test = "rhythm", nrot = 99)$p < 0.05),
+        0.2
+    )
 })
 
 test_that("compareCurves does not depend on the number of threads", {
@@ -1773,14 +2228,32 @@ test_that("compareCurves does not depend on the number of threads", {
     ## only the number of workers is used (threads of the compiled kernels)
     two <- BiocParallel::SnowParam(2)
     for (m in c("mash", "test")) {
-        r1 <- suppressWarnings(compareCurves(se, method = m, basis = timeBasis(K = 2)))
-        r2 <- suppressWarnings(compareCurves(se, method = m, basis = timeBasis(K = 2), BPPARAM = two))
+        r1 <- suppressWarnings(compareCurves(
+            se,
+            method = m,
+            basis = timeBasis(K = 2)
+        ))
+        r2 <- suppressWarnings(compareCurves(
+            se,
+            method = m,
+            basis = timeBasis(K = 2),
+            BPPARAM = two
+        ))
         expect_identical(r1$category, r2$category)
         expect_equal(as.data.frame(r1), as.data.frame(r2))
         expect_equal(S4Vectors::metadata(r1), S4Vectors::metadata(r2))
     }
-    r1 <- suppressWarnings(compareCurves(se, individual = "individual", method = "test"))
-    r2 <- suppressWarnings(compareCurves(se, individual = "individual", method = "test", BPPARAM = two))
+    r1 <- suppressWarnings(compareCurves(
+        se,
+        individual = "individual",
+        method = "test"
+    ))
+    r2 <- suppressWarnings(compareCurves(
+        se,
+        individual = "individual",
+        method = "test",
+        BPPARAM = two
+    ))
     expect_identical(r1$category, r2$category)
     expect_equal(as.data.frame(r1), as.data.frame(r2))
     expect_equal(S4Vectors::metadata(r1)$random, S4Vectors::metadata(r2)$random)
@@ -1789,12 +2262,23 @@ test_that("compareCurves does not depend on the number of threads", {
 test_that("mash calls do not depend on the origin of time", {
     set.seed(3)
     se <- simulateCurves(600, times = seq(0, 20, 4), nRep = 3)
-    a <- suppressWarnings(compareCurves(se, basis = timeBasis("fourier", K = 2, period = 24)))
+    a <- suppressWarnings(compareCurves(
+        se,
+        basis = timeBasis("fourier", K = 2, period = 24)
+    ))
     se$time <- (se$time + 4) %% 24
-    b <- suppressWarnings(compareCurves(se, basis = timeBasis("fourier", K = 2, period = 24)))
+    b <- suppressWarnings(compareCurves(
+        se,
+        basis = timeBasis("fourier", K = 2, period = 24)
+    ))
     expect_identical(a$category, b$category)
     expect_equal(a$qDiff, b$qDiff, tolerance = 1e-8)
-    expect_equal((b$peakA - a$peakA) %% 24, rep(4, nrow(a)), tolerance = 1e-6, ignore_attr = TRUE)
+    expect_equal(
+        (b$peakA - a$peakA) %% 24,
+        rep(4, nrow(a)),
+        tolerance = 1e-6,
+        ignore_attr = TRUE
+    )
 })
 
 test_that("mash judges each pair in the shared-curve frame with three groups", {
@@ -1807,14 +2291,18 @@ test_that("mash judges each pair in the shared-curve frame with three groups", {
     rh <- seq_len(J) <= 150
     ch <- seq_len(J) <= 75
     sh <- outer(4 * ch, as.numeric(g == "B"))
-    m <- 6 + outer(ifelse(rh, 0.8, 0), rep(1, length(t3))) *
-        cos(2 * pi * (outer(rep(1, J), t3) - runif(J, 0, 24) - sh) / 24)
+    m <- 6 +
+        outer(ifelse(rh, 0.8, 0), rep(1, length(t3))) *
+            cos(2 * pi * (outer(rep(1, J), t3) - runif(J, 0, 24) - sh) / 24)
     y <- m + matrix(rnorm(length(m), sd = 0.4), J)
-    se <- SummarizedExperiment::SummarizedExperiment(list(logcpm = y),
+    se <- SummarizedExperiment::SummarizedExperiment(
+        list(logcpm = y),
         colData = S4Vectors::DataFrame(time = t3, group = g)
     )
-    r <- suppressWarnings(compareCurves(se,
-        engine = "limma", basis = timeBasis("fourier", K = 1, period = 24)
+    r <- suppressWarnings(compareCurves(
+        se,
+        engine = "limma",
+        basis = timeBasis("fourier", K = 1, period = 24)
     ))
     d <- r$category %in% c("change", "gain", "loss")
     q <- r$qDiffAny < 0.05 & !is.na(r$qDiffAny)
@@ -1835,21 +2323,34 @@ test_that("sparse overdispersed features keep the null rate of method test", {
     tt <- rep(rep(seq(0, 22, 2), each = 3), 2)
     g <- factor(rep(c("A", "B"), each = length(tt) / 2))
     y <- matrix(
-        stats::rnbinom(n * length(tt), mu = 2^stats::runif(n, -2, 3), size = 0.1),
+        stats::rnbinom(
+            n * length(tt),
+            mu = 2^stats::runif(n, -2, 3),
+            size = 0.1
+        ),
         n,
         dimnames = list(paste0("f", seq_len(n)), paste0("s", seq_along(tt)))
     )
     ## and 100 dense features, which the filter keeps
-    y <- rbind(y, matrix(stats::rnbinom(100 * length(tt), mu = 200, size = 10),
-        100,
-        dimnames = list(paste0("d", 1:100), NULL)
-    ))
+    y <- rbind(
+        y,
+        matrix(
+            stats::rnbinom(100 * length(tt), mu = 200, size = 10),
+            100,
+            dimnames = list(paste0("d", 1:100), NULL)
+        )
+    )
     se <- SummarizedExperiment::SummarizedExperiment(
         list(counts = y[rowSums(y) > 0, ]),
         colData = S4Vectors::DataFrame(time = tt, group = g)
     )
     b <- timeBasis("bspline", df = 5)
-    r <- suppressWarnings(compareCurves(se, method = "test", basis = b, filter = FALSE))
+    r <- suppressWarnings(compareCurves(
+        se,
+        method = "test",
+        basis = b,
+        filter = FALSE
+    ))
     yy <- SummarizedExperiment::assay(se)
     sparse <- rowMeans(yy == 0) > 0.75
     ## (near-separated fits with a singular covariance are untestable: NA)
@@ -1859,7 +2360,8 @@ test_that("sparse overdispersed features keep the null rate of method test", {
     expect_lte(sum(r$category %in% c("change", "gain", "loss")), 2)
     ## the filter drops groups with counts in fewer than half their samples
     rf <- suppressWarnings(compareCurves(se, method = "test", basis = b))
-    half <- pmin(rowMeans(yy[, g == "A"] > 0), rowMeans(yy[, g == "B"] > 0)) >= 0.5
+    half <- pmin(rowMeans(yy[, g == "A"] > 0), rowMeans(yy[, g == "B"] > 0)) >=
+        0.5
     expect_true(all(is.na(rf$pDiff[!half])))
     expect_false(anyNA(rf$pDiff[grepl("^d", rownames(se))]))
 })
@@ -1868,7 +2370,9 @@ test_that("filter takes the caller's own selection of features", {
     set.seed(4)
     tt <- rep(rep(seq(0, 20, 4), each = 3), 2)
     g <- factor(rep(c("A", "B"), each = length(tt) / 2))
-    y <- matrix(stats::rnbinom(60 * length(tt), mu = 100, size = 10), 60,
+    y <- matrix(
+        stats::rnbinom(60 * length(tt), mu = 100, size = 10),
+        60,
         dimnames = list(paste0("f", 1:60), NULL)
     )
     se <- SummarizedExperiment::SummarizedExperiment(
@@ -1878,16 +2382,31 @@ test_that("filter takes the caller's own selection of features", {
     own <- rep(c(TRUE, FALSE), 30)
     r <- compareCurves(se, method = "test", filter = own)
     expect_identical(!is.na(r$pDiff), own)
-    expect_error(compareCurves(se, method = "test", filter = own[-1]), "one value per feature")
-    expect_error(compareCurves(se, method = "test", filter = c(own[-1], NA)), "one value per feature")
+    expect_error(
+        compareCurves(se, method = "test", filter = own[-1]),
+        "one value per feature"
+    )
+    expect_error(
+        compareCurves(se, method = "test", filter = c(own[-1], NA)),
+        "one value per feature"
+    )
 })
 
 test_that("simulateCurves: dispersionSD and minDiff are off by default", {
     ## the recipe before the two arguments
-    old <- function(n, times = seq(0, 44, by = 4), nRep = 2L, period = 24, dispersion = 0.05) {
+    old <- function(
+        n,
+        times = seq(0, 44, by = 4),
+        nRep = 2L,
+        period = 24,
+        dispersion = 0.05
+    ) {
         prop <- c(
-            arrhythmic = 0.5, unchanged = 0.2, change = 0.1,
-            gain = 0.1, loss = 0.1
+            arrhythmic = 0.5,
+            unchanged = 0.2,
+            change = 0.1,
+            gain = 0.1,
+            loss = 0.1
         )
         tt <- rep(rep(times, each = nRep), 2)
         g <- factor(rep(c("A", "B"), each = length(times) * nRep))
@@ -1896,30 +2415,51 @@ test_that("simulateCurves: dispersionSD and minDiff are off by default", {
         phA <- stats::runif(n, 0, period)
         ch <- truth == "change"
         ampB <- ampA * ifelse(ch, stats::runif(n, 0.5, 2), 1)
-        phB <- (phA + ifelse(ch, sample(c(-1, 1), n, TRUE) * stats::runif(n, 3, 8), 0)) %% period
+        phB <- (phA +
+            ifelse(ch, sample(c(-1, 1), n, TRUE) * stats::runif(n, 3, 8), 0)) %%
+            period
         ampA[truth %in% c("arrhythmic", "gain")] <- 0
         ampB[truth %in% c("arrhythmic", "loss")] <- 0
         a <- cbind(ampA, ampB)[, as.integer(g)]
         ph <- cbind(phA, phB)[, as.integer(g)]
-        eta <- stats::runif(n, 5, 10) + a * cos(2 * pi * (rep(tt, each = n) - ph) / period)
+        eta <- stats::runif(n, 5, 10) +
+            a * cos(2 * pi * (rep(tt, each = n) - ph) / period)
         size <- 1 / rep(rep_len(dispersion, 2L)[as.integer(g)], each = n)
         list(
-            counts = matrix(stats::rnbinom(length(eta), mu = 2^eta, size = size), n),
-            truth = truth, ampA = ampA, ampB = ampB, phaseA = phA, phaseB = phB
+            counts = matrix(
+                stats::rnbinom(length(eta), mu = 2^eta, size = size),
+                n
+            ),
+            truth = truth,
+            ampA = ampA,
+            ampB = ampB,
+            phaseA = phA,
+            phaseB = phB
         )
     }
     rd <- SummarizedExperiment::rowData
-    for (a in list(list(300), list(200, nRep = 3L, dispersion = c(0.05, 0.1)))) {
+    for (a in list(
+        list(300),
+        list(200, nRep = 3L, dispersion = c(0.05, 0.1))
+    )) {
         set.seed(7)
         o <- do.call(old, a)
         set.seed(7)
         se <- do.call(simulateCurves, a)
         expect_identical(unname(SummarizedExperiment::assay(se)), o$counts)
-        for (v in names(o)[-1]) expect_identical(rd(se)[[v]], o[[v]])
+        for (v in names(o)[-1]) {
+            expect_identical(rd(se)[[v]], o[[v]])
+        }
     }
     ## default: no gained or lost rhythm below 0.5, no shift below 3 h
-    shift <- function(se) abs((rd(se)$phaseB - rd(se)$phaseA + 12) %% 24 - 12)[rd(se)$truth == "change"]
-    gl <- function(se) pmax(rd(se)$ampA, rd(se)$ampB)[rd(se)$truth %in% c("gain", "loss")]
+    shift <- function(se) {
+        abs((rd(se)$phaseB - rd(se)$phaseA + 12) %% 24 - 12)[
+            rd(se)$truth == "change"
+        ]
+    }
+    gl <- function(se) {
+        pmax(rd(se)$ampA, rd(se)$ampB)[rd(se)$truth %in% c("gain", "loss")]
+    }
     expect_gte(min(gl(se)), 0.5)
     expect_gte(min(shift(se)), 3)
     ## minDiff: differences down to zero, up to the same largest ones
@@ -1930,10 +2470,13 @@ test_that("simulateCurves: dispersionSD and minDiff are off by default", {
     expect_gt(max(gl(s0)), 1.4)
     expect_lte(max(gl(s0)), 1.5)
     expect_gt(max(shift(s0)), 7.5)
-    expect_identical(rd(s0)$truth, rd({
-        set.seed(7)
-        simulateCurves(2000)
-    })$truth)
+    expect_identical(
+        rd(s0)$truth,
+        rd({
+            set.seed(7)
+            simulateCurves(2000)
+        })$truth
+    )
     expect_error(simulateCurves(10, minDiff = 0.5))
     expect_error(simulateCurves(10, minDiff = c(2, 3)))
     expect_error(simulateCurves(10, dispersionSD = -1))
@@ -1941,7 +2484,10 @@ test_that("simulateCurves: dispersionSD and minDiff are off by default", {
     ## value for all (prior df about 1000 against about 12)
     dfOf <- function(sd) {
         set.seed(1)
-        r <- compareCurves(simulateCurves(1000, dispersionSD = sd), method = "test")
+        r <- compareCurves(
+            simulateCurves(1000, dispersionSD = sd),
+            method = "test"
+        )
         stats::median(S4Vectors::metadata(r)$df)
     }
     expect_gt(dfOf(0), 300)
@@ -1956,7 +2502,10 @@ test_that("the shared-rhythm stratum of mash keeps its level at few degrees of f
         for (df in c(8, 30)) {
             W <- r * stats::rf(2e5, r, df)
             expect_equal(mean(.rhythmGate(W, r, df)), 0.05, tolerance = 0.05)
-            expect_gt(mean(stats::pchisq(W, r, lower.tail = FALSE) < 0.05), 0.06)
+            expect_gt(
+                mean(stats::pchisq(W, r, lower.tail = FALSE) < 0.05),
+                0.06
+            )
         }
     }
     ## no degrees of freedom (DESeq2) or infinitely many: chi-square
@@ -1987,7 +2536,12 @@ test_that("mash: qDiff does not depend on the order of the samples", {
 test_that("a feature found in one group of the pair only is flagged, whatever a third group has", {
     g <- factor(rep(c("A", "B", "C"), each = 2L))
     X <- cbind(1, g == "B", g == "C")
-    n <- rbind(c(1, 2, 0, 0, 5, 5), c(0, 0, 3, 1, 0, 0), c(0, 0, 0, 0, 4, 4), c(1, 0, 0, 2, 0, 0))
+    n <- rbind(
+        c(1, 2, 0, 0, 5, 5),
+        c(0, 0, 3, 1, 0, 0),
+        c(0, 0, 0, 0, 4, 4),
+        c(1, 0, 0, 2, 0, 0)
+    )
     expect_identical(.absentGroup(n, X, g), c(TRUE, TRUE, FALSE, FALSE))
     ## observed or not, as for log-scale data
     expect_identical(.absentGroup(n > 0, X, g), c(TRUE, TRUE, FALSE, FALSE))
@@ -2003,7 +2557,8 @@ test_that("a feature found in one group of the pair only is flagged, whatever a 
     cd <- expand.grid(rep = 1:3, time = tt, group = groups)
     ph <- runif(n, 0, 24)
     amp <- c(rep(1, 2 * na), rep(c(0, 0.5), length.out = n - 2 * na))
-    y <- 5 + amp * cos(2 * pi * outer(-ph, cd$time, "+") / 24) +
+    y <- 5 +
+        amp * cos(2 * pi * outer(-ph, cd$time, "+") / 24) +
         matrix(rnorm(n * nrow(cd), sd = 0.3), n)
     iC <- cd$group == "C"
     y[seq_len(na), iC] <- y[seq_len(na), iC] +
@@ -2011,15 +2566,21 @@ test_that("a feature found in one group of the pair only is flagged, whatever a 
     y[seq_len(na), cd$group == "A"] <- NA
     y[na + seq_len(na), cd$group == "B"] <- NA
     cd$group <- factor(cd$group, groups)
-    SummarizedExperiment::SummarizedExperiment(list(logexpr = y),
-        colData = S4Vectors::DataFrame(cd))
+    SummarizedExperiment::SummarizedExperiment(
+        list(logexpr = y),
+        colData = S4Vectors::DataFrame(cd)
+    )
 }
 
 ## the fits of the tests of #148: limma, method "test", K = 2
 .absentFit <- function(se, ...) {
-    compareCurves(se,
-        engine = "limma", method = "test", filter = FALSE,
-        basis = timeBasis("fourier", K = 2, period = 24), ...
+    compareCurves(
+        se,
+        engine = "limma",
+        method = "test",
+        filter = FALSE,
+        basis = timeBasis("fourier", K = 2, period = 24),
+        ...
     )
 }
 
@@ -2088,18 +2649,46 @@ test_that("limma: features observed in both groups do not move (#148)", {
     ## its family
     r <- .absentFit(.absentData(2), groupVariance = FALSE)
     i <- 61:64
-    expect_equal(r$pA[i], c(
-        0.232845824783, 4.34787729842e-11, 0.719584332192, 2.58663809402e-09
-    ), tolerance = 1e-8)
-    expect_equal(r$pB[i], c(
-        0.106464686594, 1.92262086927e-10, 0.71964551743, 1.45740384843e-11
-    ), tolerance = 1e-8)
-    expect_equal(r$pDiff[i], c(
-        0.108135147182, 0.530575799092, 0.78954492517, 0.835017422442
-    ), tolerance = 1e-8)
-    expect_equal(r$ampB[i], c(
-        0.22194251804, 0.482634977855, 0.126340468939, 0.537017119545
-    ), tolerance = 1e-8)
+    expect_equal(
+        r$pA[i],
+        c(
+            0.232845824783,
+            4.34787729842e-11,
+            0.719584332192,
+            2.58663809402e-09
+        ),
+        tolerance = 1e-8
+    )
+    expect_equal(
+        r$pB[i],
+        c(
+            0.106464686594,
+            1.92262086927e-10,
+            0.71964551743,
+            1.45740384843e-11
+        ),
+        tolerance = 1e-8
+    )
+    expect_equal(
+        r$pDiff[i],
+        c(
+            0.108135147182,
+            0.530575799092,
+            0.78954492517,
+            0.835017422442
+        ),
+        tolerance = 1e-8
+    )
+    expect_equal(
+        r$ampB[i],
+        c(
+            0.22194251804,
+            0.482634977855,
+            0.126340468939,
+            0.537017119545
+        ),
+        tolerance = 1e-8
+    )
     expect_equal(r$peakB[i], c(16.25, 22.25, 14.5, 6.5))
     expect_identical(
         as.vector(table(factor(r$category[61:300], levels(r$category)))),
@@ -2116,13 +2705,17 @@ test_that("limma: features observed in both groups do not move (#148)", {
     g <- factor(rep(c("A", "B"), each = 24))
     amp <- stats::runif(n, 0.3, 1) * (stats::runif(n) < 0.3)
     w <- 2 * pi * outer(-stats::runif(n, 0, 24), tt, "+") / 24
-    eta <- stats::runif(n, 5, 9) + amp * cos(w) +
+    eta <- stats::runif(n, 5, 9) +
+        amp * cos(w) +
         outer(rep_len(d, n), as.numeric(g == "B")) +
         outer(rep_len(s, n), ramp(tt) * (g == "B"))
-    y <- matrix(stats::rnbinom(length(eta), mu = 2^eta, size = 20), n,
+    y <- matrix(
+        stats::rnbinom(length(eta), mu = 2^eta, size = 20),
+        n,
         dimnames = list(paste0("f", seq_len(n)), paste0("s", seq_along(tt)))
     )
-    SummarizedExperiment::SummarizedExperiment(list(counts = y),
+    SummarizedExperiment::SummarizedExperiment(
+        list(counts = y),
         colData = S4Vectors::DataFrame(time = tt, group = g)
     )
 }
@@ -2133,7 +2726,9 @@ test_that("levelDiff recovers a known difference in mean level", {
     d <- sample(c(-0.8, 0, 0, 0.8), 400, replace = TRUE)
     se <- .levelData(400, d = d)
     res <- compareCurves(se, method = "test")
-    expect_equal(res$levelDiff, unname(S4Vectors::metadata(res)$coef[, 2]),
+    expect_equal(
+        res$levelDiff,
+        unname(S4Vectors::metadata(res)$coef[, 2]),
         tolerance = 1e-12
     )
     expect_lt(mean(abs(res$levelDiff - d)), 0.12)
@@ -2146,7 +2741,8 @@ test_that("levelDiff recovers a known difference in mean level", {
     ## coefficient alone is the difference at the start, 0
     s <- sample(c(-1, 0, 0, 1), 400, replace = TRUE)
     se <- .levelData(400, s = s, ramp = \(t) 1.5 * t / 44)
-    res <- compareCurves(se,
+    res <- compareCurves(
+        se,
         basis = timeBasis("bspline", df = 4),
         method = "test"
     )
@@ -2161,14 +2757,21 @@ test_that("levelDiff recovers a known difference in mean level", {
     cf <- cf[1:5, ]
     fA <- cf[, 1] + tcrossprod(cf[, 2 + 1:4], Bg)
     fB <- cf[, 1] + cf[, 2] + tcrossprod(cf[, 6 + 1:4], Bg)
-    expect_equal(unname(rowMeans(fB - fA)), res$levelDiff[1:5],
+    expect_equal(
+        unname(rowMeans(fB - fA)),
+        res$levelDiff[1:5],
         tolerance = 1e-3
     )
     ## its interval: exact, and covers the truth
     u <- curveUncertainty(res, features = which(s != 0)[1:60], nsim = 20)
     expect_identical(u$levelDiff, res$levelDiff[which(s != 0)[1:60]])
-    expect_gt(mean(u$levelDiffLower <= 0.75 * s[s != 0][1:60] &
-        0.75 * s[s != 0][1:60] <= u$levelDiffUpper), 0.85)
+    expect_gt(
+        mean(
+            u$levelDiffLower <= 0.75 * s[s != 0][1:60] &
+                0.75 * s[s != 0][1:60] <= u$levelDiffUpper
+        ),
+        0.85
+    )
 })
 
 test_that("the test of levelDiff holds its size under a null", {
@@ -2191,7 +2794,8 @@ test_that("the interval of levelDiff agrees with pLevel, a third group aside", {
         u <- curveUncertainty(res, features = 1:40, nsim = 20)
         df <- (md$random$dfLevel %||% md$df)[1:40]
         ok <- !is.na(u$levelDiff)
-        expect_equal(2 * pt(-abs(u$levelDiff / u$levelDiffSE), df)[ok],
+        expect_equal(
+            2 * pt(-abs(u$levelDiff / u$levelDiffSE), df)[ok],
             res$pLevel[1:40][ok],
             tolerance = 1e-8
         )
@@ -2206,13 +2810,16 @@ test_that("the interval of levelDiff agrees with pLevel, a third group aside", {
     tt <- rep(rep(seq(0, 20, by = 4), each = 3), 3)
     g <- factor(rep(c("A", "B", "C"), each = 18))
     y <- matrix(
-        8 + 0.5 * rep(cos(2 * pi * tt / 24), each = 60) +
-            rnorm(60 * 54, 0, 0.3), 60,
+        8 +
+            0.5 * rep(cos(2 * pi * tt / 24), each = 60) +
+            rnorm(60 * 54, 0, 0.3),
+        60,
         dimnames = list(paste0("f", 1:60), paste0("s", 1:54))
     )
     y[1:20, g == "B"] <- y[1:20, g == "B"] + 1
     y[1, g == "C"] <- NA
-    se3 <- SummarizedExperiment::SummarizedExperiment(list(y = y),
+    se3 <- SummarizedExperiment::SummarizedExperiment(
+        list(y = y),
         colData = S4Vectors::DataFrame(time = tt, group = g)
     )
     res <- compareCurves(se3, engine = "limma", method = "test")
@@ -2253,17 +2860,17 @@ test_that(".sliceDiag reads the diagonal of the matrix of every feature", {
     A[2, 2, 5] <- NA
     A[1, 1, 2] <- -Inf
     A[3, 3, 6] <- 0
-    byFeature <- t(vapply(1:7, \(j) diag(A[, , j]), numeric(3)))
+    byFeature <- t(vapply(1:7, \(j) diag(A[,, j]), numeric(3)))
     expect_identical(jera:::.sliceDiag(A), byFeature)
     expect_identical(jera:::.sliceDiag(A), t(apply(A, 3, diag)))
     ## one coefficient, one feature, no feature
     one <- array(c(2, 5, 7), c(1, 1, 3))
     expect_identical(jera:::.sliceDiag(one), matrix(c(2, 5, 7), 3, 1))
     expect_identical(
-        jera:::.sliceDiag(A[, , 4, drop = FALSE]),
-        matrix(diag(A[, , 4]), 1, 3)
+        jera:::.sliceDiag(A[,, 4, drop = FALSE]),
+        matrix(diag(A[,, 4]), 1, 3)
     )
-    expect_identical(dim(jera:::.sliceDiag(A[, , 0, drop = FALSE])), c(0L, 3L))
+    expect_identical(dim(jera:::.sliceDiag(A[,, 0, drop = FALSE])), c(0L, 3L))
 })
 
 ## Two groups, six times, three replicates (#157). Features 1 to m: B has
@@ -2281,31 +2888,38 @@ test_that(".sliceDiag reads the diagonal of the matrix of every feature", {
     amp <- runif(n, 0, 1.5)
     ph <- runif(n, 0, 24)
     lev <- runif(n, 4, 9)
-    cosine <- \(i, a, p, at) 2^(lev[i] + a * cos(2 * pi * outer(-p, at, "+") / 24))
+    cosine <- \(i, a, p, at) {
+        2^(lev[i] + a * cos(2 * pi * outer(-p, at, "+") / 24))
+    }
     mu <- cosine(seq_len(n), amp, ph, cd$time)
     mu[seq_len(m), !inA & off] <- 0
     for (b in 1:2) {
         i <- b * m + seq_len(m)
         on <- if (b == 1) !inA else inA
         mu[i, on] <- cosine(i, 1.5, ph[i], cd$time[on])
-        mu[i, !on] <- cosine(i, amp[i], ph[i] + runif(m, -6, 6),
-            cd$time[!on]) / 2^runif(m, 0, 3)
+        mu[i, !on] <- cosine(i, amp[i], ph[i] + runif(m, -6, 6), cd$time[!on]) /
+            2^runif(m, 0, 3)
         mu[i, !on & off] <- 0
     }
     i <- 3 * m + 1:20
     mu[i, inA] <- cosine(i, 1.5, ph[i], cd$time[inA])
     mu[i, !inA] <- 0
     y <- matrix(stats::rnbinom(length(mu), mu = mu, size = 10), n)
-    SummarizedExperiment::SummarizedExperiment(list(counts = y),
-        colData = S4Vectors::DataFrame(cd))
+    SummarizedExperiment::SummarizedExperiment(
+        list(counts = y),
+        colData = S4Vectors::DataFrame(cd)
+    )
 }
 
 test_that("a group with reads but no curve: only a tested difference is called (#157)", {
     se <- .offPhaseData(1)
     none <- 3 * 100 + 1:20
     for (m in c("test", "mash")) {
-        r <- suppressMessages(compareCurves(se,
-            basis = timeBasis("fourier", K = 2, period = 24), method = m))
+        r <- suppressMessages(compareCurves(
+            se,
+            basis = timeBasis("fourier", K = 2, period = 24),
+            method = m
+        ))
         fitted <- !S4Vectors::metadata(r)$filtered
         ## a group without any read: called as before, loss
         expect_true(all(is.na(r$ampB[none])))
@@ -2322,13 +2936,18 @@ test_that("a group with reads but no curve: only a tested difference is called (
             ## change exactly where the difference holds, at two thresholds
             for (th in list(c(0.05, 0.25), c(0.01, 0.5))) {
                 if (th[1] != 0.05) {
-                    r <- suppressMessages(compareCurves(se,
+                    r <- suppressMessages(compareCurves(
+                        se,
                         basis = timeBasis("fourier", K = 2, period = 24),
-                        method = m, compareFDR = th[1], ampCutoff = th[2]))
+                        method = m,
+                        compareFDR = th[1],
+                        ampCutoff = th[2]
+                    ))
                     call <- as.character(r$category[ne])
                 }
                 diff <- (r$qDiff < th[1] &
-                    pmax(r$ampA, r$ampB, na.rm = TRUE) >= th[2])[ne] %in% TRUE
+                    pmax(r$ampA, r$ampB, na.rm = TRUE) >= th[2])[ne] %in%
+                    TRUE
                 expect_true(all(call %in% c("change", NA)))
                 expect_identical(call %in% "change", diff)
                 expect_gt(sum(diff), 5)
@@ -2348,25 +2967,42 @@ test_that("no read in either group of the pair: the call of main stays (#157)", 
     ## three groups; features 1 to 10 have reads in C only
     set.seed(157)
     cd <- expand.grid(rep = 1:3, time = seq(0, 20, 4), group = c("A", "B", "C"))
-    mu <- 2^(runif(300, 4, 9) + runif(300, 0, 1.5) *
-        cos(2 * pi * outer(-runif(300, 0, 24), cd$time, "+") / 24))
+    mu <- 2^(runif(300, 4, 9) +
+        runif(300, 0, 1.5) *
+            cos(2 * pi * outer(-runif(300, 0, 24), cd$time, "+") / 24))
     mu[1:10, cd$group != "C"] <- 0
     y <- matrix(stats::rnbinom(length(mu), mu = mu, size = 10), 300)
-    se <- SummarizedExperiment::SummarizedExperiment(list(counts = y),
-        colData = S4Vectors::DataFrame(cd))
+    se <- SummarizedExperiment::SummarizedExperiment(
+        list(counts = y),
+        colData = S4Vectors::DataFrame(cd)
+    )
     for (ct in list(c("A", "B"), c("B", "A"))) {
-        r <- suppressMessages(compareCurves(se, method = "test", contrast = ct,
-            basis = timeBasis("fourier", K = 2, period = 24)))
+        r <- suppressMessages(compareCurves(
+            se,
+            method = "test",
+            contrast = ct,
+            basis = timeBasis("fourier", K = 2, period = 24)
+        ))
         expect_true(all(is.na(r$ampA[1:10]) & is.na(r$ampB[1:10])))
         expect_identical(as.character(r$category[1:10]), rep("arrhythmic", 10))
     }
 })
 
 test_that(".noCurve keeps only a tested difference where a group with reads has no curve", {
-    call <- factor(c(
-        "change", "unchanged", "arrhythmic", "gain", "loss", "gain", "loss",
-        "unchanged", NA
-    ), .categories)
+    call <- factor(
+        c(
+            "change",
+            "unchanged",
+            "arrhythmic",
+            "gain",
+            "loss",
+            "gain",
+            "loss",
+            "unchanged",
+            NA
+        ),
+        .categories
+    )
     ne <- c(rep(TRUE, 7), FALSE, TRUE)
     absent <- c(rep(FALSE, 5), TRUE, FALSE, FALSE, FALSE)
     diff <- c(TRUE, FALSE, FALSE, TRUE, FALSE, FALSE, NA, FALSE, TRUE)
@@ -2386,7 +3022,11 @@ test_that(".noCurve keeps only a tested difference where a group with reads has 
 .silentData <- function(seed = 1, n = 1000, rep = 4) {
     set.seed(seed)
     on <- 1:60
-    cd <- expand.grid(rep = seq_len(rep), time = seq(3, 23, 4), group = c("A", "B"))
+    cd <- expand.grid(
+        rep = seq_len(rep),
+        time = seq(3, 23, 4),
+        group = c("A", "B")
+    )
     cd$group <- factor(cd$group)
     amp <- runif(n, 0, 1.5)
     ph <- runif(n, 0, 24)
@@ -2399,16 +3039,25 @@ test_that(".noCurve keeps only a tested difference where a group with reads has 
     y <- matrix(stats::rnbinom(length(mu), mu = mu, size = 10), n)
     i <- 71:80
     mu <- 2^(4 + cos(2 * pi * outer(-ph[i], cd$time, "+") / 24))
-    mu[, cd$group == "A"] <- rep(ifelse(cd$rep[cd$group == "A"] == 1, 2^7, 0), each = 10)
+    mu[, cd$group == "A"] <- rep(
+        ifelse(cd$rep[cd$group == "A"] == 1, 2^7, 0),
+        each = 10
+    )
     y[i, ] <- stats::rnbinom(length(mu), mu = mu, size = 10)
     i <- 81:90
     inB <- cd$group == "B"
     y[i, ] <- 0
-    y[i, inB & cd$time < 12] <- stats::rnbinom(10 * sum(inB & cd$time < 12), mu = 2^7, size = 10)
+    y[i, inB & cd$time < 12] <- stats::rnbinom(
+        10 * sum(inB & cd$time < 12),
+        mu = 2^7,
+        size = 10
+    )
     y[i, which(!inB)[1]] <- 1
     rownames(y) <- sprintf("f%04d", seq_len(n))
-    SummarizedExperiment::SummarizedExperiment(list(counts = y),
-        colData = S4Vectors::DataFrame(cd))
+    SummarizedExperiment::SummarizedExperiment(
+        list(counts = y),
+        colData = S4Vectors::DataFrame(cd)
+    )
 }
 
 .silentFit <- function(se, ...) {
@@ -2428,9 +3077,14 @@ test_that("a silent group gives gain by rule, and the other features are as with
         ## the deep trough has a ratio far above the cutoff and stays NA
         cand <- sg$candidates
         expect_true(all(sprintf("f%04d", 61:70) %in% cand$feature))
-        expect_true(all(cand$ratio[cand$feature %in% sprintf("f%04d", 61:70)] > 0.25))
+        expect_true(all(
+            cand$ratio[cand$feature %in% sprintf("f%04d", 61:70)] > 0.25
+        ))
         expect_true(all(is.na(r$category[61:70])))
-        expect_identical(sort(cand$feature[cand$added]), sprintf("f%04d", c(1:60, 81:90)))
+        expect_identical(
+            sort(cand$feature[cand$added]),
+            sprintf("f%04d", c(1:60, 81:90))
+        )
         ## added, but without a curve in B either: no call
         nc <- sprintf("f%04d", 81:90)
         expect_true(all(cand$added[cand$feature %in% nc]))
@@ -2447,20 +3101,39 @@ test_that("a silent group gives gain by rule, and the other features are as with
         d0 <- edgeR::normLibSizes(edgeR::DGEList(y[kept, ]))
         w <- 2 * pi * se$time / 24
         Xl <- cbind(1, se$group == "B", cos(w), cos(2 * w), sin(w), sin(2 * w))
-        lt <- edgeR::glmQLFTest(edgeR::glmQLFit(edgeR::DGEList(y[rows, ],
-            lib.size = d0$samples$lib.size,
-            norm.factors = d0$samples$norm.factors), Xl), coef = 2)$table
+        lt <- edgeR::glmQLFTest(
+            edgeR::glmQLFit(
+                edgeR::DGEList(
+                    y[rows, ],
+                    lib.size = d0$samples$lib.size,
+                    norm.factors = d0$samples$norm.factors
+                ),
+                Xl
+            ),
+            coef = 2
+        )$table
         s <- cand$ratio <= 1 / 32
         lt <- lt[cand$feature[s], ]
-        expect_identical(cand$added, s & cand$feature %in%
-            rownames(lt)[stats::p.adjust(lt$PValue, "BH") < 0.05 &
-                (lt$logFC > 0) == (cand$group[s] == "A")])
+        expect_identical(
+            cand$added,
+            s &
+                cand$feature %in%
+                    rownames(lt)[
+                        stats::p.adjust(lt$PValue, "BH") < 0.05 &
+                            (lt$logFC > 0) == (cand$group[s] == "A")
+                    ]
+        )
         ## the log CPM of an added feature are of its reads as observed
         expect_equal(
             S4Vectors::metadata(r)$logNorm["f0001", ],
-            edgeR::cpm(edgeR::DGEList(y["f0001", , drop = FALSE],
-                lib.size = d0$samples$lib.size,
-                norm.factors = d0$samples$norm.factors), log = TRUE)[1, ]
+            edgeR::cpm(
+                edgeR::DGEList(
+                    y["f0001", , drop = FALSE],
+                    lib.size = d0$samples$lib.size,
+                    norm.factors = d0$samples$norm.factors
+                ),
+                log = TRUE
+            )[1, ]
         )
         ## the same features without the rule (an own filter): every
         ## column and the fit of the other features identical
@@ -2498,7 +3171,10 @@ test_that("a silent group gives gain by rule, and the other features are as with
 
 test_that("the rule of a silent group is not applied where absence is not replicated (#173)", {
     se <- .silentData(rep = 2)
-    expect_message(r <- .silentFit(se, method = "test"), class = "jeraSilentGroup")
+    expect_message(
+        r <- .silentFit(se, method = "test"),
+        class = "jeraSilentGroup"
+    )
     sg <- S4Vectors::metadata(r)$silentGroup
     expect_false(sg$applied)
     expect_match(sg$why, "three samples")
@@ -2513,8 +3189,10 @@ test_that("the rule of a silent group is not applied where absence is not replic
     expect_true(all(is.na(r$category[1:60][a])))
     se <- .silentData()
     se$tree <- paste(se$group, se$rep)
-    expect_message(r <- .silentFit(se, method = "test", individual = "tree"),
-        class = "jeraSilentGroup")
+    expect_message(
+        r <- .silentFit(se, method = "test", individual = "tree"),
+        class = "jeraSilentGroup"
+    )
     expect_identical(S4Vectors::metadata(r)$silentGroup$why, "individuals")
     expect_true(all(is.na(r$category[1:60])))
 })

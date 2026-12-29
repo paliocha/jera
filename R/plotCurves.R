@@ -78,8 +78,14 @@
 #'
 #' @importFrom ggplot2 .data
 #' @export
-plotCurves <- function(res, features, col = c("#1b6ca8", "#d1495b"),
-    level = 0.95, lfsrLevel = 0.05, deriv = 0L) {
+plotCurves <- function(
+    res,
+    features,
+    col = c("#1b6ca8", "#d1495b"),
+    level = 0.95,
+    lfsrLevel = 0.05,
+    deriv = 0L
+) {
     .wholeResult(res)
     stopifnot("'col' must give two colours" = length(col) >= 2L)
     md <- S4Vectors::metadata(res)
@@ -93,20 +99,25 @@ plotCurves <- function(res, features, col = c("#1b6ca8", "#d1495b"),
     if (any(gone)) {
         stop(
             "set aside by the filter of compareCurves(), without a fit to ",
-            "draw: ", toString(sQuote(rownames(res)[i[gone]], FALSE))
+            "draw: ",
+            toString(sQuote(rownames(res)[i[gone]], FALSE))
         )
     }
     g <- .plotGrid(md)
     d <- .plotData(res, md, i, g$time, level, deriv)
     ## only DiffR features are shaded, as only they have hours in hoursDiff
     K <- length(md$gcols$basis[[1L]])
-    dr <- res$category[i] %in% c("change", "gain", "loss") &
+    dr <- res$category[i] %in%
+        c("change", "gain", "loss") &
         !is.na(lfsrLevel) &
         !rowSums(is.na(md$coef[i, 2L + seq_len(2L * K), drop = FALSE]))
-    shade <- do.call(rbind, lapply(which(dr), \(j) {
-        s <- .plotShading(md, i[j], K, g, lfsrLevel, deriv)
-        cbind(feature = rep(j, nrow(s)), s)
-    }))
+    shade <- do.call(
+        rbind,
+        lapply(which(dr), \(j) {
+            s <- .plotShading(md, i[j], K, g, lfsrLevel, deriv)
+            cbind(feature = rep(j, nrow(s)), s)
+        })
+    )
     ## a group without a curve in any panel says so in the legend, one
     ## with a curve in some panels in the titles of the others
     lab <- levels(md$group)[1:2]
@@ -121,9 +132,15 @@ plotCurves <- function(res, features, col = c("#1b6ca8", "#d1495b"),
     )
     lab[none] <- paste(lab[none], "(no curve)")
     .curvePlot(
-        d$points, d$curves, shade, make.unique(strip), make.unique(lab),
-        unname(col)[1:2], deriv,
-        g$range, if (.periodic(md$basis)) md$basis$period
+        d$points,
+        d$curves,
+        shade,
+        make.unique(strip),
+        make.unique(lab),
+        unname(col)[1:2],
+        deriv,
+        g$range,
+        if (.periodic(md$basis)) md$basis$period
     )
 }
 
@@ -157,8 +174,10 @@ plotCurves <- function(res, features, col = c("#1b6ca8", "#d1495b"),
     z <- stats::qt(1 - (1 - level) / 2, if (is.null(md$df)) Inf else md$df[i])
     half <- rep_len(z, n)[f] * cv$curveSE[, 1:2]
     cur <- data.frame(
-        feature = rep(f, 2L), time = rep(cv$time, 2L),
-        group = rep(1:2, each = length(f)), curve = as.vector(cv$curve[, 1:2]),
+        feature = rep(f, 2L),
+        time = rep(cv$time, 2L),
+        group = rep(1:2, each = length(f)),
+        curve = as.vector(cv$curve[, 1:2]),
         lower = as.vector(cv$curve[, 1:2] - half),
         upper = as.vector(cv$curve[, 1:2] + half)
     )
@@ -175,13 +194,18 @@ plotCurves <- function(res, features, col = c("#1b6ca8", "#d1495b"),
     }
     ## no data for a derivative; the samples of the contrast pair (the
     ## first two groups)
-    if (deriv) y[] <- NA
+    if (deriv) {
+        y[] <- NA
+    }
     pts <- data.frame(
-        feature = rep(seq_len(n), ncol(y)), time = rep(md$time, each = n),
-        group = rep(g, each = n), value = as.vector(y)
+        feature = rep(seq_len(n), ncol(y)),
+        time = rep(md$time, each = n),
+        group = rep(g, each = n),
+        value = as.vector(y)
     )
     list(
-        curves = cur[!is.na(cur$curve), ], has = unname(has),
+        curves = cur[!is.na(cur$curve), ],
+        has = unname(has),
         points = pts[is.finite(pts$value) & pts$group <= 2L, ]
     )
 }
@@ -207,9 +231,14 @@ plotCurves <- function(res, features, col = c("#1b6ca8", "#d1495b"),
         V <- md$vcov[i, , ]
         Vd <- V[iB, iB] + V[iA, iA] - V[iA, iB] - V[iB, iA]
         bd <- .changeBand(
-            b, matrix(cf[iB] - cf[iA], 1), array(Vd, c(1, K, K)), tl,
-            1 - lfsrLevel * (md$bandSelect %||% 1), deriv,
-            type = md$band %||% "scheffe", df = md$df[i] %||% Inf
+            b,
+            matrix(cf[iB] - cf[iA], 1),
+            array(Vd, c(1, K, K)),
+            tl,
+            1 - lfsrLevel * (md$bandSelect %||% 1),
+            deriv,
+            type = md$band %||% "scheffe",
+            df = md$df[i] %||% Inf
         )
         on <- which(bd$lower > delta | bd$upper < -delta)
     }
@@ -255,7 +284,9 @@ plotCurves <- function(res, features, col = c("#1b6ca8", "#d1495b"),
 ## gets the base environment and the mappings come from .plotAes().
 .curvePlot <- function(pts, cur, shade, strip, lab, col, deriv, rng, period) {
     ylab <- "log2 normalized expression"
-    if (deriv) ylab <- paste("derivative of order", deriv)
+    if (deriv) {
+        ylab <- paste("derivative of order", deriv)
+    }
     lv <- \(d) {
         d$feature <- factor(strip[d$feature], strip)
         d$group <- factor(lab[d$group], lab)
@@ -267,7 +298,8 @@ plotCurves <- function(res, features, col = c("#1b6ca8", "#d1495b"),
     ## an axis around zero in a panel with nothing to draw
     y0 <- ifelse(seq_along(strip) %in% c(pts$feature, cur$feature), NA_real_, 1)
     frame <- data.frame(
-        feature = factor(rep(strip, each = 2L), strip), time = rng,
+        feature = factor(rep(strip, each = 2L), strip),
+        time = rng,
         value = as.vector(rbind(-y0, y0))
     )
     a <- .plotAes()
@@ -276,24 +308,44 @@ plotCurves <- function(res, features, col = c("#1b6ca8", "#d1495b"),
     ## one expression, without a variable for the plot: every layer
     ## keeps this frame, and would keep a copy of the plot with it
     ggplot2::ggplot(mapping = a$all, environment = baseenv()) +
-        ggplot2::geom_rect(a$shade, shade,
-            ymin = -Inf, ymax = Inf, fill = "grey50", alpha = 0.15,
+        ggplot2::geom_rect(
+            a$shade,
+            shade,
+            ymin = -Inf,
+            ymax = Inf,
+            fill = "grey50",
+            alpha = 0.15,
             inherit.aes = FALSE
         ) +
-        ggplot2::geom_ribbon(a$band, band,
-            alpha = 0.2, colour = NA, show.legend = FALSE
+        ggplot2::geom_ribbon(
+            a$band,
+            band,
+            alpha = 0.2,
+            colour = NA,
+            show.legend = FALSE
         ) +
-        ggplot2::geom_point(a$points, lv(pts),
-            size = 1.7, show.legend = nrow(pts) > 0L
+        ggplot2::geom_point(
+            a$points,
+            lv(pts),
+            size = 1.7,
+            show.legend = nrow(pts) > 0L
         ) +
-        ggplot2::geom_line(a$curves, lv(cur),
-            linewidth = 0.8, show.legend = TRUE
+        ggplot2::geom_line(
+            a$curves,
+            lv(cur),
+            linewidth = 0.8,
+            show.legend = TRUE
         ) +
         ggplot2::geom_blank(a$frame, frame, inherit.aes = FALSE) +
         .plotScales(col, lab) +
         ggplot2::labs(
-            x = "time", y = ylab, colour = NULL, fill = NULL, linetype = NULL,
-            shape = NULL, title = if (length(strip) == 1L) strip
+            x = "time",
+            y = ylab,
+            colour = NULL,
+            fill = NULL,
+            linetype = NULL,
+            shape = NULL,
+            title = if (length(strip) == 1L) strip
         ) +
         .plotTheme() +
         (if (!is.null(br)) ggplot2::scale_x_continuous(breaks = br)) +
@@ -322,7 +374,9 @@ plotCurves <- function(res, features, col = c("#1b6ca8", "#d1495b"),
         all = ggplot2::aes(x = .data$time, colour = .data$group),
         shade = ggplot2::aes(xmin = .data$xmin, xmax = .data$xmax),
         band = ggplot2::aes(
-            ymin = .data$lower, ymax = .data$upper, fill = .data$group
+            ymin = .data$lower,
+            ymax = .data$upper,
+            fill = .data$group
         ),
         points = ggplot2::aes(y = .data$value, shape = .data$group),
         curves = ggplot2::aes(y = .data$curve, linetype = .data$group),
@@ -340,7 +394,14 @@ plotCurves <- function(res, features, col = c("#1b6ca8", "#d1495b"),
         return(NULL)
     }
     n <- diff(rng) / period
-    by <- period * if (n <= 1) 1 / 4 else if (n <= 3) 1 / 2 else ceiling(n / 6)
+    by <- period *
+        if (n <= 1) {
+            1 / 4
+        } else if (n <= 3) {
+            1 / 2
+        } else {
+            ceiling(n / 6)
+        }
     br <- seq(rng[1], rng[2], by = by)
     if (all(br == round(br))) br
 }
@@ -351,19 +412,23 @@ plotCurves <- function(res, features, col = c("#1b6ca8", "#d1495b"),
 .plotTheme <- function() {
     e <- ggplot2::element_text
     line <- ggplot2::element_line
-    ggplot2::theme_bw(base_size = 11) + ggplot2::theme(
-        panel.grid.minor = ggplot2::element_blank(),
-        panel.grid.major = line(colour = "grey92", linewidth = 0.3),
-        panel.border = ggplot2::element_rect(
-            colour = "grey45", fill = NA, linewidth = 0.4
-        ),
-        axis.ticks = line(colour = "grey45", linewidth = 0.3),
-        strip.background = ggplot2::element_blank(),
-        strip.text = e(hjust = 0, face = "bold", size = ggplot2::rel(0.95)),
-        plot.title = e(face = "bold", size = ggplot2::rel(1)),
-        legend.position = "top", legend.justification = "right",
-        legend.key.width = ggplot2::unit(2.2, "lines"),
-        legend.margin = ggplot2::margin(0, 0, 0, 0),
-        legend.box.spacing = ggplot2::unit(0.3, "lines")
-    )
+    ggplot2::theme_bw(base_size = 11) +
+        ggplot2::theme(
+            panel.grid.minor = ggplot2::element_blank(),
+            panel.grid.major = line(colour = "grey92", linewidth = 0.3),
+            panel.border = ggplot2::element_rect(
+                colour = "grey45",
+                fill = NA,
+                linewidth = 0.4
+            ),
+            axis.ticks = line(colour = "grey45", linewidth = 0.3),
+            strip.background = ggplot2::element_blank(),
+            strip.text = e(hjust = 0, face = "bold", size = ggplot2::rel(0.95)),
+            plot.title = e(face = "bold", size = ggplot2::rel(1)),
+            legend.position = "top",
+            legend.justification = "right",
+            legend.key.width = ggplot2::unit(2.2, "lines"),
+            legend.margin = ggplot2::margin(0, 0, 0, 0),
+            legend.box.spacing = ggplot2::unit(0.3, "lines")
+        )
 }

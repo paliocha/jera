@@ -83,16 +83,23 @@ engines <- if (length(a) >= 3L && nzchar(a[3])) {
     c("edgeR", "limma", "DESeq2")
 }
 sets <- c("null", "diff", "level")
-if (length(a) >= 4L) sets <- strsplit(a[4], ",")[[1]]
+if (length(a) >= 4L) {
+    sets <- strsplit(a[4], ",")[[1]]
+}
 
 designs <- rbind(
     data.frame(
-        set = "null", nA = rep(c(3, 6, 3, 6), each = 3),
-        nB = rep(c(6, 3, 3, 6), each = 3), ratio = c(1, 2, 4)
+        set = "null",
+        nA = rep(c(3, 6, 3, 6), each = 3),
+        nB = rep(c(6, 3, 3, 6), each = 3),
+        ratio = c(1, 2, 4)
     ),
     data.frame(set = "diff", nA = 3, nB = c(6, 6, 3), ratio = c(1, 4, 1)),
     data.frame(
-        set = "level", nA = c(3, 6, 3), nB = c(6, 3, 6), ratio = c(4, 4, 1)
+        set = "level",
+        nA = c(3, 6, 3),
+        nB = c(6, 3, 6),
+        ratio = c(4, 4, 1)
     )
 )
 designs$sdA <- c(0.3, 0.42, NA, 0.6)[designs$ratio]
@@ -100,17 +107,26 @@ designs$sdA <- c(0.3, 0.42, NA, 0.6)[designs$ratio]
 ## n: individuals of A and B; sd: the SD between individuals per group, of
 ## the level and (curve = TRUE) of both Fourier coefficients. The draws of
 ## the script in issue #202, in its order.
-simIndividuals <- function(n, sd, curve = TRUE, diff = 0, J = 2000L,
-    seed = 1L) {
+simIndividuals <- function(
+    n,
+    sd,
+    curve = TRUE,
+    diff = 0,
+    J = 2000L,
+    seed = 1L
+) {
     set.seed(seed)
     tt <- seq(0, 22, length.out = 12)
     D <- cbind(1, cos(2 * pi * tt / 24), sin(2 * pi * tt / 24))
     gI <- rep(1:2, n)
     mu <- cbind(runif(J, 5, 9), matrix(rnorm(2 * J, 0, 0.4), J))
-    eta <- do.call(cbind, lapply(seq_len(sum(n)), \(i) {
-        s <- sd[gI[i]] * c(1, curve, curve)
-        (mu + matrix(rnorm(3 * J), J) * rep(s, each = J)) %*% t(D)
-    }))
+    eta <- do.call(
+        cbind,
+        lapply(seq_len(sum(n)), \(i) {
+            s <- sd[gI[i]] * c(1, curve, curve)
+            (mu + matrix(rnorm(3 * J), J) * rep(s, each = J)) %*% t(D)
+        })
+    )
     differs <- seq_len(J) <= round(diff * J)
     if (any(differs)) {
         delta <- matrix(0, J, 3)
@@ -120,10 +136,14 @@ simIndividuals <- function(n, sd, curve = TRUE, diff = 0, J = 2000L,
     }
     y <- matrix(rnbinom(length(eta), mu = 2^eta, size = 20), J)
     dimnames(y) <- list(paste0("f", seq_len(J)), paste0("s", seq_len(ncol(y))))
-    se <- SummarizedExperiment(list(counts = y), colData = DataFrame(
-        time = rep(tt, sum(n)), group = rep(c("A", "B"), n * 12),
-        individual = rep(paste0("i", seq_len(sum(n))), each = 12)
-    ))
+    se <- SummarizedExperiment(
+        list(counts = y),
+        colData = DataFrame(
+            time = rep(tt, sum(n)),
+            group = rep(c("A", "B"), n * 12),
+            individual = rep(paste0("i", seq_len(sum(n))), each = 12)
+        )
+    )
     rowData(se)$differs <- differs
     se
 }
@@ -135,8 +155,11 @@ for (s in seeds) {
     for (i in which(designs$set %in% sets)) {
         d <- designs[i, ]
         counts <- simIndividuals(
-            c(d$nA, d$nB), c(d$sdA, 0.3),
-            curve = d$set != "level", diff = 0.1 * (d$set == "diff"), seed = s
+            c(d$nA, d$nB),
+            c(d$sdA, 0.3),
+            curve = d$set != "level",
+            diff = 0.1 * (d$set == "diff"),
+            seed = s
         )
         for (e in engines) {
             se <- counts
@@ -147,7 +170,9 @@ for (s in seeds) {
             for (m in c("test", "mash")) {
                 r <- suppressWarnings(suppressMessages(compareCurves(
                     se,
-                    basis = basis, individual = "individual", method = m,
+                    basis = basis,
+                    individual = "individual",
+                    method = m,
                     engine = e,
                     individualEffect = c("curve", "level")[
                         1L + (d$set == "level")
@@ -158,14 +183,17 @@ for (s in seeds) {
                 f <- metadata(r)$random$groupFactors
                 res[[length(res) + 1L]] <- data.frame(
                     d[c("set", "nA", "nB", "ratio")],
-                    seed = s, engine = e, method = m,
+                    seed = s,
+                    engine = e,
+                    method = m,
                     pDiff05 = if (m == "test") {
                         mean(r$pDiff[!dif] < 0.05, na.rm = TRUE)
                     } else {
                         NA_real_
                     },
                     pLevel05 = mean(r$pLevel[!dif] < 0.05, na.rm = TRUE),
-                    false = sum(call & !dif), true = sum(call & dif),
+                    false = sum(call & !dif),
+                    true = sum(call & dif),
                     falseLevel = sum(r$qLevel < 0.05, na.rm = TRUE),
                     factorAB = if (is.null(f)) NA else f[["A"]] / f[["B"]],
                     tau2 = mean(metadata(r)$random$tau2, na.rm = TRUE),
@@ -176,13 +204,19 @@ for (s in seeds) {
         if (!is.null(out)) saveRDS(do.call(rbind, res), out)
     }
     cat(sprintf(
-        "seed %d: %d fits, %.1f min\n", s, length(res),
+        "seed %d: %d fits, %.1f min\n",
+        s,
+        length(res),
         (proc.time()[[3]] - t0) / 60
     ))
 }
 res <- do.call(rbind, res)
 res$design <- sprintf(
-    "%s, %d + %d, ratio %d", res$set, res$nA, res$nB, res$ratio
+    "%s, %d + %d, ratio %d",
+    res$set,
+    res$nA,
+    res$nB,
+    res$ratio
 )
 res$design <- factor(res$design, unique(res$design))
 num <- c("pDiff05", "pLevel05", "false", "true", "falseLevel", "factorAB")

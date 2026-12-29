@@ -113,10 +113,15 @@
 #' matplot(fp$grid, fp$harmonics, type = "l", xlab = "time")
 #'
 #' @export
-functionalPCA <- function(res,
+functionalPCA <- function(
+    res,
     features = res$category %in% c("change", "gain", "loss"),
-    curves = c("difference", "A", "B", "mash"), nComp = 3L, scale = FALSE,
-    denoise = TRUE, ngrid = 96L) {
+    curves = c("difference", "A", "B", "mash"),
+    nComp = 3L,
+    scale = FALSE,
+    denoise = TRUE,
+    ngrid = 96L
+) {
     .wholeResult(res)
     curves <- match.arg(curves)
     md <- S4Vectors::metadata(res)
@@ -128,7 +133,9 @@ functionalPCA <- function(res,
         features <- features[!is.na(md$mash$posteriorDiff[features, 1])]
     }
     n <- length(features)
-    if (n < 2L) stop("need at least two features")
+    if (n < 2L) {
+        stop("need at least two features")
+    }
     cv <- .fpcaCurves(md, features, curves)
     C <- cv$C
     V <- cv$V
@@ -148,7 +155,9 @@ functionalPCA <- function(res,
     mu <- colMeans(C)
     Cc <- sweep(C, 2, mu)
     S <- crossprod(Cc) / (n - 1)
-    if (denoise) S <- S - matrix(colMeans(matrix(V, n), na.rm = TRUE), K)
+    if (denoise) {
+        S <- S - matrix(colMeans(matrix(V, n), na.rm = TRUE), K)
+    }
 
     Gh <- gr$Gh
     Ghi <- gr$Ghi
@@ -165,8 +174,11 @@ functionalPCA <- function(res,
     tg <- .grid(b, ngrid)
     Pg <- sweep(.evalBasis(b, tg), 2, m)
     list(
-        values = values[k], varExplained = values[k] / sum(values),
-        scores = scores, scoreSE = scoreSE, grid = tg,
+        values = values[k],
+        varExplained = values[k] / sum(values),
+        scores = scores,
+        scoreSE = scoreSE,
+        grid = tg,
         harmonics = `colnames<-`(Pg %*% H, paste0("PC", k)),
         meanCurve = drop(Pg %*% mu)
     )
@@ -191,14 +203,18 @@ functionalPCA <- function(res,
         V[] <- 0
         curves <- "difference"
     }
-    C <- switch(curves,
+    C <- switch(
+        curves,
         difference = cf[, iB, drop = FALSE] - cf[, iA, drop = FALSE],
         A = cf[, iA, drop = FALSE],
         B = cf[, iB, drop = FALSE]
     )
-    V <- switch(curves,
-        difference = V[, iB, iB, drop = FALSE] + V[, iA, iA, drop = FALSE] -
-            V[, iA, iB, drop = FALSE] - V[, iB, iA, drop = FALSE],
+    V <- switch(
+        curves,
+        difference = V[, iB, iB, drop = FALSE] +
+            V[, iA, iA, drop = FALSE] -
+            V[, iA, iB, drop = FALSE] -
+            V[, iB, iA, drop = FALSE],
         A = V[, iA, iA, drop = FALSE],
         B = V[, iB, iB, drop = FALSE]
     )
@@ -218,11 +234,19 @@ functionalPCA <- function(res,
         lam <- rep(values[k], each = n)
         ## batched M_i = (Sd + V_i)^-1, then y_i = M_i (c_i - mu) for all i
         M <- aperm(
-            .cholInverse(aperm(V, c(2, 3, 1)) + as.vector(Sd)), c(3, 1, 2)
+            .cholInverse(aperm(V, c(2, 3, 1)) + as.vector(Sd)),
+            c(3, 1, 2)
         )
-        y <- matrix(vapply(seq_len(K), \(r) {
-            rowSums(M[, r, ] * Cc)
-        }, numeric(n)), n)
+        y <- matrix(
+            vapply(
+                seq_len(K),
+                \(r) {
+                    rowSums(M[, r, ] * Cc)
+                },
+                numeric(n)
+            ),
+            n
+        )
         scores <- (y %*% H) * lam
         ## h_k' M_i h_k = <vec(M_i), vec(h_k h_k')> for all i and k at once
         scoreSE <- sqrt(pmax(lam - lam^2 * (matrix(M, n) %*% .outerCols(H)), 0))

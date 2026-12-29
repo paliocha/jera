@@ -14,7 +14,9 @@ test_that("results do not depend on the order of samples", {
         ## within rounding of 1 jump with that rounding (the plug-in bound
         ## counts null draws at exactly 1): compared where they matter
         num[c("qDiff", "qSame")] <- FALSE
-        expect_equal(as.data.frame(r1)[num], as.data.frame(r0)[num],
+        expect_equal(
+            as.data.frame(r1)[num],
+            as.data.frame(r0)[num],
             tolerance = 1e-6
         )
         for (v in c("qDiff", "qSame")) {
@@ -80,8 +82,10 @@ test_that("mash: the bound of the q-values follows the features on every path", 
     fc <- timeBasis("fourier", K = 1, period = 24)
     ri <- function(i) {
         compareResponses(
-            compareCurves(se[i, ], basis = fc), c("A", "B", "A", "B"),
-            res2 = compareCurves(e2[i, ], basis = fc), method = "mash"
+            compareCurves(se[i, ], basis = fc),
+            c("A", "B", "A", "B"),
+            res2 = compareCurves(e2[i, ], basis = fc),
+            method = "mash"
         )
     }
     i0 <- ri(seq_len(nrow(se)))
@@ -94,20 +98,26 @@ test_that("mash: the bound of the q-values follows the features on every path", 
     ## contrasts among three groups have more than two)
     R <- 3L
     J <- 40L
-    V <- array(apply(matrix(rnorm(J * R * R), J), 1, \(a) crossprod(matrix(a, R)) + diag(R)), c(R, R, J))
+    V <- array(
+        apply(matrix(rnorm(J * R * R), J), 1, \(a) {
+            crossprod(matrix(a, R)) + diag(R)
+        }),
+        c(R, R, J)
+    )
     m <- list(
-        idx = seq_len(J), pi = c(0.6, 0.4),
+        idx = seq_len(J),
+        pi = c(0.6, 0.4),
         U = array(c(matrix(0, R, R), diag(R)), c(R, R, 2L))
     )
     id <- paste0("g", seq_len(J))
     d0 <- .nullDraws(m, V, 12, id = id)
     p <- sample(J)
-    d1 <- .nullDraws(m, V[, , p], 12, id = id[p])
+    d1 <- .nullDraws(m, V[,, p], 12, id = id[p])
     expect_equal(sort(d1$lfdr), sort(d0$lfdr), tolerance = 1e-12)
     m$idx <- 1:10
     d2 <- .nullDraws(m, V, 12, id = id)
     m$idx <- match(id[1:10], id[p])
-    d3 <- .nullDraws(m, V[, , p], 12, id = id[p])
+    d3 <- .nullDraws(m, V[,, p], 12, id = id[p])
     expect_equal(sort(d3$lfdr), sort(d2$lfdr), tolerance = 1e-12)
 })
 
@@ -126,11 +136,15 @@ test_that("swapping the reference group mirrors the summaries and calls", {
     ok <- abs(abs(r0$shift) - 12) > 0.01
     expect_equal(r1$shift[ok], -r0$shift[ok], tolerance = 1e-6)
     mirror <- c(
-        arrhythmic = "arrhythmic", unchanged = "unchanged", change = "change",
-        gain = "loss", loss = "gain"
+        arrhythmic = "arrhythmic",
+        unchanged = "unchanged",
+        change = "change",
+        gain = "loss",
+        loss = "gain"
     )
     expect_identical(
-        as.character(r1$category), unname(mirror[as.character(r0$category)])
+        as.character(r1$category),
+        unname(mirror[as.character(r0$category)])
     )
 })
 
@@ -149,14 +163,25 @@ test_that("method test with a Fourier basis: the time origin moves the peaks onl
     s5$time <- se$time + 5
     r5 <- compareCurves(s5, method = "test", basis = b)
     for (v in c(
-        "pRhythm", "pA", "pB", "pDiff", "qDiff", "ampA", "ampB", "l2",
-        "shift", "l2Registered", "pEquiv"
+        "pRhythm",
+        "pA",
+        "pB",
+        "pDiff",
+        "qDiff",
+        "ampA",
+        "ampB",
+        "l2",
+        "shift",
+        "l2Registered",
+        "pEquiv"
     )) {
         expect_equal(r5[[v]], r0[[v]], tolerance = 1e-5)
     }
     expect_identical(as.character(r5$category), as.character(r0$category))
     dp <- (r5$peakA - r0$peakA) %% 24
-    expect_equal(dp[!is.na(dp) & r0$ampA > 0.3], rep(5, sum(!is.na(dp) & r0$ampA > 0.3)),
+    expect_equal(
+        dp[!is.na(dp) & r0$ampA > 0.3],
+        rep(5, sum(!is.na(dp) & r0$ampA > 0.3)),
         tolerance = 1e-8
     )
 })
@@ -164,9 +189,21 @@ test_that("method test with a Fourier basis: the time origin moves the peaks onl
 test_that("individuals: relabelling them changes nothing", {
     set.seed(305)
     se <- simulateCurves(100, nRep = 4, individualSD = 0.3)
-    r0 <- suppressWarnings(compareCurves(se, method = "test", individual = "individual"))
+    r0 <- suppressWarnings(compareCurves(
+        se,
+        method = "test",
+        individual = "individual"
+    ))
     lv <- levels(se$individual)
-    se$individual <- factor(se$individual, levels = rev(lv), labels = paste0("x", seq_along(lv)))
-    r1 <- suppressWarnings(compareCurves(se, method = "test", individual = "individual"))
+    se$individual <- factor(
+        se$individual,
+        levels = rev(lv),
+        labels = paste0("x", seq_along(lv))
+    )
+    r1 <- suppressWarnings(compareCurves(
+        se,
+        method = "test",
+        individual = "individual"
+    ))
     expect_equal(as.data.frame(r1), as.data.frame(r0), tolerance = 1e-6)
 })

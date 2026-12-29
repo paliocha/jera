@@ -29,7 +29,10 @@ test_that("plotCurves() returns a ggplot of one feature: points, curves, bands, 
         expect_identical(.built(plotCurves(res, f))[1:4], b[1:4])
     }
     ## the derivative has its own axis title
-    expect_identical(plotCurves(res, 3, deriv = 2L)$labels$y, "derivative of order 2")
+    expect_identical(
+        plotCurves(res, 3, deriv = 2L)$labels$y,
+        "derivative of order 2"
+    )
 })
 
 test_that("each group's band is its own curve plus and minus the t quantile times its standard error", {
@@ -50,10 +53,14 @@ test_that("each group's band is its own curve plus and minus the t quantile time
             ln <- b$curves[b$curves$colour == col[k], ]
             expect_identical(nrow(bd), 200L)
             expect_identical(ln$y, unname(cv$curve[, k]))
-            expect_equal(bd$ymax, unname(cv$curve[, k] + z * cv$curveSE[, k]),
+            expect_equal(
+                bd$ymax,
+                unname(cv$curve[, k] + z * cv$curveSE[, k]),
                 tolerance = 1e-12
             )
-            expect_equal(bd$ymin, unname(cv$curve[, k] - z * cv$curveSE[, k]),
+            expect_equal(
+                bd$ymin,
+                unname(cv$curve[, k] - z * cv$curveSE[, k]),
                 tolerance = 1e-12
             )
         }
@@ -71,14 +78,19 @@ test_that("several features give panels in the order asked for", {
     p <- plotCurves(res, ask)
     b <- .built(p)
     ## the panels, in the order of the layout, and no title above them
-    expect_identical(b$panels, paste0(ask, ": ", res$category[match(ask, rownames(res))]))
+    expect_identical(
+        b$panels,
+        paste0(ask, ": ", res$category[match(ask, rownames(res))])
+    )
     expect_null(b$title)
     tg <- seq(0, 48, length.out = 200)
     for (k in seq_along(ask)) {
         ln <- b$curves[b$curves$PANEL == k, ]
         ## at a tolerance: the plot takes the curves of the four features
         ## in one call, and a product over other rows can differ by a bit
-        expect_equal(ln$y, as.vector(curveValues(res, tg, ask[k])$curve),
+        expect_equal(
+            ln$y,
+            as.vector(curveValues(res, tg, ask[k])$curve),
             tolerance = 1e-12
         )
         pt <- b$points[b$points$PANEL == k, ]
@@ -92,14 +104,20 @@ test_that("several features give panels in the order asked for", {
     yr <- vapply(lay$panel_params, \(pp) pp$y.range, numeric(2))
     expect_gt(length(unique(yr[1, ])), 1L)
     ## the shaded times of a panel are those of its feature drawn alone
-    dr <- which(res$category %in% c("change", "gain", "loss") & res$hoursDiff > 0)
+    dr <- which(
+        res$category %in% c("change", "gain", "loss") & res$hoursDiff > 0
+    )
     expect_gt(length(dr), 1L)
     both <- .built(plotCurves(res, c(1L, dr[1:2])))
     for (k in 1:2) {
         alone <- .built(plotCurves(res, dr[k]))$shade
         expect_gt(nrow(alone), 0L)
         sh <- both$shade[both$shade$PANEL == k + 1L, ]
-        expect_identical(sh[c("xmin", "xmax")], alone[c("xmin", "xmax")], ignore_attr = TRUE)
+        expect_identical(
+            sh[c("xmin", "xmax")],
+            alone[c("xmin", "xmax")],
+            ignore_attr = TRUE
+        )
     }
     expect_identical(sum(both$shade$PANEL == 1L), 0L)
 })
@@ -113,7 +131,9 @@ test_that("the shaded times are intervals within the range of the curves", {
     for (m in c("test", "mash")) {
         res <- .plotFit(m)
         md <- S4Vectors::metadata(res)
-        dr <- which(res$category %in% c("change", "gain", "loss") & res$hoursDiff > 0)
+        dr <- which(
+            res$category %in% c("change", "gain", "loss") & res$hoursDiff > 0
+        )
         for (i in dr[1:3]) {
             s <- .built(plotCurves(res, i))$shade
             expect_true(all(s$xmin >= 0 & s$xmax <= 48 & s$xmax > s$xmin))
@@ -132,7 +152,10 @@ test_that("the shaded times are intervals within the range of the curves", {
             }
         }
         ## none with lfsrLevel = NA, and none for a feature not called
-        expect_identical(nrow(.built(plotCurves(res, dr[1], lfsrLevel = NA))$shade), 0L)
+        expect_identical(
+            nrow(.built(plotCurves(res, dr[1], lfsrLevel = NA))$shade),
+            0L
+        )
         un <- which(res$category %in% "unchanged")[1]
         expect_identical(nrow(.built(plotCurves(res, un))$shade), 0L)
     }
@@ -182,7 +205,10 @@ test_that("plotCurves() leaves the theme and the options of the session as they 
     expect_true(attr(q$theme, "complete"))
     expect_identical(q$theme$text$size, 11)
     ## a theme of the user replaces it
-    expect_identical((q + ggplot2::theme_minimal(base_size = 9))$theme$text$size, 9)
+    expect_identical(
+        (q + ggplot2::theme_minimal(base_size = 9))$theme$text$size,
+        9
+    )
 })
 
 test_that("col gives the colours of the two groups; the groups differ in line type and shape too", {
@@ -207,8 +233,14 @@ test_that("'features' must identify rows; a group without a curve in some panels
     expect_error(plotCurves(res, NULL), msg)
     expect_error(plotCurves(res, character(0)), msg)
     expect_error(plotCurves(res, rep(FALSE, nrow(res))), msg)
-    expect_error(plotCurves(res, "nope"), "'features' must identify rows of 'res'")
-    expect_error(plotCurves(res, c(1, 999)), "'features' must identify rows of 'res'")
+    expect_error(
+        plotCurves(res, "nope"),
+        "'features' must identify rows of 'res'"
+    )
+    expect_error(
+        plotCurves(res, c(1, 999)),
+        "'features' must identify rows of 'res'"
+    )
     ## counts without reads of A in the first feature
     set.seed(2071)
     se <- simulateCurves(60)
@@ -222,9 +254,15 @@ test_that("'features' must identify rows; a group without a curve in some panels
     expect_false(grepl("no curve", one$title, fixed = TRUE))
     two <- .built(plotCurves(r, 2:1))
     expect_identical(two$labels, c("A", "B"))
-    expect_identical(grepl("(no curve: A)", two$panels, fixed = TRUE), c(FALSE, TRUE))
+    expect_identical(
+        grepl("(no curve: A)", two$panels, fixed = TRUE),
+        c(FALSE, TRUE)
+    )
     ## its points are drawn, its line and band are not
-    expect_identical(sort(unique(two$points$group[two$points$PANEL == 2L])), 1:2)
+    expect_identical(
+        sort(unique(two$points$group[two$points$PANEL == 2L])),
+        1:2
+    )
     expect_identical(unique(two$curves$group[two$curves$PANEL == 2L]), 2L)
     expect_identical(unique(two$bands$group[two$bands$PANEL == 2L]), 2L)
 })
@@ -300,9 +338,15 @@ test_that("the shaded times are the flagged times of the grid, for the curve and
         Vd <- V[iB, iB] + V[iA, iA] - V[iA, iB] - V[iB, iA]
         d <- matrix(md$coef[i, iB] - md$coef[i, iA], 1)
         flags <- lapply(0:1, \(deriv) {
-            bd <- .changeBand(md$basis, d, array(Vd, c(1, 2, 2)), tl,
-                1 - 0.05 * md$bandSelect, deriv,
-                type = md$band, df = md$df[i]
+            bd <- .changeBand(
+                md$basis,
+                d,
+                array(Vd, c(1, 2, 2)),
+                tl,
+                1 - 0.05 * md$bandSelect,
+                deriv,
+                type = md$band,
+                df = md$df[i]
             )
             cut <- if (deriv) 0 else md$ampCutoff
             as.vector(bd$lower > cut | bd$upper < -cut)
@@ -346,8 +390,10 @@ test_that("with a basis that is not periodic the last time of the grid is shaded
     ## method "test": the times at which the simultaneous band of the
     ## change curve excludes the cutoff, the last of the grid among them
     set.seed(2074)
-    res <- compareCurves(simulateCurves(80),
-        basis = timeBasis("bspline", df = 5), method = "test"
+    res <- compareCurves(
+        simulateCurves(80),
+        basis = timeBasis("bspline", df = 5),
+        method = "test"
     )
     md <- S4Vectors::metadata(res)
     tl <- .grid(md$basis, 200L)
@@ -357,9 +403,14 @@ test_that("with a basis that is not periodic the last time of the grid is shaded
     V <- md$vcov[75, , ]
     Vd <- V[iB, iB] + V[iA, iA] - V[iA, iB] - V[iB, iA]
     bd <- .changeBand(
-        md$basis, matrix(md$coef[75, iB] - md$coef[75, iA], 1),
-        array(Vd, c(1, K, K)), tl, 1 - 0.05 * md$bandSelect, 0L,
-        type = md$band, df = md$df[75]
+        md$basis,
+        matrix(md$coef[75, iB] - md$coef[75, iA], 1),
+        array(Vd, c(1, K, K)),
+        tl,
+        1 - 0.05 * md$bandSelect,
+        0L,
+        type = md$band,
+        df = md$df[75]
     )
     flag <- as.vector(bd$lower > md$ampCutoff | bd$upper < -md$ampCutoff)
     expect_true(flag[200] && !all(flag))
@@ -367,7 +418,8 @@ test_that("with a basis that is not periodic the last time of the grid is shaded
     mid <- tl + diff(tl[1:2]) / 2
     expect_gt(mid[200], 44)
     expect_identical(
-        vapply(mid, \(u) any(s$xmin <= u & u < s$xmax), NA), flag
+        vapply(mid, \(u) any(s$xmin <= u & u < s$xmax), NA),
+        flag
     )
     expect_equal(max(s$xmax), 44 + diff(tl[1:2]))
 })
@@ -387,15 +439,21 @@ test_that("the derivative of a mash fit is shaded by the band, and DESeq2 bands 
         V <- md$vcov[i, , ]
         Vd <- V[5:6, 5:6] + V[3:4, 3:4] - V[3:4, 5:6] - V[5:6, 3:4]
         bd <- .changeBand(
-            md$basis, matrix(md$coef[i, 5:6] - md$coef[i, 3:4], 1),
-            array(Vd, c(1, 2, 2)), tl, 0.95, 1L,
-            type = md$band, df = md$df[i]
+            md$basis,
+            matrix(md$coef[i, 5:6] - md$coef[i, 3:4], 1),
+            array(Vd, c(1, 2, 2)),
+            tl,
+            0.95,
+            1L,
+            type = md$band,
+            df = md$df[i]
         )
         flag <- as.vector(bd$lower > 0 | bd$upper < 0)
         seen <- c(seen, flag)
         s <- .built(plotCurves(res, i, deriv = 1L))$shade
         expect_identical(
-            vapply(mid, \(u) any(s$xmin <= u & u < s$xmax), NA), flag
+            vapply(mid, \(u) any(s$xmin <= u & u < s$xmax), NA),
+            flag
         )
     }
     expect_gt(min(table(seen)), 20L)
@@ -407,11 +465,13 @@ test_that("the derivative of a mash fit is shaded by the band, and DESeq2 bands 
     for (g in 1:2) {
         bd <- b$bands[b$bands$group == g, ]
         expect_equal(
-            bd$ymax, cv$curve[, g] + stats::qnorm(0.95) * cv$curveSE[, g],
+            bd$ymax,
+            cv$curve[, g] + stats::qnorm(0.95) * cv$curveSE[, g],
             tolerance = 1e-10
         )
         expect_equal(
-            bd$ymin, cv$curve[, g] - stats::qnorm(0.95) * cv$curveSE[, g],
+            bd$ymin,
+            cv$curve[, g] - stats::qnorm(0.95) * cv$curveSE[, g],
             tolerance = 1e-10
         )
     }
@@ -446,11 +506,15 @@ test_that("panels: one without anything to draw, a feature without a category, a
     ## with reads of A in one sample only in feature 3
     set.seed(2075)
     cd <- expand.grid(
-        rep = 1:3, time = seq(3, 23, 4), group = factor(c("A", "B", "C"))
+        rep = 1:3,
+        time = seq(3, 23, 4),
+        group = factor(c("A", "B", "C"))
     )
     ph <- outer(stats::runif(50, 0, 24), cd$time, "+")
     mu <- 2^(7 + cos(2 * pi * ph / 24))
-    y <- matrix(stats::rnbinom(length(mu), mu = mu, size = 10), 50,
+    y <- matrix(
+        stats::rnbinom(length(mu), mu = mu, size = 10),
+        50,
         dimnames = list(paste0("f", 1:50), NULL)
     )
     y[4, cd$group != "C"] <- 0
@@ -466,14 +530,20 @@ test_that("panels: one without anything to draw, a feature without a category, a
     ## axis around zero; that of feature 6 has its curves and its own axis
     p <- plotCurves(res, c("f4", "f6"), deriv = 1L)
     b <- .built(p)
-    expect_identical(b$panels, paste0(
-        c("f4: ", "f6: "), res$category[c(4, 6)], c(" (no curve: A, B)", "")
-    ))
+    expect_identical(
+        b$panels,
+        paste0(
+            c("f4: ", "f6: "),
+            res$category[c(4, 6)],
+            c(" (no curve: A, B)", "")
+        )
+    )
     expect_identical(b$labels, c("A", "B"))
     expect_identical(unique(as.integer(b$curves$PANEL)), 2L)
     yr <- vapply(
         ggplot2::ggplot_build(p)$layout$panel_params,
-        \(pp) pp$y.range, numeric(2)
+        \(pp) pp$y.range,
+        numeric(2)
     )
     expect_equal(yr[, 1], c(-1.1, 1.1))
     expect_lt(max(abs(yr[, 2])), 1)
@@ -500,7 +570,8 @@ test_that("panels: one without anything to draw, a feature without a category, a
     expect_identical(length(unique(two$panels)), 2L)
     expect_identical(unique(sub(":.*", "", two$panels)), rownames(rd)[1])
     for (k in 1:2) {
-        expect_identical(two$points$y[two$points$PANEL == k],
+        expect_identical(
+            two$points$y[two$points$PANEL == k],
             unname(S4Vectors::metadata(rd)$logNorm[pair[k], ])
         )
     }
@@ -516,6 +587,7 @@ test_that("panels: one without anything to draw, a feature without a category, a
     expect_identical(unique(bl$curves$linetype), "dashed")
     ## two colours are needed
     expect_error(
-        plotCurves(res, "f6", col = "black"), "'col' must give two colours"
+        plotCurves(res, "f6", col = "black"),
+        "'col' must give two colours"
     )
 })

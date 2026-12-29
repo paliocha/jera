@@ -1,7 +1,8 @@
 test_that("basis derivatives match central differences for all bases", {
     h <- 1e-5
     bases <- list(
-        timeBasis("fourier", K = 3), timeBasis("pbspline", df = 5),
+        timeBasis("fourier", K = 3),
+        timeBasis("pbspline", df = 5),
         timeBasis("bspline", df = 5, range = c(0, 48))
     )
     ## includes the periodic wrap and both boundaries
@@ -9,7 +10,9 @@ test_that("basis derivatives match central differences for all bases", {
     for (b in bases) {
         t0 <- if (b$type == "bspline") tt else tt[1:4]
         for (m in 1:2) {
-            fd <- (.evalBasis(b, t0 + h, m - 1L) - .evalBasis(b, t0 - h, m - 1L)) / (2 * h)
+            fd <- (.evalBasis(b, t0 + h, m - 1L) -
+                .evalBasis(b, t0 - h, m - 1L)) /
+                (2 * h)
             expect_equal(.evalBasis(b, t0, m), fd, tolerance = 1e-4)
         }
     }
@@ -35,12 +38,16 @@ test_that("the derivative band is the Scheffe band of the derivative", {
 
 test_that("plotCurves draws derivative curves", {
     set.seed(3)
-    res <- compareCurves(simulateCurves(60), basis = timeBasis("fourier", K = 2))
+    res <- compareCurves(
+        simulateCurves(60),
+        basis = timeBasis("fourier", K = 2)
+    )
     f <- which(res$category == "change")[1]
     b <- .built(plotCurves(res, f, deriv = 1L))
     ## no data for a derivative; the curves are those of curveValues()
     expect_identical(nrow(b$points), 0L)
-    expect_identical(b$curves$y,
+    expect_identical(
+        b$curves$y,
         as.vector(curveValues(res, b$curves$x[1:200], f, deriv = 1L)$curve)
     )
 })
@@ -53,12 +60,19 @@ test_that("event times are exact for known curves", {
     ## a cosine peaking at 3: steepest rise and half-maximum a quarter
     ## period before the peak, across t = 0
     e <- .curveTimes(b, co(1, 3), co(1, 7), 96, events = ev)
-    expect_equal(unlist(e[c("onA", "offA", "riseA", "fallA")]), c(21, 9, 21, 9),
-        tolerance = 1e-3, ignore_attr = TRUE
+    expect_equal(
+        unlist(e[c("onA", "offA", "riseA", "fallA")]),
+        c(21, 9, 21, 9),
+        tolerance = 1e-3,
+        ignore_attr = TRUE
     )
     expect_equal(e$onShift, 4, tolerance = 1e-3)
     ## shifts wrap to half a period
-    expect_equal(.curveTimes(b, co(1, 22), co(1, 1), 96)$onShift, 3, tolerance = 1e-3)
+    expect_equal(
+        .curveTimes(b, co(1, 22), co(1, 1), 96)$onShift,
+        3,
+        tolerance = 1e-3
+    )
     ## a curve with a range below minRange has no events, nor a shift
     e <- .curveTimes(b, co(0.1, 22), co(1, 1), 96)
     expect_true(is.na(e$onA) && is.na(e$offShift))
@@ -66,8 +80,16 @@ test_that("event times are exact for known curves", {
     ## a sigmoid spline: half-maximum and inflection at 50, no downward crossing
     bs <- timeBasis("bspline", df = 6, range = c(0, 100))
     tg <- seq(0, 100, length.out = 200)
-    cf <- qr.solve(cbind(1, .evalBasis(bs, tg)), 3 / (1 + exp(-(tg - 50) / 5)))[-1]
-    e <- .curveTimes(bs, rbind(cf), rbind(cf), 96, events = c("on", "off", "rise"))
+    cf <- qr.solve(cbind(1, .evalBasis(bs, tg)), 3 / (1 + exp(-(tg - 50) / 5)))[
+        -1
+    ]
+    e <- .curveTimes(
+        bs,
+        rbind(cf),
+        rbind(cf),
+        96,
+        events = c("on", "off", "rise")
+    )
     expect_equal(c(e$onA, e$riseA), c(50, 50), tolerance = 0.01)
     expect_true(is.na(e$offA))
 })
@@ -84,13 +106,18 @@ test_that("a known onset shift is recovered with calibrated intervals", {
         sapply(tt, \(t) 2 * f(t, ph) + rnorm(nf, 0, 0.3)),
         sapply(tt, \(t) 2 * f(t, ph + 3) + rnorm(nf, 0, 0.3))
     )
-    se <- SummarizedExperiment::SummarizedExperiment(list(logexpr = y),
+    se <- SummarizedExperiment::SummarizedExperiment(
+        list(logexpr = y),
         colData = S4Vectors::DataFrame(
-            time = c(tt, tt), group = rep(c("A", "B"), each = length(tt))
+            time = c(tt, tt),
+            group = rep(c("A", "B"), each = length(tt))
         )
     )
-    res <- compareCurves(se,
-        engine = "limma", method = "test", ruv = FALSE,
+    res <- compareCurves(
+        se,
+        engine = "limma",
+        method = "test",
+        ruv = FALSE,
         basis = timeBasis("fourier", K = 2)
     )
     tm <- curveTimes(res, c("on", "off"), features = seq_len(nf), nsim = 200)
@@ -109,7 +136,10 @@ test_that("a known onset shift is recovered with calibrated intervals", {
 test_that("features = TRUE selects every row", {
     set.seed(1)
     res <- compareCurves(simulateCurves(30), method = "test")
-    expect_identical(nrow(curveUncertainty(res, features = TRUE, nsim = 20)), nrow(res))
+    expect_identical(
+        nrow(curveUncertainty(res, features = TRUE, nsim = 20)),
+        nrow(res)
+    )
 })
 
 test_that("a feature with a singular information matrix has no curve", {
@@ -118,7 +148,9 @@ test_that("a feature with a singular information matrix has no curve", {
     ## and must not stop the Monte Carlo summaries
     set.seed(1)
     res <- compareCurves(simulateCurves(30), method = "test")
-    f <- which(!is.na(curveTimes(res, "on", features = TRUE, nsim = 20)$onShift))[1:3]
+    f <- which(
+        !is.na(curveTimes(res, "on", features = TRUE, nsim = 20)$onShift)
+    )[1:3]
     md <- S4Vectors::metadata(res)
     md$vcov[f[1], , ] <- NA
     S4Vectors::metadata(res) <- md

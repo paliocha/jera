@@ -89,13 +89,20 @@
 #' tm[, c("onA", "onB", "onShift", "onShiftP")]
 #'
 #' @export
-curveTimes <- function(res, events = c("on", "off"), frac = 0.5,
-    minRange = 0.5, features = res$category %in% c("unchanged", "change"),
-    nsim = 1000L, level = 0.95,
-    BPPARAM = BiocParallel::SerialParam()) {
+curveTimes <- function(
+    res,
+    events = c("on", "off"),
+    frac = 0.5,
+    minRange = 0.5,
+    features = res$category %in% c("unchanged", "change"),
+    nsim = 1000L,
+    level = 0.95,
+    BPPARAM = BiocParallel::SerialParam()
+) {
     .wholeResult(res)
     events <- match.arg(
-        events, c("on", "off", "rise", "fall"),
+        events,
+        c("on", "off", "rise", "fall"),
         several.ok = TRUE
     )
     features <- .featureRows(features, res)
@@ -111,9 +118,17 @@ curveTimes <- function(res, events = c("on", "off"), frac = 0.5,
             paste0(rep(events, each = 3), c("A", "B", "Shift"))
         )
     }
-    out <- .mcSummary(res, features, .curveTimes, circ, nsim, level, 96L,
+    out <- .mcSummary(
+        res,
+        features,
+        .curveTimes,
+        circ,
+        nsim,
+        level,
+        96L,
         BPPARAM,
-        extra = .eventShares, funArgs = list(frac, minRange, events),
+        extra = .eventShares,
+        funArgs = list(frac, minRange, events),
         extraArgs = list(events)
     )
     for (e in events) {
@@ -131,8 +146,15 @@ curveTimes <- function(res, events = c("on", "off"), frac = 0.5,
 ## by linear interpolation in the cell, extremes with a parabola through the
 ## best point and its neighbours; NA when the curve has no such event or its
 ## range is below minRange.
-.curveTimes <- function(basis, cA, cB, ngrid, frac = 0.5, minRange = 0.5,
-    events = c("on", "off")) {
+.curveTimes <- function(
+    basis,
+    cA,
+    cB,
+    ngrid,
+    frac = 0.5,
+    minRange = 0.5,
+    events = c("on", "off")
+) {
     periodic <- .periodic(basis)
     P <- basis$period
     tg <- .grid(basis, ngrid)
@@ -140,7 +162,9 @@ curveTimes <- function(res, events = c("on", "off"), frac = 0.5,
     Bg <- .evalBasis(basis, tg)
     ## time of the steepest upward zero crossing of each column of s
     cross <- function(s) {
-        if (periodic) s <- rbind(s, s[1, , drop = FALSE])
+        if (periodic) {
+            s <- rbind(s, s[1, , drop = FALSE])
+        }
         n <- nrow(s)
         dd <- s[-1, , drop = FALSE] - s[-n, , drop = FALSE]
         slope <- dd
@@ -173,15 +197,20 @@ curveTimes <- function(res, events = c("on", "off"), frac = 0.5,
         mx <- f[cbind(max.col(tf, ties.method = "first"), j)]
         mn <- f[cbind(max.col(-tf, ties.method = "first"), j)]
         s <- f - rep(mn + frac * (mx - mn), each = length(tg))
-        d1 <- if (any(events %in% c("rise", "fall"))) tcrossprod(.evalBasis(basis, tg, 1L), cf)
+        d1 <- if (any(events %in% c("rise", "fall"))) {
+            tcrossprod(.evalBasis(basis, tg, 1L), cf)
+        }
         lapply(stats::setNames(nm = events), \(e) {
-            x <- switch(e,
+            x <- switch(
+                e,
                 on = cross(s),
                 off = cross(-s),
                 rise = peak(d1),
                 fall = peak(-d1)
             )
-            if (periodic) x <- x %% P
+            if (periodic) {
+                x <- x %% P
+            }
             x[!((mx - mn >= minRange) %in% TRUE)] <- NA_real_
             x
         })
@@ -189,12 +218,15 @@ curveTimes <- function(res, events = c("on", "off"), frac = 0.5,
     a <- one(cA)
     b <- one(cB)
     wrap <- function(d) if (periodic) (d + P / 2) %% P - P / 2 else d
-    as.data.frame(unlist(lapply(events, \(e) {
-        stats::setNames(
-            list(a[[e]], b[[e]], wrap(b[[e]] - a[[e]])),
-            paste0(e, c("A", "B", "Shift"))
-        )
-    }), recursive = FALSE))
+    as.data.frame(unlist(
+        lapply(events, \(e) {
+            stats::setNames(
+                list(a[[e]], b[[e]], wrap(b[[e]] - a[[e]])),
+                paste0(e, c("A", "B", "Shift"))
+            )
+        }),
+        recursive = FALSE
+    ))
 }
 
 ## The `extra` of .mcSummary() in curveTimes(): per event the shares of
@@ -211,7 +243,8 @@ curveTimes <- function(res, events = c("on", "off"), frac = 0.5,
         stats::setNames(
             c(
                 mean(!is.na(sim[[paste0(e, "A")]])),
-                mean(!is.na(sim[[paste0(e, "B")]])), p
+                mean(!is.na(sim[[paste0(e, "B")]])),
+                p
             ),
             paste0(e, c("APDef", "BPDef", "ShiftP"))
         )

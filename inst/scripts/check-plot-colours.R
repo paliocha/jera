@@ -18,28 +18,40 @@ if (!requireNamespace("colorspace", quietly = TRUE)) {
     stop("this script needs the colorspace package")
 }
 col <- commandArgs(TRUE)
-if (length(col) != 2L) col <- eval(formals(jera::plotCurves)$col)
+if (length(col) != 2L) {
+    col <- eval(formals(jera::plotCurves)$col)
+}
 seen <- list(
-    normal = identity, deutan = colorspace::deutan,
-    protan = colorspace::protan, tritan = colorspace::tritan,
+    normal = identity,
+    deutan = colorspace::deutan,
+    protan = colorspace::protan,
+    tritan = colorspace::tritan,
     grey = colorspace::desaturate
 )
 lab <- \(x) methods::as(colorspace::hex2RGB(x), "LAB")@coords
-out <- do.call(rbind, lapply(names(seen), \(v) {
-    s <- seen[[v]](col)
-    L <- lab(s)
-    data.frame(
-        vision = v, first = s[1], second = s[2],
-        L1 = round(L[1, "L"], 1), L2 = round(L[2, "L"], 1),
-        deltaE = round(sqrt(sum((L[1, ] - L[2, ])^2)), 1)
-    )
-}))
+out <- do.call(
+    rbind,
+    lapply(names(seen), \(v) {
+        s <- seen[[v]](col)
+        L <- lab(s)
+        data.frame(
+            vision = v,
+            first = s[1],
+            second = s[2],
+            L1 = round(L[1, "L"], 1),
+            L2 = round(L[2, "L"], 1),
+            deltaE = round(sqrt(sum((L[1, ] - L[2, ])^2)), 1)
+        )
+    })
+)
 print(out, row.names = FALSE)
 cvd <- out$deltaE[out$vision %in% c("deutan", "protan", "tritan")]
 cat(
-    "smallest distance under dichromacy:", min(cvd),
+    "smallest distance under dichromacy:",
+    min(cvd),
     if (min(cvd) >= 20) "(at least 20: passes)" else "(below 20: fails)",
-    "\ndistance in grey:", out$deltaE[out$vision == "grey"],
+    "\ndistance in grey:",
+    out$deltaE[out$vision == "grey"],
     "(the line types solid and dashed and the shapes circle and",
     "triangle separate the groups there)\n"
 )

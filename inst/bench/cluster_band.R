@@ -38,8 +38,11 @@ engine <- if (length(args) >= 3L) args[3] else "edgeR"
 cfun <- \(t) 0.5 * cos(2 * pi * (t - 10) / 24)
 
 simulate <- function(n, case, nset = 500L, nbg = 1000L, SD = 0.25) {
-    bg <- simulateCurves(nbg,
-        times = seq(0, 44, 4), nRep = n, individualSD = SD
+    bg <- simulateCurves(
+        nbg,
+        times = seq(0, 44, 4),
+        nRep = n,
+        individualSD = SD
     )
     cd <- colData(bg)
     tt <- cd$time
@@ -51,14 +54,17 @@ simulate <- function(n, case, nset = 500L, nbg = 1000L, SD = 0.25) {
     amp <- stats::runif(m, 0.5, 1.5)
     ph <- stats::runif(m, 0, 24)
     gain <- stats::runif(m, 0.5, 1.5) * rep(c(1, -1), each = nset)
-    eta <- lev + amp * cos(2 * pi * outer(-ph, tt, "+") / 24) +
+    eta <- lev +
+        amp * cos(2 * pi * outer(-ph, tt, "+") / 24) +
         outer(gain, cfun(tt) * (cd$group == "B"))
     u <- array(stats::rnorm(m * I * 3L, 0, SD), c(m, I, 3L))
     if (case == "shared") {
         U <- matrix(stats::rnorm(I * 3L, 0, SD), I)
         u[seq_len(nset), , ] <- rep(U, each = nset)
     }
-    eta <- eta + u[, ii, 1] + u[, ii, 2] * rep(cos(w), each = m) +
+    eta <- eta +
+        u[, ii, 1] +
+        u[, ii, 2] * rep(cos(w), each = m) +
         u[, ii, 3] * rep(sin(w), each = m)
     y <- matrix(stats::rnbinom(length(eta), mu = 2^eta, size = 1 / 0.05), m)
     y <- rbind(y, assay(bg))
@@ -79,26 +85,43 @@ one <- function(n, case) {
         y <- log2(t((t(y) + 0.5) / (colSums(y) + 1)) * 1e6)
         se <- SummarizedExperiment(list(expr = y), colData = colData(se))
     }
-    res <- suppressMessages(compareCurves(se,
-        individual = "individual", method = "test", engine = engine,
+    res <- suppressMessages(compareCurves(
+        se,
+        individual = "individual",
+        method = "test",
+        engine = engine,
         basis = timeBasis("fourier", K = 1, period = 24)
     ))
-    do.call(rbind, lapply(c("difference", "A"), \(cv) {
-        do.call(rbind, lapply(c("samples", "features"), \(b) {
-            mc <- clusterCurves(res,
-                K = 1, curves = cv, features = d$set, flat = FALSE,
-                nstart = 1, band = b
-            ) |> S4Vectors::metadata()
-            tr <- d$truth(mc$grid)[[cv]]
-            inside <- mc$lower[, 1] <= tr & tr <= mc$upper[, 1]
-            data.frame(
-                curves = cv, band = b, point = mean(inside),
-                whole = as.numeric(all(inside)),
-                width = mean(mc$upper - mc$lower),
-                df = stats::median(mc$bandDf)
+    do.call(
+        rbind,
+        lapply(c("difference", "A"), \(cv) {
+            do.call(
+                rbind,
+                lapply(c("samples", "features"), \(b) {
+                    mc <- clusterCurves(
+                        res,
+                        K = 1,
+                        curves = cv,
+                        features = d$set,
+                        flat = FALSE,
+                        nstart = 1,
+                        band = b
+                    ) |>
+                        S4Vectors::metadata()
+                    tr <- d$truth(mc$grid)[[cv]]
+                    inside <- mc$lower[, 1] <= tr & tr <= mc$upper[, 1]
+                    data.frame(
+                        curves = cv,
+                        band = b,
+                        point = mean(inside),
+                        whole = as.numeric(all(inside)),
+                        width = mean(mc$upper - mc$lower),
+                        df = stats::median(mc$bandDf)
+                    )
+                })
             )
-        }))
-    }))
+        })
+    )
 }
 
 out <- NULL
@@ -113,28 +136,40 @@ for (case in c("shared", "independent")) {
         out <- rbind(out, do.call(rbind, r))
         message(sprintf(
             "%s, %d per group: %d simulations in %.1f min",
-            case, n, nsim, (proc.time()[[3]] - t0) / 60
+            case,
+            n,
+            nsim,
+            (proc.time()[[3]] - t0) / 60
         ))
     }
 }
-if (length(args) >= 2L) saveRDS(out, args[2])
+if (length(args) >= 2L) {
+    saveRDS(out, args[2])
+}
 
 key <- c("case", "n", "curves")
-tab <- do.call(rbind, lapply(split(out, out[key], drop = TRUE), \(g) {
-    s <- g[g$band == "samples", ]
-    f <- g[g$band == "features", ]
-    data.frame(
-        g[1, key],
-        simulations = nrow(s),
-        pointSamples = mean(s$point), pointFeatures = mean(f$point),
-        wholeSamples = mean(s$whole), wholeFeatures = mean(f$whole),
-        widthRatio = stats::median(s$width / f$width),
-        df = stats::median(s$df)
-    )
-}))
+tab <- do.call(
+    rbind,
+    lapply(split(out, out[key], drop = TRUE), \(g) {
+        s <- g[g$band == "samples", ]
+        f <- g[g$band == "features", ]
+        data.frame(
+            g[1, key],
+            simulations = nrow(s),
+            pointSamples = mean(s$point),
+            pointFeatures = mean(f$point),
+            wholeSamples = mean(s$whole),
+            wholeFeatures = mean(f$whole),
+            widthRatio = stats::median(s$width / f$width),
+            df = stats::median(s$df)
+        )
+    })
+)
 tab <- tab[order(tab$case != "shared", tab$n, tab$curves != "difference"), ]
 cat(sprintf(
     "jera %s, engine %s, %d simulations per arm, 95%% bands\n",
-    utils::packageVersion("jera"), engine, nsim
+    utils::packageVersion("jera"),
+    engine,
+    nsim
 ))
 print(format(tab, digits = 3), row.names = FALSE)

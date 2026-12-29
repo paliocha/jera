@@ -32,8 +32,9 @@
     p <- dim(A)[2]
     out <- 0
     for (b in seq_len(p)) {
-        out <- out + matrix(A[, , b], J)[, rep(seq_len(p), p)] *
-            matrix(B[, b, ], J)[, rep(seq_len(p), each = p)]
+        out <- out +
+            matrix(A[,, b], J)[, rep(seq_len(p), p)] *
+                matrix(B[, b, ], J)[, rep(seq_len(p), each = p)]
     }
     array(out, c(J, p, p))
 }
@@ -61,8 +62,15 @@
 ## ponytail: all individuals' curves and covariances are held at once
 ## (features x individuals x m^2 doubles: 70 MB at 30k features, 6
 ## individuals and K = 3); loop over blocks of features if memory binds.
-.individualCurves <- function(fit, X, id, D, nuis = integer(0), nthreads = 1L,
-    covered = TRUE) {
+.individualCurves <- function(
+    fit,
+    X,
+    id,
+    D,
+    nuis = integer(0),
+    nthreads = 1L,
+    covered = TRUE
+) {
     m <- ncol(D)
     w <- fit$work$w
     J <- nrow(w)
@@ -100,20 +108,25 @@
         for (k in unique(key)) {
             rows <- which(key == k)
             o <- obs[rows[1], ]
-            if (!any(o)) next
+            if (!any(o)) {
+                next
+            }
             q <- qr(Di[o, , drop = FALSE])
             rk <- q$rank
             Fi <- qr.Q(q)[, seq_len(rk), drop = FALSE]
             Wk <- Wi[rows, o, drop = FALSE]
             h <- (Wk * z[rows, s[o], drop = FALSE]) %*% Fi
             Hi <- .cholInverse(
-                array(t(Wk %*% .rowKron(Fi)), c(rk, rk, length(rows))), nthreads
+                array(t(Wk %*% .rowKron(Fi)), c(rk, rk, length(rows))),
+                nthreads
             )
             fi[rows] <- rowSums(.rowKron(h) * t(matrix(Hi, rk * rk)))
             hmax[rows] <- matrix(Hi, rk * rk)[1, ]
             ri[rows] <- rk
         }
-        use <- ri > 0 & rowSums(obs) >= ri & is.finite(fi) &
+        use <- ri > 0 &
+            rowSums(obs) >= ri &
+            is.finite(fi) &
             hmax < 1e6 * stats::median(hmax, na.rm = TRUE)
         use[is.na(use)] <- FALSE
         A[use, i, , ] <- Ai[use, ]
@@ -121,14 +134,22 @@
         own[use, i] <- fi[use]
         rss[use, i] <- rowSums(Wi * z[, s, drop = FALSE]^2)[use] - fi[use]
         r[use, i] <- ri[use]
-        ci <- matrix(vapply(
-            seq_len(m), \(a) rowSums(matrix(V[, a, ], J) * g), numeric(J)
-        ), J, m)
+        ci <- matrix(
+            vapply(
+                seq_len(m),
+                \(a) rowSums(matrix(V[, a, ], J) * g),
+                numeric(J)
+            ),
+            J,
+            m
+        )
         n[, i] <- rowSums(obs)
         ## an individual (almost) without counts of a feature has weights near
         ## 0 and a curve of no information: not estimable, as with too few times
         ## an individual not sampled over the whole course has no curve there
-        ok[, i] <- covered[i] & n[, i] >= m & ri == m &
+        ok[, i] <- covered[i] &
+            n[, i] >= m &
+            ri == m &
             rowSums(is.finite(ci)) == m &
             V[, 1, 1] < 1e6 * stats::median(V[, 1, 1], na.rm = TRUE)
         ssw[, i] <- rowSums(Wi * (z[, s, drop = FALSE] - tcrossprod(ci, Di))^2)
@@ -140,8 +161,16 @@
         cov[, i, , ] <- V
     }
     list(
-        coef = coef, cov = cov, ssw = ssw, n = n, ok = ok,
-        A = A, score = sc, own = own, rss = rss, rank = r
+        coef = coef,
+        cov = cov,
+        ssw = ssw,
+        n = n,
+        ok = ok,
+        A = A,
+        score = sc,
+        own = own,
+        rss = rss,
+        rank = r
     )
 }
 
@@ -199,8 +228,17 @@
 ## 3 individuals; a second harmonic's own variance is not estimable from
 ## 4 df. Per-feature shapes, or a variance per harmonic, would need more
 ## individuals.
-.randomCurves <- function(fit, X, D, id, g, nuis = integer(0), nthreads = 1L,
-    covered = TRUE, curveCols = 2 + seq_len(2L * (ncol(D) - 1L))) {
+.randomCurves <- function(
+    fit,
+    X,
+    D,
+    id,
+    g,
+    nuis = integer(0),
+    nthreads = 1L,
+    covered = TRUE,
+    curveCols = 2 + seq_len(2L * (ncol(D) - 1L))
+) {
     m <- ncol(D)
     ic <- .individualCurves(fit, X, id, D, nuis, nthreads, covered)
     ok <- ic$ok
@@ -218,7 +256,8 @@
     ## the whole course, per group
     sh <- .shapeSigma0(ic$coef, ic$cov, ok, gi, nlevels(g), s2)
     if (is.null(sh)) {
-        stop("fewer than three individuals with enough distinct times for random individual curves",
+        stop(
+            "fewer than three individuals with enough distinct times for random individual curves",
             call. = FALSE
         )
     }
@@ -240,10 +279,17 @@
     fit <- .rcTests(fit, V, vc$Vs, vc$Vt, nuS, nuT, curveCols, nthreads)
     ## cov: the covariance of each curve up to the factor s2
     fit$random <- list(
-        Sigma0 = S0, tau2 = tau2, s2 = s2, nuTau = nuT, nuS = nuS,
+        Sigma0 = S0,
+        tau2 = tau2,
+        s2 = s2,
+        nuTau = nuT,
+        nuS = nuS,
         groupFactors = stats::setNames(sc$rho, levels(g)),
         d0 = c(s2 = stats::median(nz$d0), tau2 = stats::median(sc$d0)),
-        coef = ic$coef, cov = ic$cov, ok = ok, group = gi,
+        coef = ic$coef,
+        cov = ic$cov,
+        ok = ok,
+        group = gi,
         ## beyond 10 (a 1000-fold spread on log2) the variance comes from
         ## near-zero counts in some individual, not from curves: NA
         ## (a random level: the SD of the level); at the factor 1, the
@@ -298,7 +344,9 @@
     SS <- cS <- qS <- d <- matrix(0, J, G)
     for (k in seq_len(G)) {
         ik <- which(gi == k)
-        if (!length(ik)) next
+        if (!length(ik)) {
+            next
+        }
         Ab <- Reduce(`+`, lapply(ik, \(i) matrix(ic$A[, i, , ], J)))
         Abi <- array(
             t(matrix(.cholInverse(array(t(Ab), c(m, m, J)), nthreads), m * m)),
@@ -315,14 +363,24 @@
         })
         SS[, k] <- rowSums(ic$own[, ik, drop = FALSE]) -
             rowSums(.rowKron(matrix(sg, J)) * matrix(Abi, J))
-        cS[, k] <- Reduce(`+`, lapply(seq_along(ik), \(a) {
-            rowSums(matrix(QS[[a]][[a]], J)[, dg, drop = FALSE])
-        }))
-        qS[, k] <- Reduce(`+`, lapply(seq_along(ik), \(a) {
-            Reduce(`+`, lapply(
-                seq_along(ik), \(b) tr2(QS[[a]][[b]], QS[[b]][[a]])
-            ))
-        }))
+        cS[, k] <- Reduce(
+            `+`,
+            lapply(seq_along(ik), \(a) {
+                rowSums(matrix(QS[[a]][[a]], J)[, dg, drop = FALSE])
+            })
+        )
+        qS[, k] <- Reduce(
+            `+`,
+            lapply(seq_along(ik), \(a) {
+                Reduce(
+                    `+`,
+                    lapply(
+                        seq_along(ik),
+                        \(b) tr2(QS[[a]][[b]], QS[[b]][[a]])
+                    )
+                )
+            })
+        )
         d[, k] <- pmax(rowSums(ic$rank[, ik, drop = FALSE]) - m, 0)
     }
     list(SS = SS, cS = cS, qS = qS, d = d)
@@ -362,8 +420,10 @@
         return(rho)
     }
     ok <- fin & rowSums(!has[, use, drop = FALSE]) == 0
-    if (sum(ok) <= sum(fin) / 2 ||
-        any(colSums(gm$d[ok, use, drop = FALSE]) < minDf)) {
+    if (
+        sum(ok) <= sum(fin) / 2 ||
+            any(colSums(gm$d[ok, use, drop = FALSE]) < minDf)
+    ) {
         return(rho)
     }
     t <- colSums((gm$SS - s2 * gm$d)[ok, use, drop = FALSE]) /
@@ -402,10 +462,11 @@
     ## s2^2 sum_g d_g / rho_g^2 (d under noise alone); the factors are
     ## taken as known
     t0 <- pmax(M - v, 0)
-    dfM <- (t0 * cS + s2 * dR)^2 / (
-        t0^2 * rowSums(z(gm$qS)) + 2 * t0 * s2 * rowSums(z(gm$cS / r)) +
-            s2^2 * rowSums(z(gm$d / r^2))
-    )
+    dfM <- (t0 * cS + s2 * dR)^2 /
+        (t0^2 *
+            rowSums(z(gm$qS)) +
+            2 * t0 * s2 * rowSums(z(gm$cS / r)) +
+            s2^2 * rowSums(z(gm$d / r^2)))
     sq2 <- .squeeze(M, dfM, avg)
     ## ponytail: the prior df of tau2 capped at the residual df. With few
     ## individuals (dfM about 5) squeezeVar overestimated it (median 28, up
@@ -423,8 +484,17 @@
 ## The covariance V of the coefficients and its two shares, of the noise
 ## (Vs) and of the individuals (Vt). L: Sigma0 = L L'; rho: the variance
 ## factor of each individual (that of its group).
-.rcVcov <- function(fit, X, D, id, L, s2, tau2, nthreads,
-    rho = rep(1, nlevels(id))) {
+.rcVcov <- function(
+    fit,
+    X,
+    D,
+    id,
+    L,
+    s2,
+    tau2,
+    nthreads,
+    rho = rep(1, nlevels(id))
+) {
     m <- ncol(D)
     p <- ncol(X)
     J <- nrow(fit$coef)
@@ -437,27 +507,43 @@
         TL <- matrix(
             w[, s, drop = FALSE] %*%
                 .rowKron(X[s, , drop = FALSE], D[s, , drop = FALSE]),
-            J * p, m
-        ) %*% L
-        for (cc in seq_len(m)) N <- N + rho[i] * .rowKron(matrix(TL[, cc], J))
+            J * p,
+            m
+        ) %*%
+            L
+        for (cc in seq_len(m)) {
+            N <- N + rho[i] * .rowKron(matrix(TL[, cc], J))
+        }
     }
     Vs <- Ainv * s2
     Vt <- .bmm(.bmm(Ainv, array(N, c(J, p, p))), Ainv) * tau2
     V <- Vs + Vt
     ## a nearly separated fit (A nearly singular) times a large tau2 breaks
     ## down numerically (negative variances): such features are not estimable
-    V[rowSums(
-        matrix(V, J)[, (seq_len(p) - 1) * (p + 1) + 1, drop = FALSE] < 0,
-        na.rm = TRUE
-    ) > 0, , ] <- NA
+    V[
+        rowSums(
+            matrix(V, J)[, (seq_len(p) - 1) * (p + 1) + 1, drop = FALSE] < 0,
+            na.rm = TRUE
+        ) >
+            0,
+        ,
+    ] <- NA
     list(V = V, Vs = Vs, Vt = Vt)
 }
 
 ## A random level per individual: the fit with the coefficients and
 ## working residuals of generalised least squares, and their covariance V.
 ## rho: the variance factor of each individual (that of its group).
-.rcLevel <- function(fit, X, id, V, s2, tau2, nthreads,
-    rho = rep(1, nlevels(id))) {
+.rcLevel <- function(
+    fit,
+    X,
+    id,
+    V,
+    s2,
+    tau2,
+    nthreads,
+    rho = rep(1, nlevels(id))
+) {
     p <- ncol(X)
     J <- nrow(fit$coef)
     w <- fit$work$w
@@ -526,9 +612,14 @@
 .shapeSigma0 <- function(coef, cov, ok, gi, G, s2, rows = NULL, Mrows = NULL) {
     J <- nrow(ok)
     m <- dim(coef)[3]
-    nG <- matrix(vapply(
-        seq_len(G), \(k) rowSums(ok[, gi == k, drop = FALSE]), numeric(J)
-    ), J)
+    nG <- matrix(
+        vapply(
+            seq_len(G),
+            \(k) rowSums(ok[, gi == k, drop = FALSE]),
+            numeric(J)
+        ),
+        J
+    )
     Q <- Cn <- 0
     for (k in seq_len(G)) {
         ik <- which(gi == k)
@@ -546,10 +637,16 @@
         return(NULL)
     }
     M <- (Q - s2 * Cn) / dfB / s2
-    if (length(rows)) M[rows, ] <- Mrows
+    if (length(rows)) {
+        M[rows, ] <- Mrows
+    }
     S0 <- matrix(apply(M, 2, mean, trim = 0.1, na.rm = TRUE), m)
     e <- eigen((S0 + t(S0)) / 2, symmetric = TRUE)
-    ev <- if (max(e$values) > 0) pmax(e$values, 0.05 * max(e$values)) else rep(1, m)
+    ev <- if (max(e$values) > 0) {
+        pmax(e$values, 0.05 * max(e$values))
+    } else {
+        rep(1, m)
+    }
     ev <- ev * m / sum(ev)
     list(
         S0 = e$vectors %*% (ev * t(e$vectors)),
@@ -574,8 +671,15 @@
 ## s2 A_i^-1 (1 - 1/n_g). Needs three individuals with a statistic, and
 ## three in its group: with two, their deviations from the group curve
 ## mirror each other and an atypical individual's partner stands out too.
-.outlierIndividuals <- function(fit, Gh, id, glev, gcols, ratio = 2.5,
-    minFeatures = 50L) {
+.outlierIndividuals <- function(
+    fit,
+    Gh,
+    id,
+    glev,
+    gcols,
+    ratio = 2.5,
+    minFeatures = 50L
+) {
     rd <- fit$random
     J <- dim(rd$coef)[1]
     ## a genome-wide diagnostic: nothing to say from fewer features
@@ -589,27 +693,40 @@
             return(rep(NA_real_, I))
         }
         vapply(
-            seq_len(I), \(i) x[i] / stats::median(x[-i], na.rm = TRUE),
+            seq_len(I),
+            \(i) x[i] / stats::median(x[-i], na.rm = TRUE),
             numeric(1)
         )
     }
     out <- data.frame(
-        individual = levels(id), group = glev[rd$group], nLib = tabulate(id),
-        level = stat[1, ], shape = stat[2, ],
-        levelRatio = vs(stat[1, ]), shapeRatio = vs(stat[2, ])
+        individual = levels(id),
+        group = glev[rd$group],
+        nLib = tabulate(id),
+        level = stat[1, ],
+        shape = stat[2, ],
+        levelRatio = vs(stat[1, ]),
+        shapeRatio = vs(stat[2, ])
     )
     out$flagged <-
         (pmax(out$levelRatio, out$shapeRatio, na.rm = TRUE) >= ratio) %in% TRUE
     if (sum(out$flagged) > I / 2) {
-        warning(sprintf(
-            "%d of %d individuals stand out together: a shared factor rather than single atypical individuals; see metadata(res)$outlierIndividuals",
-            sum(out$flagged), I
-        ), call. = FALSE)
+        warning(
+            sprintf(
+                "%d of %d individuals stand out together: a shared factor rather than single atypical individuals; see metadata(res)$outlierIndividuals",
+                sum(out$flagged),
+                I
+            ),
+            call. = FALSE
+        )
     } else if (any(out$flagged)) {
-        warning(sprintf(
-            "individuals %s stand out from the other individuals (squared deviation of the curve at least %g times theirs); see metadata(res)$outlierIndividuals",
-            paste(out$individual[out$flagged], collapse = ", "), ratio
-        ), call. = FALSE)
+        warning(
+            sprintf(
+                "individuals %s stand out from the other individuals (squared deviation of the curve at least %g times theirs); see metadata(res)$outlierIndividuals",
+                paste(out$individual[out$flagged], collapse = ", "),
+                ratio
+            ),
+            call. = FALSE
+        )
     }
     out
 }
@@ -632,30 +749,38 @@
         )
     })
     nG <- vapply(
-        seq_along(glev), \(k) rowSums(rd$ok[, rd$group == k, drop = FALSE]),
+        seq_along(glev),
+        \(k) rowSums(rd$ok[, rd$group == k, drop = FALSE]),
         numeric(J)
     )
     sh <- c(outer(2:m, m * seq_len(K), `+`))
-    stat <- vapply(seq_len(I), \(i) {
-        k <- rd$group[i]
-        d <- rd$coef[, i, ] - mu[[k]]
-        S <- matrix(rd$cov[, i, , ], J) * rd$s2 * (1 - 1 / nG[, k])
-        use <- rd$ok[, i] & nG[, k] >= 3 & is.finite(rowSums(d)) &
-            is.finite(rowSums(S))
-        if (sum(use) < minFeatures) {
-            return(c(NA_real_, NA_real_))
-        }
-        Si <- .cholInverse(
-            array(t(S[use, sh, drop = FALSE]), c(K, K, sum(use)))
-        )
-        dd <- d[use, -1, drop = FALSE]
-        c(
-            stats::median(d[use, 1]^2 / S[use, 1]) / stats::qchisq(0.5, 1),
-            stats::median(
-                rowSums(.rowKron(dd) * t(matrix(Si, K * K))),
-                na.rm = TRUE
-            ) / stats::qchisq(0.5, K)
-        )
-    }, numeric(2))
+    stat <- vapply(
+        seq_len(I),
+        \(i) {
+            k <- rd$group[i]
+            d <- rd$coef[, i, ] - mu[[k]]
+            S <- matrix(rd$cov[, i, , ], J) * rd$s2 * (1 - 1 / nG[, k])
+            use <- rd$ok[, i] &
+                nG[, k] >= 3 &
+                is.finite(rowSums(d)) &
+                is.finite(rowSums(S))
+            if (sum(use) < minFeatures) {
+                return(c(NA_real_, NA_real_))
+            }
+            Si <- .cholInverse(
+                array(t(S[use, sh, drop = FALSE]), c(K, K, sum(use)))
+            )
+            dd <- d[use, -1, drop = FALSE]
+            c(
+                stats::median(d[use, 1]^2 / S[use, 1]) / stats::qchisq(0.5, 1),
+                stats::median(
+                    rowSums(.rowKron(dd) * t(matrix(Si, K * K))),
+                    na.rm = TRUE
+                ) /
+                    stats::qchisq(0.5, K)
+            )
+        },
+        numeric(2)
+    )
     stat
 }

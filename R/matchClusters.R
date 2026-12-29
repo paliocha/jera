@@ -102,7 +102,10 @@ matchClusters <- function(a, b) {
     if (max(length(la), length(lb)) > 16L) {
         stop(
             "matchClusters() pairs at most 16 clusters a result ('a' has ",
-            length(la), ", 'b' has ", length(lb), ")"
+            length(la),
+            ", 'b' has ",
+            length(lb),
+            ")"
         )
     }
     at <- .mcAlign(a, ma, b, mb)
@@ -116,7 +119,8 @@ matchClusters <- function(a, b) {
             stop("no feature has probabilities in both 'a' and 'b'")
         }
         D <- .mcDivergence(
-            a$prob[ok, , drop = FALSE], b$prob[at[ok], , drop = FALSE]
+            a$prob[ok, , drop = FALSE],
+            b$prob[at[ok], , drop = FALSE]
         )
     }
     ## the clusters of the smaller result are the rows of the assignment
@@ -126,14 +130,21 @@ matchClusters <- function(a, b) {
     allA <- colnames(a$prob)
     allB <- colnames(b$prob)
     partner <- stats::setNames(rep(NA_character_, length(allA)), allA)
-    if (wide) partner[la] <- lb[to] else partner[la[to]] <- lb
-    if ("0" %in% allA && "0" %in% allB) partner["0"] <- "0"
+    if (wide) {
+        partner[la] <- lb[to]
+    } else {
+        partner[la[to]] <- lb
+    }
+    if ("0" %in% allA && "0" %in% allB) {
+        partner["0"] <- "0"
+    }
     ## the clusters of 'a' in their order, then those of 'b' left over
     rest <- setdiff(allB, partner)
     ca <- c(allA, rep(NA_character_, length(rest)))
     cb <- c(unname(partner), rest)
     out <- S4Vectors::DataFrame(
-        a = ca, b = cb,
+        a = ca,
+        b = cb,
         distance = D[cbind(match(ca, allA), match(cb, allB))],
         kind = rep(if (is.null(at)) "L2" else "KL", length(ca))
     )
@@ -149,9 +160,13 @@ matchClusters <- function(a, b) {
     ia <- rownames(a)
     ib <- rownames(b)
     if (
-        isTRUE(ma$rowNumbers) || isTRUE(mb$rowNumbers) ||
-            is.null(ia) || anyDuplicated(ia) || anyDuplicated(ib) ||
-            length(ia) != length(ib) || !all(ia %in% ib)
+        isTRUE(ma$rowNumbers) ||
+            isTRUE(mb$rowNumbers) ||
+            is.null(ia) ||
+            anyDuplicated(ia) ||
+            anyDuplicated(ib) ||
+            length(ia) != length(ib) ||
+            !all(ia %in% ib)
     ) {
         return(NULL)
     }
@@ -163,7 +178,9 @@ matchClusters <- function(a, b) {
 .mcResult <- function(x, arg) {
     md <- if (inherits(x, "DataFrame")) S4Vectors::metadata(x)
     if (
-        is.null(md$meanCurve) || is.null(md$grid) || !is.matrix(x$prob) ||
+        is.null(md$meanCurve) ||
+            is.null(md$grid) ||
+            !is.matrix(x$prob) ||
             is.null(colnames(x$prob))
     ) {
         stop("'", arg, "' must be a result of clusterCurves()", call. = FALSE)
@@ -180,7 +197,9 @@ matchClusters <- function(a, b) {
 .mcDivergence <- function(P, Q) {
     P <- pmax(P, .Machine$double.eps)
     Q <- pmax(Q, .Machine$double.eps)
-    D <- colSums(P * log(P)) - colSums(P) - crossprod(P, log(Q)) +
+    D <- colSums(P * log(P)) -
+        colSums(P) -
+        crossprod(P, log(Q)) +
         rep(colSums(Q), each = ncol(P))
     pmax(D, 0) / nrow(P)
 }
@@ -222,10 +241,14 @@ matchClusters <- function(a, b) {
     A <- curves(a, ma)
     B <- curves(b, mb)
     D <- vapply(
-        seq_len(ncol(B)), \(k) sqrt(colMeans((A - B[, k])^2)),
+        seq_len(ncol(B)),
+        \(k) sqrt(colMeans((A - B[, k])^2)),
         numeric(ncol(A))
     )
-    matrix(D, ncol(A), ncol(B),
+    matrix(
+        D,
+        ncol(A),
+        ncol(B),
         dimnames = list(colnames(a$prob), colnames(b$prob))
     )
 }

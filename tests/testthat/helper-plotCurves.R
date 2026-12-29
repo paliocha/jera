@@ -16,13 +16,18 @@
     b <- ggplot2::ggplot_build(p)
     L <- stats::setNames(b$data[1:4], c("shade", "bands", "points", "curves"))
     pp <- b$layout$panel_params[[1L]]
-    c(L, list(
-        ## the labels of the legend as it is drawn, the title, and the
-        ## axes of the first panel
-        labels = ggplot2::get_guide_data(p, "colour")$.label,
-        title = p$labels$title, x = pp$x.range, y = pp$y.range,
-        panels = as.character(b$layout$layout$feature)
-    ))
+    c(
+        L,
+        list(
+            ## the labels of the legend as it is drawn, the title, and the
+            ## axes of the first panel
+            labels = ggplot2::get_guide_data(p, "colour")$.label,
+            title = p$labels$title,
+            x = pp$x.range,
+            y = pp$y.range,
+            panels = as.character(b$layout$layout$feature)
+        )
+    )
 }
 
 ## The curves and band limits that plotCurves() draws for one feature:
@@ -38,6 +43,7 @@
     }
     list(
         t = b$curves$x[b$curves$group == b$curves$group[1L]],
-        curve = wide(b$curves, "y"), upper = wide(b$bands, "ymax")
+        curve = wide(b$curves, "y"),
+        upper = wide(b$bands, "ymax")
     )
 }

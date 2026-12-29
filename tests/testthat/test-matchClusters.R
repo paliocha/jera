@@ -1,19 +1,33 @@
 ## A result as clusterCurves() returns it, as far as matchClusters() reads
 ## it: `prob` (features x clusters, named) and, in metadata(), the mean
 ## curves on a grid and `shape`.
-fakeClusters <- function(prob, meanCurve = NULL, shape = FALSE,
-    grid = seq(0, 24, length.out = 97)[-97]) {
+fakeClusters <- function(
+    prob,
+    meanCurve = NULL,
+    shape = FALSE,
+    grid = seq(0, 24, length.out = 97)[-97]
+) {
     k <- setdiff(colnames(prob), "0")
     if (is.null(meanCurve)) {
-        meanCurve <- matrix(0, length(grid), length(k), dimnames = list(NULL, k))
+        meanCurve <- matrix(
+            0,
+            length(grid),
+            length(k),
+            dimnames = list(NULL, k)
+        )
     }
     out <- S4Vectors::DataFrame(
-        cluster = factor(colnames(prob)[max.col(prob)], levels = colnames(prob)),
+        cluster = factor(
+            colnames(prob)[max.col(prob)],
+            levels = colnames(prob)
+        ),
         row.names = rownames(prob)
     )
     out$prob <- prob
     S4Vectors::metadata(out) <- list(
-        grid = grid, meanCurve = meanCurve, shape = shape
+        grid = grid,
+        meanCurve = meanCurve,
+        shape = shape
     )
     out
 }
@@ -74,7 +88,8 @@ test_that("the subsets of a size are all there, in increasing order", {
         for (r in 1:m) {
             ref <- sort(vapply(
                 utils::combn(m, r, simplify = FALSE),
-                \(x) sum(2^(x - 1)), numeric(1)
+                \(x) sum(2^(x - 1)),
+                numeric(1)
             ))
             expect_identical(.subsetsOfSize(m, r), as.integer(ref))
         }
@@ -157,7 +172,10 @@ test_that("a known permutation of the clusters is recovered", {
     expect_equal(matchClusters(a, b)$distance, rep(0, 5), tolerance = 1e-14)
     ## the flat component is paired with the flat component, also where
     ## its features are those of another cluster of the other result
-    b0 <- fakeClusters(`colnames<-`(P[, c("1", "0", "2", "3", "4")], colnames(P)))
+    b0 <- fakeClusters(`colnames<-`(
+        P[, c("1", "0", "2", "3", "4")],
+        colnames(P)
+    ))
     m0 <- matchClusters(a, b0)
     expect_identical(m0$b, c("0", "1", "2", "3", "4"))
     part <- function(p, q) sum(p * log(p / q) - p + q) / 40
@@ -192,7 +210,11 @@ test_that("a known permutation of the clusters is recovered", {
     ## the mean curves (1 with 3, 2 with 1, 3 with 2), where the members
     ## would pair 1 with 1, 2 with 2 and 3 with 3
     g <- seq(0, 24, length.out = 97)[-97]
-    A <- cbind(`1` = sin(2 * pi * g / 24), `2` = cos(2 * pi * g / 24), `3` = g / 24)
+    A <- cbind(
+        `1` = sin(2 * pi * g / 24),
+        `2` = cos(2 * pi * g / 24),
+        `3` = g / 24
+    )
     P3 <- `rownames<-`(probs(30, 1:3, seed = 4), 1:30)
     un <- function(curves) {
         x <- fakeClusters(P3, meanCurve = `colnames<-`(curves, 1:3))
@@ -210,7 +232,8 @@ test_that("a known permutation of the clusters is recovered", {
     expect_identical(named$kind, rep("KL", 3))
     expect_identical(named$b, c("1", "2", "3"))
     expect_identical(
-        S4Vectors::metadata(matchClusters(an, b))$features, NA_integer_
+        S4Vectors::metadata(matchClusters(an, b))$features,
+        NA_integer_
     )
 })
 
@@ -219,9 +242,13 @@ test_that("the distance of a pair is its part of the divergence", {
     Q <- probs(25, c("0", 1:3), seed = 3)
     m <- matchClusters(fakeClusters(P), fakeClusters(Q))
     D <- S4Vectors::metadata(m)$distances
-    ref <- outer(1:4, 1:4, Vectorize(\(i, k) {
-        sum(P[, i] * log(P[, i] / Q[, k]) - P[, i] + Q[, k]) / 25
-    }))
+    ref <- outer(
+        1:4,
+        1:4,
+        Vectorize(\(i, k) {
+            sum(P[, i] * log(P[, i] / Q[, k]) - P[, i] + Q[, k]) / 25
+        })
+    )
     expect_equal(unname(D), ref, tolerance = 1e-12)
     expect_identical(dimnames(D), list(colnames(P), colnames(Q)))
     expect_true(all(D >= 0))
@@ -233,7 +260,8 @@ test_that("the distance of a pair is its part of the divergence", {
     ## all clusters paired: the parts sum to the Kullback-Leibler
     ## divergence of the probabilities of b, in the order of a, from a
     expect_equal(
-        sum(m$distance), sum(P * log(P / Q[, m$b])) / 25,
+        sum(m$distance),
+        sum(P * log(P / Q[, m$b])) / 25,
         tolerance = 1e-12
     )
     ## not symmetric: the divergence of a from b is another number
@@ -253,7 +281,8 @@ test_that("the distance of a pair is its part of the divergence", {
     expect_identical(m$b, c("1", "2"))
     ## g4: p = 1, q = 0 in cluster 2; p = 0, q = 1 in cluster 1
     expect_equal(
-        m$distance, c(1 - e + e * log(e), -log(e) - 1 + e) / 4,
+        m$distance,
+        c(1 - e + e * log(e), -log(e) - 1 + e) / 4,
         tolerance = 1e-14
     )
     expect_equal(sum(m$distance), -log(e) / 4, tolerance = 1e-14)
@@ -280,7 +309,10 @@ test_that("results with other features are matched on their mean curves", {
     w <- 2 * pi / 24
     A <- `colnames<-`(cbind(cos(w * g), sin(w * g), 0.5 * cos(2 * w * g)), 1:3)
     ## b: the curves of a in the order 3, 1, 2, a little changed
-    B <- `colnames<-`(cbind(A[, 3] + 0.1, A[, 1] * 1.2, A[, 2] - 0.05 * g / 24), 1:3)
+    B <- `colnames<-`(
+        cbind(A[, 3] + 0.1, A[, 1] * 1.2, A[, 2] - 0.05 * g / 24),
+        1:3
+    )
     a <- fakeClusters(probs(10, c("0", 1:3)), A)
     b <- fakeClusters(probs(12, c("0", 1:3), seed = 4), B)
     m <- matchClusters(a, b)
@@ -302,12 +334,21 @@ test_that("results with other features are matched on their mean curves", {
     ## the flat component is the curve that is 0
     expect_equal(D["0", "2"], rms(B[, 2]), tolerance = 1e-12)
     expect_equal(D["1", "0"], sqrt(0.5), tolerance = 1e-12)
-    expect_equal(unname(D[2:4, 2:4]), outer(1:3, 1:3, Vectorize(\(i, k) {
-        rms(A[, i] - B[, k])
-    })), tolerance = 1e-12)
+    expect_equal(
+        unname(D[2:4, 2:4]),
+        outer(
+            1:3,
+            1:3,
+            Vectorize(\(i, k) {
+                rms(A[, i] - B[, k])
+            })
+        ),
+        tolerance = 1e-12
+    )
     ## the same features under other names are other features
     b2 <- fakeClusters(
-        `rownames<-`(probs(10, c("0", 1:3)), paste0("h", 1:10)), B
+        `rownames<-`(probs(10, c("0", 1:3)), paste0("h", 1:10)),
+        B
     )
     expect_identical(matchClusters(a, b2)$kind, rep("L2", 4))
     ## one name twice: no alignment by name
@@ -329,7 +370,8 @@ test_that("a cluster without a counterpart shows", {
     a <- fakeClusters(probs(10, c("0", 1:3)), A)
     ## b has the clusters 3 and 1 of a, and no flat component
     b <- fakeClusters(
-        probs(12, 1:2, seed = 4), `colnames<-`(A[, c(3, 1)] + 0.01, 1:2)
+        probs(12, 1:2, seed = 4),
+        `colnames<-`(A[, c(3, 1)] + 0.01, 1:2)
     )
     m <- matchClusters(a, b)
     expect_identical(m$a, c("0", "1", "2", "3"))
@@ -344,7 +386,12 @@ test_that("a cluster without a counterpart shows", {
     ## the same features and unequal numbers of clusters: every cluster
     ## of the smaller result is paired
     P <- probs(30, c("0", 1:3), seed = 5)
-    Q <- cbind(P[, c("0", "3")], `4` = P[, "1"] / 4, P[, "2", drop = FALSE], `1` = 3 * P[, "1"] / 4)
+    Q <- cbind(
+        P[, c("0", "3")],
+        `4` = P[, "1"] / 4,
+        P[, "2", drop = FALSE],
+        `1` = 3 * P[, "1"] / 4
+    )
     colnames(Q) <- c("0", 1:4)
     m <- matchClusters(fakeClusters(P), fakeClusters(Q))
     expect_identical(m$a, c("0", "1", "2", "3", NA))
@@ -359,7 +406,9 @@ test_that("a cluster without a counterpart shows", {
 
 test_that("matchClusters() says what it cannot match", {
     a <- fakeClusters(probs(10, c("0", 1:3)))
-    expect_error(matchClusters(1, a), "'a' must be a result of clusterCurves()",
+    expect_error(
+        matchClusters(1, a),
+        "'a' must be a result of clusterCurves()",
         fixed = TRUE
     )
     expect_error(
@@ -368,7 +417,10 @@ test_that("matchClusters() says what it cannot match", {
         fixed = TRUE
     )
     ## other features on another grid
-    b <- fakeClusters(probs(12, c("0", 1:3)), grid = seq(0, 12, length.out = 97)[-97])
+    b <- fakeClusters(
+        probs(12, c("0", 1:3)),
+        grid = seq(0, 12, length.out = 97)[-97]
+    )
     expect_error(
         matchClusters(a, b),
         paste(
@@ -394,12 +446,14 @@ test_that("matchClusters() says what it cannot match", {
     ## (the difference is 9.5e-7, the spans are 95 and 95.00000095)
     x <- fakeClusters(probs(10, c("0", 1:3)), grid = 0:95 + 0)
     y <- fakeClusters(
-        probs(12, c("0", 1:3)), grid = seq(0, 95.00000095, length.out = 96)
+        probs(12, c("0", 1:3)),
+        grid = seq(0, 95.00000095, length.out = 96)
     )
     expect_identical(matchClusters(x, y)$kind, rep("L2", 4))
     expect_identical(matchClusters(y, x)$kind, rep("L2", 4))
     y <- fakeClusters(
-        probs(12, c("0", 1:3)), grid = seq(0, 95.0000011, length.out = 96)
+        probs(12, c("0", 1:3)),
+        grid = seq(0, 95.0000011, length.out = 96)
     )
     expect_error(matchClusters(x, y), "different grids")
     expect_error(matchClusters(y, x), "different grids")
@@ -416,13 +470,25 @@ test_that("matchClusters() says what it cannot match", {
     )
     ## one cluster a result, by members and by mean curves
     one <- fakeClusters(probs(10, "1"))
-    expect_identical(as.list(matchClusters(one, one)), list(
-        a = "1", b = "1", distance = 0, kind = "KL"
-    ))
+    expect_identical(
+        as.list(matchClusters(one, one)),
+        list(
+            a = "1",
+            b = "1",
+            distance = 0,
+            kind = "KL"
+        )
+    )
     oth <- fakeClusters(probs(7, "1"))
-    expect_identical(as.list(matchClusters(one, oth)), list(
-        a = "1", b = "1", distance = 0, kind = "L2"
-    ))
+    expect_identical(
+        as.list(matchClusters(one, oth)),
+        list(
+            a = "1",
+            b = "1",
+            distance = 0,
+            kind = "L2"
+        )
+    )
     ## the same features, cluster 0 in one result only: without counterpart
     P0 <- probs(20, c("0", 1:2), seed = 8)
     P1 <- P0[, 2:3] / rowSums(P0[, 2:3])
@@ -437,7 +503,10 @@ test_that("matchClusters() says what it cannot match", {
     ## 16 are matched
     P <- probs(40, 1:16, seed = 6)
     p <- sample(16)
-    m <- matchClusters(fakeClusters(P), fakeClusters(`colnames<-`(P[, p], 1:16)))
+    m <- matchClusters(
+        fakeClusters(P),
+        fakeClusters(`colnames<-`(P[, p], 1:16))
+    )
     expect_identical(m$b, as.character(order(p)))
 })
 
@@ -471,7 +540,8 @@ sh3 <- cbind(
 shapeOf <- function(cl, truth) {
     vapply(
         split(truth, cl$cluster)[setdiff(levels(cl$cluster), "0")],
-        \(x) as.integer(names(which.max(table(x)))), integer(1)
+        \(x) as.integer(names(which.max(table(x)))),
+        integer(1)
     )
 }
 
@@ -479,7 +549,12 @@ test_that("long and short days: clusters matched by members and by curves", {
     nxt <- c(2L, 3L, 1L)
     f <- twoGroups(400, sh3, nxt)
     set.seed(1)
-    a <- clusterCurves(f$res, K = 3, flat = FALSE, nstart = 2, curves = "A",
+    a <- clusterCurves(
+        f$res,
+        K = 3,
+        flat = FALSE,
+        nstart = 2,
+        curves = "A",
         band = "features"
     )
     b <- clusterCurves(f$res, K = 3, flat = FALSE, nstart = 2, curves = "B")
@@ -495,12 +570,20 @@ test_that("long and short days: clusters matched by members and by curves", {
     expect_lt(max(m$distance), 0.5)
     ## other features (the first 250 against the last 250): a cluster of A
     ## is paired with the cluster of B of the same shape
-    a2 <- clusterCurves(f$res,
-        K = 3, flat = FALSE, nstart = 2, curves = "A",
+    a2 <- clusterCurves(
+        f$res,
+        K = 3,
+        flat = FALSE,
+        nstart = 2,
+        curves = "A",
         features = 1:250
     )
-    b2 <- clusterCurves(f$res,
-        K = 3, flat = FALSE, nstart = 2, curves = "B",
+    b2 <- clusterCurves(
+        f$res,
+        K = 3,
+        flat = FALSE,
+        nstart = 2,
+        curves = "B",
         features = 151:400
     )
     m2 <- matchClusters(a2, b2)
@@ -535,7 +618,9 @@ test_that("a time axis moved by 4 h: the same numbers and the same matching", {
     expect_identical(a4$cluster, a$cluster)
     expect_equal(a4$prob, a$prob, tolerance = 1e-6)
     expect_equal(ma4$pi, ma$pi, tolerance = 1e-6)
-    expect_equal(ma4$meanCurve[(seq_len(96) + 15) %% 96 + 1, ], ma$meanCurve,
+    expect_equal(
+        ma4$meanCurve[(seq_len(96) + 15) %% 96 + 1, ],
+        ma$meanCurve,
         tolerance = 1e-6
     )
     m <- matchClusters(a, a4)
@@ -583,13 +668,18 @@ test_that("clusters are numbered around the cycle of a periodic basis", {
     expect_identical(.peakOrder((c(15, 3) + 10) %% 24, b), 1:2)
     ## another period
     expect_identical(
-        .peakOrder(c(1, 5, 11), timeBasis(period = 12.42)), c(3L, 1L, 2L)
+        .peakOrder(c(1, 5, 11), timeBasis(period = 12.42)),
+        c(3L, 1L, 2L)
     )
     ## not periodic, or several periods: by peak time
     expect_identical(.peakOrder(c(3, 8, 21), timeBasis("bspline")), 1:3)
-    expect_identical(.peakOrder(c(21, 3, 8), timeBasis("bspline")), c(2L, 3L, 1L))
     expect_identical(
-        .peakOrder(c(3, 8, 21), timeBasis(period = c(24, 12.42))), 1:3
+        .peakOrder(c(21, 3, 8), timeBasis("bspline")),
+        c(2L, 3L, 1L)
+    )
+    expect_identical(
+        .peakOrder(c(3, 8, 21), timeBasis(period = c(24, 12.42))),
+        1:3
     )
 })
 
@@ -597,7 +687,8 @@ test_that("ties of matchClusters() follow the result with fewer clusters", {
     g <- seq(0, 24, length.out = 97)[-97]
     f <- sin(2 * pi * g / 24)
     three <- fakeClusters(
-        probs(9, 1:3), meanCurve = cbind(`1` = f + 1, `2` = f, `3` = f)
+        probs(9, 1:3),
+        meanCurve = cbind(`1` = f + 1, `2` = f, `3` = f)
     )
     two <- fakeClusters(probs(7, 1:2), meanCurve = cbind(`1` = f, `2` = f))
     ## distances 1, 1 (cluster 1 of three) and 0 elsewhere: the clusters
@@ -610,7 +701,10 @@ test_that("ties of matchClusters() follow the result with fewer clusters", {
     expect_identical(m$a, c("1", "2", NA))
     expect_identical(m$b, c("2", "3", "1"))
     ## all distances 0: in order, the last cluster without a counterpart
-    flat <- fakeClusters(probs(9, 1:3), meanCurve = cbind(`1` = f, `2` = f, `3` = f))
+    flat <- fakeClusters(
+        probs(9, 1:3),
+        meanCurve = cbind(`1` = f, `2` = f, `3` = f)
+    )
     expect_identical(matchClusters(flat, two)$b, c("1", "2", NA))
     expect_identical(matchClusters(two, flat)$b, c("1", "2", "3"))
     expect_identical(matchClusters(two, flat)$a, c("1", "2", NA))

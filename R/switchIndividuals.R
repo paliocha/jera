@@ -121,16 +121,24 @@
 #' head(sw)
 #'
 #' @export
-switchIndividuals <- function(res, B = 20L, minIndividuals = 8L,
-    BPPARAM = BiocParallel::SerialParam()) {
+switchIndividuals <- function(
+    res,
+    B = 20L,
+    minIndividuals = 8L,
+    BPPARAM = BiocParallel::SerialParam()
+) {
     .wholeResult(res)
     md <- S4Vectors::metadata(res)
     rd <- md$random
     if (is.null(rd$tau2) || is.null(rd$cov)) {
-        stop("needs a fit of compareCurves(individual = ) with random individual curves")
+        stop(
+            "needs a fit of compareCurves(individual = ) with random individual curves"
+        )
     }
     if (identical(rd$effect, "level")) {
-        stop("needs random individual curves, not a random level (individualEffect = \"curve\")")
+        stop(
+            "needs random individual curves, not a random level (individualEffect = \"curve\")"
+        )
     }
     ## 8: the default
     if (minIndividuals < 8L) {
@@ -153,19 +161,32 @@ switchIndividuals <- function(res, B = 20L, minIndividuals = 8L,
         rd$tau2 > 0 & is.finite(rd$s2) & nI >= minIndividuals & allG
     )
     out <- S4Vectors::DataFrame(
-        pSwitch = NA_real_, qSwitch = NA_real_, lrt = NA_real_,
-        nIndividuals = nI, piOn = NA_real_, levelDiff = NA_real_,
-        ampOn = NA_real_, ampOff = NA_real_, peakOn = NA_real_,
-        peakOff = NA_real_, l2 = NA_real_, row.names = rownames(res)
+        pSwitch = NA_real_,
+        qSwitch = NA_real_,
+        lrt = NA_real_,
+        nIndividuals = nI,
+        piOn = NA_real_,
+        levelDiff = NA_real_,
+        ampOn = NA_real_,
+        ampOff = NA_real_,
+        peakOn = NA_real_,
+        peakOff = NA_real_,
+        l2 = NA_real_,
+        row.names = rownames(res)
     )
     post <- matrix(
-        NA_real_, J, I,
+        NA_real_,
+        J,
+        I,
         dimnames = list(rownames(res), levels(md$individual))
     )
     bin <- rep(NA_integer_, J)
     if (!length(test)) {
         S4Vectors::metadata(out) <- list(
-            posteriorOn = post, bin = bin, B = B, Sigma0 = rd$Sigma0,
+            posteriorOn = post,
+            bin = bin,
+            B = B,
+            Sigma0 = rd$Sigma0,
             flagged = character(0)
         )
         return(out)
@@ -175,7 +196,9 @@ switchIndividuals <- function(res, B = 20L, minIndividuals = 8L,
     pass <- .switchRun(rd, test, rd$Sigma0, min(B, 5L), BPPARAM)
     flag <- test[(.qvalue(pass$p) < 0.1) %in% TRUE]
     S0 <- if (length(flag)) .switchShape(rd, test, pass, flag) else rd$Sigma0
-    if (length(flag) || B > 5L) pass <- .switchRun(rd, test, S0, B, BPPARAM)
+    if (length(flag) || B > 5L) {
+        pass <- .switchRun(rd, test, S0, B, BPPARAM)
+    }
     fits <- pass$fits
     L <- pass$L
     bt <- pass$bin
@@ -189,19 +212,26 @@ switchIndividuals <- function(res, B = 20L, minIndividuals = 8L,
         \(v) do.call(rbind, lapply(fits, \(f) f$h1[[v]]))
     )
     names(h1) <- c("beta", "delta", "r")
-    c1 <- matrix(h1$beta, length(test)) %*% (diag(G) %x% t(L)) %*%
-        (rep(1, G) %x% diag(m)) / G
+    c1 <- matrix(h1$beta, length(test)) %*%
+        (diag(G) %x% t(L)) %*%
+        (rep(1, G) %x% diag(m)) /
+        G
     dd <- h1$delta %*% t(L)
     c2 <- c1 + dd
     gr <- .centredGram(md$basis)
-    lev <- function(cc) cc[, 1] + drop(cc[, -1, drop = FALSE] %*% gr$Ghi %*% gr$m)
+    lev <- function(cc) {
+        cc[, 1] + drop(cc[, -1, drop = FALSE] %*% gr$Ghi %*% gr$m)
+    }
     e <- .curveEffects(
-        md$basis, c1[, -1, drop = FALSE] %*% gr$Ghi,
-        c2[, -1, drop = FALSE] %*% gr$Ghi, 48L
+        md$basis,
+        c1[, -1, drop = FALSE] %*% gr$Ghi,
+        c2[, -1, drop = FALSE] %*% gr$Ghi,
+        48L
     )
     dL <- lev(c2) - lev(c1)
     on2 <- ifelse(
-        abs(dL) >= sqrt(rowSums(dd[, -1, drop = FALSE]^2)), dL > 0,
+        abs(dL) >= sqrt(rowSums(dd[, -1, drop = FALSE]^2)),
+        dL > 0,
         e$ampB > e$ampA
     )
     on2[is.na(on2)] <- TRUE
@@ -217,7 +247,10 @@ switchIndividuals <- function(res, B = 20L, minIndividuals = 8L,
     out$peakOff[test] <- ifelse(on2, e$peakA, e$peakB)
     out$l2[test] <- e$l2
     S4Vectors::metadata(out) <- list(
-        posteriorOn = post, bin = bin, B = B, Sigma0 = S0,
+        posteriorOn = post,
+        bin = bin,
+        B = B,
+        Sigma0 = S0,
         flagged = rownames(res)[flag]
     )
     out
@@ -239,40 +272,58 @@ switchIndividuals <- function(res, B = 20L, minIndividuals = 8L,
     items <- lapply(unname(blocks), \(j) {
         list(
             coef = rd$coef[j, , , drop = FALSE],
-            cov = rd$cov[j, , , , drop = FALSE], s2 = rd$s2[j],
+            cov = rd$cov[j, , , , drop = FALSE],
+            s2 = rd$s2[j],
             ok = rd$ok[j, , drop = FALSE]
         )
     })
-    fits <- BiocParallel::bplapply(items, .switchBlock,
-        group = rd$group, Li = Li, B = B, G = G, f = f, BPPARAM = BPPARAM
+    fits <- BiocParallel::bplapply(
+        items,
+        .switchBlock,
+        group = rd$group,
+        Li = Li,
+        B = B,
+        G = G,
+        f = f,
+        BPPARAM = BPPARAM
     )
     lrt <- unlist(lapply(fits, `[[`, "lrt"))
     null <- do.call(rbind, lapply(fits, `[[`, "null"))
     ## pooled null within bins of reliability tr(T) / tr(V_i)
-    trV <- rd$s2[test] * Reduce(`+`, lapply(
-        seq_len(m), \(l) matrix(rd$cov[test, , l, l], length(test))
-    ))
+    trV <- rd$s2[test] *
+        Reduce(
+            `+`,
+            lapply(
+                seq_len(m),
+                \(l) matrix(rd$cov[test, , l, l], length(test))
+            )
+        )
     trV[!rd$ok[test, , drop = FALSE]] <- NA
     ## the scale of an individual: tau2 times the factor of its group
     rel <- apply(
         rd$tau2[test] * sum(diag(S0)) * rep(f, each = length(test)) / trV,
-        1, stats::median,
+        1,
+        stats::median,
         na.rm = TRUE
     )
     nb <- max(1L, min(10L, length(test) %/% 50L))
     bt <- if (nb > 1L) {
         findInterval(
-            rel, stats::quantile(rel, seq_len(nb - 1) / nb),
+            rel,
+            stats::quantile(rel, seq_len(nb - 1) / nb),
             left.open = TRUE
-        ) + 1L
+        ) +
+            1L
     } else {
         rep(1L, length(test))
     }
     p <- numeric(length(test))
     for (k in unique(bt)) {
         s <- sort(null[bt == k, ])
-        p[bt == k] <- (1 + length(s) -
-            findInterval(lrt[bt == k], s, left.open = TRUE)) / (1 + length(s))
+        p[bt == k] <- (1 +
+            length(s) -
+            findInterval(lrt[bt == k], s, left.open = TRUE)) /
+            (1 + length(s))
     }
     list(fits = fits, lrt = lrt, p = p, bin = bt, L = L)
 }
@@ -286,9 +337,13 @@ switchIndividuals <- function(res, B = 20L, minIndividuals = 8L,
     J <- length(rd$s2)
     d <- .switchData(rd, seq_len(J), Li, f)
     obs <- .switchFit(d$y, d, group, G)
-    null <- vapply(seq_len(B), \(k) {
-        .switchFit(.switchDraw(obs$h0, d), d, group, G)$lrt
-    }, numeric(J))
+    null <- vapply(
+        seq_len(B),
+        \(k) {
+            .switchFit(.switchDraw(obs$h0, d), d, group, G)$lrt
+        },
+        numeric(J)
+    )
     c(obs, list(null = matrix(null, J)))
 }
 
@@ -324,14 +379,22 @@ switchIndividuals <- function(res, B = 20L, minIndividuals = 8L,
     Vw <- (matrix(rd$cov[flag, , , , drop = FALSE], Jf * I) * rd$s2[flag]) %*%
         t(Li %x% Li)
     n <- rowSums(rd$ok[flag, , drop = FALSE])
-    Sw <- (1 - r) * .rowKron(e1) + r * .rowKron(e2) -
+    Sw <- (1 - r) *
+        .rowKron(e1) +
+        r * .rowKron(e2) -
         (1 - (G + 1) / n[d$jN]) * Vw
     Sw[d$w == 0, ] <- 0
     M1 <- rowsum(Sw, d$jN, reorder = TRUE) / (n - G - 1)
     ## the other features keep the moment of the fit, around the group curves
     .shapeSigma0(
-        rd$coef, rd$cov, rd$ok, rd$group, G, rd$s2,
-        flag, M1 %*% t(L %x% L) / rd$s2[flag]
+        rd$coef,
+        rd$cov,
+        rd$ok,
+        rd$group,
+        G,
+        rd$s2,
+        flag,
+        M1 %*% t(L %x% L) / rd$s2[flag]
     )$S0
 }
 
@@ -357,8 +420,15 @@ switchIndividuals <- function(res, B = 20L, minIndividuals = 8L,
         v[k, ] <- pmax(e$values, 1e-12 * max(e$values))
     }
     list(
-        y = y, U = U, v = v, w = w, jN = rep(seq_len(J), I), J = J, I = I,
-        m = m, f = rep(f, each = J)
+        y = y,
+        U = U,
+        v = v,
+        w = w,
+        jN = rep(seq_len(J), I),
+        J = J,
+        I = I,
+        m = m,
+        f = rep(f, each = J)
     )
 }
 
@@ -385,7 +455,8 @@ switchIndividuals <- function(res, B = 20L, minIndividuals = 8L,
     N <- nrow(d$y)
     m <- d$m
     e <- matrix(stats::rnorm(N * m), N) * sqrt(d$v)
-    h0$nu + matrix(stats::rnorm(N * m), N) * sqrt(h0$a[d$jN] * d$f) +
+    h0$nu +
+        matrix(stats::rnorm(N * m), N) * sqrt(h0$a[d$jN] * d$f) +
         vapply(
             seq_len(m),
             \(p) rowSums(d$U[, p + (seq_len(m) - 1) * m, drop = FALSE] * e),
@@ -414,7 +485,8 @@ switchIndividuals <- function(res, B = 20L, minIndividuals = 8L,
     lv <- matrix(e[, 1], d$J)
     sc[d$w == 0] <- lv[d$w == 0] <- NA
     starts <- list(
-        .split2(sc), sc > apply(sc, 1, stats::median, na.rm = TRUE),
+        .split2(sc),
+        sc > apply(sc, 1, stats::median, na.rm = TRUE),
         .split2(lv)
     )
     best <- NULL
@@ -445,7 +517,9 @@ switchIndividuals <- function(res, B = 20L, minIndividuals = 8L,
     ## the loop stays: cumsum() adds in long double where there is one
     ## (x86-64), matrixStats::rowCumsums() in double
     cs <- t(apply(replace(ss, is.na(ss), 0), 1, cumsum))
-    if (J == 1L) cs <- matrix(cs, 1L)
+    if (J == 1L) {
+        cs <- matrix(cs, 1L)
+    }
     k <- matrix(seq_len(I), J, I, byrow = TRUE)
     bss <- (cs / k - (cs[, I] - cs) / (n - k))^2 * k * (n - k) / n
     bss[!(k >= minSize & k <= n - minSize) | !is.finite(bss)] <- -Inf
@@ -459,29 +533,57 @@ switchIndividuals <- function(res, B = 20L, minIndividuals = 8L,
 ## nu: the fitted mean (null) of each row. In rounds of 10 iterations,
 ## each on the features not yet converged (EM is continued exactly from
 ## r and a).
-.switchEM <- function(y, d, gi, G, r = NULL, a = NULL, maxit = 200L,
-    tol = 1e-6) {
+.switchEM <- function(
+    y,
+    d,
+    gi,
+    G,
+    r = NULL,
+    a = NULL,
+    maxit = 200L,
+    tol = 1e-6
+) {
     mix <- !is.null(r)
-    if (!mix) r <- rep(0, nrow(y))
-    if (is.null(a)) a <- rep(stats::median(d$v), d$J)
+    if (!mix) {
+        r <- rep(0, nrow(y))
+    }
+    if (is.null(a)) {
+        a <- rep(stats::median(d$v), d$J)
+    }
     act <- seq_len(d$J)
     out <- NULL
     it <- 0L
     while (length(act) && it < maxit) {
         rows <- which(d$jN %in% act)
         ds <- list(
-            U = d$U[rows, , drop = FALSE], v = d$v[rows, , drop = FALSE],
-            w = d$w[rows], jN = match(d$jN[rows], act), J = length(act),
-            m = d$m, f = d$f[rows]
+            U = d$U[rows, , drop = FALSE],
+            v = d$v[rows, , drop = FALSE],
+            w = d$w[rows],
+            jN = match(d$jN[rows], act),
+            J = length(act),
+            m = d$m,
+            f = d$f[rows]
         )
         f <- .switchSteps(
-            y[rows, , drop = FALSE], ds, gi, G, r[rows], a[act], mix, 10L, tol
+            y[rows, , drop = FALSE],
+            ds,
+            gi,
+            G,
+            r[rows],
+            a[act],
+            mix,
+            10L,
+            tol
         )
         if (is.null(out)) {
             out <- f
         } else {
-            for (v in c("ll", "a", "pi")) out[[v]][act] <- f[[v]]
-            for (v in c("beta", "delta")) out[[v]][act, ] <- f[[v]]
+            for (v in c("ll", "a", "pi")) {
+                out[[v]][act] <- f[[v]]
+            }
+            for (v in c("beta", "delta")) {
+                out[[v]][act, ] <- f[[v]]
+            }
             out$nu[rows, ] <- f$nu
         }
         r[rows] <- f$r
@@ -514,12 +616,18 @@ switchIndividuals <- function(res, B = 20L, minIndividuals = 8L,
         ## M-step: beta_g and delta by weighted least squares
         h <- 1 / (a[jN] * f + d$v)
         Uh <- d$U * h[, rep(seq_len(m), each = m)]
-        P <- vapply(seq_len(m * m), \(c) {
-            p <- (c - 1L) %% m + 1L
-            s <- (c - 1L) %/% m + 1L
-            rowSums(Uh[, p + (seq_len(m) - 1L) * m, drop = FALSE] *
-                d$U[, s + (seq_len(m) - 1L) * m, drop = FALSE])
-        }, numeric(nrow(y)))
+        P <- vapply(
+            seq_len(m * m),
+            \(c) {
+                p <- (c - 1L) %% m + 1L
+                s <- (c - 1L) %/% m + 1L
+                rowSums(
+                    Uh[, p + (seq_len(m) - 1L) * m, drop = FALSE] *
+                        d$U[, s + (seq_len(m) - 1L) * m, drop = FALSE]
+                )
+            },
+            numeric(nrow(y))
+        )
         Py <- vapply(
             seq_len(m),
             \(p) rowSums(P[, (p - 1L) * m + seq_len(m), drop = FALSE] * y),
@@ -532,7 +640,8 @@ switchIndividuals <- function(res, B = 20L, minIndividuals = 8L,
             ig <- gN == g
             Sg <- rowsum(w[ig] * P[ig, , drop = FALSE], jN[ig], reorder = TRUE)
             Rg <- rowsum(
-                (w * r)[ig] * P[ig, , drop = FALSE], jN[ig],
+                (w * r)[ig] * P[ig, , drop = FALSE],
+                jN[ig],
                 reorder = TRUE
             )
             A[, blk(g), blk(g)] <- Sg
@@ -540,27 +649,38 @@ switchIndividuals <- function(res, B = 20L, minIndividuals = 8L,
             A[, blk(G + 1L), blk(g)] <- Rg
             RD <- RD + Rg
             b[, blk(g)] <- rowsum(
-                w[ig] * Py[ig, , drop = FALSE], jN[ig],
+                w[ig] * Py[ig, , drop = FALSE],
+                jN[ig],
                 reorder = TRUE
             )
-            b[, blk(G + 1L)] <- b[, blk(G + 1L)] + rowsum(
-                (w * r)[ig] * Py[ig, , drop = FALSE], jN[ig],
-                reorder = TRUE
-            )
+            b[, blk(G + 1L)] <- b[, blk(G + 1L)] +
+                rowsum(
+                    (w * r)[ig] * Py[ig, , drop = FALSE],
+                    jN[ig],
+                    reorder = TRUE
+                )
         }
         A[, blk(G + 1L), blk(G + 1L)] <- RD
         ## a small ridge: a group or state without individuals has no curve
         rg <- 1e-8 *
             pmax(do.call(pmax, lapply(seq_len(q), \(k) A[, k, k])), 1e-8)
-        for (k in seq_len(q)) A[, k, k] <- A[, k, k] + rg
+        for (k in seq_len(q)) {
+            A[, k, k] <- A[, k, k] + rg
+        }
         Ai <- .cholInverse(aperm(A, c(2, 3, 1)))
-        th <- matrix(vapply(
-            seq_len(q), \(k) colSums(matrix(Ai[k, , ], q) * t(b)), numeric(J)
-        ), J)
+        th <- matrix(
+            vapply(
+                seq_len(q),
+                \(k) colSums(matrix(Ai[k, , ], q) * t(b)),
+                numeric(J)
+            ),
+            J
+        )
         beta <- th[, seq_len(G * m), drop = FALSE]
         delta <- if (mix) th[, blk(G + 1L), drop = FALSE] else matrix(0, J, m)
         nu <- do.call(
-            rbind, lapply(seq_along(gi), \(i) beta[, blk(gi[i]), drop = FALSE])
+            rbind,
+            lapply(seq_along(gi), \(i) beta[, blk(gi[i]), drop = FALSE])
         )
         w0 <- .switchProj(d$U, y - nu, m)
         w1 <- w0 - .switchProj(d$U, delta[jN, , drop = FALSE], m)
@@ -569,11 +689,17 @@ switchIndividuals <- function(res, B = 20L, minIndividuals = 8L,
         for (k in 1:2) {
             h <- 1 / (a[jN] * f + d$v)
             a <- pmax(
-                a + as.vector(
-                    rowsum(w * f * rowSums(S2 * h^2 - h), jN, reorder = TRUE)
-                ) / as.vector(
-                    rowsum(w * f^2 * rowSums(h^2), jN, reorder = TRUE)
-                ),
+                a +
+                    as.vector(
+                        rowsum(
+                            w * f * rowSums(S2 * h^2 - h),
+                            jN,
+                            reorder = TRUE
+                        )
+                    ) /
+                        as.vector(
+                            rowsum(w * f^2 * rowSums(h^2), jN, reorder = TRUE)
+                        ),
                 0
             )
         }
@@ -600,7 +726,13 @@ switchIndividuals <- function(res, B = 20L, minIndividuals = 8L,
         if (all(conv)) break
     }
     list(
-        ll = ll, a = a, beta = beta, delta = delta, nu = nu, r = r, pi = pr,
+        ll = ll,
+        a = a,
+        beta = beta,
+        delta = delta,
+        nu = nu,
+        r = r,
+        pi = pr,
         conv = conv
     )
 }

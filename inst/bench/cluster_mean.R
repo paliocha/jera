@@ -55,10 +55,17 @@ engine <- if (length(args) >= 3L) args[3] else "edgeR"
 cfun <- \(t) 0.5 * cos(2 * pi * (t - 10) / 24)
 
 simulate <- function(n, nset = 500L, nbg = 1000L, SD = 0.25) {
-    bg <- simulateCurves(nbg,
-        times = seq(0, 44, 4), nRep = n, individualSD = SD,
+    bg <- simulateCurves(
+        nbg,
+        times = seq(0, 44, 4),
+        nRep = n,
+        individualSD = SD,
         prop = c(
-            arrhythmic = 0.5, unchanged = 0.5, change = 0, gain = 0, loss = 0
+            arrhythmic = 0.5,
+            unchanged = 0.5,
+            change = 0,
+            gain = 0,
+            loss = 0
         )
     )
     cd <- colData(bg)
@@ -71,10 +78,13 @@ simulate <- function(n, nset = 500L, nbg = 1000L, SD = 0.25) {
     amp <- stats::runif(m, 0.5, 1.5)
     ph <- stats::runif(m, 0, 24)
     gain <- stats::runif(m, 0.5, 1.5) * rep(c(1, -1), each = nset)
-    eta <- lev + amp * cos(2 * pi * outer(-ph, tt, "+") / 24) +
+    eta <- lev +
+        amp * cos(2 * pi * outer(-ph, tt, "+") / 24) +
         outer(gain, cfun(tt) * (cd$group == "B"))
     u <- array(stats::rnorm(m * I * 3L, 0, SD), c(m, I, 3L))
-    eta <- eta + u[, ii, 1] + u[, ii, 2] * rep(cos(w), each = m) +
+    eta <- eta +
+        u[, ii, 1] +
+        u[, ii, 2] * rep(cos(w), each = m) +
         u[, ii, 3] * rep(sin(w), each = m)
     y <- matrix(stats::rnbinom(length(eta), mu = 2^eta, size = 1 / 0.05), m)
     y <- rbind(y, assay(bg))
@@ -82,7 +92,10 @@ simulate <- function(n, nset = 500L, nbg = 1000L, SD = 0.25) {
     dimnames(y) <- list(c(ids, rownames(bg)), colnames(bg))
     list(
         se = SummarizedExperiment(list(counts = y), colData = cd),
-        sets = list(set = ids[seq_len(nset)], mirror = ids[nset + seq_len(nset)])
+        sets = list(
+            set = ids[seq_len(nset)],
+            mirror = ids[nset + seq_len(nset)]
+        )
     )
 }
 
@@ -94,31 +107,49 @@ one <- function(n) {
         y <- log2(t((t(y) + 0.5) / (colSums(y) + 1)) * 1e6)
         se <- SummarizedExperiment(list(expr = y), colData = colData(se))
     }
-    res <- suppressMessages(compareCurves(se,
-        individual = "individual", method = "test", engine = engine,
+    res <- suppressMessages(compareCurves(
+        se,
+        individual = "individual",
+        method = "test",
+        engine = engine,
         basis = timeBasis("fourier", K = 1, period = 24)
     ))
     grid <- expand.grid(
-        set = names(d$sets), curves = c("difference", "A"),
-        band = c("samples", "features"), stringsAsFactors = FALSE
+        set = names(d$sets),
+        curves = c("difference", "A"),
+        band = c("samples", "features"),
+        stringsAsFactors = FALSE
     )
-    do.call(rbind, lapply(seq_len(nrow(grid)), \(i) {
-        g <- grid[i, ]
-        mc <- clusterCurves(res,
-            K = 1, curves = g$curves, features = d$sets[[g$set]],
-            flat = FALSE, nstart = 1, band = g$band
-        ) |> S4Vectors::metadata()
-        sgn <- if (g$set == "set") 1 else -1
-        cu <- sgn * cfun(mc$grid)
-        tr <- if (g$curves == "difference") cu else 0 * cu
-        m <- mc$meanCurve[, 1]
-        data.frame(
-            g,
-            size = if (g$curves == "difference") sum(m * cu) / sum(cu^2) - 1 else NA,
-            mse = mean((m - tr)^2),
-            point = mean(mc$lower[, 1] <= tr & tr <= mc$upper[, 1])
-        )
-    }))
+    do.call(
+        rbind,
+        lapply(seq_len(nrow(grid)), \(i) {
+            g <- grid[i, ]
+            mc <- clusterCurves(
+                res,
+                K = 1,
+                curves = g$curves,
+                features = d$sets[[g$set]],
+                flat = FALSE,
+                nstart = 1,
+                band = g$band
+            ) |>
+                S4Vectors::metadata()
+            sgn <- if (g$set == "set") 1 else -1
+            cu <- sgn * cfun(mc$grid)
+            tr <- if (g$curves == "difference") cu else 0 * cu
+            m <- mc$meanCurve[, 1]
+            data.frame(
+                g,
+                size = if (g$curves == "difference") {
+                    sum(m * cu) / sum(cu^2) - 1
+                } else {
+                    NA
+                },
+                mse = mean((m - tr)^2),
+                point = mean(mc$lower[, 1] <= tr & tr <= mc$upper[, 1])
+            )
+        })
+    )
 }
 
 out <- NULL
@@ -133,31 +164,40 @@ for (n in c(3L, 6L)) {
     out <- rbind(out, do.call(rbind, r))
     message(sprintf(
         "%d per group: %d simulations in %.1f min",
-        n, nsim, (proc.time()[[3]] - t0) / 60
+        n,
+        nsim,
+        (proc.time()[[3]] - t0) / 60
     ))
 }
 attr(out, "jera") <- as.character(utils::packageVersion("jera"))
-if (length(args) >= 2L && nzchar(args[2])) saveRDS(out, args[2])
+if (length(args) >= 2L && nzchar(args[2])) {
+    saveRDS(out, args[2])
+}
 
 ## per simulation the mean of the set and the mirror, then the mean over
 ## the simulations
 summarise <- function(out) {
-    do.call(rbind, lapply(split(out, out$n), \(g) {
-        per <- \(x, v) tapply(x[[v]], x$sim, mean)
-        pick <- \(cv, b) g[g$curves == cv & g$band == b, ]
-        d <- pick("difference", "samples")
-        size <- per(d, "size")
-        data.frame(
-            n = g$n[1], simulations = length(size),
-            size = mean(size), sizeSE = stats::sd(size) / sqrt(length(size)),
-            rmseDifference = sqrt(mean(d$mse)),
-            rmseA = sqrt(mean(pick("A", "samples")$mse)),
-            differenceSamples = mean(d$point),
-            differenceFeatures = mean(pick("difference", "features")$point),
-            ASamples = mean(pick("A", "samples")$point),
-            AFeatures = mean(pick("A", "features")$point)
-        )
-    }))
+    do.call(
+        rbind,
+        lapply(split(out, out$n), \(g) {
+            per <- \(x, v) tapply(x[[v]], x$sim, mean)
+            pick <- \(cv, b) g[g$curves == cv & g$band == b, ]
+            d <- pick("difference", "samples")
+            size <- per(d, "size")
+            data.frame(
+                n = g$n[1],
+                simulations = length(size),
+                size = mean(size),
+                sizeSE = stats::sd(size) / sqrt(length(size)),
+                rmseDifference = sqrt(mean(d$mse)),
+                rmseA = sqrt(mean(pick("A", "samples")$mse)),
+                differenceSamples = mean(d$point),
+                differenceFeatures = mean(pick("difference", "features")$point),
+                ASamples = mean(pick("A", "samples")$point),
+                AFeatures = mean(pick("A", "features")$point)
+            )
+        })
+    )
 }
 tab <- summarise(out)
 if (length(args) >= 4L) {
@@ -168,6 +208,8 @@ if (length(args) >= 4L) {
 }
 cat(sprintf(
     "jera %s, engine %s, %d simulations, 95%% bands\n",
-    utils::packageVersion("jera"), engine, nsim
+    utils::packageVersion("jera"),
+    engine,
+    nsim
 ))
 print(format(tab, digits = 3), row.names = FALSE)

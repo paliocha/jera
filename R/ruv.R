@@ -62,7 +62,8 @@
     A <- R %*% e$vectors[, seq_len(k), drop = FALSE]
     W <- scale(crossprod(Lc, A) %*% solve(crossprod(A)))
     attributes(W) <- list(
-        dim = dim(W), dimnames = list(NULL, paste0("ruvW", seq_len(k)))
+        dim = dim(W),
+        dimnames = list(NULL, paste0("ruvW", seq_len(k)))
     )
     overlap <- .ruvOverlap(W, X)
     clusters <- .ruvClusters(W)
@@ -80,30 +81,40 @@
     ## all orders of small cells, drawn per feature (fast); larger cells by
     ## sorting random keys within each feature
     perms <- lapply(lengths(cols), \(r) if (r <= 5) .allPerms(r))
-    null <- vapply(seq_len(nperm), \(b) {
-        for (i in seq_along(cols)) {
-            idx <- cols[[i]]
-            r <- length(idx)
-            o <- if (!is.null(perms[[i]])) {
-                perms[[i]][sample.int(nrow(perms[[i]]), J, TRUE), , drop = FALSE]
-            } else {
-                matrix(
-                    rep(seq_len(r), each = J)[
-                        order(rep(seq_len(J), r), stats::runif(J * r))
-                    ],
-                    J,
-                    byrow = TRUE
+    null <- vapply(
+        seq_len(nperm),
+        \(b) {
+            for (i in seq_along(cols)) {
+                idx <- cols[[i]]
+                r <- length(idx)
+                o <- if (!is.null(perms[[i]])) {
+                    perms[[i]][
+                        sample.int(nrow(perms[[i]]), J, TRUE),
+                        ,
+                        drop = FALSE
+                    ]
+                } else {
+                    matrix(
+                        rep(seq_len(r), each = J)[
+                            order(rep(seq_len(J), r), stats::runif(J * r))
+                        ],
+                        J,
+                        byrow = TRUE
+                    )
+                }
+                Z[, idx] <- matrix(
+                    Z[, idx][cbind(rep(seq_len(J), r), as.vector(o))],
+                    J
                 )
             }
-            Z[, idx] <- matrix(
-                Z[, idx][cbind(rep(seq_len(J), r), as.vector(o))], J
-            )
-        }
-        eigen(
-            crossprod(Z),
-            symmetric = TRUE, only.values = TRUE
-        )$values[seq_len(kmax)]
-    }, numeric(kmax))
+            eigen(
+                crossprod(Z),
+                symmetric = TRUE,
+                only.values = TRUE
+            )$values[seq_len(kmax)]
+        },
+        numeric(kmax)
+    )
     above <- ev[seq_len(kmax)] >
         apply(matrix(null, kmax), 1, stats::quantile, 0.95)
     k <- if (all(above)) kmax else which(!above)[1] - 1L
@@ -121,13 +132,22 @@
     d2 <- nrow(W) - q$rank
     p <- stats::pf(r2 / d1 / ((1 - r2) / d2), d1, d2, lower.tail = FALSE)
     overlap <- data.frame(
-        factor = colnames(W), r2 = r2, p = p, row.names = NULL
+        factor = colnames(W),
+        r2 = r2,
+        p = p,
+        row.names = NULL
     )
     for (j in which(p < 0.01)) {
-        warning(sprintf(
-            "RUV factor %s lines up with the design (R^2 %.2f, chance about %.2f, p = %.2g): it may carry biology or a batch confounded with time; compare with ruv = FALSE",
-            colnames(W)[j], r2[j], d1 / (nrow(W) - 1), p[j]
-        ), call. = FALSE)
+        warning(
+            sprintf(
+                "RUV factor %s lines up with the design (R^2 %.2f, chance about %.2f, p = %.2g): it may carry biology or a batch confounded with time; compare with ruv = FALSE",
+                colnames(W)[j],
+                r2[j],
+                d1 / (nrow(W) - 1),
+                p[j]
+            ),
+            call. = FALSE
+        )
     }
     overlap
 }
@@ -138,18 +158,31 @@
     ## discrete sample groups in each factor (a continuous factor next to a
     ## batch would hide it in a joint clustering)
     n <- nrow(W)
-    clusters <- vapply(seq_len(ncol(W)), \(j) {
-        gap <- cluster::clusGap(W[, j, drop = FALSE], stats::kmeans,
-            K.max = min(5L, n - 1L), B = 50L, nstart = 5L, verbose = FALSE
-        )$Tab
-        cluster::maxSE(gap[, "gap"], gap[, "SE.sim"], "Tibs2001SEmax")
-    }, integer(1))
+    clusters <- vapply(
+        seq_len(ncol(W)),
+        \(j) {
+            gap <- cluster::clusGap(
+                W[, j, drop = FALSE],
+                stats::kmeans,
+                K.max = min(5L, n - 1L),
+                B = 50L,
+                nstart = 5L,
+                verbose = FALSE
+            )$Tab
+            cluster::maxSE(gap[, "gap"], gap[, "SE.sim"], "Tibs2001SEmax")
+        },
+        integer(1)
+    )
     names(clusters) <- colnames(W)
     for (j in which(clusters > 1)) {
-        warning(sprintf(
-            "RUV factor %s splits the samples into %d discrete groups, which points to a hidden technical batch (library preparation, lane); give it as batch if known",
-            colnames(W)[j], clusters[j]
-        ), call. = FALSE)
+        warning(
+            sprintf(
+                "RUV factor %s splits the samples into %d discrete groups, which points to a hidden technical batch (library preparation, lane); give it as batch if known",
+                colnames(W)[j],
+                clusters[j]
+            ),
+            call. = FALSE
+        )
     }
     clusters
 }
@@ -159,12 +192,18 @@
     if (r == 1L) {
         return(matrix(1L))
     }
-    do.call(rbind, lapply(seq_len(r), \(i) {
-        cbind(i, matrix(
-            setdiff(seq_len(r), i)[.allPerms(r - 1L)],
-            ncol = r - 1L
-        ))
-    }))
+    do.call(
+        rbind,
+        lapply(seq_len(r), \(i) {
+            cbind(
+                i,
+                matrix(
+                    setdiff(seq_len(r), i)[.allPerms(r - 1L)],
+                    ncol = r - 1L
+                )
+            )
+        })
+    )
 }
 
 ## Robust z-score of x across libraries, its scale at least `floor`; NA
@@ -207,8 +246,15 @@
 ## around the group curve, compared among all libraries. The two kinds are
 ## never in one z-score: their residuals differ in scale. `judged` says
 ## which curve the residual of a library is around.
-.outlierLibraries <- function(fit, X, alpha = 0.05, ratio = 2, id = NULL,
-    D = NULL, nuis = integer(0)) {
+.outlierLibraries <- function(
+    fit,
+    X,
+    alpha = 0.05,
+    ratio = 2,
+    id = NULL,
+    D = NULL,
+    nuis = integer(0)
+) {
     L <- fit$logNorm
     n <- ncol(L)
     h <- rowSums(qr.Q(qr(X))^2)
@@ -220,7 +266,9 @@
     R <- sweep(
         L[ok, keep, drop = FALSE] -
             fit$coef[ok, , drop = FALSE] %*% t(X[keep, , drop = FALSE]),
-        2, sqrt(1 - h[keep]), "/"
+        2,
+        sqrt(1 - h[keep]),
+        "/"
     )
     s <- .libraryScores(R)
     z <- d <- tl <- zT <- med <- rep(NA_real_, n)
@@ -254,10 +302,19 @@
     tFlag <- setdiff(tFlag, flag)
     ind <- if (is.null(id)) rep(NA_character_, n) else as.character(id)
     .outlierWarn(lib, flag, tFlag, tl, ratio, med, ind, judged, !is.null(D))
-    out <- data.frame(library = lib, leverage = h, distance = d, z = z, p = p,
-        tail = tl, zTail = zT, pTail = pT,
+    out <- data.frame(
+        library = lib,
+        leverage = h,
+        distance = d,
+        z = z,
+        p = p,
+        tail = tl,
+        zTail = zT,
+        pTail = pT,
         flagged = seq_len(n) %in% c(flag, tFlag),
-        individual = ind, judged = judged)
+        individual = ind,
+        judged = judged
+    )
     ## for .libraryInfluence() (#139): the features (rows of fit$coef) in
     ## which each flagged library lies beyond 3 SD, by its position, from
     ## the score that flagged it
@@ -272,7 +329,8 @@
         } else {
             beyond(s, match(j, which(keep)))
         }
-    }) |> stats::setNames(fl)
+    }) |>
+        stats::setNames(fl)
     out
 }
 
@@ -288,9 +346,12 @@
     sh <- colMeans(Z2 > 9 / stats::qchisq(0.5, 1))
     k <- stats::median(sh) * nrow(Z2)
     list(
-        d = exp(m - stats::median(m)), z = .robustZ(m), tl = sh,
+        d = exp(m - stats::median(m)),
+        z = .robustZ(m),
+        tl = sh,
         zT = .robustZ(log(sh + 1 / nrow(Z2)), sqrt(k) / (k + 1)),
-        Z2 = Z2, rows = which(v > 0)
+        Z2 = Z2,
+        rows = which(v > 0)
     )
 }
 
@@ -345,7 +406,9 @@
 ## left out of the weights.
 .libraryInfluence <- function(o, dw, tt, g, nthreads = 1L) {
     odd <- attr(o, "odd")
-    for (v in c("odd", "calls", "callsLost")) o[[v]] <- NA_integer_
+    for (v in c("odd", "calls", "callsLost")) {
+        o[[v]] <- NA_integer_
+    }
     for (v in c("nullContrast", "nullRhythmic", "nullArrhythmic")) {
         o[[v]] <- NA_real_
     }
@@ -389,34 +452,59 @@
 ## individual are flagged with it; around the group curve the individual
 ## may deviate as a whole (curves: whether the fit has a curve per
 ## individual and so the table `outlierIndividuals`).
-.outlierWarn <- function(lib, flag, tFlag, tl, ratio, med, ind, judged,
-    curves) {
+.outlierWarn <- function(
+    lib,
+    flag,
+    tFlag,
+    tl,
+    ratio,
+    med,
+    ind,
+    judged,
+    curves
+) {
     n <- length(lib)
     nf <- length(flag) + length(tFlag)
     if (nf > n / 5) {
-        warning(sprintf(
-            "%d of %d libraries stand out together: a shared factor (batch) rather than single outliers; see metadata(res)$ruv",
-            nf, n
-        ), call. = FALSE)
+        warning(
+            sprintf(
+                "%d of %d libraries stand out together: a shared factor (batch) rather than single outliers; see metadata(res)$ruv",
+                nf,
+                n
+            ),
+            call. = FALSE
+        )
         return(invisible())
     }
     if (length(flag)) {
-        warning(sprintf(
-            "libraries %s stand out from the others (residuals at least %g times the typical squared size); see metadata(res)$outliers",
-            paste(lib[flag], collapse = ", "), ratio
-        ), call. = FALSE)
+        warning(
+            sprintf(
+                "libraries %s stand out from the others (residuals at least %g times the typical squared size); see metadata(res)$outliers",
+                paste(lib[flag], collapse = ", "),
+                ratio
+            ),
+            call. = FALSE
+        )
     }
     if (length(tFlag)) {
-        warning(sprintf(
-            "libraries %s stand out in a minority of features (in brackets their share of features with residuals beyond 3 SD, %s in the median library); see metadata(res)$outliers",
-            paste0(lib[tFlag], " (", signif(tl[tFlag], 2), ")",
-                collapse = ", "
+        warning(
+            sprintf(
+                "libraries %s stand out in a minority of features (in brackets their share of features with residuals beyond 3 SD, %s in the median library); see metadata(res)$outliers",
+                paste0(
+                    lib[tFlag],
+                    " (",
+                    signif(tl[tFlag], 2),
+                    ")",
+                    collapse = ", "
+                ),
+                ## one median per kind of score among the flagged
+                paste(
+                    unique(formatC(med[tFlag], digits = 2, format = "g")),
+                    collapse = " and "
+                )
             ),
-            ## one median per kind of score among the flagged
-            paste(unique(formatC(med[tFlag], digits = 2, format = "g")),
-                collapse = " and "
-            )
-        ), call. = FALSE)
+            call. = FALSE
+        )
     }
     fl <- c(flag, tFlag)
     of <- table(ind[fl])
@@ -426,15 +514,20 @@
     who <- names(of)[which.max(of)]
     ## what most of its flagged libraries were judged around
     own <- mean(judged[fl[ind[fl] %in% who]] == "individual") > 0.5
-    warning(sprintf(
-        "%d of the %d flagged libraries are of individual %s: %s",
-        max(of), nf, who,
-        if (own) {
-            "an odd library pulls the curve of its individual, so that others of its libraries can be flagged with it; the one with the largest `tail` or `distance` is the first to look at"
-        } else if (curves) {
-            "the individual may deviate from its group as a whole rather than have bad libraries; see metadata(res)$outlierIndividuals"
-        } else {
-            "the individual may deviate from its group as a whole rather than have bad libraries"
-        }
-    ), call. = FALSE)
+    warning(
+        sprintf(
+            "%d of the %d flagged libraries are of individual %s: %s",
+            max(of),
+            nf,
+            who,
+            if (own) {
+                "an odd library pulls the curve of its individual, so that others of its libraries can be flagged with it; the one with the largest `tail` or `distance` is the first to look at"
+            } else if (curves) {
+                "the individual may deviate from its group as a whole rather than have bad libraries; see metadata(res)$outlierIndividuals"
+            } else {
+                "the individual may deviate from its group as a whole rather than have bad libraries"
+            }
+        ),
+        call. = FALSE
+    )
 }

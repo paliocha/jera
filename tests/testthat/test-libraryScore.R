@@ -5,8 +5,12 @@
 ## deviates from its group by a curve (a level, a cosine and a sine
 ## coefficient, each N(0, sd^2)) that all features share up to a factor of
 ## random sign and size U(0.5, 1.5): the simulation of #199.
-sharedDeviations <- function(n = 300, sd = 0.25, times = seq(0, 22, by = 2),
-    seed = 1) {
+sharedDeviations <- function(
+    n = 300,
+    sd = 0.25,
+    times = seq(0, 22, by = 2),
+    seed = 1
+) {
     set.seed(seed)
     base <- simulateCurves(n, times = times, nRep = 3L, period = 24)
     tt <- base$time
@@ -18,16 +22,22 @@ sharedDeviations <- function(n = 300, sd = 0.25, times = seq(0, 22, by = 2),
     U <- matrix(stats::rnorm(nlevels(ind) * 3L, 0, sd), nlevels(ind))
     gj <- sample(c(-1, 1), n, TRUE) * stats::runif(n, 0.5, 1.5)
     w <- 2 * pi * tt / 24
-    dev <- U[as.integer(ind), 1] + U[as.integer(ind), 2] * cos(w) +
+    dev <- U[as.integer(ind), 1] +
+        U[as.integer(ind), 2] * cos(w) +
         U[as.integer(ind), 3] * sin(w)
     eta <- eta + outer(gj, dev)
     y <- matrix(
-        stats::rnbinom(length(eta), mu = 2^eta, size = 1 / 0.05), n,
+        stats::rnbinom(length(eta), mu = 2^eta, size = 1 / 0.05),
+        n,
         dimnames = dimnames(SummarizedExperiment::assay(base))
     )
-    SummarizedExperiment::SummarizedExperiment(list(counts = y),
+    SummarizedExperiment::SummarizedExperiment(
+        list(counts = y),
         colData = S4Vectors::DataFrame(
-            time = tt, group = g, individual = ind, row.names = colnames(y)
+            time = tt,
+            group = g,
+            individual = ind,
+            row.names = colnames(y)
         )
     )
 }
@@ -46,7 +56,9 @@ fitKeep <- function(se, engine = "edgeR", ...) {
         suppressMessages(compareCurves(
             if (engine == "limma") asLogCpm(se) else se,
             basis = timeBasis("fourier", K = 2, period = 24),
-            method = "test", engine = engine, ...
+            method = "test",
+            engine = engine,
+            ...
         )),
         warning = \(c) {
             w <<- c(w, conditionMessage(c))
@@ -58,7 +70,8 @@ fitKeep <- function(se, engine = "edgeR", ...) {
 ## the table of the libraries around the group curves, as before #199
 groupScore <- function(md) {
     suppressWarnings(.outlierLibraries(
-        list(logNorm = md$logNorm, coef = md$coef), md$design
+        list(logNorm = md$logNorm, coef = md$coef),
+        md$design
     ))
 }
 engines <- c("edgeR", "limma", "DESeq2")
@@ -81,7 +94,8 @@ test_that("an individual that deviates in all features gives no flagged library"
         ## flagged
         old <- groupScore(f$md)
         expect_identical(
-            as.character(se$individual)[old$flagged], "A2",
+            as.character(se$individual)[old$flagged],
+            "A2",
             info = e
         )
         ## without `individual` the score is that around the group curves
@@ -134,12 +148,29 @@ test_that("individuals with too few samples keep the score around the group curv
 
 test_that("a random level per individual keeps the score around the group curves", {
     se <- sharedDeviations(sd = 0.1)
-    f <- fitKeep(se, "limma", individual = "individual", individualEffect = "level")
+    f <- fitKeep(
+        se,
+        "limma",
+        individual = "individual",
+        individualEffect = "level"
+    )
     o <- f$md$outliers
-    expect_identical(names(o), c(
-        "library", "leverage", "distance", "z", "p", "tail", "zTail",
-        "pTail", "flagged", "individual", "judged"
-    ))
+    expect_identical(
+        names(o),
+        c(
+            "library",
+            "leverage",
+            "distance",
+            "z",
+            "p",
+            "tail",
+            "zTail",
+            "pTail",
+            "flagged",
+            "individual",
+            "judged"
+        )
+    )
     expect_identical(o$judged, rep("group", 72L))
     expect_identical(o$individual, as.character(se$individual))
     expect_identical(o[1:9], groupScore(f$md)[1:9])
@@ -176,11 +207,21 @@ test_that("residuals around the own curves are those of a fit per individual", {
     D7 <- cbind(1, cos(w), sin(w), cos(2 * w), sin(2 * w))
     L7 <- matrix(stats::rnorm(5 * 21), 5)
     expect_true(all(.ownResiduals(L7, D7, id7, matrix(0, 21, 0))$judged))
-    tr <- .ownResiduals(L7, D7, id7, cbind(trend = rep(1:7, 3) + rep(0:2, each = 7)))
+    tr <- .ownResiduals(
+        L7,
+        D7,
+        id7,
+        cbind(trend = rep(1:7, 3) + rep(0:2, each = 7))
+    )
     expect_equal(sum(1 - tr$h), 21 - 16)
     expect_false(any(tr$judged))
     ## a batch within one individual takes one from it alone
-    b <- .ownResiduals(L7, D7, id7, cbind(batch = as.numeric(seq_len(21) %in% c(1, 3))))
+    b <- .ownResiduals(
+        L7,
+        D7,
+        id7,
+        cbind(batch = as.numeric(seq_len(21) %in% c(1, 3)))
+    )
     expect_identical(b$judged, id7 != "a")
 })
 
@@ -189,8 +230,13 @@ test_that("the warning names an individual that holds most flagged libraries", {
     ind <- rep(c("A1", "A2", "B1", "B2"), each = 5)
     tl <- rep(0.003, 20)
     med <- rep(0.003, 20)
-    warns <- function(flag, tFlag = integer(0), who = ind,
-        judged = rep("individual", 20), curves = TRUE) {
+    warns <- function(
+        flag,
+        tFlag = integer(0),
+        who = ind,
+        judged = rep("individual", 20),
+        curves = TRUE
+    ) {
         w <- character()
         withCallingHandlers(
             .outlierWarn(lib, flag, tFlag, tl, 2, med, who, judged, curves),
@@ -212,7 +258,8 @@ test_that("the warning names an individual that holds most flagged libraries", {
     ## whole; the table of individuals is named only when the fit has it
     grp <- rep("group", 20)
     expect_match(
-        warns(6:7, judged = grp), "deviate from its group as a whole.*outlierIndividuals",
+        warns(6:7, judged = grp),
+        "deviate from its group as a whole.*outlierIndividuals",
         all = FALSE
     )
     w <- warns(6:7, judged = grp, curves = FALSE)
@@ -234,9 +281,11 @@ test_that("the warning names an individual that holds most flagged libraries", {
 test_that("with method = \"mash\" the odd features of a library come from its own score", {
     w <- character()
     res <- withCallingHandlers(
-        suppressMessages(compareCurves(.oddLibrary(0.05),
+        suppressMessages(compareCurves(
+            .oddLibrary(0.05),
             basis = timeBasis("fourier", K = 2, period = 24),
-            individual = "individual", method = "mash"
+            individual = "individual",
+            method = "mash"
         )),
         warning = \(c) {
             w <<- c(w, conditionMessage(c))
@@ -252,5 +301,9 @@ test_that("with method = \"mash\" the odd features of a library come from its ow
     ## the flagged libraries are of the individual of the odd one, and the
     ## warning says so
     expect_identical(unique(o$individual[o$flagged]), "A2")
-    expect_match(w, "flagged libraries are of individual A2: an odd library", all = FALSE)
+    expect_match(
+        w,
+        "flagged libraries are of individual A2: an odd library",
+        all = FALSE
+    )
 })

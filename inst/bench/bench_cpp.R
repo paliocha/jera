@@ -14,14 +14,16 @@ make <- function(J, R, P, seed) {
     V <- array(0, c(R, R, J))
     for (j in seq_len(J)) {
         A <- matrix(rnorm(R * R, sd = 0.3), R)
-        V[, , j] <- crossprod(A) + diag(R)
+        V[,, j] <- crossprod(A) + diag(R)
     }
     U <- array(0, c(R, R, P)) # null component first, as in .mixFit
-    for (p in 2:P) U[, , p] <- tcrossprod(rnorm(R)) * 2^(p %% 9 - 4)
+    for (p in 2:P) {
+        U[,, p] <- tcrossprod(rnorm(R)) * 2^(p %% 9 - 4)
+    }
     Z <- matrix(rnorm(J * R, sd = 2), J)
     ## edge cases: a NaN covariance slice and a non-PD component
     V[1, 1, 7] <- NaN
-    U[, , P] <- -diag(R)
+    U[,, P] <- -diag(R)
     list(Z = Z, V = V, U = U)
 }
 time <- function(f, n = 5) {
@@ -46,7 +48,10 @@ for (nm in names(cases)) {
     out[[nm]] <- list(ll = ll, pm = pm, inv = inv)
     cat(sprintf(
         "%-6s J=%5d R=%d P=%d  loglik %.3fs  postmean %.3fs  inverse %.4fs\n",
-        nm, k[["J"]], k[["R"]], k[["P"]],
+        nm,
+        k[["J"]],
+        k[["R"]],
+        k[["P"]],
         time(function() .mixLoglik(d$Z, d$V, d$U)),
         time(function() .mixPosteriorMean(d$Z, d$V, d$U, W)),
         time(function() .cholInverse(d$V))
@@ -71,7 +76,10 @@ if (identical(mode, "baseline")) {
             if (!same_na || rel > 1e-10) {
                 cat(sprintf(
                     "MISMATCH %s/%s: same NA/Inf pattern=%s, max rel err=%.3g\n",
-                    nm, f, same_na, rel
+                    nm,
+                    f,
+                    same_na,
+                    rel
                 ))
             }
         }

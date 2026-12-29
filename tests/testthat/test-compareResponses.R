@@ -12,10 +12,16 @@ simResponses <- function(n = 600, fI = 0.15, nRep = 3, times = seq(0, 20, 4)) {
         phB <- ph - 6 + ifelse(e == 2 & int, 6, 0)
         P <- cbind(ph, phB)[, as.integer(g)]
         eta <- lev + amp * cos(2 * pi * (rep(tt, each = n) - P) / 24)
-        y <- matrix(stats::rnbinom(length(eta), mu = 2^eta, size = 20), n,
-            dimnames = list(paste0("f", seq_len(n)), paste0(e, "_", seq_along(tt)))
+        y <- matrix(
+            stats::rnbinom(length(eta), mu = 2^eta, size = 20),
+            n,
+            dimnames = list(
+                paste0("f", seq_len(n)),
+                paste0(e, "_", seq_along(tt))
+            )
         )
-        SummarizedExperiment::SummarizedExperiment(list(counts = y),
+        SummarizedExperiment::SummarizedExperiment(
+            list(counts = y),
             colData = S4Vectors::DataFrame(time = tt, group = g)
         )
     }
@@ -31,7 +37,9 @@ test_that("compareResponses finds features whose response differs between two fi
         r2 <- suppressWarnings(compareCurves(d$e2, method = m, basis = b))
         ri <- compareResponses(r1, c("A", "B", "A", "B"), res2 = r2, method = m)
         expect_equal(rownames(ri), rownames(r1))
-        expect_true(all(c("l2Interaction", "qInteraction", "differs") %in% colnames(ri)))
+        expect_true(all(
+            c("l2Interaction", "qInteraction", "differs") %in% colnames(ri)
+        ))
         expect_gte(sum(ri$differs & d$int), 0.6 * sum(d$int))
         expect_lte(sum(ri$differs & !d$int), 0.1 * sum(ri$differs))
     }
@@ -48,14 +56,27 @@ test_that("compareResponses works within one fit and with a shared reference", {
     set.seed(5)
     d <- simResponses()
     cd <- rbind(
-        SummarizedExperiment::colData(d$e1), SummarizedExperiment::colData(d$e2)
+        SummarizedExperiment::colData(d$e1),
+        SummarizedExperiment::colData(d$e2)
     )
-    cd$group <- factor(paste0(cd$group, rep(1:2, each = ncol(d$e1))), c("A1", "B1", "A2", "B2"))
+    cd$group <- factor(
+        paste0(cd$group, rep(1:2, each = ncol(d$e1))),
+        c("A1", "B1", "A2", "B2")
+    )
     se <- SummarizedExperiment::SummarizedExperiment(
-        list(counts = cbind(SummarizedExperiment::assay(d$e1), SummarizedExperiment::assay(d$e2))),
+        list(
+            counts = cbind(
+                SummarizedExperiment::assay(d$e1),
+                SummarizedExperiment::assay(d$e2)
+            )
+        ),
         colData = cd
     )
-    r <- suppressWarnings(compareCurves(se, method = "test", basis = timeBasis("fourier", K = 1, period = 24)))
+    r <- suppressWarnings(compareCurves(
+        se,
+        method = "test",
+        basis = timeBasis("fourier", K = 1, period = 24)
+    ))
     ri <- compareResponses(r, c("A1", "B1", "A2", "B2"))
     expect_gte(sum(ri$differs & d$int), 0.6 * sum(d$int))
     expect_lte(sum(ri$differs & !d$int), 0.1 * sum(ri$differs))
@@ -63,7 +84,10 @@ test_that("compareResponses works within one fit and with a shared reference", {
     rs <- compareResponses(r, c("A1", "B1", "A1", "B2"))
     expect_equal(unname(S4Vectors::metadata(rs)$weights), c(0, 1, -1))
     expect_error(compareResponses(r, c("A1", "B1", "A1", "B1")), "zero")
-    expect_error(compareResponses(r, c("A1", "B1", "A1", "X")), "not in the fit")
+    expect_error(
+        compareResponses(r, c("A1", "B1", "A1", "X")),
+        "not in the fit"
+    )
 })
 
 test_that("mash: a shared reference without counts does not hide the contrast", {
@@ -73,14 +97,16 @@ test_that("mash: a shared reference without counts does not hide the contrast", 
     sC <- simulateCurves(150, times = tm, nRep = 4)
     sC <- sC[, sC$group == "B"]
     y <- cbind(
-        SummarizedExperiment::assay(s), SummarizedExperiment::assay(sC)
+        SummarizedExperiment::assay(s),
+        SummarizedExperiment::assay(sC)
     )
     colnames(y) <- paste0("s", seq_len(ncol(y)))
     g <- c(as.character(s$group), rep("C", ncol(sC)))
     y[1:3, g == "A"] <- 0L
     y[4:6, g == "B"] <- 0L
     y[7:9, g == "C"] <- 0L
-    se <- SummarizedExperiment::SummarizedExperiment(list(counts = y),
+    se <- SummarizedExperiment::SummarizedExperiment(
+        list(counts = y),
         colData = S4Vectors::DataFrame(time = c(s$time, sC$time), group = g)
     )
     res <- compareCurves(se, method = "test")
@@ -109,17 +135,26 @@ test_that("compareResponses: differs needs a curve of the contrast of at least a
     tg <- seq(0, 24, length.out = 101)[-101]
     amp <- \(r) {
         cv <- curveValues(r, tg)$curve
-        vapply(c("A", "B"), \(g) {
-            y <- matrix(cv[, g], length(tg))
-            vapply(seq_len(ncol(y)), \(j) diff(range(y[, j])) / 2, 0)
-        }, numeric(nrow(r)))
+        vapply(
+            c("A", "B"),
+            \(g) {
+                y <- matrix(cv[, g], length(tg))
+                vapply(seq_len(ncol(y)), \(j) diff(range(y[, j])) / 2, 0)
+            },
+            numeric(nrow(r))
+        )
     }
     a1 <- amp(r1)
     a2 <- amp(r2)
     largest <- pmax(a1[, 1], a1[, 2], a2[, 1], a2[, 2])
     ## a cut between two features, so that rounding plays no part
     cut <- mean(sort(largest)[75:76])
-    ri <- compareResponses(r1, c("A", "B", "A", "B"), res2 = r2, ampCutoff = cut)
+    ri <- compareResponses(
+        r1,
+        c("A", "B", "A", "B"),
+        res2 = r2,
+        ampCutoff = cut
+    )
     sig <- ri$qInteraction < 0.05
     expect_identical(ri$differs, (sig & largest >= cut) %in% TRUE)
     ## the cut has teeth: a difference of smaller curves is not called

@@ -60,13 +60,19 @@ curveValues <- function(res, times, features = NULL, ref = NULL, deriv = 0L) {
     md <- S4Vectors::metadata(res)
     b <- md$basis
     stopifnot(
-        is.numeric(times), length(times) > 0L, all(is.finite(times)),
-        length(deriv) == 1L, deriv >= 0, deriv == round(deriv)
+        is.numeric(times),
+        length(times) > 0L,
+        all(is.finite(times)),
+        length(deriv) == 1L,
+        deriv >= 0,
+        deriv == round(deriv)
     )
     if (b$type == "bspline" && any(times < b$range[1] | times > b$range[2])) {
         stop(
             "'times' must lie within the range of the basis, ",
-            b$range[1], " to ", b$range[2]
+            b$range[1],
+            " to ",
+            b$range[2]
         )
     }
     i <- .featureRows(features, res)
@@ -78,7 +84,9 @@ curveValues <- function(res, times, features = NULL, ref = NULL, deriv = 0L) {
     ## the design rows of each group at the times, for the reference batch
     X <- lapply(seq_along(lv), \(k) {
         x <- matrix(0, length(times), ncol(md$coef))
-        if (!deriv) x[, stats::na.omit(c(1L, md$gcols$level[k]))] <- 1
+        if (!deriv) {
+            x[, stats::na.omit(c(1L, md$gcols$level[k]))] <- 1
+        }
         x[, md$gcols$basis[[k]]] <- Bg
         x
     })
@@ -93,7 +101,8 @@ curveValues <- function(res, times, features = NULL, ref = NULL, deriv = 0L) {
     cv <- cd$cv
     dv <- cd$dv
     out <- S4Vectors::DataFrame(
-        feature = rep(rownames(res)[i] %||% as.character(i),
+        feature = rep(
+            rownames(res)[i] %||% as.character(i),
             each = length(times)
         ),
         time = rep(times, length(i))
@@ -115,11 +124,21 @@ curveValues <- function(res, times, features = NULL, ref = NULL, deriv = 0L) {
 ## level is not identified there; the differences and the derivatives do
 ## not use that level and are kept
 .curveValueRows <- function(md, i, X, D, lv, ref, nt, deriv = 0L) {
-    no <- if (!length(i)) logical(0) else vapply(md$gcols$basis, \(j) {
-        is.na(.estimable(md$coef[i, , drop = FALSE],
-            md$vcov[i, , , drop = FALSE], j
-        )[, 1L])
-    }, logical(length(i)))
+    no <- if (!length(i)) {
+        logical(0)
+    } else {
+        vapply(
+            md$gcols$basis,
+            \(j) {
+                is.na(.estimable(
+                    md$coef[i, , drop = FALSE],
+                    md$vcov[i, , , drop = FALSE],
+                    j
+                )[, 1L])
+            },
+            logical(length(i))
+        )
+    }
     cv <- .curveRows(md, i, X, lv)
     dv <- .curveRows(md, i, D, if (is.null(ref)) lv else setdiff(lv, ref))
     no <- matrix(no, length(i), length(lv))
@@ -130,7 +149,9 @@ curveValues <- function(res, times, features = NULL, ref = NULL, deriv = 0L) {
         no[, -match(ref, lv), drop = FALSE] | no[, match(ref, lv)]
     }
     nb <- md$batchReference[i] %in% FALSE
-    if (!deriv && any(nb)) no[rep(nb, each = nt), ] <- TRUE
+    if (!deriv && any(nb)) {
+        no[rep(nb, each = nt), ] <- TRUE
+    }
     cv$value[no] <- NA
     cv$se[no] <- NA
     dv$value[nd] <- NA
@@ -150,8 +171,11 @@ curveValues <- function(res, times, features = NULL, ref = NULL, deriv = 0L) {
     }
     if (is.null(ids) || !identical(rownames(res), ids)) {
         stop(
-            "'", arg, "' is not a result as compareCurves() returned it: ",
-            "its rows are not the features of the fit in metadata(", arg,
+            "'",
+            arg,
+            "' is not a result as compareCurves() returned it: ",
+            "its rows are not the features of the fit in metadata(",
+            arg,
             "), in the order of the fit. A sorted, subsetted or renamed ",
             "result would give the fit of other features. Pass the result ",
             "whole: features are selected with the arguments of the ",
@@ -204,10 +228,16 @@ curveValues <- function(res, times, features = NULL, ref = NULL, deriv = 0L) {
         )
     })
     list(
-        value = matrix(unlist(lapply(r, `[[`, "value")), n, length(nm),
+        value = matrix(
+            unlist(lapply(r, `[[`, "value")),
+            n,
+            length(nm),
             dimnames = list(NULL, nm)
         ),
-        se = matrix(unlist(lapply(r, `[[`, "se")), n, length(nm),
+        se = matrix(
+            unlist(lapply(r, `[[`, "se")),
+            n,
+            length(nm),
             dimnames = list(NULL, nm)
         )
     )
