@@ -35,7 +35,9 @@ has enough distinct times of day; the choice is in
 least 3.}
 
 \item{range}{Time range covered by a \code{"bspline"} basis. \code{NULL} uses the
-observed range.}
+observed range. Every sample must lie inside it, and with knots
+inside the range (\code{df} of 4 or more) every group needs a sample
+before the first knot and after the last (see Details).}
 
 \item{Kmax, minShare}{Largest number of harmonics and smallest share of
 features for \code{K = "auto"}.}
@@ -83,6 +85,21 @@ observed time range. Norms and inner products are means over a long
 course, in which the cross terms of different frequencies average out:
 every cosine and sine has mean square 1/2, and the squared L2 norm of a
 curve is the sum of those of its components.
+
+A \code{"bspline"} basis has \code{df - 3} knots inside its range, equally
+spaced, and every group needs a sample before the first of them and
+after the last: otherwise a part of its curve has no data, and
+\code{\link[=compareCurves]{compareCurves()}} stops and names the group, its time range and that
+of the basis. Fit the times that every group covers. A group that
+ends between the last knot and the end of the range is fitted, and its
+curve up to the end is an extrapolation: where the standard error
+there is above 10 (log2) the feature has no estimable curve in that
+group (see \code{\link[=compareCurves]{compareCurves()}}). Times that lie close together at one
+end of the range (0, 8 hours, 4 and 9 weeks, in days) leave the curve
+between the distant times to the basis: it is determined at the
+sampled times and uncertain between them, which the bands show and
+which enters every summary over the range (\code{l2}, the amplitudes). A
+transformed time axis such as \code{log1p(hours)} spreads such times.
 }
 \examples{
 timeBasis("fourier", K = 2)

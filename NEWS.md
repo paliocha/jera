@@ -2,6 +2,40 @@
 
 * Initial Bioconductor submission.
 
+* `compareCurves()`: whether a group has an estimable curve is judged
+  on the fitted curve, not on single coefficients (#213, #216). A group
+  has no estimable curve in a feature where the standard error of its
+  fitted curve is above 10 (log2), or not finite, at one of the times at
+  which the group was sampled; the curve is taken about its mean over
+  these times. What follows for such a feature is as before: the
+  summaries of that curve and the posterior statements of
+  `method = "mash"` are `NA`, and `method = "test"` keeps its tests and
+  calls only a tested difference. Until now a coefficient with a standard
+  error above 10 decided, and that depends on how the basis is written:
+  with `timeBasis("bspline", df = 3)` on the times 0, 8 hours, 4 and 9
+  weeks every feature lost these results without a word (two
+  coefficients had standard errors of 15 and 19 where the curve at the
+  four times had 0.15), and a move of all times by 4 h changed which
+  features of a Fourier fit had them. Now the same features have them
+  when the origin or the unit of time changes. With a `"bspline"` basis
+  the two ends of its range count as times of every group: the standard
+  error of a curve extrapolated to an end decides there. Which features
+  have an estimable curve changes where a group has few counts at some
+  of its times or the basis is a spline; the q-values of the other
+  features move with the family. `curveValues()`,
+  `curveShift()`, `curveUncertainty()`, `curveTimes()` and
+  `compareResponses()` use the same rule.
+* `compareCurves()` warns when more than 10% of the analysed features
+  have reads in a group and no estimable curve there, with their number,
+  the times of the group, the basis and the likely causes (#213, #216),
+  and gives a
+  message when `engine = "limma"` gets an assay that looks like counts
+  (whole numbers, none negative, over a range of more than 50; #216).
+* `compareCurves()` with a `"bspline"` basis: a group without a sample
+  before the first knot or after the last stops with the group, its time
+  range, the range of the basis and its knots, in place of "design is
+  not of full rank" (#158). No fit changes.
+
 * `compareCurves(individual = )`: the variance between individuals has a
   factor per group, shared by the features (#202). Until now the scale
   `tau2` of a feature was one number for all groups. When the individuals

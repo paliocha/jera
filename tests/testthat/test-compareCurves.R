@@ -2914,6 +2914,14 @@ test_that(".sliceDiag reads the diagonal of the matrix of every feature", {
 test_that("a group with reads but no curve: only a tested difference is called (#157)", {
     se <- .offPhaseData(1)
     none <- 3 * 100 + 1:20
+    ## the fit says how many features have reads and no curve in B (#213)
+    compareCurves <- \(...) {
+        expect_warning(
+            r <- jera::compareCurves(...),
+            "in group 'B' \\(6 distinct values of 'time' from 0 to 20\\) have counts in the group but no estimable curve"
+        )
+        r
+    }
     for (m in c("test", "mash")) {
         r <- suppressMessages(compareCurves(
             se,
