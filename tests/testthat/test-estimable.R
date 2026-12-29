@@ -384,7 +384,9 @@ test_that("features without an estimable curve are out of the mixture fit and th
     expect_true(all(is.na(md$mash$posteriorDiff[1:20, ])))
     expect_false(anyNA(res$qDiff[-(1:20)]))
     ## the mixtures of the fit are those of the same coefficients and
-    ## covariances without the 20 features
+    ## covariances without the 20 features, up to the tolerance at which
+    ## the weights are solved (1e-6, mixsqp): the two fits differ in their
+    ## rows, and the weights by 1e-8 on macOS x86_64
     joint <- \(rows, est = NULL) .jointOf(md, rows, est)
     with <- joint(TRUE, est)
     without <- joint(-(1:20))
@@ -393,10 +395,10 @@ test_that("features without an estimable curve are out of the mixture fit and th
         as.vector(md$mash$pi),
         tolerance = 1e-12
     )
-    expect_equal(with$mash$pi, without$mash$pi, tolerance = 1e-10)
-    expect_equal(with$mash$piDecide, without$mash$piDecide, tolerance = 1e-10)
-    expect_equal(with$null, without$null, tolerance = 1e-10)
-    expect_equal(with$prob[-(1:20), ], without$prob, tolerance = 1e-10)
+    expect_equal(with$mash$pi, without$mash$pi, tolerance = 1e-6)
+    expect_equal(with$mash$piDecide, without$mash$piDecide, tolerance = 1e-6)
+    expect_equal(with$null, without$null, tolerance = 1e-6)
+    expect_equal(with$prob[-(1:20), ], without$prob, tolerance = 1e-6)
     expect_true(all(is.na(with$prob[1:20, ])))
     ## left in, as before, they move the weights. (Whether their
     ## covariances also have no Cholesky factor, which gave the bare
@@ -451,13 +453,13 @@ test_that("a third group without an estimable curve: the pair keeps its statemen
         as.vector(md$mash$pi),
         tolerance = 1e-12
     )
-    expect_equal(with$mash$pi, without$mash$pi, tolerance = 1e-10)
+    expect_equal(with$mash$pi, without$mash$pi, tolerance = 1e-6)
     expect_identical(dim(with$mash$patterns), dim(md$mash$patterns))
     ## and so are the mixture of a difference between any two groups and
     ## its null draws
-    expect_equal(with$any$pi, without$any$pi, tolerance = 1e-10)
-    expect_equal(with$any$null, without$any$null, tolerance = 1e-10)
-    expect_equal(with$any$lfdr[-noC], without$any$lfdr, tolerance = 1e-10)
+    expect_equal(with$any$pi, without$any$pi, tolerance = 1e-6)
+    expect_equal(with$any$null, without$any$null, tolerance = 1e-6)
+    expect_equal(with$any$lfdr[-noC], without$any$lfdr, tolerance = 1e-6)
     ## whether the pair differs is decided on the pair: these features have
     ## its curves and take part
     expect_gt(
@@ -480,8 +482,8 @@ test_that("a third group without an estimable curve: the pair keeps its statemen
     big$coef[noC[1], md$gcols$basis[[2]]] <- 30
     with <- .jointOf(big, TRUE, est)
     without <- .jointOf(big, -noC, est[-noC, ])
-    expect_equal(with$mash$pi, without$mash$pi, tolerance = 1e-10)
-    expect_equal(with$any$pi, without$any$pi, tolerance = 1e-10)
+    expect_equal(with$mash$pi, without$mash$pi, tolerance = 1e-6)
+    expect_equal(with$any$pi, without$any$pi, tolerance = 1e-6)
 })
 
 test_that("no feature with an estimable curve in a group: results of NA, not an error", {
@@ -625,9 +627,9 @@ test_that("compareResponses(): the mixture of a contrast is that of the features
     expect_equal(
         S4Vectors::metadata(cr)$pi,
         S4Vectors::metadata(crSub)$pi,
-        tolerance = 1e-10
+        tolerance = 1e-6
     )
-    expect_equal(cr$lfdr[-(4:9)], crSub$lfdr, tolerance = 1e-10)
+    expect_equal(cr$lfdr[-(4:9)], crSub$lfdr, tolerance = 1e-6)
     expect_true(all(is.na(cr$lfdr[4:9])))
     expect_true(all(is.na(cr$l2Interaction[4:9])))
     expect_false(any(cr$differs[4:9]))
