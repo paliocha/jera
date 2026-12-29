@@ -96,7 +96,10 @@ Bayes variances (\code{limma::eBayes()}) and F-tests. A group in which a
 feature has no observations (e.g. not detected by qPCR in any of its
 samples) counts as not expressed, so a rhythm in the other group is
 \code{loss} or \code{gain}. \code{filter} only drops features without
-observations. With a few features (e.g. a qPCR panel) use
+observations. A message says so when the assay looks like counts
+(whole numbers, none negative, over a range of more than 50): on
+counts the standard errors are not in log2 units and many curves
+are judged not estimable. With a few features (e.g. a qPCR panel) use
 \code{"test"}: \code{"mash"} learns its prior from many features, and
 stops with fewer than three. A single feature (one reporter, one
 qPCR target) is fitted with \code{"limma"} and \code{"test"} only. Counts
@@ -597,10 +600,25 @@ posterior statement: \code{pArrhythmic}, \code{pSame}, \code{pGain}, \code{pLoss
 \code{NA}, with its rows of \code{metadata(res)$mash}, and it is not in the family
 of the Bayesian FDRs. With more than two groups \code{qDiffAny} and \code{pattern}
 are \code{NA} where any group has no estimable curve.
-A group with reads can still lack an estimable curve: a coefficient of
-its curve has a standard error above 10 (log2) or none, as when it has no
-or almost no counts over part of the cycle (a complete off-phase, whose
-log-scale curve has no finite trough). Its amplitude and peak, \code{l2},
+A group with reads can still lack an estimable curve: the standard
+error of its fitted curve is above 10 (log2), or not finite, at one of
+the times at which the group was sampled, as when it has no or almost
+no counts at some of them (a complete off-phase, whose log-scale curve
+has no finite trough). The curve is taken about its mean over these
+times (the differences among the fitted values, without the level).
+These do not depend on how one and the same model is written, so the
+same features have such a curve when the origin or the unit of time
+changes; the standard error of a single coefficient, which decided
+before, does depend on it. (Another axis, as the logarithm of time,
+gives another model with a spline basis, and with it other curves.)
+With a \code{"bspline"}
+basis the two ends of its range count as times of every group: where a
+group was not sampled up to an end its curve is an extrapolation, and
+its standard error there decides. When more than 10\% of the analysed
+features have reads in a
+group and no estimable curve there, a warning gives their number, the
+times of the group and the basis. The amplitude and peak of such a
+group, \code{l2},
 \code{shift} and \code{levelDiff} are then \code{NA}, and its rhythm cannot be
 assessed, so only a tested difference is called: \code{change} stays, with
 these summaries \code{NA}; \code{gain} and \code{loss} become \code{change} where \code{qDiff}

@@ -174,7 +174,7 @@ compareResponses <- function(
         ## estimable (no counts in a group): its input has a huge variance
         ## and the posterior is the prior (as in compareCurves()). A group
         ## with weight zero (a shared reference) is not in the contrast
-        ne <- is.na(.estimable(coef, V, which(rep(w != 0, each = K)))[, 1])
+        ne <- rowSums(!inp$est[, w != 0, drop = FALSE]) > 0
         out$lfdr <- replace(m$lfdr, ne, NA_real_)
         out$qInteraction <- .lfdrQ(out$lfdr, m$null)
         dcoef[] <- m$posteriorMean %*% gr$Ghi
@@ -231,6 +231,7 @@ compareResponses <- function(
         coef <- md$coef[, unlist(cl), drop = FALSE]
         V <- md$vcov[, unlist(cl), unlist(cl), drop = FALSE]
         df <- md$df
+        est <- .estimable(md)[, match(u, levels(md$group)), drop = FALSE]
     } else {
         m2 <- S4Vectors::metadata(res2)
         if (!isTRUE(all.equal(basis, m2$basis))) {
@@ -259,11 +260,23 @@ compareResponses <- function(
         V[, seq_len(p1), seq_len(p1)] <- md$vcov[i1, c1, c1, drop = FALSE]
         V[, p1 + seq_along(c2), p1 + seq_along(c2)] <-
             m2$vcov[i2, c2, c2, drop = FALSE]
+        est <- cbind(
+            .estimable(md)[
+                i1,
+                match(contrast[1:2], levels(md$group)),
+                drop = FALSE
+            ],
+            .estimable(m2)[
+                i2,
+                match(contrast[3:4], levels(m2$group)),
+                drop = FALSE
+            ]
+        )
         df <- if (is.null(md$df) && is.null(m2$df)) {
             NULL
         } else {
             pmin(md$df[i1] %||% Inf, m2$df[i2] %||% Inf)
         }
     }
-    list(w = w, ids = ids, coef = coef, V = V, df = df)
+    list(w = w, ids = ids, coef = coef, V = V, df = df, est = est)
 }

@@ -165,13 +165,13 @@ curveUncertainty <- function(
     P <- md$basis$period
     tg <- .grid(md$basis, ngrid)
     Bg <- .evalBasis(md$basis, tg)
-    K <- ncol(Bg)
     tol <- .gapTol(P)
     ## the pair of the contrast: the first two levels
     lv <- levels(md$group)[1:2]
+    est <- .estimable(md)
     for (k in 1:2) {
         gap <- md$largestGap[md$largestGap$group == lv[k], , drop = FALSE]
-        cf <- .estimable(md$coef, md$vcov, 2L + (k - 1L) * K + seq_len(K))
+        cf <- .naRows(md$coef, md$gcols$basis[[k]], !est[, k])
         cf <- cf[features, , drop = FALSE]
         ok <- !is.na(cf[, 1])
         f <- tcrossprod(cf[ok, , drop = FALSE], Bg)
@@ -252,9 +252,10 @@ curveUncertainty <- function(
     a <- (1 - level) / 2
     ## ship each worker only its feature's coefficients and covariance
     ## NA coefficients mark a group whose curve is not estimable
+    est <- .estimable(md)
     ok <- cbind(
-        .estimable(md$coef, md$vcov, j[seq_len(K)]),
-        .estimable(md$coef, md$vcov, j[K + seq_len(K)])
+        .naRows(md$coef, j[seq_len(K)], !est[, 1L]),
+        .naRows(md$coef, j[K + seq_len(K)], !est[, 2L])
     )
     items <- lapply(features, \(i) {
         list(

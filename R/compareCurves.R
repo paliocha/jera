@@ -80,10 +80,25 @@
 #' `NA`, with its rows of `metadata(res)$mash`, and it is not in the family
 #' of the Bayesian FDRs. With more than two groups `qDiffAny` and `pattern`
 #' are `NA` where any group has no estimable curve.
-#' A group with reads can still lack an estimable curve: a coefficient of
-#' its curve has a standard error above 10 (log2) or none, as when it has no
-#' or almost no counts over part of the cycle (a complete off-phase, whose
-#' log-scale curve has no finite trough). Its amplitude and peak, `l2`,
+#' A group with reads can still lack an estimable curve: the standard
+#' error of its fitted curve is above 10 (log2), or not finite, at one of
+#' the times at which the group was sampled, as when it has no or almost
+#' no counts at some of them (a complete off-phase, whose log-scale curve
+#' has no finite trough). The curve is taken about its mean over these
+#' times (the differences among the fitted values, without the level).
+#' These do not depend on how one and the same model is written, so the
+#' same features have such a curve when the origin or the unit of time
+#' changes; the standard error of a single coefficient, which decided
+#' before, does depend on it. (Another axis, as the logarithm of time,
+#' gives another model with a spline basis, and with it other curves.)
+#' With a `"bspline"`
+#' basis the two ends of its range count as times of every group: where a
+#' group was not sampled up to an end its curve is an extrapolation, and
+#' its standard error there decides. When more than 10% of the analysed
+#' features have reads in a
+#' group and no estimable curve there, a warning gives their number, the
+#' times of the group and the basis. The amplitude and peak of such a
+#' group, `l2`,
 #' `shift` and `levelDiff` are then `NA`, and its rhythm cannot be
 #' assessed, so only a tested difference is called: `change` stays, with
 #' these summaries `NA`; `gain` and `loss` become `change` where `qDiff`
@@ -567,7 +582,10 @@
 #'     feature has no observations (e.g. not detected by qPCR in any of its
 #'     samples) counts as not expressed, so a rhythm in the other group is
 #'     `loss` or `gain`. `filter` only drops features without
-#'     observations. With a few features (e.g. a qPCR panel) use
+#'     observations. A message says so when the assay looks like counts
+#'     (whole numbers, none negative, over a range of more than 50): on
+#'     counts the standard errors are not in log2 units and many curves
+#'     are judged not estimable. With a few features (e.g. a qPCR panel) use
 #'     `"test"`: `"mash"` learns its prior from many features, and
 #'     stops with fewer than three. A single feature (one reporter, one
 #'     qPCR target) is fitted with `"limma"` and `"test"` only. Counts
@@ -1292,7 +1310,30 @@ compareCurves <- function(
     }
     fit <- f$fit
     fitT <- f$fitT
-    cf <- lapply(list(A = iA, B = iB), \(i) .estimable(fit$coef, fit$vcov, i))
+    ## whether each group has an estimable curve, for everything below
+    est <- .estimable(fit, cn$gcols$basis, basis, tt, g)
+    ## whether each group has a read (limma: an observation) of a feature
+    has <- vapply(
+        levels(g),
+        \(l) {
+            yl <- y[, g == l, drop = FALSE]
+            rowSums(if (engine == "limma") !is.na(yl) else yl > 0) > 0
+        },
+        logical(nrow(y))
+    ) |>
+        matrix(nrow = nrow(y))
+    .estimableReport(
+        est | !has,
+        basis,
+        tt,
+        g,
+        time,
+        engine
+    )
+    cf <- list(
+        A = .naRows(fit$coef, iA, !est[, 1L]),
+        B = .naRows(fit$coef, iB, !est[, 2L])
+    )
     eff <- if (is.null(fit$family)) {
         .curveEffects(basis, cf$A, cf$B, ngrid)
     } else {
@@ -1342,6 +1383,7 @@ compareCurves <- function(
             cn$gcols,
             g,
             eff,
+            est,
             qFlat,
             ngrid,
             rhythmFDR,
@@ -1375,20 +1417,10 @@ compareCurves <- function(
     ## a group with reads but without an estimable curve: only a tested
     ## difference keeps its category (#157). After the calls, so that the
     ## bands and hoursDiff of the other features are as they were
-    none <- \(l) {
-        rowSums(
-            if (engine == "limma") {
-                !is.na(y[, g == l, drop = FALSE])
-            } else {
-                y[, g == l, drop = FALSE] > 0
-            }
-        ) ==
-            0
-    }
     res$category <- .noCurve(
         res$category,
         is.na(eff$ampA) | is.na(eff$ampB),
-        none(levels(g)[1]) | none(levels(g)[2]),
+        !has[, 1L] | !has[, 2L],
         res$qDiff < compareFDR &
             pmax(eff$ampA, eff$ampB, na.rm = TRUE) >= ampCutoff
     )
@@ -1520,6 +1552,7 @@ compareCurves <- function(
                 call. = FALSE
             )
         }
+        .looksLikeCounts(y)
     } else if (anyNA(y) || any(y < 0) || any(y != round(y))) {
         stop(
             "the assay must contain non-negative integer counts",
@@ -1527,6 +1560,41 @@ compareCurves <- function(
         )
     }
     list(cd = cd, y = y, tt = tt, g = g, contrast = contrast)
+}
+
+## A message when the values given to limma look like counts: whole
+## numbers, none negative, over a range of more than 50 (#216). limma
+## takes log-scale values; log2 values of sequencing or array data stay
+## below about 30 and are not whole numbers (GEO2R takes a range above 50
+## as its sign of values that are not logarithms).
+.looksLikeCounts <- function(y) {
+    if (all(is.na(y))) {
+        return(invisible(FALSE))
+    }
+    r <- range(y, na.rm = TRUE)
+    if (
+        r[1L] < 0 ||
+            r[2L] - r[1L] <= 50 ||
+            any(y != round(y), na.rm = TRUE)
+    ) {
+        return(invisible(FALSE))
+    }
+    txt <- sprintf(
+        paste(
+            "the assay looks like counts (whole numbers from %s to %s), and",
+            "engine = \"limma\" takes values on the log2 scale, such as",
+            "log2 counts per million: give counts to engine = \"edgeR\" or",
+            "\"DESeq2\"\n"
+        ),
+        format(r[1L]),
+        format(r[2L])
+    )
+    cnd <- structure(
+        class = c("jeraCountsToLimma", "message", "condition"),
+        list(message = txt, call = NULL)
+    )
+    message(cnd)
+    invisible(TRUE)
 }
 
 ## The sample columns of the assay that are equal to another column: a
@@ -1773,8 +1841,58 @@ compareCurves <- function(
     list(repeated = repeated, D = D, covered = covered, gr = gr)
 }
 
+## A B-spline basis is cut at its knots into segments, and a group
+## without a sample in the first or in the last of them leaves a function
+## of the basis without data: the design is not of full rank. Stops with
+## the group, its time range and that of the basis (#158). A group that
+## ends inside the last segment is fitted; where its curve is an
+## extrapolation, .estimable() judges it at the end of the range.
+.ccSplineRange <- function(tt, g, basis) {
+    if (basis$type != "bspline" || basis$df < 4L) {
+        return(invisible(NULL))
+    }
+    r <- basis$range
+    knots <- seq(r[1L], r[2L], length.out = basis$df - 1L)
+    knots <- knots[-c(1L, length(knots))]
+    lo <- tapply(tt, g, min)
+    hi <- tapply(tt, g, max)
+    short <- which(lo >= knots[1L] | hi <= knots[length(knots)])
+    if (!length(short)) {
+        return(invisible(NULL))
+    }
+    stop(
+        sprintf(
+            paste(
+                "%s: the B-spline basis ranges from %.4g to %.4g with %s at",
+                "%s (df = %d), and a group needs a sample before the first",
+                "knot and after the last, or a part of its curve has no",
+                "data and the design is not of full rank. Fit the times",
+                "that every group covers (leave out the samples outside",
+                "them; the basis takes the observed range, or 'range' of",
+                "timeBasis())"
+            ),
+            paste(
+                sprintf(
+                    "group '%s' was sampled from time %.4g to %.4g",
+                    names(lo)[short],
+                    lo[short],
+                    hi[short]
+                ),
+                collapse = ", "
+            ),
+            r[1L],
+            r[2L],
+            if (length(knots) > 1L) "knots" else "a knot",
+            paste(sprintf("%.4g", knots), collapse = ", "),
+            basis$df
+        ),
+        call. = FALSE
+    )
+}
+
 ## The design: level and curve per group, batch, trend (no RUV columns).
 .ccDesign <- function(B, g, cd, batch, trend, tt, basis) {
+    .ccSplineRange(tt, g, basis)
     K <- ncol(B)
     G <- nlevels(g)
     inG <- vapply(levels(g), \(l) as.numeric(g == l), numeric(length(g)))
@@ -2481,6 +2599,7 @@ compareCurves <- function(
     gcols,
     g,
     eff,
+    est,
     qFlat,
     ngrid,
     rhythmFDR,
@@ -2547,12 +2666,7 @@ compareCurves <- function(
     )
     if (G > 2L) {
         ## any difference among all groups, and the most probable pattern
-        neAny <- rowSums(vapply(
-            gcols$basis,
-            \(i) is.na(.estimable(fit$coef, fit$vcov, i)[, 1]),
-            logical(nrow(fit$coef))
-        )) >
-            0
+        neAny <- rowSums(!est) > 0
         ms$any$lfdr[neAny] <- NA
         ms$mash$patterns[neAny, ] <- NA
         r$qDiffAny <- .lfdrQ(ms$any$lfdr, ms$any$null)
@@ -3793,19 +3907,168 @@ compareCurves <- function(
 ## (normalised by its length, so l2 is in log2 units), computed exactly
 ## from the centred Gram matrix (exact quadrature); amplitude and peak time
 ## are sup-type features read off a dense grid.
-## Coefficients idx of each feature, NA where the group's curve is not
-## estimable: a coefficient standard error above maxSE (log2), as when
-## the group has (almost) no counts and its fit diverges to -Inf.
-.estimable <- function(coef, vcov, idx, maxSE = 10) {
-    se <- matrix(vcov[, idx, idx, drop = FALSE], nrow(coef))[,
-        (seq_along(idx) - 1) * (length(idx) + 1) + 1,
-        drop = FALSE
-    ]
+## Whether the curve of each group is estimable in each feature: a matrix
+## features x groups, FALSE where the standard error of the group's fitted
+## curve is above maxSE (log2) at one of the times at which the group was
+## observed, or is not finite (a failed fit or an aliased coefficient). As
+## when the group has (almost) no counts at a time and its fit diverges to
+## -Inf there. The curve is taken about its mean over these times: the
+## differences among the fitted values, without the level, which batches
+## and covariates share. These are the same for every way of writing one
+## model (the origin and the unit of time, which function of a spline
+## basis the intercept replaces), which the standard error of a single
+## coefficient is not (#213, #216), and neither is the basis part alone:
+## that is the curve about the function that was dropped. With a
+## B-spline basis the two ends of its range count as times of every
+## group: the curve of a group that was not sampled up to an end is an
+## extrapolation there, and the summaries are taken over the whole range.
+## x: a fit or the metadata() of a result (coef, features x p, and vcov,
+## features x p x p); gcols: the coefficient columns of each group's
+## curve; basis, tt, g: the basis, the times and the groups of the samples
+## (those of the metadata by default). rows: only these features.
+.estimable <- function(
+    x,
+    gcols = x$gcols$basis,
+    basis = x$basis,
+    tt = x$time,
+    g = x$group,
+    rows = TRUE,
+    maxSE = 10
+) {
+    coef <- x$coef[rows, , drop = FALSE]
+    ok <- vapply(
+        seq_along(gcols),
+        \(k) {
+            i <- gcols[[k]]
+            K <- length(i)
+            Bt <- .evalBasis(basis, .judgedTimes(basis, tt[g == levels(g)[k]]))
+            Bt <- sweep(Bt, 2L, colMeans(Bt))
+            ## the variance of the curve at each time t, b_t' V b_t, as
+            ## vec(V) times the products of the basis functions at t
+            Q <- Bt[, rep(seq_len(K), K), drop = FALSE] *
+                Bt[, rep(seq_len(K), each = K), drop = FALSE]
+            V <- matrix(x$vcov[rows, i, i, drop = FALSE], nrow(coef), K * K)
+            v <- abs(tcrossprod(V, Q))
+            rowSums(is.na(v) | v > maxSE^2) == 0 &
+                rowSums(is.na(coef[, i, drop = FALSE])) == 0
+        },
+        logical(nrow(coef))
+    )
+    matrix(
+        ok,
+        nrow(coef),
+        length(gcols),
+        dimnames = list(rownames(coef), levels(g)[seq_along(gcols)])
+    )
+}
+
+## The times at which .estimable() judges the curve of a group sampled at
+## the times t.
+.judgedTimes <- function(basis, t) {
+    unique(c(t, if (basis$type == "bspline") basis$range))
+}
+
+## A word on the basis for a warning or an error: its type and size.
+.basisLabel <- function(basis) {
+    if (basis$type == "fourier") {
+        sprintf(
+            "\"fourier\", K = %s, period %s",
+            paste(basis$K, collapse = " and "),
+            paste(format(basis$period), collapse = " and ")
+        )
+    } else if (basis$type == "pbspline") {
+        sprintf(
+            "\"pbspline\", df = %d, period %s",
+            basis$df,
+            format(basis$period)
+        )
+    } else {
+        sprintf(
+            "\"bspline\", df = %d, range %.4g to %.4g",
+            basis$df,
+            basis$range[1L],
+            basis$range[2L]
+        )
+    }
+}
+
+## A warning when more than `share` of the analysed features (rows) have
+## reads in a group and no estimable curve there (est: FALSE for these):
+## the number, the group with its times, the basis and the likely causes
+## (#213, #216). Such a feature loses the summaries of that curve and, in
+## the pair of the contrast, every call but a tested difference
+## (.noCurve()), so a fit that loses many says so. A group without
+## any read of a feature is not expressed, which is a result.
+.estimableReport <- function(
+    est,
+    basis,
+    tt,
+    g,
+    time,
+    engine,
+    share = 0.1
+) {
+    n <- colSums(!est)
+    many <- which(n > share * nrow(est))
+    if (!length(many)) {
+        return(invisible(NULL))
+    }
+    what <- if (engine == "limma") "values" else "counts"
+    groups <- vapply(
+        many,
+        \(k) {
+            t <- tt[g == levels(g)[k]]
+            sprintf(
+                "%d (%.0f%%) in group '%s' (%d distinct values of '%s' from %.4g to %.4g)",
+                n[k],
+                100 * n[k] / nrow(est),
+                levels(g)[k],
+                length(unique(t)),
+                time,
+                min(t),
+                max(t)
+            )
+        },
+        ""
+    )
+    warning(
+        sprintf(
+            paste(
+                "of the %d analysed features, %s have %s in the group but no",
+                "estimable curve there, and what the result says of that",
+                "curve is NA: the standard error of the group's fitted curve",
+                "is above 10 (log2), or not available, at one of the times",
+                "of the group%s. The basis is %s.",
+                "Likely causes: times at which the group has few or no",
+                "%s%s, a basis with about as many functions as the group has",
+                "times, which follows every time on its own%s"
+            ),
+            nrow(est),
+            paste(groups, collapse = " and "),
+            what,
+            if (basis$type == "bspline") " or an end of the basis" else "",
+            .basisLabel(basis),
+            what,
+            if (engine == "limma") {
+                ", values that are not on the log2 scale"
+            } else {
+                ""
+            },
+            if (basis$type == "bspline") {
+                ", or a group that was not sampled up to an end of the range of the basis"
+            } else {
+                ""
+            }
+        ),
+        call. = FALSE
+    )
+}
+
+## The coefficients `idx` of every feature, NA where `no` (as where the
+## curve of their group is not estimable).
+.naRows <- function(coef, idx, no) {
     cf <- coef[, idx, drop = FALSE]
-    ## a non-finite variance (failed fit) is not estimable either
-    ok <- sqrt(se) <= maxSE
-    ok[is.na(ok)] <- FALSE
-    cf[rowSums(!ok) > 0, ] <- NA
+    cf[no, ] <- NA
     cf
 }
 

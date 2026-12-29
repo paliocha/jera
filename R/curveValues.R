@@ -124,21 +124,7 @@ curveValues <- function(res, times, features = NULL, ref = NULL, deriv = 0L) {
 ## level is not identified there; the differences and the derivatives do
 ## not use that level and are kept
 .curveValueRows <- function(md, i, X, D, lv, ref, nt, deriv = 0L) {
-    no <- if (!length(i)) {
-        logical(0)
-    } else {
-        vapply(
-            md$gcols$basis,
-            \(j) {
-                is.na(.estimable(
-                    md$coef[i, , drop = FALSE],
-                    md$vcov[i, , , drop = FALSE],
-                    j
-                )[, 1L])
-            },
-            logical(length(i))
-        )
-    }
+    no <- !.estimable(md, rows = i)
     cv <- .curveRows(md, i, X, lv)
     dv <- .curveRows(md, i, D, if (is.null(ref)) lv else setdiff(lv, ref))
     no <- matrix(no, length(i), length(lv))

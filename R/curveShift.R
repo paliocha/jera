@@ -246,8 +246,8 @@ curveShift <- function(
     iB <- md$gcols$basis[[2]]
     K <- length(iA)
     j <- c(iA, iB)
-    ok <- !is.na(.estimable(md$coef, md$vcov, iA)[, 1]) &
-        !is.na(.estimable(md$coef, md$vcov, iB)[, 1])
+    est <- .estimable(md)
+    ok <- est[, 1L] & est[, 2L]
     ## chol() and solve() of the profile stop on a covariance that is not
     ## positive definite: such features are left out, as inestimable ones
     pd <- \(v) {
