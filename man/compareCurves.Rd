@@ -598,8 +598,17 @@ the posterior of such a feature would be the prior, so it gets no
 posterior statement: \code{pArrhythmic}, \code{pSame}, \code{pGain}, \code{pLoss},
 \code{pChange}, \code{qDiff}, \code{qSame}, \code{lfsrMin}, \code{hoursDiff} and \code{l2Shrunk} are
 \code{NA}, with its rows of \code{metadata(res)$mash}, and it is not in the family
-of the Bayesian FDRs. With more than two groups \code{qDiffAny} and \code{pattern}
-are \code{NA} where any group has no estimable curve.
+of the Bayesian FDRs. It takes no part in the mixtures either: neither
+in the fit of their weights nor in the null draws that calibrate
+\code{qDiff}. With more than two groups \code{qDiffAny} and \code{pattern}
+are \code{NA} where any group has no estimable curve; a feature with a curve
+in both groups of the pair and none in a further group keeps its
+statements on the pair: it takes part in the mixtures that decide on
+the pair, and not in the fit of the joint weights of all groups, which
+the other features give. (With \code{engine = "limma"} a feature without any value
+in a further group has no coefficients there and no statement from
+\code{"mash"}.) Where no feature has an estimable curve in a group of the
+pair, the statements of \code{"mash"} are \code{NA} for all.
 A group with reads can still lack an estimable curve: the standard
 error of its fitted curve is above 10 (log2), or not finite, at one of
 the times at which the group was sampled, as when it has no or almost

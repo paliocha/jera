@@ -80,7 +80,8 @@ and is 0.048 with it). A feature \code{differs} when
 involved is at least \code{ampCutoff}. Where a curve of the contrast is not
 estimable (a group without counts), \code{"mash"} makes no statement:
 \code{lfdr}, \code{qInteraction} and \code{l2Interaction} are \code{NA}, as the posterior
-columns of \code{\link[=compareCurves]{compareCurves()}}. A shared reference, as A in
+columns of \code{\link[=compareCurves]{compareCurves()}}, and the feature takes no part in the
+mixtures or their null draws. A shared reference, as A in
 \code{c("A", "B", "A", "C")}, cancels and is not a curve of the contrast.
 }
 \examples{

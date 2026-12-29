@@ -64,6 +64,8 @@
 ## with only large differences the lfdr of moderate statistics is too
 ## small and the running mean admits them (simulateCurves: FDR 0.088 at
 ## 0.05); the null draws need the null model N(0, V_j) only.
+## A feature whose covariance has no Cholesky factor (not positive
+## definite in floating point) has no draws; a warning counts them (#213).
 .nullDraws <- function(m, V, df, nthreads = 1L, id = NULL) {
     J <- length(m$idx)
     if (!J || m$pi[1] <= 0) {
@@ -76,6 +78,24 @@
     }
     R <- dim(V)[1]
     L <- .batchChol(V)
+    none <- rowSums(!is.finite(matrix(L, J))) > 0
+    if (any(none)) {
+        warning(
+            sprintf(
+                paste(
+                    "the covariance of the change of %d feature%s is not",
+                    "positive definite in floating point, as with a",
+                    "coefficient that is close to not estimable: %s no part in",
+                    "the null draws that calibrate the q-values of method =",
+                    "\"mash\""
+                ),
+                sum(none),
+                if (sum(none) > 1L) "s" else "",
+                if (sum(none) > 1L) "they take" else "it takes"
+            ),
+            call. = FALSE
+        )
+    }
     on <- m$pi > 0
     r <- m$pi[on][-1] / m$pi[1]
     U <- m$U[,, on, drop = FALSE]
@@ -115,6 +135,10 @@
         },
         numeric(J)
     )
+    ## a feature without a factor has no draws, whatever the likelihood
+    ## made of its NaN (with the null alone on, an lfdr of 1)
+    lf <- matrix(lf, J)
+    lf[none, ] <- NA_real_
     list(lfdr = as.vector(lf), n = m$pi[1] / nB)
 }
 
@@ -134,14 +158,19 @@
 }
 
 ## Lower Cholesky factors of all features at once: V is R x R x J, the
-## result J x R x R.
+## result J x R x R. A feature whose matrix is not positive definite has
+## NaN from its first pivot that is not above 0 on, without a warning of
+## sqrt(): the likelihood (cholLogdet() in src/mash.cpp) refuses the same
+## matrices.
 .batchChol <- function(V) {
     J <- dim(V)[3]
     R <- dim(V)[1]
     L <- array(0, c(J, R, R))
     for (j in seq_len(R)) {
         b <- seq_len(j - 1L)
-        L[, j, j] <- sqrt(V[j, j, ] - rowSums(L[, j, b, drop = FALSE]^2))
+        d <- V[j, j, ] - rowSums(L[, j, b, drop = FALSE]^2)
+        d[which(d <= 0)] <- NaN
+        L[, j, j] <- sqrt(d)
         for (i in seq_len(R)[-seq_len(j)]) {
             L[, i, j] <- (V[i, j, ] -
                 rowSums(L[, i, b, drop = FALSE] * L[, j, b, drop = FALSE])) /
@@ -544,6 +573,16 @@
 ## each feature gets posterior probabilities of the five categories of
 ## the contrast pair (the first two groups) and, with more groups, of the
 ## patterns. cols: the coefficient columns of each group's curve.
+## est (features x groups, .estimable(); all TRUE without it): a feature
+## without an estimable curve takes no part in a mixture or in its null
+## draws (#213). Its coordinates carry a variance of up to 1e18, of which
+## the mixtures learned (20 such features of 500 raised the weight of
+## `loss` from 0.075 to 0.089), and its covariance need not have a
+## Cholesky factor. Without a curve in a group of the pair it is left out
+## whole and gets NA; with a curve in both and none in a further group it
+## is out of the fit of the joint weights (fitRows) and of the mixture on
+## any difference. It takes part in the mixtures that decide on the pair,
+## which read the pair alone.
 ## The classes for G curves of K coordinates each (Ul), the pattern of each
 ## class (pat, indices into pats = .setPartitions(G)).
 .jointClasses <- function(basis, G, K) {
@@ -601,13 +640,19 @@
     ngrid,
     nthreads = 1L,
     glev = NULL,
-    delta = 0
+    delta = 0,
+    est = NULL
 ) {
     gr <- .centredGram(basis)
     G <- length(cols)
     K <- length(cols[[1]])
     cc <- .curveCoords(fit, kronecker(diag(G), gr$Gh), unlist(cols))
     Z <- cc$Z
+    est <- est %||% matrix(TRUE, nrow(Z), G)
+    pair <- est[, 1L] & est[, 2L]
+    every <- rowSums(!est) == 0
+    Z[!pair, ] <- NA
+    cc$V[,, !pair] <- NA
     ## with random individual curves the uncertainty of the curves is
     ## modelled and the degrees of freedom are few: inflate from the changes
     ## z_g - z_A, which the mixture decides on. Without them, matching the
@@ -623,7 +668,7 @@
     Ul <- jc$Ul
     pat <- jc$pat
     pats <- jc$pats
-    pr <- .mjPair(Z, V, Ul, pat, pats, nthreads)
+    pr <- .mjPair(Z, V, Ul, pat, pats, nthreads, if (!all(every)) every)
     m <- pr$m
     lev <- pr$lev
     comp <- pr$comp
@@ -684,7 +729,7 @@
         ## no difference among the groups: no change of any curve against the
         ## first
         out$any <- .mashContrast(
-            Z,
+            replace(Z, !every, NA_real_),
             cc$V,
             kronecker(rbind(-1, diag(G - 1L)), S),
             Ul,
@@ -752,7 +797,7 @@
 
 ## The joint fit m and the posterior probabilities of the five categories
 ## of the pair (levels lev; comp: the category of each component).
-.mjPair <- function(Z, V, Ul, pat, pats, nthreads) {
+.mjPair <- function(Z, V, Ul, pat, pats, nthreads, fitRows = NULL) {
     ## the five categories of the pair (groups 1 and 2) for each pattern
     pairCat <- vapply(
         pats,
@@ -779,7 +824,8 @@
         Ul,
         null = which(pat == 1L),
         nthreads = nthreads,
-        prune = if (length(pats[[1]]) > 2L) 0L else 2000L
+        prune = if (length(pats[[1]]) > 2L) 0L else 2000L,
+        fitRows = fitRows
     )
     lev <- c("arrhythmic", "same", "gain", "loss", "change")
     comp <- c("arrhythmic", cls)[m$comp + 1L]
@@ -967,6 +1013,23 @@
     (X + aperm(X, c(1, 3, 2))) / 2
 }
 
+## The result of .mixFit() when no feature is usable: the point mass alone,
+## and NA for every feature.
+.mixNone <- function(Z, V) {
+    R <- ncol(Z)
+    list(
+        lfdr = rep(NA_real_, nrow(Z)),
+        pi = 1,
+        posteriorMean = matrix(NA_real_, nrow(Z), R, dimnames = dimnames(Z)),
+        W = matrix(0, 0L, 1L),
+        idx = integer(0),
+        comp = 0L,
+        U = array(0, c(R, R, 1L)),
+        Zu = Z[0L, , drop = FALSE],
+        Vu = V[,, 0L, drop = FALSE]
+    )
+}
+
 ## The mash mixture fit with mashr's defaults (normalised prior
 ## covariances, sqrt(2) grid, point mass at zero with null-biased prior
 ## weight 10, mixture weights by mixsqp), but with likelihoods and
@@ -993,10 +1056,15 @@
     R <- ncol(Z)
     S <- sqrt(.sliceDiag(V))
     ok <- rowSums(is.finite(Z)) == R & rowSums(is.finite(S)) == R
+    if (!any(ok)) {
+        return(.mixNone(Z, V))
+    }
     Zo <- Z[ok, , drop = FALSE]
     So <- S[ok, , drop = FALSE]
     ## the grid of scales from rotation-invariant sizes (sums over the
-    ## coordinates), so that a shift of the time origin leaves it unchanged
+    ## coordinates), so that a shift of the time origin leaves it unchanged.
+    ## It covers every feature that gets a posterior, those outside the
+    ## fit of the weights (fitRows) too
     s2 <- rowSums(So^2)
     z2 <- rowSums(Zo^2)
     gmin <- sqrt(min(s2) / R) / 10

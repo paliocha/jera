@@ -36,7 +36,8 @@
 #' involved is at least `ampCutoff`. Where a curve of the contrast is not
 #' estimable (a group without counts), `"mash"` makes no statement:
 #' `lfdr`, `qInteraction` and `l2Interaction` are `NA`, as the posterior
-#' columns of [compareCurves()]. A shared reference, as A in
+#' columns of [compareCurves()], and the feature takes no part in the
+#' mixtures or their null draws. A shared reference, as A in
 #' `c("A", "B", "A", "C")`, cancels and is not a curve of the contrast.
 #'
 #' @param res Output of [compareCurves()].
@@ -161,6 +162,15 @@ compareResponses <- function(
             seq_len(ncol(coef))
         )
         Ul <- .jointClasses(basis, G, K)$Ul
+        ## no posterior statement where a curve of the contrast is not
+        ## estimable (no counts in a group): its input has a huge variance
+        ## and the posterior would be the prior. Such a feature takes no
+        ## part in the mixtures or their null draws (as in compareCurves(),
+        ## #213). A group with weight zero (a shared reference) is not in
+        ## the contrast
+        ne <- rowSums(!inp$est[, w != 0, drop = FALSE]) > 0
+        cc$Z[ne, ] <- NA
+        cc$V[,, ne] <- NA
         m <- .mashContrast(
             cc$Z,
             cc$V,
@@ -170,15 +180,9 @@ compareResponses <- function(
             nthreads,
             .harmonicPairs(basis)
         )
-        ## no posterior statement where a curve of the contrast is not
-        ## estimable (no counts in a group): its input has a huge variance
-        ## and the posterior is the prior (as in compareCurves()). A group
-        ## with weight zero (a shared reference) is not in the contrast
-        ne <- rowSums(!inp$est[, w != 0, drop = FALSE]) > 0
-        out$lfdr <- replace(m$lfdr, ne, NA_real_)
+        out$lfdr <- m$lfdr
         out$qInteraction <- .lfdrQ(out$lfdr, m$null)
         dcoef[] <- m$posteriorMean %*% gr$Ghi
-        dcoef[ne, ] <- NA
         meta$pi <- m$pi
     }
     out$l2Interaction <- sqrt(rowSums((dcoef %*% gr$Gh)^2))
