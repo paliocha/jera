@@ -40,8 +40,10 @@
 #' covariances favour the small curves of a cluster: with them the mean
 #' curve of a cluster was about 2% too small in simulations with three
 #' individuals per group and about 1% with six. The inflation stays in the
-#' mixture itself, where it keeps curves of noise in the flat component and
-#' below the gate of `shape = TRUE`.
+#' mixture itself, where it keeps curves of noise in the flat component,
+#' and in the second condition of the gate of `shape = TRUE` (`gate`); the
+#' first condition is the F-test itself, on the covariance as the fit
+#' gives it.
 #'
 #' The number of clusters is chosen from `K` by the integrated completed
 #' likelihood (Biernacki et al. 2000), which adds the entropy of the
@@ -71,9 +73,12 @@
 #' and engine and chose one cluster in 44 of 48 fits. Where whole libraries
 #' were shifted against each other (expression values normalised by the
 #' column sums only, for limma), up to all features were given one cluster
-#' of small curves; the band of its mean curve held 0. `shape = TRUE` gave
-#' a cluster to 0 to 0.7% of the features with edgeR and limma, and to 0.2
-#' to 3% with DESeq2.
+#' of small curves; the band of its mean curve held 0. With `shape = TRUE`
+#' no curve passed the gate in 41 of 45 such fits (15 splits, three
+#' engines), which then have no clusters; in the other four 0.25 to 0.6%
+#' of the features were given a cluster (edgeR and limma). With the
+#' second condition of the gate alone, as until December 2026, 29 of the
+#' 45 fits had a cluster, of up to 5% of the features.
 #'
 #' `misfit` is the squared Mahalanobis distance of each curve from its
 #' most probable cluster,
@@ -204,12 +209,47 @@
 #'     curve is divided by its L2 norm and its covariance by the squared
 #'     norm (the noise relative to the size, radial part included: the
 #'     projected form is singular and over-splits the curved set of
-#'     directions). Curves with a squared norm
-#'     below `gate` times the trace of their covariance have no usable
-#'     direction and go to cluster `0`, which has no flat component here.
-#'     The mean curves are then unit-norm directions.
-#' @param gate Squared signal-to-noise below which a curve is not
-#'     normalised (`shape = TRUE`).
+#'     directions). A curve that is not told apart from no curve, or
+#'     that is small beside its noise, has no usable direction: only the
+#'     curves that pass the gate (`gate`) are clustered,
+#'     and the others go to cluster `0`, which has no flat component
+#'     here. The mean curves are then unit-norm directions. When fewer
+#'     curves pass than a clustering needs (twice the number of
+#'     coordinates of a curve plus 4), the result has no clusters: these
+#'     curves are in cluster `0`, the mean curves and bands in
+#'     `metadata()` have no columns and `centers`, `coef` and `criteria`
+#'     no rows, with a message of class `jeraNoClusters`. (Fewer usable
+#'     curves offered than that is an error, as without `shape`.)
+#' @param gate The level of the gate of `shape = TRUE`, between 0 and 1.
+#'     A curve is clustered when two things hold. There is a curve: the F
+#'     test of the curve against no curve (the Wald test on the
+#'     covariance and the degrees of freedom of the fit,
+#'     `metadata(res)$df`) has a p-value below `gate` and a Storey
+#'     q-value below `gate` among the usable curves offered. And the
+#'     curve has a direction: its squared norm is at least 4 times the
+#'     trace of its covariance, inflated to the F-test as in the mixture
+#'     (Details). For a covariance that is the same in all directions
+#'     the second condition is itself a bound on the p-value (0.003 with
+#'     4 coordinates of a curve, 0.018 with 2); for others it asks more
+#'     of a curve in a direction of little noise and less of one in a
+#'     direction of much noise, which alone can pass it with a p-value
+#'     of up to 0.4 (4 coordinates). The q-value makes the gate follow
+#'     the share of the curves offered that are there: where none is, as
+#'     with all features of data without a difference, few curves or
+#'     none pass, and most such fits have no clusters (Details). The
+#'     p-value matters where nearly all are there (the default, features
+#'     called for a difference): a Storey q-value can then be far below
+#'     its p-value. The second condition keeps
+#'     out curves that are there but whose direction is mostly noise,
+#'     which blur the clusters: with the test alone the clusters were
+#'     not kept in 2 of 12 clusterings of real fits and in 1 of 12 of
+#'     simulated data. The gate is a rule of selection, not an error
+#'     rate of the clusters: the features offered by default were chosen
+#'     on the same data. `gate = 1` switches the gate off, and every
+#'     curve that is not zero is clustered. A curve without degrees of
+#'     freedom has no test and gets `NA`. Until December 2026
+#'     `gate` was the multiple of the trace (default 4) and there was no
+#'     test (#217). A value above 1 stops with a message.
 #' @param criterion `"ICL"` or `"BIC"`, the criterion that picks `K`.
 #' @param nstart Number of k-means starts for the initial clusters.
 #' @param minProb Smallest posterior probability for a feature to be
@@ -303,7 +343,7 @@ clusterCurves <- function(
     features = res$category %in% c("change", "gain", "loss"),
     flat = TRUE,
     shape = FALSE,
-    gate = 4,
+    gate = 0.05,
     criterion = c("ICL", "BIC"),
     nstart = 3L,
     minProb = 0.8,
@@ -315,6 +355,9 @@ clusterCurves <- function(
     curves <- match.arg(curves)
     criterion <- match.arg(criterion)
     band <- match.arg(band)
+    if (shape) {
+        .clGateLevel(gate)
+    }
     nthreads <- BiocParallel::bpnworkers(BPPARAM)
     md <- S4Vectors::metadata(res)
     b <- md$basis
@@ -340,21 +383,65 @@ clusterCurves <- function(
     ok <- rowSums(is.finite(Z)) == R &
         colSums(is.finite(matrix(V, R * R))) == R * R
     ok[ok] <- !is.na(.cholInverse(V[,, ok, drop = FALSE], nthreads)[1L, 1L, ])
-    ## shape: curves too close to zero to have a direction go to cluster 0
+    if (sum(ok) < 2 * (R + 2)) {
+        stop("too few usable features")
+    }
+    ## shape: a curve is clustered by its direction when two things hold
+    ## (#217). There is a curve: the F test of the curve, on the covariance
+    ## and the degrees of freedom of the fit, has its p-value and its
+    ## q-value among the usable curves offered below `gate` (the p-value
+    ## as in the practice of selecting by adjusted p-values, which are
+    ## never below the p-value; a Storey q-value can be, where most curves
+    ## offered are there). And its noise leaves the direction standing:
+    ## the squared norm is at least .clDirection times the trace of the
+    ## covariance, as inflated for the mixture. The rest goes to cluster 0.
+    ## gate = 1 switches both conditions off; a curve that is zero has no
+    ## direction then either (0 / 0 in .unitShape()), and zero is a
+    ## squared norm within rounding of it, relative to the trace. A curve
+    ## without a test (no degrees of freedom) is not judged at any `gate`
+    ## and gets NA, as a curve that is not usable. The degrees of freedom
+    ## are those of the fit (`df`), as in the mixture; with random curves
+    ## of individuals the test of a single contrast in compareCurves() has
+    ## its own degrees of freedom, which the gate does not use
     gated <- rep(FALSE, length(ok))
     if (shape) {
         flat <- FALSE
-        n2 <- rowSums(Z^2)
-        gated <- ok &
-            !(n2 >=
-                gate *
-                    colSums(
-                        matrix(V, R * R)[1L + (seq_len(R) - 1L) * (R + 1L), ]
-                    ))
-        ok <- ok & !gated
-    }
-    if (sum(ok) < 2 * (R + 2)) {
-        stop("too few usable features")
+        W <- .rowQuad(
+            Z[ok, , drop = FALSE],
+            .cholInverse(cc$V[,, ok, drop = FALSE], nthreads)
+        )
+        p <- stats::pf(W / R, R, md$df[features][ok], lower.tail = FALSE)
+        tr <- colSums(
+            matrix(V[,, ok, drop = FALSE], R * R)[
+                1L + (seq_len(R) - 1L) * (R + 1L),
+                ,
+                drop = FALSE
+            ]
+        )
+        n2 <- rowSums(Z[ok, , drop = FALSE]^2)
+        pass <- if (gate < 1) {
+            p < gate & .qvalue(p) < gate & n2 >= .clDirection * tr
+        } else {
+            n2 > .Machine$double.eps * tr
+        }
+        pass[is.na(p)] <- NA
+        gated[ok] <- !is.na(pass) & !pass
+        ok[ok] <- pass %in% TRUE
+        if (sum(ok) < 2 * (R + 2)) {
+            return(.clNoClusters(
+                ids,
+                ok,
+                gated,
+                gate,
+                2 * (R + 2),
+                .evalBasis(b, .grid(b, 96L)),
+                .grid(b, 96L),
+                R,
+                curves,
+                minProb,
+                isTRUE(md$rowNumbers)
+            ))
+        }
     }
     Zo <- Z[ok, , drop = FALSE]
     Vo <- V[,, ok, drop = FALSE]
@@ -376,7 +463,19 @@ clusterCurves <- function(
     ))
     K <- sort(unique(as.integer(K[K >= 1 & K * (R + 2) <= J])))
     if (!length(K)) {
-        stop("'K' is too large for the number of features")
+        stop(
+            "'K' is too large for the number of features",
+            if (shape) {
+                sprintf(
+                    paste0(
+                        " (shape = TRUE: %d curves pass the gate, and a ",
+                        "cluster needs %d)"
+                    ),
+                    J,
+                    R + 2L
+                )
+            }
+        )
     }
 
     ch <- .clChooseK(Zo, Vo, K, flat, tau2, criterion, nstart, nthreads)
@@ -411,7 +510,10 @@ clusterCurves <- function(
     w <- max.col(pm, ties.method = "first")
     maxProb <- ifelse(ok | gated, pm[cbind(seq_along(w), w)], NA_real_)
     cl <- factor(lab[w], levels = lab)
-    cl[!(maxProb >= minProb)] <- NA
+    ## NA below minProb, and for a feature without a usable curve (maxProb
+    ## NA: a comparison that is NA selects nothing, and such a feature kept
+    ## the first label and was a member of that cluster)
+    cl[!((maxProb >= minProb) %in% TRUE)] <- NA
     out <- S4Vectors::DataFrame(
         cluster = cl,
         maxProb = maxProb,
@@ -522,6 +624,152 @@ clusterCurves <- function(
     if (isTRUE(md$rowNumbers)) {
         S4Vectors::metadata(out)$rowNumbers <- TRUE
     }
+    out
+}
+
+## The gate of shape mode has two parts (#217). The test, at the level
+## `gate`, says that there is a curve, and gives the gate its rate on data
+## without curves. .clDirection says that the curve has a direction: the
+## squared norm of a curve of noise has the trace of its covariance as its
+## mean, and a curve is clustered by shape when it is at least this
+## multiple of it (a norm of twice its noise). It was the whole gate
+## until #217, as the default of `gate`; on real fits it keeps the curves
+## whose direction is itself noise out of the clusters, which the test
+## alone does not: with them the clusters were not kept in 2 of 12
+## clusterings of real fits and 1 of 12 of simulated data at the level
+## 0.05, and in others at stricter levels (issue #217). The trace is that
+## of the covariance as inflated to the F-test: for V = s2 I the ratio is
+## qchisq(p, R, lower.tail = FALSE) / R whatever the degrees of freedom,
+## so the condition is p <= pchisq(4 R, R, lower.tail = FALSE) there
+## (0.003 for R = 4). It differs from a test where V is not spherical: a
+## curve in the direction of most noise passes with a p-value of up to
+## pchisq(4, R, lower.tail = FALSE) (0.4 for R = 4), which is how curves
+## of noise came through the old gate, and a curve in a direction of
+## little noise needs far more than the test asks.
+.clDirection <- 4
+
+## The level of the gate of shape mode: one number in (0, 1]. A value
+## above 1 is the gate as it was until #217, a multiple of the trace of
+## the covariance: it stops and says what the argument means now.
+.clGateLevel <- function(gate) {
+    if (!is.numeric(gate) || length(gate) != 1L || is.na(gate) || gate <= 0) {
+        stop("'gate' must be one number above 0 and at most 1", call. = FALSE)
+    }
+    if (gate > 1) {
+        stop(
+            sprintf(
+                paste(
+                    "gate = %s: 'gate' is a level now, at most 1. With",
+                    "shape = TRUE a curve is clustered when the p-value of",
+                    "its F test and its q-value among the features offered",
+                    "are below 'gate' (default 0.05; 1 lets every curve",
+                    "pass) and its squared norm is at least %d times the",
+                    "trace of its covariance. 'gate' was that multiple",
+                    "(default 4), which is fixed now"
+                ),
+                format(gate),
+                .clDirection
+            ),
+            call. = FALSE
+        )
+    }
+    invisible(gate)
+}
+
+## The result of shape mode when fewer curves pass the gate than one
+## cluster needs: the table and the metadata of clusterCurves() without a
+## cluster. Every curve that was judged is in cluster 0 (ok: the few that
+## passed, gated: the others), and the metadata have no columns. With a
+## message that gives the numbers.
+.clNoClusters <- function(
+    ids,
+    ok,
+    gated,
+    gate,
+    need,
+    Bg,
+    tg,
+    R,
+    curves,
+    minProb,
+    rowNumbers
+) {
+    judged <- ok | gated
+    out <- S4Vectors::DataFrame(
+        cluster = factor(ifelse(judged, "0", NA), levels = "0"),
+        maxProb = ifelse(judged, 1, NA_real_),
+        row.names = ids
+    )
+    out$prob <- matrix(
+        ifelse(judged, 1, NA_real_),
+        length(ids),
+        1L,
+        dimnames = list(ids, "0")
+    )
+    out$misfit <- NA_real_
+    out$pMisfit <- NA_real_
+    none <- matrix(numeric(0), length(tg), 0L)
+    S4Vectors::metadata(out) <- list(
+        centers = matrix(numeric(0), 0L, R),
+        coef = matrix(
+            numeric(0),
+            0L,
+            ncol(Bg),
+            dimnames = list(NULL, colnames(Bg))
+        ),
+        cov = array(numeric(0), c(R, R, 0L)),
+        pi = c("0" = 1),
+        grid = tg,
+        meanCurve = none,
+        lower = none,
+        upper = none,
+        band = stats::setNames(character(0), character(0)),
+        bandDf = none,
+        spread = none,
+        criteria = data.frame(
+            K = integer(0),
+            Keff = integer(0),
+            logLik = numeric(0),
+            BIC = numeric(0),
+            ICL = numeric(0)
+        ),
+        curves = curves,
+        shape = TRUE,
+        minProb = minProb,
+        members = split(ids, out$cluster),
+        universe = ids[judged]
+    )
+    if (rowNumbers) {
+        S4Vectors::metadata(out)$rowNumbers <- TRUE
+    }
+    rule <- if (gate < 1) {
+        sprintf(
+            paste(
+                "the p-value and the q-value of the F test of the curve",
+                "below gate = %s, and a squared norm of at least %d times",
+                "the trace of the covariance"
+            ),
+            format(gate),
+            .clDirection
+        )
+    } else {
+        "gate = 1: every curve that is not zero"
+    }
+    txt <- sprintf(
+        paste(
+            "shape = TRUE: %d of the %d usable curves offered pass the gate",
+            "(%s) and a clustering needs %d: the result has no clusters,",
+            "and these curves are in cluster 0"
+        ),
+        sum(ok),
+        sum(judged),
+        rule,
+        need
+    )
+    message(structure(
+        class = c("jeraNoClusters", "message", "condition"),
+        list(message = paste0(txt, "\n"), call = NULL)
+    ))
     out
 }
 

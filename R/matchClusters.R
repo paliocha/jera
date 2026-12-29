@@ -185,6 +185,15 @@ matchClusters <- function(a, b) {
     ) {
         stop("'", arg, "' must be a result of clusterCurves()", call. = FALSE)
     }
+    if (!ncol(md$meanCurve)) {
+        stop(
+            "'",
+            arg,
+            "' has no clusters (shape = TRUE: too few curves passed the gate), ",
+            "so there is nothing to pair",
+            call. = FALSE
+        )
+    }
     md
 }
 

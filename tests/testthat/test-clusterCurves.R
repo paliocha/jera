@@ -1204,12 +1204,25 @@ test_that("covariances that are known (infinitely many degrees of freedom): the 
         ),
         tolerance = 1e-4
     )
+    ## shape mode, on the curves that passed the gate of e3c4b50 (a
+    ## squared norm of at least 4 times the trace of the covariance), with
+    ## the gate open: the gate has changed since (#217), the mixture of
+    ## the curves that are clustered has not
+    md <- S4Vectors::metadata(f$res)
+    gr <- .centredGram(md$basis)
+    ev <- eigen(gr$G, symmetric = TRUE)
+    GE <- gr$Gh %*% ev$vectors
+    cc <- .curveCoords(md, rbind(-GE, GE), 3:10)
+    old <- rowSums(cc$Z^2) >= 4 * colSums(matrix(cc$V, 16)[c(1, 6, 11, 16), ])
+    expect_gt(sum(!old), 20)
     set.seed(5)
     cs <- suppressMessages(clusterCurves(
         f$res,
+        features = old,
         K = 2:3,
         nstart = 1,
-        shape = TRUE
+        shape = TRUE,
+        gate = 1
     ))
     ms <- S4Vectors::metadata(cs)
     expect_equal(
@@ -1298,4 +1311,377 @@ test_that(".clMeans() leaves out what .xdStep() leaves out and keeps the mean of
     ## information of 0, which gives no band
     expect_identical(m$mu[, 3], fit$mu[, 3])
     expect_identical(m$Fc[,, 3], matrix(0, 2, 2))
+})
+
+test_that("shape mode: the gate is the F test of the curve at a level, and a curve twice its noise (#217)", {
+    ## three shapes on half of the features, and no curve on the others
+    f <- fakeFit(
+        600,
+        cbind(shapes, 0),
+        c(0.2, 0.15, 0.15, 0.5),
+        seed = 4
+    )
+    set.seed(1)
+    cl <- suppressMessages(clusterCurves(
+        f$res,
+        K = 2:4,
+        shape = TRUE,
+        nstart = 1
+    ))
+    ## by hand: the Wald statistic of every curve on its covariance (known,
+    ## so chi-square), Storey q-values over the features offered
+    md <- S4Vectors::metadata(f$res)
+    gr <- .centredGram(md$basis)
+    ev <- eigen(gr$G, symmetric = TRUE)
+    GE <- gr$Gh %*%
+        ev$vectors[, ev$values > 1e-10 * max(ev$values), drop = FALSE]
+    cc <- .curveCoords(md, rbind(-GE, GE), c(3:6, 7:10))
+    W <- vapply(
+        seq_len(600),
+        \(j) drop(cc$Z[j, ] %*% solve(cc$V[,, j], cc$Z[j, ])),
+        0
+    )
+    p <- stats::pchisq(W, 4, lower.tail = FALSE)
+    q <- .qvalue(p)
+    ## and a direction: the squared norm at least 4 times the trace
+    tr <- \(V) colSums(matrix(V, 16)[c(1, 6, 11, 16), ])
+    dir <- rowSums(cc$Z^2) >= 4 * tr(cc$V)
+    out <- cl$prob[, "0"] == 1
+    expect_identical(unname(out), !(q < 0.05 & p < 0.05 & dir))
+    ## each of the two parts holds back curves that the other lets pass
+    expect_gt(sum(q < 0.05 & p < 0.05 & !dir), 0)
+    expect_gt(sum(dir & !(q < 0.05 & p < 0.05)), 0)
+    ## half of the features have no curve: the q-value decides
+    expect_true(all(p[q < 0.05] < 0.05))
+    expect_gt(sum(out), 200)
+    expect_lt(sum(out), 450)
+    ## among the curves that pass, the share without a curve is near the
+    ## level, and the three shapes are found
+    expect_lt(mean(f$truth[!out] == 4), 0.1)
+    expect_identical(ncol(S4Vectors::metadata(cl)$meanCurve), 3L)
+    expect_equal(unname(S4Vectors::metadata(cl)$pi[1]), mean(out))
+    ## another level; 1 lets every curve pass
+    set.seed(1)
+    strict <- suppressMessages(clusterCurves(
+        f$res,
+        K = 3,
+        shape = TRUE,
+        gate = 0.001,
+        nstart = 1
+    ))
+    expect_identical(
+        unname(strict$prob[, "0"] == 1),
+        !(q < 0.001 & p < 0.001 & dir)
+    )
+    ## where every feature offered has a curve the q-values are below the
+    ## p-values, and the p-value decides
+    f1 <- fakeFit(
+        600,
+        shapes,
+        c(0.4, 0.3, 0.3),
+        sdrange = c(0.03, 0.3),
+        amp = 1
+    )
+    ## ten curves whose noise lies along the curve itself: a Wald
+    ## statistic of 9 (p = 0.06) and a squared norm of 9 times the trace,
+    ## so that of the two parts only the p-value holds them back
+    m1 <- S4Vectors::metadata(f1$res)
+    for (j in 1:10) {
+        b1 <- m1$coef[j, 7:10]
+        m1$vcov[j, 7:10, 7:10] <- tcrossprod(b1) / 9 + 1e-8 * diag(4)
+    }
+    S4Vectors::metadata(f1$res) <- m1
+    set.seed(1)
+    c1 <- suppressMessages(
+        clusterCurves(f1$res, K = 3, shape = TRUE, nstart = 1)
+    )
+    cc1 <- .curveCoords(S4Vectors::metadata(f1$res), rbind(-GE, GE), 3:10)
+    p1 <- stats::pchisq(
+        vapply(
+            seq_len(600),
+            \(j) drop(cc1$Z[j, ] %*% solve(cc1$V[,, j], cc1$Z[j, ])),
+            0
+        ),
+        4,
+        lower.tail = FALSE
+    )
+    expect_gt(sum(.qvalue(p1) < 0.05 & p1 >= 0.05), 20)
+    dir1 <- rowSums(cc1$Z^2) >= 4 * tr(cc1$V)
+    expect_true(all((.qvalue(p1) < 0.05 & p1 >= 0.05 & dir1)[1:10]))
+    expect_identical(unname(c1$prob[, "0"] == 1), !(p1 < 0.05 & dir1))
+    set.seed(1)
+    all <- suppressMessages(clusterCurves(
+        f$res,
+        K = 3,
+        shape = TRUE,
+        gate = 1,
+        nstart = 1
+    ))
+    expect_false(any(all$prob[, "0"] == 1))
+    ## but a curve that is exactly zero has no direction: cluster 0, and
+    ## the others are clustered as without it
+    f0 <- f
+    m0 <- S4Vectors::metadata(f0$res)
+    m0$coef[5, ] <- 0
+    S4Vectors::metadata(f0$res) <- m0
+    set.seed(1)
+    zero <- suppressMessages(clusterCurves(
+        f0$res,
+        K = 3,
+        shape = TRUE,
+        gate = 1,
+        nstart = 1
+    ))
+    expect_identical(unname(which(zero$prob[, "0"] == 1)), 5L)
+    expect_false(anyNA(zero$maxProb))
+    ## a curve without degrees of freedom has no test: it is not judged
+    m0 <- S4Vectors::metadata(f$res)
+    m0$df[7] <- NA
+    S4Vectors::metadata(f0$res) <- m0
+    set.seed(1)
+    nodf <- suppressMessages(clusterCurves(
+        f0$res,
+        K = 2:4,
+        shape = TRUE,
+        nstart = 1
+    ))
+    expect_true(is.na(nodf$cluster[7]) && all(is.na(nodf$prob[7, ])))
+    ## nor with the gate off
+    set.seed(1)
+    nodf1 <- suppressMessages(clusterCurves(
+        f0$res,
+        K = 3,
+        shape = TRUE,
+        gate = 1,
+        nstart = 1
+    ))
+    expect_true(is.na(nodf1$cluster[7]) && all(is.na(nodf1$prob[7, ])))
+    expect_false(anyNA(nodf1$prob[-7, ]))
+    ## and a feature without a usable curve has no cluster among clusters
+    mu <- S4Vectors::metadata(f$res)
+    mu$coef[9, 8] <- NA
+    S4Vectors::metadata(f0$res) <- mu
+    set.seed(1)
+    nouse <- suppressMessages(clusterCurves(
+        f0$res,
+        K = 2:4,
+        shape = TRUE,
+        nstart = 1
+    ))
+    expect_gt(nlevels(nouse$cluster), 2L)
+    expect_true(is.na(nouse$cluster[9]) && is.na(nouse$maxProb[9]))
+    expect_false(
+        rownames(f$res)[9] %in% unlist(S4Vectors::metadata(nouse)$members)
+    )
+    expect_false(
+        rownames(f$res)[7] %in% unlist(S4Vectors::metadata(nodf)$members)
+    )
+    expect_false(rownames(f$res)[7] %in% S4Vectors::metadata(nodf)$universe)
+    expect_identical(
+        unname(nodf$prob[-7, "0"] == 1),
+        !(.qvalue(p[-7]) < 0.05 & p[-7] < 0.05 & dir[-7])
+    )
+    ## the gate as it was, a multiple of the trace: stops and says so
+    expect_error(
+        clusterCurves(f$res, K = 3, shape = TRUE, gate = 4),
+        "gate = 4: 'gate' is a level now, at most 1.*the p-value of its F test and its q-value among the features offered are below 'gate'.*at least 4 times the trace of its covariance. 'gate' was that multiple"
+    )
+    for (g in list(0, -1, NA_real_, c(0.05, 0.1), "0.05")) {
+        expect_error(
+            clusterCurves(f$res, K = 3, shape = TRUE, gate = g),
+            "'gate' must be one number above 0 and at most 1"
+        )
+    }
+    ## without shape the argument is not read
+    set.seed(1)
+    expect_no_error(suppressMessages(
+        clusterCurves(f$res, K = 3, gate = 4, nstart = 1)
+    ))
+})
+
+test_that("shape mode: when no curve passes the gate the result has no clusters, with a message (#217)", {
+    ## curves of noise only
+    f <- fakeFit(300, cbind(rep(0, 4)), 1, seed = 6)
+    expect_message(
+        cl <- clusterCurves(f$res, K = 1:4, shape = TRUE),
+        class = "jeraNoClusters"
+    )
+    expect_message(
+        clusterCurves(f$res, K = 1:4, shape = TRUE),
+        "shape = TRUE: 0 of the 300 usable curves offered pass the gate \\(the p-value and the q-value of the F test of the curve below gate = 0.05, and a squared norm of at least 4 times the trace of the covariance\\) and a clustering needs 12: the result has no clusters, and these curves are in cluster 0\n$"
+    )
+    ## the table and the metadata of a result, without a cluster
+    expect_identical(
+        colnames(cl),
+        c("cluster", "maxProb", "prob", "misfit", "pMisfit")
+    )
+    expect_identical(levels(cl$cluster), "0")
+    expect_true(all(cl$cluster == "0"))
+    expect_identical(unname(cl$prob[, "0"]), rep(1, 300))
+    expect_true(all(is.na(cl$misfit)))
+    mc <- S4Vectors::metadata(cl)
+    full <- S4Vectors::metadata(suppressMessages(
+        clusterCurves(f$res, K = 1, flat = FALSE, nstart = 1)
+    ))
+    expect_identical(names(mc), names(full))
+    expect_identical(dim(mc$meanCurve), c(96L, 0L))
+    expect_identical(dim(mc$coef), c(0L, 4L))
+    expect_identical(colnames(mc$coef), colnames(full$coef))
+    expect_identical(mc$grid, full$grid)
+    expect_identical(mc$pi, c("0" = 1))
+    expect_identical(names(mc$criteria), names(full$criteria))
+    expect_identical(nrow(mc$criteria), 0L)
+    expect_identical(mc$universe, rownames(f$res))
+    expect_identical(mc$members, list("0" = rownames(f$res)))
+    expect_true(mc$shape)
+    ## nothing to pair, on either side
+    expect_error(
+        matchClusters(cl, cl),
+        "'a' has no clusters \\(shape = TRUE: too few curves passed the gate\\)"
+    )
+    set.seed(1)
+    two <- suppressMessages(clusterCurves(
+        fakeFit(300, shapes, c(0.4, 0.3, 0.3), seed = 2)$res,
+        K = 3,
+        nstart = 1
+    ))
+    expect_error(matchClusters(two, cl), "'b' has no clusters")
+    ## a feature without a usable curve is not in cluster 0
+    fn <- f
+    mn <- S4Vectors::metadata(fn$res)
+    mn$coef[3, 8] <- NA
+    S4Vectors::metadata(fn$res) <- mn
+    cn <- suppressMessages(clusterCurves(fn$res, K = 1:4, shape = TRUE))
+    expect_true(is.na(cn$cluster[3]) && is.na(cn$maxProb[3]))
+    expect_identical(S4Vectors::metadata(cn)$universe, rownames(f$res)[-3])
+    expect_true(all(cn$cluster[-3] == "0"))
+    ## the same curves without the gate are clustered as before
+    set.seed(1)
+    expect_no_message(
+        clusterCurves(f$res, K = 1, shape = TRUE, gate = 1, nstart = 1),
+        class = "jeraNoClusters"
+    )
+})
+
+test_that("shape mode: 11 curves that pass are counted and stay in cluster 0, 12 are clustered (#217)", {
+    ## curves of noise, and strong curves of one shape with little noise
+    ## in the first rows: with 4 coordinates a clustering needs 12
+    strong <- function(n) {
+        f <- fakeFit(300, cbind(rep(0, 4)), 1, seed = 6)
+        md <- S4Vectors::metadata(f$res)
+        for (j in seq_len(n)) {
+            md$coef[j, 7:10] <- shapes[, 1] * (1 + j / 20)
+            md$vcov[j, 7:10, 7:10] <- diag(4) * 1e-4
+        }
+        S4Vectors::metadata(f$res) <- md
+        f$res
+    }
+    expect_message(
+        c11 <- clusterCurves(strong(11), K = 1:3, shape = TRUE),
+        "shape = TRUE: 11 of the 300 usable curves offered pass the gate"
+    )
+    expect_identical(levels(c11$cluster), "0")
+    expect_true(all(c11$cluster == "0") && all(c11$maxProb == 1))
+    expect_identical(S4Vectors::metadata(c11)$members[["0"]], rownames(c11))
+    set.seed(1)
+    expect_no_message(
+        c12 <- clusterCurves(strong(12), K = 1:3, shape = TRUE, nstart = 1),
+        class = "jeraNoClusters"
+    )
+    expect_identical(levels(c12$cluster), c("0", "1"))
+    expect_identical(unname(which(c12$cluster == "1")), 1:12)
+    ## a K that the curves that pass cannot carry: the error says so
+    expect_error(
+        clusterCurves(strong(12), K = 3, shape = TRUE),
+        "'K' is too large for the number of features \\(shape = TRUE: 12 curves pass the gate, and a cluster needs 6\\)"
+    )
+    ## gate = 1: only a zero curve is held back, and the message says so
+    f <- fakeFit(20, shapes, c(0.4, 0.3, 0.3), seed = 2)
+    md <- S4Vectors::metadata(f$res)
+    md$coef[1:12, ] <- 0
+    ## equal curves of the two groups, not zero: zero within rounding
+    md$coef[1:3, 3:6] <- md$coef[1:3, 7:10] <- pi / 3
+    S4Vectors::metadata(f$res) <- md
+    expect_message(
+        c1 <- clusterCurves(f$res, K = 1, shape = TRUE, gate = 1),
+        "shape = TRUE: 8 of the 20 usable curves offered pass the gate \\(gate = 1: every curve that is not zero\\) and a clustering needs 12"
+    )
+    expect_true(all(c1$cluster == "0"))
+})
+
+test_that("shape mode: the gate on a fit with finite degrees of freedom, and on a subset of the features in another order (#217)", {
+    set.seed(11)
+    res <- compareCurves(
+        simulateCurves(400, times = seq(0, 20, by = 4), nRep = 2),
+        method = "test"
+    )
+    ## few degrees of freedom, and other ones for every feature (those of
+    ## this simulated fit are in the thousands, where the F test is a
+    ## chi-square test and nothing is inflated)
+    md <- S4Vectors::metadata(res)
+    md$df <- seq(4, 40, length.out = nrow(res))
+    S4Vectors::metadata(res)$df <- md$df
+    ## 300 of the features, not in the order of the fit
+    set.seed(2)
+    f <- sample(rownames(res), 300)
+    i <- match(f, rownames(res))
+    set.seed(1)
+    cl <- suppressMessages(clusterCurves(
+        res,
+        features = f,
+        K = 1:3,
+        shape = TRUE,
+        nstart = 1
+    ))
+    ## by hand: the F test on the covariance of the fit and the degrees of
+    ## freedom of each feature; the trace of the covariance inflated by
+    ## the factor that gives the chi-square the p-value of the F test
+    gr <- .centredGram(md$basis)
+    ev <- eigen(gr$G, symmetric = TRUE)
+    GE <- gr$Gh %*%
+        ev$vectors[, ev$values > 1e-10 * max(ev$values), drop = FALSE]
+    R <- ncol(GE)
+    M <- rbind(-GE, GE)
+    cols <- unlist(md$gcols$basis)
+    one <- \(j) {
+        z <- drop(md$coef[j, cols] %*% M)
+        V <- t(M) %*% md$vcov[j, cols, cols] %*% M
+        W <- drop(z %*% solve(V, z))
+        p <- stats::pf(W / R, R, md$df[j], lower.tail = FALSE)
+        k <- W / stats::qchisq(p, R, lower.tail = FALSE)
+        c(p = p, ratio = sum(z^2) / (k * sum(diag(V))), k = k, W = W)
+    }
+    h <- t(vapply(i, one, c(p = 0, ratio = 0, k = 0, W = 0)))
+    expect_true(all(h[, "k"] >= 1) && max(h[, "k"]) > 2)
+    pass <- h[, "p"] < 0.05 & .qvalue(h[, "p"]) < 0.05 & h[, "ratio"] >= 4
+    expect_identical(unname(cl[f, ]$prob[, "0"] == 1), unname(!pass))
+    expect_gt(sum(pass), 30)
+    ## curves on either side of each part: the trace of the covariance
+    ## without the inflation would let more pass, and so would a chi-square
+    expect_gt(sum(h[, "ratio"] < 4 & h[, "ratio"] * h[, "k"] >= 4), 0)
+    expect_gt(sum(!pass & h[, "p"] < 0.05), 0)
+    ## a chi-square test in place of the F test, with the same second
+    ## condition, lets other curves pass
+    pc <- stats::pchisq(h[, "W"], R, lower.tail = FALSE)
+    passChi <- pc < 0.05 & .qvalue(pc) < 0.05 & h[, "ratio"] >= 4
+    expect_gt(sum(passChi & !pass), 0)
+    expect_setequal(S4Vectors::metadata(cl)$universe, f)
+})
+
+test_that("a feature without a usable curve has no cluster, with or without the flat component", {
+    f <- fakeFit(300, shapes, c(0.4, 0.3, 0.3), seed = 2)
+    md <- S4Vectors::metadata(f$res)
+    md$coef[4, 8] <- NA
+    S4Vectors::metadata(f$res) <- md
+    for (flat in c(TRUE, FALSE)) {
+        set.seed(1)
+        cl <- suppressMessages(
+            clusterCurves(f$res, K = 3, flat = flat, nstart = 1)
+        )
+        mc <- S4Vectors::metadata(cl)
+        expect_true(is.na(cl$cluster[4]) && is.na(cl$maxProb[4]))
+        expect_false("g4" %in% unlist(mc$members))
+        expect_false("g4" %in% mc$universe)
+        expect_false(anyNA(cl$maxProb[-4]))
+    }
 })

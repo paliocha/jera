@@ -268,8 +268,9 @@ curve's uncertainty into account, so a noisy gene is assigned softly.
 `shape = TRUE` ignores size and clusters shapes only. ICL chooses the
 number of clusters; `K = 2:5` limits the search. Clusters are numbered by
 the peak time of their mean curve, around the cycle. Cluster `0` holds
-curves too small to have a usable shape, and `NA` genes fit no cluster
-with enough certainty. The numbers belong to one result: cluster 2 of
+the curves that a test does not tell apart from no curve (`gate`) or
+that are small beside their noise: they have no usable shape. `NA` genes
+fit no cluster with enough certainty. The numbers belong to one result: cluster 2 of
 another fit (the other group, other genes, another `K`) is not cluster 2
 of this one, and `matchClusters()` pairs the clusters of two results.
 
