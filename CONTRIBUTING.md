@@ -18,7 +18,10 @@ before you write it. Pull requests are welcome. A pull request should:
 - add a test in `tests/testthat/` for a new feature or a fixed bug;
 - document new or changed arguments with roxygen2 and add a line to
   `NEWS.md`;
-- follow the style of the surrounding code (Bioconductor conventions).
+- be formatted with [Air](https://posit-dev.github.io/air/): run
+  `air format .` before you commit. The settings are in `air.toml`
+  (Bioconductor conventions: 4 spaces, lines of at most 80 characters),
+  and a GitHub Actions check fails if a file would change.
 
 New statistical methods need a reference or a simulation that shows they
 are calibrated: realised false discovery rates near the nominal level, and
