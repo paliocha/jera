@@ -950,14 +950,27 @@ over features of the squared deviation from the group curve relative to
 its noise variance (1 under noise alone; the same value above 1 for all
 individuals when the individual effects are persistent, a readout like
 an intraclass correlation), and \code{levelRatio}, \code{shapeRatio}: the ratio
-to the median of the other individuals, flagged at 2.5 or more. In
-simulations with six or eight individuals, the 99th percentile of the
-largest ratio between exchangeable individuals was at most 1.6, and 2.6
-with 20 co-expression modules that each carry a strong individual
-effect; a shift of 0.4 to 0.6 (log2) in a quarter to half of the
-features of one individual gave 2.7 to 3.4. A shift in all features is
-removed by the normalisation. It is a diagnostic, not a test; refit
-without the individual to see its influence.
+to the median of the same statistic of the other individuals of its
+group, flagged at 2.5 or more (\code{NA} where fewer than three
+individuals of the group have the statistic). Its group, because the
+individuals of one group may vary more than those of another
+(\code{metadata(res)$random$groupFactors}); and the others are taken around
+their own curve, the mean of their curves weighted by their
+information, because an atypical individual pulls the curve of a small
+group towards itself. In simulations with three to six individuals per
+group, the 99th percentile of the largest ratio between exchangeable
+individuals was at most 1.4, also where the individuals of one group
+had 4 times the variance of those of the other, and 2.3 to 3.1 with 20
+co-expression modules that each carry a strong individual effect (the
+largest in groups of three, where 8\% of such fits had a flag); a shift
+of 0.4 to 0.6 (log2) in a quarter to half of the features of one
+individual of three or four gave 2.7 to 11.6 on average and a flag in
+36 of 40 data sets. A shift in all features is removed by the
+normalisation. The statistics are relative to the noise of a curve:
+where the individuals differ persistently and one is sampled more
+densely at the same times and weights, it has less noise and the
+larger statistic. It is a diagnostic, not a test; refit without the
+individual to see its influence.
 
 Groups often differ in noise (field seasons, tissues, library quality),
 and one variance per feature pooled over groups then gives too many
@@ -975,6 +988,24 @@ tests, the mash prior and the bands carry it; the per-feature empirical
 Bayes quasi-likelihood variance stays on top. The dispersions (edgeR)
 or factors (limma) are in \code{metadata(res)$groupFactors}. Batches, random
 individual curves and RUV factors stay in the fit.
+With \code{individual} and repeated samples the factors are the noise of a
+library around the curve of its own individual: the residuals are
+those of a curve per individual (limma: the design with all these
+curves; edgeR: one negative binomial fit per individual, with the
+columns beside the curves (batches, a trend, and the curves of the
+groups where the individuals have a level only) at the coefficients of
+the fit, and the leverages of the design with all curves), as weights
+are estimated around the model that holds the unit
+(\code{edgeR::voomLmFit()} with \code{block}). What the
+individuals of a group differ by among themselves is then left to
+\code{metadata(res)$random$groupFactors}. Around the group curves the noise
+factors took up part of it: in simulations with equal noise and the
+individuals of one group at 4 times the variance of those of the
+other, the noise factors of the two groups had a ratio of 2.2 to 3.2;
+they have 1.0 now, and a noise that is 4 times as large in one group
+comes back as 3.7 to 3.9. A group whose individuals' curves leave no
+residual degrees of freedom (as many coefficients as libraries in each
+individual) has the noise of the other groups.
 
 More than two groups: all groups are fitted together, so the
 dispersions, variances and the mash prior are pooled over all of them

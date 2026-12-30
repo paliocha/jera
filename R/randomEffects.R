@@ -661,16 +661,17 @@
 ## the median over features of the squared standardised deviation relative
 ## to its null median (1 under independent noise and no individual effect;
 ## the same value > 1 for all individuals means persistent individual
-## effects), and the ratio to the median of the other individuals. No
-## p-values: with a few individuals and correlated features there is no
-## valid null; flagged at `ratio` times the others (2.5: the 99th
-## percentile of the largest ratio between exchangeable individuals was
-## at most 1.6 in null simulations, 2.6 with 20 strong co-expression
-## modules). The deviation of an
-## individual from the fitted group curve has the noise covariance
-## s2 A_i^-1 (1 - 1/n_g). Needs three individuals with a statistic, and
-## three in its group: with two, their deviations from the group curve
-## mirror each other and an atypical individual's partner stands out too.
+## effects), and the ratio to the median of the other individuals of its
+## group (.outlierStats()). Its group, because the individuals of one
+## group may vary more than those of another (`random$groupFactors`):
+## against the individuals of all groups every individual of such a group
+## stood out (#226: at a variance ratio of 4, all 3 of 3 and all 6 of 6).
+## No p-values: with a few individuals and correlated features there is no
+## valid null; flagged at `ratio` times the others (2.5: see
+## ?compareCurves for the largest ratio between exchangeable
+## individuals). Needs three individuals with a statistic in its group:
+## with two, their deviations from the group curve mirror each other and
+## an atypical individual's partner stands out too.
 .outlierIndividuals <- function(
     fit,
     Gh,
@@ -687,25 +688,15 @@
         return(NULL)
     }
     I <- dim(rd$coef)[2]
-    stat <- .outlierStats(fit, Gh, glev, gcols, minFeatures)
-    vs <- function(x) {
-        if (sum(!is.na(x)) < 3) {
-            return(rep(NA_real_, I))
-        }
-        vapply(
-            seq_len(I),
-            \(i) x[i] / stats::median(x[-i], na.rm = TRUE),
-            numeric(1)
-        )
-    }
+    os <- .outlierStats(fit, Gh, glev, gcols, minFeatures)
     out <- data.frame(
         individual = levels(id),
         group = glev[rd$group],
         nLib = tabulate(id),
-        level = stat[1, ],
-        shape = stat[2, ],
-        levelRatio = vs(stat[1, ]),
-        shapeRatio = vs(stat[2, ])
+        level = os$stat[1, ],
+        shape = os$stat[2, ],
+        levelRatio = os$ratio[1, ],
+        shapeRatio = os$ratio[2, ]
     )
     out$flagged <-
         (pmax(out$levelRatio, out$shapeRatio, na.rm = TRUE) >= ratio) %in% TRUE
@@ -721,7 +712,7 @@
     } else if (any(out$flagged)) {
         warning(
             sprintf(
-                "individuals %s stand out from the other individuals (squared deviation of the curve at least %g times theirs); see metadata(res)$outlierIndividuals",
+                "individuals %s stand out from the other individuals of their group (squared deviation of the curve at least %g times theirs); see metadata(res)$outlierIndividuals",
                 paste(out$individual[out$flagged], collapse = ", "),
                 ratio
             ),
@@ -731,56 +722,114 @@
     out
 }
 
-## The statistics of .outlierIndividuals(): per individual (columns) the
-## level and the shape statistic (rows), NA where too few features have
-## both.
+## The statistics of .outlierIndividuals(): `stat`, per individual
+## (columns) the level and the shape statistic (rows), NA where too few
+## features have both, and `ratio`, each over the median of the same
+## statistic of the other individuals of its group (NA with fewer than
+## two others that have one). The noise covariance of a curve b_l around
+## the mean of a set of curves weighted by their information,
+## mu = (sum_l A_l)^-1 sum_l A_l b_l (A_l the inverse of `cov`), is
+## s2 (A_l^-1 - (sum_l A_l)^-1): for the statistic of an individual the
+## set is its group and mu the fitted curve of the group (which is that
+## mean where every individual of the group has a curve); for the ratio
+## of individual i the others are taken around their own curve, the mean
+## over the others. Around the fitted curve of the group,
+## which holds i, an atypical individual pulls the curve of a small group
+## and the others deviate from it as well: a level shift of 0.4 to 0.6 in
+## a quarter of the features of one of three individuals then gave ratios
+## of 1.8 to 2.2 where the ratio to the individuals of all groups gave
+## 2.4 to 4.1.
+## ponytail: the information of every individual of one group is held at
+## a time (features x individuals x (1 + K)^2 doubles), and the shape
+## takes one K x K inverse per feature and pair of individuals of a group.
 .outlierStats <- function(fit, Gh, glev, gcols, minFeatures) {
     rd <- fit$random
     J <- dim(rd$coef)[1]
     I <- dim(rd$coef)[2]
     m <- dim(rd$coef)[3]
     K <- m - 1L
-    ## each group's curve: intercept (plus its level) and basis coordinates
-    mu <- lapply(seq_along(glev), \(k) {
+    sh <- c(outer(2:m, m * seq_len(K), `+`))
+    ## the two statistics of the deviations d (features x m) with the
+    ## noise covariance S (features x m^2), over the features `on`
+    stat <- function(d, S, on) {
+        on <- on & is.finite(rowSums(d)) & is.finite(rowSums(S))
+        if (sum(on) < minFeatures) {
+            return(c(NA_real_, NA_real_))
+        }
+        Si <- .cholInverse(array(t(S[on, sh, drop = FALSE]), c(K, K, sum(on))))
+        dd <- d[on, -1, drop = FALSE]
+        c(
+            stats::median(d[on, 1]^2 / S[on, 1]) / stats::qchisq(0.5, 1),
+            stats::median(
+                rowSums(.rowKron(dd) * t(matrix(Si, K * K))),
+                na.rm = TRUE
+            ) /
+                stats::qchisq(0.5, K)
+        )
+    }
+    ## row-wise: the inverse of the m x m matrices M (features x m^2), and
+    ## their product with the vectors v (features x m)
+    inv <- function(M) t(matrix(.cholInverse(array(t(M), c(m, m, J))), m * m))
+    mv <- function(M, v) {
+        vapply(
+            seq_len(m),
+            \(a) rowSums(M[, a + m * (seq_len(m) - 1L), drop = FALSE] * v),
+            numeric(J)
+        )
+    }
+    own <- ratio <- matrix(NA_real_, 2L, I)
+    for (k in seq_along(glev)) {
+        ik <- which(rd$group == k)
+        nk <- rowSums(rd$ok[, ik, drop = FALSE])
+        ## the fitted curve of the group: intercept (plus its level) and
+        ## basis coordinates
         l <- gcols$level[k]
-        cbind(
+        mu <- cbind(
             fit$coef[, 1] + if (is.na(l)) 0 else fit$coef[, l],
             fit$coef[, gcols$basis[[k]], drop = FALSE] %*% Gh
         )
-    })
-    nG <- vapply(
-        seq_along(glev),
-        \(k) rowSums(rd$ok[, rd$group == k, drop = FALSE]),
-        numeric(J)
-    )
-    sh <- c(outer(2:m, m * seq_len(K), `+`))
-    stat <- vapply(
-        seq_len(I),
-        \(i) {
-            k <- rd$group[i]
-            d <- rd$coef[, i, ] - mu[[k]]
-            S <- matrix(rd$cov[, i, , ], J) * rd$s2 * (1 - 1 / nG[, k])
-            use <- rd$ok[, i] &
-                nG[, k] >= 3 &
-                is.finite(rowSums(d)) &
-                is.finite(rowSums(S))
-            if (sum(use) < minFeatures) {
-                return(c(NA_real_, NA_real_))
-            }
-            Si <- .cholInverse(
-                array(t(S[use, sh, drop = FALSE]), c(K, K, sum(use)))
+        if (length(ik) < 3L) {
+            next
+        }
+        b <- lapply(ik, \(i) matrix(rd$coef[, i, ], J))
+        S <- lapply(ik, \(i) matrix(rd$cov[, i, , ], J))
+        use <- lapply(ik, \(i) rd$ok[, i] & nk >= 3)
+        ## the information A of each individual (0 where it has no curve)
+        ## and A b
+        A <- lapply(seq_along(ik), \(a) {
+            Aa <- inv(S[[a]])
+            replace(Aa, !(use[[a]] & is.finite(rowSums(Aa))), 0)
+        })
+        Ab <- lapply(seq_along(ik), \(a) mv(A[[a]], b[[a]]))
+        At <- Reduce(`+`, A)
+        Abt <- Reduce(`+`, Ab)
+        Call <- inv(At)
+        for (a in seq_along(ik)) {
+            own[, ik[a]] <- stat(b[[a]] - mu, (S[[a]] - Call) * rd$s2, use[[a]])
+        }
+        for (a in seq_along(ik)) {
+            C <- inv(At - A[[a]])
+            centre <- mv(C, Abt - Ab[[a]])
+            others <- vapply(
+                seq_along(ik)[-a],
+                \(o) {
+                    stat(
+                        b[[o]] - centre,
+                        (S[[o]] - C) * rd$s2,
+                        use[[o]] & use[[a]]
+                    )
+                },
+                numeric(2)
             )
-            dd <- d[use, -1, drop = FALSE]
-            c(
-                stats::median(d[use, 1]^2 / S[use, 1]) / stats::qchisq(0.5, 1),
-                stats::median(
-                    rowSums(.rowKron(dd) * t(matrix(Si, K * K))),
+            enough <- rowSums(!is.na(others)) >= 2
+            ratio[enough, ik[a]] <- own[enough, ik[a]] /
+                apply(
+                    others[enough, , drop = FALSE],
+                    1,
+                    stats::median,
                     na.rm = TRUE
-                ) /
-                    stats::qchisq(0.5, K)
-            )
-        },
-        numeric(2)
-    )
-    stat
+                )
+        }
+    }
+    list(stat = own, ratio = ratio)
 }

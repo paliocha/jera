@@ -428,14 +428,27 @@
 #' its noise variance (1 under noise alone; the same value above 1 for all
 #' individuals when the individual effects are persistent, a readout like
 #' an intraclass correlation), and `levelRatio`, `shapeRatio`: the ratio
-#' to the median of the other individuals, flagged at 2.5 or more. In
-#' simulations with six or eight individuals, the 99th percentile of the
-#' largest ratio between exchangeable individuals was at most 1.6, and 2.6
-#' with 20 co-expression modules that each carry a strong individual
-#' effect; a shift of 0.4 to 0.6 (log2) in a quarter to half of the
-#' features of one individual gave 2.7 to 3.4. A shift in all features is
-#' removed by the normalisation. It is a diagnostic, not a test; refit
-#' without the individual to see its influence.
+#' to the median of the same statistic of the other individuals of its
+#' group, flagged at 2.5 or more (`NA` where fewer than three
+#' individuals of the group have the statistic). Its group, because the
+#' individuals of one group may vary more than those of another
+#' (`metadata(res)$random$groupFactors`); and the others are taken around
+#' their own curve, the mean of their curves weighted by their
+#' information, because an atypical individual pulls the curve of a small
+#' group towards itself. In simulations with three to six individuals per
+#' group, the 99th percentile of the largest ratio between exchangeable
+#' individuals was at most 1.4, also where the individuals of one group
+#' had 4 times the variance of those of the other, and 2.3 to 3.1 with 20
+#' co-expression modules that each carry a strong individual effect (the
+#' largest in groups of three, where 8% of such fits had a flag); a shift
+#' of 0.4 to 0.6 (log2) in a quarter to half of the features of one
+#' individual of three or four gave 2.7 to 11.6 on average and a flag in
+#' 36 of 40 data sets. A shift in all features is removed by the
+#' normalisation. The statistics are relative to the noise of a curve:
+#' where the individuals differ persistently and one is sampled more
+#' densely at the same times and weights, it has less noise and the
+#' larger statistic. It is a diagnostic, not a test; refit without the
+#' individual to see its influence.
 #'
 #' Groups often differ in noise (field seasons, tissues, library quality),
 #' and one variance per feature pooled over groups then gives too many
@@ -453,6 +466,24 @@
 #' Bayes quasi-likelihood variance stays on top. The dispersions (edgeR)
 #' or factors (limma) are in `metadata(res)$groupFactors`. Batches, random
 #' individual curves and RUV factors stay in the fit.
+#' With `individual` and repeated samples the factors are the noise of a
+#' library around the curve of its own individual: the residuals are
+#' those of a curve per individual (limma: the design with all these
+#' curves; edgeR: one negative binomial fit per individual, with the
+#' columns beside the curves (batches, a trend, and the curves of the
+#' groups where the individuals have a level only) at the coefficients of
+#' the fit, and the leverages of the design with all curves), as weights
+#' are estimated around the model that holds the unit
+#' (`edgeR::voomLmFit()` with `block`). What the
+#' individuals of a group differ by among themselves is then left to
+#' `metadata(res)$random$groupFactors`. Around the group curves the noise
+#' factors took up part of it: in simulations with equal noise and the
+#' individuals of one group at 4 times the variance of those of the
+#' other, the noise factors of the two groups had a ratio of 2.2 to 3.2;
+#' they have 1.0 now, and a noise that is 4 times as large in one group
+#' comes back as 3.7 to 3.9. A group whose individuals' curves leave no
+#' residual degrees of freedom (as many coefficients as libraries in each
+#' individual) has the noise of the other groups.
 #'
 #' More than two groups: all groups are fitted together, so the
 #' dispersions, variances and the mash prior are pooled over all of them
@@ -2563,6 +2594,11 @@ compareCurves <- function(
     nthreads,
     family = NULL
 ) {
+    ## with repeated individuals the noise of a group is what is left
+    ## around the individuals' own curves (#226)
+    own <- if (!is.null(id) && repeated) {
+        .ownCurves(X, id, D, individualEffect, gcols)
+    }
     fit <- .engine(
         engine,
         y,
@@ -2570,25 +2606,21 @@ compareCurves <- function(
         nthreads,
         g,
         groupVariance && engine != "DESeq2",
-        family
+        family,
+        own
     )
     random <- NULL
     if (!is.null(id)) {
         if (!repeated) {
             random <- list(why = "no repeated individuals")
         } else {
-            nuis <- grep("^(batch|trend)", colnames(X))
-            ## a random level: the individuals' levels around the fitted curves
-            if (individualEffect == "level") {
-                nuis <- c(nuis, unlist(gcols$basis))
-            }
             fit <- .randomCurves(
                 fit,
                 X,
                 D,
                 id,
                 g,
-                nuis,
+                own$nuis,
                 nthreads,
                 covered,
                 c(iA, iB)
@@ -3461,13 +3493,215 @@ compareCurves <- function(
     list(r = (y - mu) / mu / log(2), w = pw * mu / (1 + disp * mu) * log(2)^2)
 }
 
+## The noise of a group (`groupVariance`) is a factor of the variance of
+## its libraries that all features share: a variance factor (limma,
+## .groupWeights()) or a negative binomial dispersion (edgeR,
+## .groupDispersion() of the residuals of .noiseFit()). It is the noise of
+## a library around the curve it belongs to: the curve of its group, or,
+## when individuals were sampled repeatedly, the own curve of its
+## individual (#226). Around the group curves the factors held part of the
+## variance between the individuals of a group, which belongs to the
+## random part (`random$groupFactors`): with individuals of group A at 4
+## times the variance of those of B and equal noise, the noise factors A
+## over B were 2.2 to 3.2. The engines, rotationSets() and the library
+## scores (.ownResiduals()) take the individuals' curves from here.
+
+## The curves the noise is judged around when individuals were sampled
+## repeatedly: the individual of each sample (id), the design D of an
+## individual's curve, and nuis, the columns of X that stay beside the
+## individuals' curves: the batch and trend columns and, with a random
+## level per individual (D = 1), the curves of the groups.
+.ownCurves <- function(X, id, D, individualEffect, gcols) {
+    nuis <- grep("^(batch|trend)", colnames(X))
+    if (identical(individualEffect, "level")) {
+        nuis <- c(nuis, unlist(gcols$basis))
+    }
+    list(id = droplevels(as.factor(id)), D = D, nuis = nuis)
+}
+
+## The design with a curve per individual: a block D for each individual
+## beside the columns N, without the columns that the others span (an
+## individual with fewer samples than its curve has coefficients, a
+## batch that is one individual). The attribute `beside` holds the
+## indices of the columns of N that are kept.
+.ownDesign <- function(D, id, N) {
+    Xb <- cbind(do.call(cbind, lapply(levels(id), \(i) D * (id == i))), N)
+    q <- qr(Xb)
+    keep <- q$pivot[seq_len(q$rank)]
+    nD <- ncol(Xb) - ncol(N)
+    structure(Xb[, keep, drop = FALSE], beside = keep[keep > nD] - nD)
+}
+
+## The weight of each library by the noise of its group, for values on
+## the log scale: the inverse of a variance factor per group that the
+## features share (limma::arrayWeights(var.group = ), Liu et al. 2015),
+## from the residuals around the design X, or with `own` (.ownCurves())
+## around the individuals' own curves. A group whose libraries leave no
+## residual there (all leverages 1) then has the geometric mean of the
+## weights of the other groups; arrayWeights() gives it a weight that
+## depends on how many libraries each group has. Judged by the design:
+## missing values of single features are not looked at. Without a
+## residual in any group arrayWeights() returns equal weights.
+.groupWeights <- function(y, X, g, own = NULL) {
+    if (is.null(own)) {
+        return(limma::arrayWeights(y, X, var.group = g))
+    }
+    X <- .ownDesign(own$D, own$id, X[, own$nuis, drop = FALSE])
+    aw <- limma::arrayWeights(y, X, var.group = g)
+    full <- rowSums(qr.Q(qr(X))^2) > 1 - 1e-8
+    none <- vapply(split(full, g, drop = TRUE), all, logical(1))
+    if (any(none) && !all(none)) {
+        lw <- vapply(split(log(aw), g, drop = TRUE), mean, numeric(1))
+        aw[g %in% names(none)[none]] <- exp(mean(lw[!none]))
+        ## as arrayWeights(): geometric mean 1 over the libraries
+        aw <- aw / exp(mean(log(aw)))
+    }
+    aw
+}
+
+## The fitted means and leverages that the noise of the counts y is
+## judged around: those of the edgeR fit qf (DGEList d, design X), or with
+## `own` (.ownCurves()) of each individual's own curve: one negative
+## binomial fit per individual, at the dispersion and prior weights of qf
+## and with the columns beside the curves at the coefficients of qf (an
+## offset), so that the cost grows with the number of individuals and not
+## with its square. The leverages are those of the design with all
+## curves and the columns beside them (.ownLeverage()); a library without
+## a residual (leverage 1: its individual has as many coefficients as
+## libraries, or it is the only library of its time) has NA and takes no
+## part. The columns beside the curves keep the coefficients of qf, as
+## they do for the individuals' curves of the fit (.individualCurves()):
+## a batch that is partly one individual holds part of what that
+## individual differs by.
+.noiseFit <- function(qf, d, y, X, own, nthreads) {
+    ## the dispersion edgeR fits with (see .edgeRParts())
+    disp <- qf$dispersion / (qf$average.ql.dispersion %||% 1)
+    w <- d$weights %||% 1
+    if (is.null(own)) {
+        mu <- qf$fitted.values
+        return(list(mu = mu, h = .nbLeverage(X, mu, disp, nthreads, w)))
+    }
+    J <- nrow(y)
+    n <- ncol(y)
+    disp <- matrix(disp, J, n)
+    w <- matrix(w, J, n)
+    N <- X[, own$nuis, drop = FALSE]
+    off <- matrix(edgeR::getOffset(d), J, n, byrow = TRUE) +
+        qf$coefficients[, own$nuis, drop = FALSE] %*% t(N)
+    blocks <- lapply(levels(own$id), \(i) {
+        s <- which(own$id == i)
+        q <- qr(own$D[s, , drop = FALSE])
+        list(s = s, D = own$D[s, q$pivot[seq_len(q$rank)], drop = FALSE])
+    })
+    mu <- matrix(NA_real_, J, n)
+    for (b in blocks) {
+        mu[, b$s] <- edgeR::glmFit(
+            y[, b$s, drop = FALSE],
+            b$D,
+            dispersion = disp[, b$s, drop = FALSE],
+            offset = off[, b$s, drop = FALSE],
+            weights = w[, b$s, drop = FALSE]
+        )$fitted.values
+    }
+    beside <- if (ncol(N)) attr(.ownDesign(own$D, own$id, N), "beside")
+    h <- .ownLeverage(
+        blocks,
+        N[, beside, drop = FALSE],
+        w * mu / (1 + disp * mu),
+        nthreads
+    )
+    h[which(h > 1 - 1e-6)] <- NA
+    list(mu = mu, h = h)
+}
+
+## The leverages (features x samples) of the design with a block per
+## individual (blocks: the samples s and the design D of each) beside the
+## columns N, at the weights W: those of the blocks, plus those of N
+## without what the block of each individual explains of it (the
+## partitioned inverse: the information of the blocks is inverted one
+## individual at a time, and that of N is one small matrix per feature).
+## An individual without information on a feature (no counts: a singular
+## block) has NA there and takes no part in that of N, and a column of N
+## without information on a feature (it lives in a group without counts)
+## adds nothing there. Two passes over the individuals, so that only the
+## part of one individual is held.
+.ownLeverage <- function(blocks, N, W, nthreads) {
+    J <- nrow(W)
+    q <- ncol(N)
+    ## columns of length 1: the leverages do not depend on their units,
+    ## and neither may the judgement of what has no information
+    N <- sweep(N, 2L, sqrt(colSums(N^2)), `/`)
+    ## of one individual: the leverages of its block, and N around its
+    ## curve (features x its samples x q)
+    part <- function(b) {
+        Wb <- W[, b$s, drop = FALSE]
+        V <- .infoInverse(b$D, Wb, nthreads)
+        r <- ncol(b$D)
+        Nt <- vapply(
+            seq_len(q),
+            \(k) {
+                nk <- rep(N[b$s, k], each = J)
+                sc <- (Wb * nk) %*% b$D
+                cf <- vapply(
+                    seq_len(r),
+                    \(a) rowSums(matrix(V[, a, ], J) * sc),
+                    numeric(J)
+                )
+                nk - matrix(cf, J) %*% t(b$D)
+            },
+            matrix(0, J, length(b$s))
+        )
+        Nt <- array(Nt, c(J, length(b$s), q))
+        Nt[!is.finite(rowSums(matrix(V, J))), , ] <- 0
+        list(h = Wb * (matrix(V, J) %*% t(.rowKron(b$D))), Nt = Nt, W = Wb)
+    }
+    h <- matrix(NA_real_, J, ncol(W))
+    if (q == 0L) {
+        for (b in blocks) {
+            h[, b$s] <- part(b)$h
+        }
+        return(h)
+    }
+    kl <- cbind(rep(seq_len(q), q), rep(seq_len(q), each = q))
+    cross <- function(p) {
+        vapply(
+            seq_len(nrow(kl)),
+            \(e) rowSums(p$W * p$Nt[,, kl[e, 1]] * p$Nt[,, kl[e, 2]]),
+            numeric(J)
+        )
+    }
+    B <- Reduce(`+`, lapply(blocks, \(b) cross(part(b))))
+    ## a column without information has a zero row and column in B: 1 on
+    ## its diagonal keeps the inverse of the others
+    dg <- 1L + (q + 1L) * (seq_len(q) - 1L)
+    B[, dg] <- replace(
+        B[, dg],
+        B[, dg] < 1e-10 * rowSums(B[, dg, drop = FALSE]),
+        1
+    )
+    Bi <- t(matrix(.cholInverse(array(t(B), c(q, q, J)), nthreads), q * q))
+    for (b in blocks) {
+        p <- part(b)
+        add <- vapply(
+            seq_along(b$s),
+            \(t) rowSums(.rowKron(matrix(p$Nt[, t, ], J)) * Bi),
+            numeric(J)
+        )
+        h[, b$s] <- p$h + p$W * replace(add, !is.finite(add), 0)
+    }
+    h
+}
+
 ## One NB dispersion for a group, shared by all features (in the spirit of
 ## Liu et al. 2015 and You et al. 2023, voomQWB, on the NB scale): the phi
 ## at which the mean squared Pearson residual (y - mu)^2 / (1 - h) / (mu +
 ## phi mu^2) is 1. Residuals beyond their 99.5% quantile at phi = 0.1 are
-## winsorised against outliers.
+## winsorised against outliers. NA for a group without a residual.
 .groupDispersion <- function(r2, mu) {
     ok <- is.finite(r2) & mu > 0
+    if (!any(ok)) {
+        return(NA_real_)
+    }
     r2 <- r2[ok]
     mu <- mu[ok]
     cap <- stats::quantile(r2 / (mu + 0.1 * mu^2), 0.995)
@@ -3499,13 +3733,14 @@ compareCurves <- function(
     nthreads = 1L,
     g = NULL,
     groupVariance = FALSE,
-    family = NULL
+    family = NULL,
+    own = NULL
 ) {
     if (engine == "limma") {
-        return(.limmaEngine(y, X, nthreads, g, groupVariance))
+        return(.limmaEngine(y, X, nthreads, g, groupVariance, own))
     }
     if (engine == "edgeR") {
-        return(.edgeREngine(y, X, nthreads, g, groupVariance, family))
+        return(.edgeREngine(y, X, nthreads, g, groupVariance, family, own))
     }
     .deseq2Engine(y, X, nthreads, g)
 }
@@ -3515,14 +3750,17 @@ compareCurves <- function(
 ## `family` (logical over the rows of y) the rows outside it are passengers
 ## (#173): the rows of the family are fitted alone, and the passengers with
 ## the library sizes, normalisation factors, NB dispersion and group factors
-## of that fit, so that they move nothing of the family's.
+## of that fit, so that they move nothing of the family's. own: the
+## individuals' curves the noise of a group is judged around
+## (.ownCurves()).
 .edgeREngine <- function(
     y,
     X,
     nthreads = 1L,
     g = NULL,
     groupVariance = FALSE,
-    family = NULL
+    family = NULL,
+    own = NULL
 ) {
     yAll <- y
     if (!is.null(family)) {
@@ -3539,25 +3777,25 @@ compareCurves <- function(
         ## refitted until they change by less than 1%. Equal groups give the
         ## pooled fit. edgeR caps dispersions at 4: the excess of a larger one
         ## goes into prior weights, which give the same variance at the
-        ## fitted means.
+        ## fitted means. The residuals are those of .noiseFit(): around the
+        ## individuals' own curves where there are such.
         base <- qf$dispersion
         rho <- NULL
         for (it in seq_len(10)) {
             mu <- qf$fitted.values
-            ## at the dispersion edgeR fits with (see `disp` below)
-            h <- .nbLeverage(
-                X,
-                mu,
-                qf$dispersion / (qf$average.ql.dispersion %||% 1),
-                nthreads,
-                d$weights %||% 1
-            )
-            r2 <- (y - mu)^2 / pmax(1 - h, 1e-3)
+            nf <- .noiseFit(qf, d, y, X, own, nthreads)
+            r2 <- (y - nf$mu)^2 / pmax(1 - nf$h, 1e-3)
             f <- vapply(
                 levels(g),
-                \(l) .groupDispersion(r2[, g == l], mu[, g == l]),
+                \(l) .groupDispersion(r2[, g == l], nf$mu[, g == l]),
                 1
             )
+            ## a group without a residual takes the mean of the others
+            f[is.na(f)] <- if (all(is.na(f))) {
+                1
+            } else {
+                exp(mean(log(f), na.rm = TRUE))
+            }
             f <- f / exp(mean(log(f[g])))
             if (!is.null(rho) && max(abs(log(f / rho))) < 0.01) {
                 break
@@ -3839,12 +4077,19 @@ compareCurves <- function(
     matrix(A[cbind(k, k, rep(seq_len(J), p))], J, p)
 }
 
-.limmaEngine <- function(y, X, nthreads = 1L, g = NULL, groupVariance = FALSE) {
+.limmaEngine <- function(
+    y,
+    X,
+    nthreads = 1L,
+    g = NULL,
+    groupVariance = FALSE,
+    own = NULL
+) {
     p <- ncol(X)
     obs <- !is.na(y)
-    ## one variance factor per group (limma::arrayWeights, var.group)
+    ## one variance factor per group
     aw <- if (groupVariance) {
-        limma::arrayWeights(y, X, var.group = g)
+        .groupWeights(y, X, g, own)
     } else {
         rep(1, ncol(y))
     }
