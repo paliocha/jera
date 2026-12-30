@@ -49,17 +49,21 @@ significance from rotations of the residual space (Dørum et al. 2009,
 \details{
 The model is that of the fit, on the log2 CPM scale of
 \code{metadata(res)$logNorm}: samples are first decorrelated by
-\eqn{V^{-1/2}}, with one variance factor per group
+\eqn{V^{-1/2}}, with one variance factor per group for the noise
 (\code{limma::arrayWeights(var.group = )}) and, for a fit with \code{individual},
 the random curves of the individuals (\code{Sigma0} of the fit, at the
-median ratio of \code{tau2} to \code{s2} over features). The variance factors
-of the groups for the individuals
-(\code{metadata(res)$random$groupFactors}) are not applied on top: the
-factors of the samples are estimated around the group curves and
-already hold most of a larger variance between the individuals of a
-group (2.1 to 2.8 of a true ratio of 4 in simulations; with both, 7 to
-10), and sets of features without a difference had p < 0.05 in 0.04
-to 0.06 of the cases either way. A QR decomposition then
+median ratio of \code{tau2} to \code{s2} over features, times the variance
+factor of the group of each individual,
+\code{metadata(res)$random$groupFactors}). With individuals the noise
+factors are estimated around the individuals' own curves, as in
+\code{\link[=compareCurves]{compareCurves()}}, so that the two kinds of factors do not hold the
+same variance twice: in simulations with the individuals of one group
+at 4 times the variance of those of the other and equal noise, the two
+parts of \eqn{V} had ratios of 1.0 (noise) and 3.5 to 4.2
+(individuals) between the groups in fits of edgeR and limma, and with
+4 times the noise in one group 3.7 and 0.9 to 1.0. Sets of features
+without a difference had p < 0.05 in 0.03 to 0.06 of the cases in both
+settings. A QR decomposition then
 splits the samples into nuisance directions, the \code{k} tested directions
 (the \code{K} coefficients of the difference of the contrast pair's curves
 for \code{test = "diff"}, the \verb{2K} of their curves for \code{"rhythm"}) and the

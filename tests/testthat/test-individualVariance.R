@@ -216,7 +216,7 @@ test_that("a random level per individual takes the factors", {
     expect_gt(mean(old$pLevel < 0.05), 0.095)
 })
 
-test_that("switchIndividuals() takes the factors of the fit, rotationSets() does not", {
+test_that("switchIndividuals() and rotationSets() take the factors of the fit", {
     se <- unequalSE(n = c(5, 5), nf = 120)
     res <- fitUnequal(se)
     expect_gt(factors(res)[["A"]] / factors(res)[["B"]], 2)
@@ -269,14 +269,18 @@ test_that("switchIndividuals() takes the factors of the fit, rotationSets() does
         ))
     }
     expect_identical(which(is.na(sw5(gone)$lrt) & !is.na(sw5(res)$lrt)), 2L)
-    ## rotationSets() does not read them: its factors of the samples by
-    ## group hold the difference between the groups already
+    ## rotationSets() reads them as well (#226): the factor of the group
+    ## of an individual scales its part of the covariance of the samples,
+    ## beside the noise factors, which are those around the individuals'
+    ## own curves. As a scale of tau2 and nowhere else, and 1 without
     sets <- split(rownames(res), rep(1:6, 20))
     rs <- function(r) {
         set.seed(4)
         rotationSets(r, sets, nrot = 49L)
     }
-    expect_identical(rs(res), rs(one))
+    expect_gt(max(abs(rs(res)$p - rs(one)$p)), 1e-3)
+    expect_equal(rs(same), rs(res), tolerance = 1e-8)
+    expect_identical(rs(one), rs(none))
 })
 
 test_that("a feature without a moment in one group takes the scale of the others", {

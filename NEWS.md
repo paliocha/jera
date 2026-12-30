@@ -26,6 +26,14 @@
   (as many coefficients as libraries in each individual) has the noise
   of the other groups.
 
+* `rotationSets()` on a fit with `individual` takes the variance factors
+  of the groups for the individuals, `metadata(res)$random$groupFactors`,
+  beside noise factors estimated around the individuals' own curves
+  (#226). It left the first out, because its noise factors, estimated
+  around the group curves, held most of that variance already. Results
+  of such fits move; on null data sets of features had p < 0.05 in 0.03
+  to 0.06 of the cases, as before.
+
 * `clusterCurves(shape = TRUE)`: `gate` is a level now (default 0.05),
   not a multiple of the trace of the covariance (default 4), and the
   gate has a test (#217). A curve is clustered when two things hold. The

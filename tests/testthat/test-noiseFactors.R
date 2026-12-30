@@ -314,3 +314,49 @@ test_that("a group without a residual around its individuals' curves has the noi
         }
     }
 })
+
+test_that("rotationSets() whitens by the noise and the individuals of each group", {
+    se <- noiseSE(sdInd = c(0.6, 0.3), sdNoise = c(0.45, 0.3))
+    res <- fitNoise(se)
+    md <- S4Vectors::metadata(res)
+    Wh <- .rsWhiten(md, md$logNorm, md$design)
+    V <- solve(Wh %*% Wh)
+    D <- cbind(1, .evalBasis(md$basis, md$time) %*% .centredGram(md$basis)$Ghi)
+    ## the block of an individual: its noise times the identity plus the
+    ## individuals' part D Sigma0 D'
+    parts <- vapply(
+        c(A = "i1", B = "i4"),
+        \(i) {
+            s <- which(md$individual == i)
+            P <- D[s, ] %*% md$random$Sigma0 %*% t(D[s, ])
+            stats::coef(stats::lm.fit(cbind(c(diag(12)), c(P)), c(V[s, s])))
+        },
+        numeric(2)
+    )
+    expect_equal(
+        parts[1, "A"] / parts[1, "B"],
+        ratioAB(md$groupFactors),
+        tolerance = 1e-6
+    )
+    expect_equal(
+        parts[2, "A"] / parts[2, "B"],
+        ratioAB(md$random$groupFactors),
+        tolerance = 1e-6
+    )
+    ## and their sizes: the noise factor of the group, and the factor of
+    ## its individuals at the median ratio of tau2 to s2
+    expect_equal(parts[1, ], md$groupFactors, tolerance = 1e-6)
+    expect_equal(
+        parts[2, ],
+        stats::median(md$random$tau2 / md$random$s2) * md$random$groupFactors,
+        tolerance = 1e-6
+    )
+    ## no covariance between individuals
+    expect_equal(max(abs(V[md$individual == "i1", md$individual == "i4"])), 0)
+    ## a fit saved before `effect` was stored is a fit of curves
+    old <- md
+    old$random$effect <- NULL
+    expect_identical(.rsWhiten(old, md$logNorm, md$design), Wh)
+    expect_gt(ratioAB(md$groupFactors), 1.8)
+    expect_gt(ratioAB(md$random$groupFactors), 2.5)
+})
