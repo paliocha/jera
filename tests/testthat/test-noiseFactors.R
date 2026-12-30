@@ -360,3 +360,154 @@ test_that("rotationSets() whitens by the noise and the individuals of each group
     expect_gt(ratioAB(md$groupFactors), 1.8)
     expect_gt(ratioAB(md$random$groupFactors), 2.5)
 })
+
+## The statistics of the other individuals of the group of individual a
+## (ik: the individuals of the group) around their own curve, feature by
+## feature: the mean of their curves weighted by their information, and
+## the covariance of a curve around it. Medians over the others of the
+## level and of the shape statistic.
+othersByHand <- function(rd, a, ik) {
+    oth <- setdiff(ik, a)
+    J <- dim(rd$coef)[1]
+    st <- vapply(
+        oth,
+        \(l) {
+            q <- vapply(
+                seq_len(J),
+                \(j) {
+                    A <- lapply(oth, \(o) solve(rd$cov[j, o, , ]))
+                    C <- solve(Reduce(`+`, A))
+                    Ab <- Map(\(Ao, o) Ao %*% rd$coef[j, o, ], A, oth)
+                    d <- rd$coef[j, l, ] - C %*% Reduce(`+`, Ab)
+                    S <- (rd$cov[j, l, , ] - C) * rd$s2[j]
+                    c(d[1]^2 / S[1, 1], d[-1] %*% solve(S[-1, -1], d[-1]))
+                },
+                numeric(2)
+            )
+            c(
+                stats::median(q[1, ]) / stats::qchisq(0.5, 1),
+                stats::median(q[2, ]) / stats::qchisq(0.5, 2)
+            )
+        },
+        numeric(2)
+    )
+    apply(st, 1, stats::median)
+}
+
+test_that("a group whose individuals vary more is not a group of atypical individuals", {
+    ## each individual is compared with the others of its group. Against
+    ## the individuals of both groups all three of A stood out here (ratios
+    ## 2.7 to 4.8)
+    se <- noiseSE(sdInd = c(0.6, 0.3))
+    expect_no_warning(
+        res <- compareCurves(
+            se,
+            individual = "individual",
+            engine = "limma",
+            method = "test",
+            basis = timeBasis("fourier", K = 1, period = 24)
+        ),
+        message = "stand out"
+    )
+    md <- S4Vectors::metadata(res)
+    o <- md$outlierIndividuals
+    expect_false(any(o$flagged))
+    expect_lt(max(o$levelRatio, o$shapeRatio), 2)
+    all3 <- vapply(1:3, \(i) o$level[i] / stats::median(o$level[-i]), 1)
+    expect_gt(min(all3), 2.5)
+    ## the ratios by hand, for an individual of each group
+    for (a in c(1L, 5L)) {
+        ik <- which(md$random$group == md$random$group[a])
+        expect_equal(
+            c(o$levelRatio[a], o$shapeRatio[a]),
+            c(o$level[a], o$shape[a]) / othersByHand(md$random, a, ik),
+            tolerance = 1e-8
+        )
+    }
+})
+
+test_that("an atypical individual of a group of three is flagged alone", {
+    ## a shift of the level in half of the features of one individual of A
+    ## pulls the curve of its group: around that curve the other two
+    ## deviate as well and the ratio to them is 3.3; around their own curve
+    ## they do not, and it is 8.5
+    planted <- function(column, size = 0.5) {
+        se <- noiseSE(sdInd = c(0.1, 0.1), n = c(3, 3))
+        y <- SummarizedExperiment::assay(se)
+        hit <- seq_len(nrow(y)) %% 2 == 0
+        i2 <- se$individual == "i2"
+        y[hit, i2] <- y[hit, i2] +
+            rep(size * ownD(se$time[i2])[, column], each = sum(hit))
+        SummarizedExperiment::assay(se) <- y
+        se
+    }
+    expect_warning(
+        res <- compareCurves(
+            planted(1),
+            individual = "individual",
+            engine = "limma",
+            method = "test",
+            basis = timeBasis("fourier", K = 1, period = 24)
+        ),
+        "individuals i2 stand out from the other individuals of their group"
+    )
+    o <- S4Vectors::metadata(res)$outlierIndividuals
+    expect_identical(o$individual[o$flagged], "i2")
+    expect_gt(o$levelRatio[2], 5)
+    expect_lt(max(o$levelRatio[-2], o$shapeRatio), 1.5)
+    with <- o$level[2] / stats::median(o$level[c(1, 3)])
+    expect_lt(with, o$levelRatio[2] / 2)
+    ## a shift of the first harmonic at an unchanged level: the shape
+    md <- S4Vectors::metadata(fitNoise(planted(2, 0.8)))
+    o <- md$outlierIndividuals
+    expect_identical(o$individual[o$flagged], "i2")
+    expect_gt(o$shapeRatio[2], 4)
+    expect_lt(max(o$shapeRatio[-2], o$levelRatio), 1.5)
+    expect_equal(
+        c(o$levelRatio[2], o$shapeRatio[2]),
+        c(o$level[2], o$shape[2]) / othersByHand(md$random, 2L, 1:3),
+        tolerance = 1e-8
+    )
+})
+
+test_that("individuals with unequal numbers of samples are centred by their information", {
+    ## A: one individual at 24 times and two at 6, the first with a shift
+    ## of the level in half of the features. The curve of the group is
+    ## then mostly that of the first; the others are judged around their
+    ## own mean, each weighted by its information
+    se <- noiseSE(sdInd = c(0.1, 0.1), n = c(3, 3), nT = c(24, 12), nf = 120)
+    se <- se[, !(se$individual %in% c("i2", "i3")) | se$time %% 4 == 0]
+    expect_identical(as.vector(table(se$individual)[1:3]), c(24L, 6L, 6L))
+    y <- SummarizedExperiment::assay(se)
+    hit <- seq_len(nrow(y)) %% 2 == 0
+    y[hit, se$individual == "i1"] <- y[hit, se$individual == "i1"] + 0.5
+    SummarizedExperiment::assay(se) <- y
+    md <- S4Vectors::metadata(fitNoise(se))
+    o <- md$outlierIndividuals
+    expect_identical(o$individual[o$flagged], "i1")
+    for (a in 1:3) {
+        expect_equal(
+            c(o$levelRatio[a], o$shapeRatio[a]),
+            c(o$level[a], o$shape[a]) / othersByHand(md$random, a, 1:3),
+            tolerance = 1e-8
+        )
+    }
+    ## the others of i2 are i1 (24 times) and i3 (6): not their plain mean
+    rd <- md$random
+    plain <- rd$coef[, 3, 1] - rowMeans(rd$coef[, c(1, 3), 1])
+    C <- vapply(
+        seq_len(nrow(y)),
+        \(j) solve(solve(rd$cov[j, 1, , ]) + solve(rd$cov[j, 3, , ]))[1, 1],
+        1
+    )
+    lev <- stats::median(plain^2 / ((rd$cov[, 3, 1, 1] - C) * rd$s2)) /
+        stats::qchisq(0.5, 1)
+    expect_gt(abs(log(o$level[2] / lev / o$levelRatio[2])), 0.1)
+    ## under noise alone the statistics are near 1 for the individual with
+    ## 24 times as for those with 6 (with the factor 1 - 1 / 3 of equal
+    ## individuals: 0.5 and 1.3)
+    se0 <- noiseSE(sdInd = c(0, 0), n = c(3, 3), nT = c(24, 12), nf = 400)
+    se0 <- se0[, !(se0$individual %in% c("i2", "i3")) | se0$time %% 4 == 0]
+    o0 <- S4Vectors::metadata(fitNoise(se0))$outlierIndividuals
+    expect_lt(max(abs(log(c(o0$level[1:3], o0$shape[1:3])))), 0.25)
+})

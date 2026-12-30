@@ -34,6 +34,20 @@
   of such fits move; on null data sets of features had p < 0.05 in 0.03
   to 0.06 of the cases, as before.
 
+* `metadata(res)$outlierIndividuals`: `levelRatio` and `shapeRatio`
+  compare an individual with the other individuals of its group, not
+  with those of all groups, and take the others around their own curve,
+  the mean of their curves weighted by their information (#226). `level`
+  and `shape` take the noise of an individual's curve around the curve
+  of its group from the information of every individual, so that they
+  stay near 1 under noise alone when the individuals have unequal
+  numbers of libraries. The groups may differ in how much
+  their individuals vary; against the individuals of all groups every
+  individual of a group at 4 times the variance was flagged (all engines
+  once the noise factors no longer hold that variance; DESeq2 fits
+  before). The warning names "the other individuals of their group".
+  The flags of fits with `individual` can move, with all three engines.
+
 * `clusterCurves(shape = TRUE)`: `gate` is a level now (default 0.05),
   not a multiple of the trace of the covariance (default 4), and the
   gate has a test (#217). A curve is clustered when two things hold. The
