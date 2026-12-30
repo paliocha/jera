@@ -975,6 +975,24 @@ tests, the mash prior and the bands carry it; the per-feature empirical
 Bayes quasi-likelihood variance stays on top. The dispersions (edgeR)
 or factors (limma) are in \code{metadata(res)$groupFactors}. Batches, random
 individual curves and RUV factors stay in the fit.
+With \code{individual} and repeated samples the factors are the noise of a
+library around the curve of its own individual: the residuals are
+those of a curve per individual (limma: the design with all these
+curves; edgeR: one negative binomial fit per individual, with the
+columns beside the curves (batches, a trend, and the curves of the
+groups where the individuals have a level only) at the coefficients of
+the fit, and the leverages of the design with all curves), as weights
+are estimated around the model that holds the unit
+(\code{edgeR::voomLmFit()} with \code{block}). What the
+individuals of a group differ by among themselves is then left to
+\code{metadata(res)$random$groupFactors}. Around the group curves the noise
+factors took up part of it: in simulations with equal noise and the
+individuals of one group at 4 times the variance of those of the
+other, the noise factors of the two groups had a ratio of 2.2 to 3.2;
+they have 1.0 now, and a noise that is 4 times as large in one group
+comes back as 3.7 to 3.9. A group whose individuals' curves leave no
+residual degrees of freedom (as many coefficients as libraries in each
+individual) has the noise of the other groups.
 
 More than two groups: all groups are fitted together, so the
 dispersions, variances and the mash prior are pooled over all of them

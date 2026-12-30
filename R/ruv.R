@@ -373,9 +373,7 @@
 ## flagged up to 0.25 of the clean fits of the simulation of #199.
 .ownResiduals <- function(L, D, id, N) {
     id <- droplevels(as.factor(id))
-    Xb <- cbind(do.call(cbind, lapply(levels(id), \(i) D * (id == i))), N)
-    q <- qr(Xb)
-    q <- qr(Xb[, q$pivot[seq_len(q$rank)], drop = FALSE])
+    q <- qr(.ownDesign(D, id, N))
     h <- rowSums(qr.Q(q)^2)
     dfI <- tapply(1 - h, id, sum)
     judged <- (dfI[as.integer(id)] >= 2 - 1e-8 & h < 0.95) %in% TRUE

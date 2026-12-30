@@ -2,6 +2,30 @@
 
 * Initial Bioconductor submission.
 
+* `compareCurves()` with `individual`, repeated samples and
+  `groupVariance = TRUE` (engines edgeR and limma): the noise factors of
+  the groups, `metadata(res)$groupFactors`, are estimated around the
+  individuals' own curves (#226). They were estimated around the group
+  curves, before the individuals' curves were fitted, and held part of
+  the variance between the individuals of a group, which belongs to
+  `metadata(res)$random$groupFactors`. In simulations with equal noise
+  and the individuals of one group at 4 times the variance of those of
+  the other, the noise factors of the two groups had a ratio of 2.2 to
+  3.2 and have 1.0 now, and the factors of the individuals had 3.2 to 3.8
+  and have 3.5 to 4.3; a noise that is 4 times as large in one group came
+  back as 2.0 to 2.5 and comes back as 3.7 to 3.9. limma takes
+  `limma::arrayWeights()` around the design with a curve per individual;
+  edgeR takes the squared Pearson residuals of one negative binomial fit
+  per individual. Every such fit moves: the factors, the variance between
+  individuals, p-values, bands and calls. On null data of 36 designs
+  (3 or 6 individuals per group, variance ratios 1, 2 and 4, three
+  engines, four data sets each) the share of `pDiff` below 0.05 is
+  within 0.002 of what it was. Fits without `individual`, fits with
+  `groupVariance = FALSE` and the tests of DESeq2 fits do not move. A
+  group whose individuals' curves leave no residual degrees of freedom
+  (as many coefficients as libraries in each individual) has the noise
+  of the other groups.
+
 * `clusterCurves(shape = TRUE)`: `gate` is a level now (default 0.05),
   not a multiple of the trace of the covariance (default 4), and the
   gate has a test (#217). A curve is clustered when two things hold. The
