@@ -48,6 +48,25 @@
   before). The warning names "the other individuals of their group".
   The flags of fits with `individual` can move, with all three engines.
 
+* `compareCurves()` reports the difference in noise between the groups
+  (#56). Three columns: `noiseDiff`, the log2 ratio of the noise variance
+  of the second group to that of the first in each feature, moderated
+  over the features, and its 95% interval `noiseDiffLower` and
+  `noiseDiffUpper`. One entry: `metadata(res)$noise`, the ratio over
+  all features and by quarter of the abundance, with an interval that
+  rests on the units sampled independently (libraries, or individuals
+  sampled repeatedly). An estimate with an interval; no test, q-value or
+  call. From the residuals the noise factors of `groupVariance = TRUE`
+  are made of (engines edgeR and limma); `NA` and `NULL` with DESeq2 and
+  with `groupVariance = FALSE`; a group needs two residual degrees of
+  freedom in a feature. In simulations with noise ratios of 1, 2 and 4
+  the interval of a feature held the true ratio in 0.96 (limma) and 0.97
+  to 1.00 (edgeR) of the features; the interval for all features held it
+  in 37 of 40 data sets (limma) and at equal noise in 20 of 20 (edgeR),
+  whose log2 ratio is 1 to 2% short where the noise differs (its interval held
+  a ratio of 4 in 14 of 20). On real data dealt into two halves it held 0
+  in all 12 fits with `K = 2` and in 28 of 30 with `K = 1`. No other
+  result moves.
 * `?compareCurves` says what a fit with `individual` (a random curve per
   individual) of very few features gives, and why (#227). Fitted one
   feature at a time, 0.107 of the features of null data with equal
