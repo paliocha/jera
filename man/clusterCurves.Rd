@@ -11,7 +11,7 @@ clusterCurves(
   features = res$category \%in\% c("change", "gain", "loss"),
   flat = TRUE,
   shape = FALSE,
-  gate = 4,
+  gate = 0.05,
   criterion = c("ICL", "BIC"),
   nstart = 3L,
   minProb = 0.8,
@@ -48,13 +48,48 @@ at all times, the mean curve is not told apart from no difference.}
 curve is divided by its L2 norm and its covariance by the squared
 norm (the noise relative to the size, radial part included: the
 projected form is singular and over-splits the curved set of
-directions). Curves with a squared norm
-below \code{gate} times the trace of their covariance have no usable
-direction and go to cluster \code{0}, which has no flat component here.
-The mean curves are then unit-norm directions.}
+directions). A curve that is not told apart from no curve, or
+that is small beside its noise, has no usable direction: only the
+curves that pass the gate (\code{gate}) are clustered,
+and the others go to cluster \code{0}, which has no flat component
+here. The mean curves are then unit-norm directions. When fewer
+curves pass than a clustering needs (twice the number of
+coordinates of a curve plus 4), the result has no clusters: these
+curves are in cluster \code{0}, the mean curves and bands in
+\code{metadata()} have no columns and \code{centers}, \code{coef} and \code{criteria}
+no rows, with a message of class \code{jeraNoClusters}. (Fewer usable
+curves offered than that is an error, as without \code{shape}.)}
 
-\item{gate}{Squared signal-to-noise below which a curve is not
-normalised (\code{shape = TRUE}).}
+\item{gate}{The level of the gate of \code{shape = TRUE}, between 0 and 1.
+A curve is clustered when two things hold. There is a curve: the F
+test of the curve against no curve (the Wald test on the
+covariance and the degrees of freedom of the fit,
+\code{metadata(res)$df}) has a p-value below \code{gate} and a Storey
+q-value below \code{gate} among the usable curves offered. And the
+curve has a direction: its squared norm is at least 4 times the
+trace of its covariance, inflated to the F-test as in the mixture
+(Details). For a covariance that is the same in all directions
+the second condition is itself a bound on the p-value (0.003 with
+4 coordinates of a curve, 0.018 with 2); for others it asks more
+of a curve in a direction of little noise and less of one in a
+direction of much noise, which alone can pass it with a p-value
+of up to 0.4 (4 coordinates). The q-value makes the gate follow
+the share of the curves offered that are there: where none is, as
+with all features of data without a difference, few curves or
+none pass, and most such fits have no clusters (Details). The
+p-value matters where nearly all are there (the default, features
+called for a difference): a Storey q-value can then be far below
+its p-value. The second condition keeps
+out curves that are there but whose direction is mostly noise,
+which blur the clusters: with the test alone the clusters were
+not kept in 2 of 12 clusterings of real fits and in 1 of 12 of
+simulated data. The gate is a rule of selection, not an error
+rate of the clusters: the features offered by default were chosen
+on the same data. \code{gate = 1} switches the gate off, and every
+curve that is not zero is clustered. A curve without degrees of
+freedom has no test and gets \code{NA}. Until December 2026
+\code{gate} was the multiple of the trace (default 4) and there was no
+test (#217). A value above 1 stops with a message.}
 
 \item{criterion}{\code{"ICL"} or \code{"BIC"}, the criterion that picks \code{K}.}
 
@@ -147,8 +182,10 @@ with the size of the estimated curve, so as weights the inflated
 covariances favour the small curves of a cluster: with them the mean
 curve of a cluster was about 2\% too small in simulations with three
 individuals per group and about 1\% with six. The inflation stays in the
-mixture itself, where it keeps curves of noise in the flat component and
-below the gate of \code{shape = TRUE}.
+mixture itself, where it keeps curves of noise in the flat component,
+and in the second condition of the gate of \code{shape = TRUE} (\code{gate}); the
+first condition is the F-test itself, on the covariance as the fit
+gives it.
 
 The number of clusters is chosen from \code{K} by the integrated completed
 likelihood (Biernacki et al. 2000), which adds the entropy of the
@@ -178,9 +215,12 @@ cluster to less than 1\% of the features in 13 of 15 pairs of data set
 and engine and chose one cluster in 44 of 48 fits. Where whole libraries
 were shifted against each other (expression values normalised by the
 column sums only, for limma), up to all features were given one cluster
-of small curves; the band of its mean curve held 0. \code{shape = TRUE} gave
-a cluster to 0 to 0.7\% of the features with edgeR and limma, and to 0.2
-to 3\% with DESeq2.
+of small curves; the band of its mean curve held 0. With \code{shape = TRUE}
+no curve passed the gate in 41 of 45 such fits (15 splits, three
+engines), which then have no clusters; in the other four 0.25 to 0.6\%
+of the features were given a cluster (edgeR and limma). With the
+second condition of the gate alone, as until December 2026, 29 of the
+45 fits had a cluster, of up to 5\% of the features.
 
 \code{misfit} is the squared Mahalanobis distance of each curve from its
 most probable cluster,

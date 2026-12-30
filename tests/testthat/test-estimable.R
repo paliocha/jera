@@ -457,7 +457,7 @@ test_that("a third group without an estimable curve: the pair keeps its statemen
     expect_identical(dim(with$mash$patterns), dim(md$mash$patterns))
     ## and so are the mixture of a difference between any two groups and
     ## its null draws
-    expect_equal(with$any$pi, without$any$pi, tolerance = 1e-6)
+    expect_named(with$any, c("lfdr", "null"))
     expect_equal(with$any$null, without$any$null, tolerance = 1e-6)
     expect_equal(with$any$lfdr[-noC], without$any$lfdr, tolerance = 1e-6)
     ## whether the pair differs is decided on the pair: these features have
@@ -483,7 +483,8 @@ test_that("a third group without an estimable curve: the pair keeps its statemen
     with <- .jointOf(big, TRUE, est)
     without <- .jointOf(big, -noC, est[-noC, ])
     expect_equal(with$mash$pi, without$mash$pi, tolerance = 1e-6)
-    expect_equal(with$any$pi, without$any$pi, tolerance = 1e-6)
+    expect_equal(with$any$null, without$any$null, tolerance = 1e-6)
+    expect_equal(with$any$lfdr[-noC], without$any$lfdr, tolerance = 1e-6)
 })
 
 test_that("no feature with an estimable curve in a group: results of NA, not an error", {

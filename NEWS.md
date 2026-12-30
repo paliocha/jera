@@ -2,6 +2,48 @@
 
 * Initial Bioconductor submission.
 
+* `clusterCurves(shape = TRUE)`: `gate` is a level now (default 0.05),
+  not a multiple of the trace of the covariance (default 4), and the
+  gate has a test (#217). A curve is clustered when two things hold. The
+  F test of the curve against no curve has a p-value below `gate` and a
+  Storey q-value below `gate` among the usable curves offered. And its
+  squared norm is at least 4 times the trace of its covariance, inflated
+  to the F-test as in the mixture: the old gate at its default, now
+  fixed. For a covariance that is the same in all directions the old
+  gate was itself a bound on the p-value (0.003 with 4 coordinates), but
+  a curve in the direction of most noise passed it with a p-value of up
+  to 0.4, which is how curves of noise came through. `gate = 1` switches
+  the gate off; a value above 1 stops with a message that says what the
+  argument means now. When fewer curves pass than a clustering needs,
+  the result has no clusters: these curves are in cluster `0`, the mean
+  curves and bands of `metadata()` have no columns, and a message of
+  class `jeraNoClusters` gives the numbers (it was the error "too few
+  usable features"); `matchClusters()` stops on such a result. On real
+  data without a difference (15 null splits of five public data sets,
+  three engines, all features offered) 41 of 45 fits now have no
+  clusters and the other four give a cluster to 0.25 to 0.6% of the
+  features; with the old gate 29 of the 45 had a cluster, of up to 5% of
+  the features. On fits with a difference the clusters are kept: in 12
+  clusterings of two real data sets and 12 of simulated data of their
+  size (three engines; the calls and all features) the number of
+  clusters is the same and every mean curve is found again with a
+  correlation of 1.00. The test alone, the first design, was not enough:
+  curves that are there but whose direction is mostly noise blurred the
+  clusters, which were not kept in 2 of the 12 real clusterings and 1 of
+  the 12 simulated ones at the level 0.05 (2 of 12 real ones at 0.01).
+  The gate is a rule of selection, not an error rate of the clusters:
+  the features offered by default were chosen on the same data. Results
+  of shape mode move where a curve passed the old gate and fails the
+  test, which is rare on data with a difference (at most 9 of the 370 to
+  2,200 curves that passed the old gate in these fits).
+
+* `clusterCurves()`: a feature offered without a usable curve (a
+  coefficient that is `NA`, as for a feature without values in a group
+  with `engine = "limma"`) has `cluster` `NA`, as the help says. It had
+  the first label (`0`, or `1` with `flat = FALSE`) with `maxProb` `NA`,
+  and was among the `members` of that cluster (not in `universe`), with
+  and without `shape` (#232).
+
 * `?compareCurves` says why `method = "test"` keeps its Wald F-tests for
   the features inside the default filter too (#65). edgeR's
   quasi-likelihood F-test was run next to them on the 150 splits of 15
