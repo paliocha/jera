@@ -43,7 +43,8 @@ Suggests:
     knitr,
     mashr,
     rmarkdown,
-    testthat (>= 3.0.0)
+    testthat (>= 3.0.0),
+    variancePartition
 LinkingTo: Rcpp
 VignetteBuilder: knitr
 biocViews: Software, RNASeq, TimeCourse, DifferentialExpression,
