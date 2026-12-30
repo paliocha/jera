@@ -667,8 +667,10 @@ gets a posterior probability for every cluster.
 bands. `method = "mash"` makes posterior ones: probabilities of the
 categories and local false sign rates, from a prior learned across the
 features. The tests put no prior on the curves, only on the variances,
-and hold for a small panel. mash shares strength across thousands of
-features and says of what sign and size a change is. Their error measures
+and hold for a small panel (with a random curve per individual, `pDiff`
+of a panel of very few features is liberal: `?compareCurves`). mash
+shares strength across thousands of features and says of what sign and
+size a change is. Their error measures
 answer different questions and are not interchangeable (Stephens 2017,
 doi:10.1093/biostatistics/kxw041).
 
@@ -762,6 +764,13 @@ matrix factorisation. They gave many false calls.
 - Prior covariances learned from the data. They gave no gain in power,
 and on a null split they fitted noise that the samples share, so that
 false calls rose.
+- A prior weight for the variance factors of the groups between
+individuals, in place of the rule that a group has a factor only with 50
+degrees of freedom over the features: the factors squeezed towards 1 by
+a prior worth 10 features, as `limma::arrayWeights()` squeezes its
+weights. It halved the log of the factors of a fit of 10 features,
+whose tests became liberal where the groups vary unequally, and left
+fits of one and three features nearly as they were.
 - A smoothing prior on the coefficients, so that the number of harmonics
 need not be chosen. With a Fourier basis it gained nothing over
 `K = "auto"`, and with splines nothing over fewer degrees of freedom.
