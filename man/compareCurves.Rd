@@ -377,10 +377,7 @@ beyond rounding.}
 A \code{DataFrame} with one row per feature: \code{category}, test
 p-values (\code{pRhythm}, \code{pA}, \code{pB}, \code{pDiff}, \code{pLevel}; Storey q-values
 \code{qRhythm}, \code{qDiff}, \code{qLevel}), the difference in mean level
-\code{levelDiff}, the difference in noise \code{noiseDiff} with its interval
-(\code{noiseDiffLower}, \code{noiseDiffUpper}; with the statement for all
-features in \code{metadata()$noise}), the curve summaries and
-\code{silentGroup} (the group that
+\code{levelDiff}, the curve summaries and \code{silentGroup} (the group that
 is silent in a feature added by the rule of \code{filter}, \code{NA}
 otherwise). The row names are those of \code{se}; the result of an
 input without row names has its row numbers, \code{"1"}, \code{"2"}, ...,
@@ -1036,74 +1033,6 @@ comes back as 3.7 to 3.9. A group whose individuals' curves leave no
 residual degrees of freedom (as many coefficients as libraries in each
 individual) has the noise of the other groups.
 
-The factors are one number per group. Where the groups differ in noise
-feature by feature is in \code{noiseDiff}: the log2 ratio of the noise
-variance of the second group of the pair to that of the first, from
-the residuals the factors are made of (limma: the residual variance;
-edgeR: the squared residuals of the counts over the variance that the
-dispersion the groups share gives at their fitted means, so the ratio
-is that of the variances relative to this one, sampling noise
-included, and not that of the dispersions),
-each variance moderated over the features that have a ratio
-(\code{limma::squeezeVar()}, Smyth 2004), with a 95\% interval,
-\code{noiseDiffLower} and \code{noiseDiffUpper}. It is an estimate with an
-interval, and there is no test, q-value or call: the variance of one
-feature rests on few degrees of freedom (Robinson and Smyth 2008), the
-intervals are wide, and the column serves to rank features and to read
-a call with, since a gain or loss of rhythm can be a change of noise as
-much as of amplitude (Thaben and Westermark 2016). What the data can
-carry is the statement for all features, \code{metadata(res)$noise}: the
-mean over the features of the log2 ratios of the variances before
-moderation, each less what an F ratio on its degrees of freedom has
-on average, so that equal noise gives 0 (row \code{all}), and over the
-quarters of the features by abundance (\code{q1}, the lowest, to \code{q4}; with
-40 features or more that have an abundance; the mean of a row's
-features is in \code{abundance}), each with a 95\% interval. The features of a
-library share what makes it noisy, so this interval rests on the units
-that were sampled independently (libraries, or individuals sampled
-repeatedly), by a jackknife over them, corrected for the leverages
-of the libraries (Hinkley 1977). A group of one unit has no interval,
-nor one in which leaving out a unit takes the ratio from more than
-half of the features that unit has residuals in; where all features
-have none, a feature that rests on the prior has none either. The
-features are those of the fit that have a ratio (their number is in
-\code{features}). The ratio
-needs residuals of a group that those of the other do not fix: a
-batch for every pair of one library of each group leaves none, which
-is not checked.
-DESeq2 fits one dispersion per feature for all groups, so with DESeq2
-the three columns are \code{NA} and the entry is \code{NULL}, as with
-\code{groupVariance = FALSE}. A group needs two residual degrees of
-freedom in a feature to have a noise there: one is the lack of fit of
-its curve as much as noise (6 libraries at 6 times with \code{K = 2}), and
-with fewer in every feature the columns are \code{NA} and the entry is
-\code{NULL}. A count of zero that the fit meets with zero is no residual
-(the rule of edgeR for its degrees of freedom), and a feature added
-by the rule of a silent group has \code{NA}. What a curve does not fit
-counts as noise, and more so in the group with fewer libraries, so a
-difference in noise is read from a fit with enough harmonics.
-
-In simulations with the noise of one group at 1, 2 and 4 times that
-of the other, the interval of a feature held the true ratio in 0.96 of
-the features with limma and in 0.97 to 1.00 with edgeR; the interval
-for all features held it in 37 of 40 data sets with limma and, at
-equal noise, in 20 of 20 with edgeR. It is short with very few
-residual degrees of freedom: with three in a group (6 libraries,
-\code{K = 1}) it held 0 in 0.93 of 1,500 simulated data sets, with five or
-more in both in 0.95 to 0.97. Where the noise differs, the
-ratio of edgeR for all features is 1 to 2\% short on the log scale
-(1.94 to 1.96 for 1.98 at a ratio of 4), and its interval held the
-truth in 19 of 20 data sets at a ratio of 2 and in 14 of 20 at 4: with
-edgeR the interval says whether the noise differs, and a large
-difference is slightly larger than stated. When the samples of one
-group of real data sets were dealt into two halves at random, the
-interval for all features held 0 in all 12 fits with \code{K = 2} (log2
-ratios -0.30 to 0.24, half-widths 0.37 to 0.67: with 15 libraries or 3
-individuals per half a difference in noise below about a third is not
-seen) and in 28 of 30 with \code{K = 1} (the two: edgeR, a half of 6
-libraries, low counts); extra noise put into one half was above 0 in
-all 12 and in 28 of 30.
-
 More than two groups: all groups are fitted together, so the
 dispersions, variances and the mash prior are pooled over all of them
 (up to the group factors above),
@@ -1193,10 +1122,6 @@ res <- compareCurves(se)
 table(truth = SummarizedExperiment::rowData(se)$truth, res$category)
 ## the difference in mean level, B minus A, and its test
 head(res[, c("levelDiff", "pLevel", "qLevel")])
-## the difference in noise between the groups: all features together
-## and by abundance, then feature by feature
-S4Vectors::metadata(res)$noise
-head(res[, c("noiseDiff", "noiseDiffLower", "noiseDiffUpper")])
 
 }
 \references{
@@ -1378,16 +1303,5 @@ You Y, Dong X, Wee YK, Maxwell MJ, Alhamdoosh M, Smyth GK, Hickey PF,
 Ritchie ME, Law CW (2023). Modeling group heteroscedasticity in
 single-cell RNA-seq pseudo-bulk data. Genome Biol 24:107.
 doi:10.1186/s13059-023-02949-2
-
-Hinkley DV (1977). Jackknifing in unbalanced situations.
-Technometrics 19:285-292. doi:10.1080/00401706.1977.10489550
-
-Robinson MD, Smyth GK (2008). Small-sample estimation of negative
-binomial dispersion, with applications to SAGE data. Biostatistics
-9:321-332. doi:10.1093/biostatistics/kxm030
-
-Thaben PF, Westermark PO (2016). Differential rhythmicity: detecting
-altered rhythmicity in biological data. Bioinformatics 32:2800-2808.
-doi:10.1093/bioinformatics/btw309
 }\if{html}{\out{</div>}}
 }

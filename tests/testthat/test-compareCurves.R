@@ -3101,12 +3101,6 @@ test_that("a silent group gives gain by rule, and the other features are as with
         expect_true(all(cand$added[cand$feature %in% nc]))
         expect_true(all(is.na(r[nc, "ampB"]) & is.na(r[nc, "category"])))
         expect_identical(r[nc, "silentGroup"], rep("A", 10))
-        ## the features added by the rule have no part in the noise of the
-        ## groups (#56), and the others have their ratio
-        added <- !is.na(r$silentGroup)
-        expect_true(all(is.na(r$noiseDiff[added])))
-        fitted <- !S4Vectors::metadata(r)$filtered & !added
-        expect_true(all(is.finite(r$noiseDiff[fitted])))
         ## silent by the ratio, but higher in A: not added
         hi <- cand$feature %in% sprintf("f%04d", 71:80)
         expect_gt(sum(hi), 5)

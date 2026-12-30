@@ -511,74 +511,6 @@
 #' residual degrees of freedom (as many coefficients as libraries in each
 #' individual) has the noise of the other groups.
 #'
-#' The factors are one number per group. Where the groups differ in noise
-#' feature by feature is in `noiseDiff`: the log2 ratio of the noise
-#' variance of the second group of the pair to that of the first, from
-#' the residuals the factors are made of (limma: the residual variance;
-#' edgeR: the squared residuals of the counts over the variance that the
-#' dispersion the groups share gives at their fitted means, so the ratio
-#' is that of the variances relative to this one, sampling noise
-#' included, and not that of the dispersions),
-#' each variance moderated over the features that have a ratio
-#' (`limma::squeezeVar()`, Smyth 2004), with a 95% interval,
-#' `noiseDiffLower` and `noiseDiffUpper`. It is an estimate with an
-#' interval, and there is no test, q-value or call: the variance of one
-#' feature rests on few degrees of freedom (Robinson and Smyth 2008), the
-#' intervals are wide, and the column serves to rank features and to read
-#' a call with, since a gain or loss of rhythm can be a change of noise as
-#' much as of amplitude (Thaben and Westermark 2016). What the data can
-#' carry is the statement for all features, `metadata(res)$noise`: the
-#' mean over the features of the log2 ratios of the variances before
-#' moderation, each less what an F ratio on its degrees of freedom has
-#' on average, so that equal noise gives 0 (row `all`), and over the
-#' quarters of the features by abundance (`q1`, the lowest, to `q4`; with
-#' 40 features or more that have an abundance; the mean of a row's
-#' features is in `abundance`), each with a 95% interval. The features of a
-#' library share what makes it noisy, so this interval rests on the units
-#' that were sampled independently (libraries, or individuals sampled
-#' repeatedly), by a jackknife over them, corrected for the leverages
-#' of the libraries (Hinkley 1977). A group of one unit has no interval,
-#' nor one in which leaving out a unit takes the ratio from more than
-#' half of the features that unit has residuals in; where all features
-#' have none, a feature that rests on the prior has none either. The
-#' features are those of the fit that have a ratio (their number is in
-#' `features`). The ratio
-#' needs residuals of a group that those of the other do not fix: a
-#' batch for every pair of one library of each group leaves none, which
-#' is not checked.
-#' DESeq2 fits one dispersion per feature for all groups, so with DESeq2
-#' the three columns are `NA` and the entry is `NULL`, as with
-#' `groupVariance = FALSE`. A group needs two residual degrees of
-#' freedom in a feature to have a noise there: one is the lack of fit of
-#' its curve as much as noise (6 libraries at 6 times with `K = 2`), and
-#' with fewer in every feature the columns are `NA` and the entry is
-#' `NULL`. A count of zero that the fit meets with zero is no residual
-#' (the rule of edgeR for its degrees of freedom), and a feature added
-#' by the rule of a silent group has `NA`. What a curve does not fit
-#' counts as noise, and more so in the group with fewer libraries, so a
-#' difference in noise is read from a fit with enough harmonics.
-#'
-#' In simulations with the noise of one group at 1, 2 and 4 times that
-#' of the other, the interval of a feature held the true ratio in 0.96 of
-#' the features with limma and in 0.97 to 1.00 with edgeR; the interval
-#' for all features held it in 37 of 40 data sets with limma and, at
-#' equal noise, in 20 of 20 with edgeR. It is short with very few
-#' residual degrees of freedom: with three in a group (6 libraries,
-#' `K = 1`) it held 0 in 0.93 of 1,500 simulated data sets, with five or
-#' more in both in 0.95 to 0.97. Where the noise differs, the
-#' ratio of edgeR for all features is 1 to 2% short on the log scale
-#' (1.94 to 1.96 for 1.98 at a ratio of 4), and its interval held the
-#' truth in 19 of 20 data sets at a ratio of 2 and in 14 of 20 at 4: with
-#' edgeR the interval says whether the noise differs, and a large
-#' difference is slightly larger than stated. When the samples of one
-#' group of real data sets were dealt into two halves at random, the
-#' interval for all features held 0 in all 12 fits with `K = 2` (log2
-#' ratios -0.30 to 0.24, half-widths 0.37 to 0.67: with 15 libraries or 3
-#' individuals per half a difference in noise below about a third is not
-#' seen) and in 28 of 30 with `K = 1` (the two: edgeR, a half of 6
-#' libraries, low counts); extra noise put into one half was above 0 in
-#' all 12 and in 28 of 30.
-#'
 #' More than two groups: all groups are fitted together, so the
 #' dispersions, variances and the mash prior are pooled over all of them
 #' (up to the group factors above),
@@ -992,10 +924,7 @@
 #' @return A `DataFrame` with one row per feature: `category`, test
 #'     p-values (`pRhythm`, `pA`, `pB`, `pDiff`, `pLevel`; Storey q-values
 #'     `qRhythm`, `qDiff`, `qLevel`), the difference in mean level
-#'     `levelDiff`, the difference in noise `noiseDiff` with its interval
-#'     (`noiseDiffLower`, `noiseDiffUpper`; with the statement for all
-#'     features in `metadata()$noise`), the curve summaries and
-#'     `silentGroup` (the group that
+#'     `levelDiff`, the curve summaries and `silentGroup` (the group that
 #'     is silent in a feature added by the rule of `filter`, `NA`
 #'     otherwise). The row names are those of `se`; the result of an
 #'     input without row names has its row numbers, `"1"`, `"2"`, ...,
@@ -1317,17 +1246,6 @@
 #'     single-cell RNA-seq pseudo-bulk data. Genome Biol 24:107.
 #'     doi:10.1186/s13059-023-02949-2
 #'
-#'     Hinkley DV (1977). Jackknifing in unbalanced situations.
-#'     Technometrics 19:285-292. doi:10.1080/00401706.1977.10489550
-#'
-#'     Robinson MD, Smyth GK (2008). Small-sample estimation of negative
-#'     binomial dispersion, with applications to SAGE data. Biostatistics
-#'     9:321-332. doi:10.1093/biostatistics/kxm030
-#'
-#'     Thaben PF, Westermark PO (2016). Differential rhythmicity: detecting
-#'     altered rhythmicity in biological data. Bioinformatics 32:2800-2808.
-#'     doi:10.1093/bioinformatics/btw309
-#'
 #' @examples
 #' set.seed(1)
 #' se <- simulateCurves(200)
@@ -1335,10 +1253,6 @@
 #' table(truth = SummarizedExperiment::rowData(se)$truth, res$category)
 #' ## the difference in mean level, B minus A, and its test
 #' head(res[, c("levelDiff", "pLevel", "qLevel")])
-#' ## the difference in noise between the groups: all features together
-#' ## and by abundance, then feature by feature
-#' S4Vectors::metadata(res)$noise
-#' head(res[, c("noiseDiff", "noiseDiffLower", "noiseDiffUpper")])
 #'
 #' @useDynLib jera, .registration = TRUE
 #' @importFrom Rcpp sourceCpp
@@ -1611,9 +1525,6 @@ compareCurves <- function(
     )
     res$pLevel <- p$level
     res$qLevel <- as.vector(.qvalue(res$pLevel, fit$family))
-    ## the difference in noise between the groups of the pair (#56)
-    nd <- .noiseDiff(fit$noise, nrow(res))
-    res[names(nd)] <- nd
     ## random individuals: the Satterthwaite df of this contrast, for the
     ## interval of curveUncertainty()
     if (!is.null(fit$satt)) {
@@ -3131,7 +3042,6 @@ compareCurves <- function(
         individual = id,
         random = random,
         groupFactors = fit$groupFactors,
-        noise = fit$noise$genome,
         outlierIndividuals = outlierIndividuals
     )
     if (is.null(rownames(se))) {
@@ -3640,29 +3550,6 @@ compareCurves <- function(
 ## individual with fewer samples than its curve has coefficients, a
 ## batch that is one individual). The attribute `beside` holds the
 ## indices of the columns of N that are kept.
-## Of individuals that share fitted columns (a level per individual under
-## the curve of its group, or batch columns beside their curves): the
-## trace of the square of an individual's block of the residual
-## projection over the trace of the block, from the design of all
-## libraries without weights; NULL where nothing is shared and every
-## block is a projection (1). The jackknife of .noiseGenome() needs it.
-.ownBlockShare <- function(own, X) {
-    N <- X[, own$nuis, drop = FALSE]
-    if (!ncol(N)) {
-        return(NULL)
-    }
-    Q <- qr.Q(qr(.ownDesign(own$D, own$id, N)))
-    M <- diag(nrow(Q)) - tcrossprod(Q)
-    vapply(
-        levels(own$id),
-        \(i) {
-            u <- own$id == i
-            sum(M[u, u]^2) / max(sum(diag(M)[u]), 1e-12)
-        },
-        numeric(1)
-    )
-}
-
 .ownDesign <- function(D, id, N) {
     Xb <- cbind(do.call(cbind, lapply(levels(id), \(i) D * (id == i))), N)
     q <- qr(Xb)
@@ -3698,16 +3585,6 @@ compareCurves <- function(
     aw
 }
 
-## The libraries of each individual and its own curve, of full rank
-## (own: .ownCurves()).
-.ownBlocks <- function(own) {
-    lapply(levels(own$id), \(i) {
-        s <- which(own$id == i)
-        q <- qr(own$D[s, , drop = FALSE])
-        list(s = s, D = own$D[s, q$pivot[seq_len(q$rank)], drop = FALSE])
-    })
-}
-
 ## The fitted means and leverages that the noise of the counts y is
 ## judged around: those of the edgeR fit qf (DGEList d, design X), or with
 ## `own` (.ownCurves()) of each individual's own curve: one negative
@@ -3737,7 +3614,11 @@ compareCurves <- function(
     N <- X[, own$nuis, drop = FALSE]
     off <- matrix(edgeR::getOffset(d), J, n, byrow = TRUE) +
         qf$coefficients[, own$nuis, drop = FALSE] %*% t(N)
-    blocks <- .ownBlocks(own)
+    blocks <- lapply(levels(own$id), \(i) {
+        s <- which(own$id == i)
+        q <- qr(own$D[s, , drop = FALSE])
+        list(s = s, D = own$D[s, q$pivot[seq_len(q$rank)], drop = FALSE])
+    })
     mu <- matrix(NA_real_, J, n)
     for (b in blocks) {
         mu[, b$s] <- edgeR::glmFit(
@@ -3811,16 +3692,9 @@ compareCurves <- function(
     cross <- function(p) {
         vapply(
             seq_len(nrow(kl)),
-            \(e) {
-                rowSums(
-                    p$W *
-                        matrix(p$Nt[,, kl[e, 1]], J) *
-                        matrix(p$Nt[,, kl[e, 2]], J)
-                )
-            },
+            \(e) rowSums(p$W * p$Nt[,, kl[e, 1]] * p$Nt[,, kl[e, 2]]),
             numeric(J)
-        ) |>
-            matrix(nrow = J)
+        )
     }
     B <- Reduce(`+`, lapply(blocks, \(b) cross(part(b))))
     ## a column without information has a zero row and column in B: 1 on
@@ -3868,388 +3742,6 @@ compareCurves <- function(
         return(1e-6)
     }
     stats::uniroot(f, c(1e-6, 100), extendInt = "downX")$root
-}
-
-## The noise of each group in each feature (#56), from the residuals the
-## noise factors are made of. r2: the squared residuals around the curves
-## the noise is judged around (the individuals' own curves, .ownCurves(),
-## or the curves of the groups), over the variance the fit expects of them
-## (limma: 1; edgeR: the variance function at the dispersion the groups
-## share); h: their leverages (features x samples). A squared residual has
-## the expectation 1 - h times the variance of its group, so the variance
-## of a group in a feature is the sum of r2 over its libraries by the sum
-## of 1 - h, its degrees of freedom (`s2` and `df`, features x groups). NA
-## (no observation, or no residual: leverage 1) takes no part, and a
-## group with fewer than two degrees of freedom has no variance (fewer
-## than 2 - 1e-4: the leverages of a count fit are known to its
-## convergence). One degree of freedom is one contrast of the libraries:
-## the log of its square has the variance trigamma(1 / 2) = 4.9, and in
-## a group without replicates it is the lack of fit of the curve.
-## Without a feature that has a variance in both groups of the pair
-## there is no `genome`.
-## `genome`: the statement for all features together, and by quarter of
-## the abundance with 40 features or more (.noiseGenome()). unit: what was
-## sampled independently, a library or an individual sampled repeatedly;
-## block: for individuals that share fitted columns, .ownBlockShare();
-## tiny: the sum of squares below which the residuals of a group are the
-## rounding of a fit that meets its values exactly (per feature, or one
-## number).
-.noiseGroups <- function(
-    r2,
-    h,
-    g,
-    unit,
-    abundance,
-    block = NULL,
-    tiny = 0
-) {
-    J <- nrow(r2)
-    lost <- matrix(1 - h, J, ncol(r2))
-    use <- is.finite(r2) & is.finite(lost) & lost > 1e-6
-    r2 <- replace(r2, !use, 0)
-    lost <- replace(lost, !use, 0)
-    ## sums over the libraries of each level of f (features x levels)
-    by <- \(x, f) {
-        vapply(
-            levels(f),
-            \(l) rowSums(x[, f == l, drop = FALSE]),
-            numeric(J)
-        ) |>
-            matrix(nrow = J, dimnames = list(NULL, levels(f)))
-    }
-    ss <- by(r2, g)
-    df <- by(lost, g)
-    s2 <- ss / df
-    ## two residual degrees of freedom, and residuals beyond rounding
-    s2[df < 2 - 1e-4 | ss <= tiny] <- NA
-    okf <- is.finite(abundance)
-    sets <- list(all = okf)
-    if (sum(okf) >= 40L) {
-        ## quarters by rank, ties in the order of the features
-        bin <- rep(NA_integer_, J)
-        bin[okf] <- ceiling(
-            rank(abundance[okf], ties.method = "first") * 4 / sum(okf)
-        )
-        sets <- c(
-            sets,
-            lapply(c(q1 = 1L, q2 = 2L, q3 = 3L, q4 = 4L), \(b) {
-                okf & bin == b
-            })
-        )
-    }
-    unit <- droplevels(factor(unit)[g %in% levels(g)[1:2]])
-    pair <- g %in% levels(g)[1:2]
-    ## what a unit adds to the variance of the sum of squares of its
-    ## group, over twice the squared variance: the trace of the square
-    ## of its block M of the residual projection. A library: (1 - h)^2.
-    ## An individual with its own curve and nothing fitted beside: M is
-    ## a projection, so its degrees of freedom d_u. Individuals that
-    ## share fitted columns: the share `block` of d_u.
-    dfU <- by(lost[, pair, drop = FALSE], unit)
-    single <- as.vector(table(unit)) == 1L
-    qU <- dfU
-    if (!is.null(block)) {
-        qU <- sweep(dfU, 2L, block[levels(unit)], `*`)
-    }
-    qU[, single] <- dfU[, single]^2
-    genome <- .noiseGenome(
-        ss[, 1:2, drop = FALSE],
-        df[, 1:2, drop = FALSE],
-        by(r2[, pair, drop = FALSE], unit),
-        dfU,
-        qU,
-        match(g[pair][match(levels(unit), unit)], levels(g)),
-        sets,
-        abundance,
-        tiny
-    )
-    list(s2 = s2, df = df, genome = genome)
-}
-
-## What the jackknife over the units of a group sees of the variance of
-## its residual variance s2. With d the residual degrees of freedom of
-## the group, d_u those of unit u and q_u the trace of the square of its
-## block of the residual projection (qU of .noiseGroups(): (1 - h)^2 of a
-## library, d_u of an individual with its own curve, which is independent
-## of the others), the sum over the units of the squared changes of s2
-## when a unit is left out has, with Gaussian residuals, the expectation
-## 2 sigma^4 sum_u (q_u - d_u^2 / d) / (d - d_u)^2 (`around`), where the
-## variance of s2 is 2 sigma^4 / d: for n libraries of equal leverage
-## (d - 1) / (n - 1) of it after the factor (n - 1) / n, for individuals
-## of equal size all of it. The jackknife is taken around the mean of
-## the delete-one variances, which takes `centre` / n off: nothing for
-## units of equal size, and exactly for individuals with their own
-## curves of any sizes; to first order for libraries of unequal
-## leverage (within 1% of 200,000 draws in designs with 1 to 4 libraries
-## per time). Returns the sum, without 2 sigma^4 and (n - 1) / n.
-.jackknifeSeen <- function(dU, qU, d = sum(dU)) {
-    b <- 1 / (d - dU)
-    B <- sum(b * dU)
-    ## around the variance of all units
-    around <- sum(b^2 * (qU - dU^2 / d))
-    ## and what their mean takes of it
-    centre <- mean(b) * B + sum(b * (b - mean(b)) * qU) - B^2 / d
-    around - centre / length(dU)
-}
-
-## The difference in noise between the two groups over a set of features
-## (#56): the mean over the features of the log2 ratio of the variance of
-## the second group to that of the first, each ratio less the mean of the
-## log2 of an F ratio on its degrees of freedom (digamma(d / 2) -
-## log(d / 2) per variance), so that equal noise gives 0 whatever the
-## degrees of freedom. The features of a library share what makes it
-## noisy, so the 95% interval rests on the units and not on the features:
-## the jackknife that leaves out one unit of a group at a time (the sums
-## of squares ssU and degrees of freedom dfU of the units, features x
-## units, taken from those of their group, gu), with the degrees of
-## freedom of Welch for the two groups. The jackknife of a group is
-## corrected for what is known of it with Gaussian residuals (the
-## delete-one jackknife of a regression is biased by the leverages:
-## Hinkley 1977, doi:10.1080/00401706.1977.10489550; Wu 1986,
-## doi:10.1214/aos/1176350142): its variance is divided by the share of
-## the variance of s2 that it sees (.jackknifeSeen()), and multiplied by
-## what the log of s2 varies more than s2 itself, trigamma(d / 2) for
-## 2 / d (d, d_u and q_u the means over the features of the set). Its
-## degrees of freedom are the units less one or d, whichever is less.
-## The dependence between the features, which the jackknife is there
-## for, is left as it finds it. Both corrections take the sum of squares
-## of a group for a chi-square on d degrees of freedom: exact where the
-## block of the group in the residual projection is a projection, near
-## it with columns fitted across the groups (a batch) and with libraries
-## of unequal leverage. A group of one unit with residuals has no
-## interval, and neither has a set in which some unit, left out, takes
-## the ratio from more than half of the features it has residuals in (a
-## group with two residual degrees of freedom: 7 libraries and 5
-## coefficients). sets: named list of logical vectors over the features;
-## tiny: as in .noiseGroups(). NULL without a feature that has a ratio.
-.noiseGenome <- function(
-    ss,
-    df,
-    ssU,
-    dfU,
-    qU,
-    gu,
-    sets,
-    abundance,
-    tiny = 0
-) {
-    shift <- \(d) (digamma(d / 2) - log(d / 2)) / log(2)
-    ## the log2 ratio of every feature that has a variance in both
-    ## groups
-    ratio <- function(ss, df) {
-        v <- rep(NA_real_, nrow(ss))
-        ok <- rowSums(df < 2 - 1e-4 | ss <= tiny) == 0
-        v[ok] <- log2(ss[ok, 2L] / df[ok, 2L]) -
-            shift(df[ok, 2L]) -
-            log2(ss[ok, 1L] / df[ok, 1L]) +
-            shift(df[ok, 1L])
-        v
-    }
-    full <- ratio(ss, df)
-    if (!any(is.finite(full))) {
-        return(NULL)
-    }
-    ## without each unit in turn
-    less <- vapply(
-        seq_along(gu),
-        \(u) {
-            k <- gu[u]
-            ss[, k] <- ss[, k] - ssU[, u]
-            df[, k] <- df[, k] - dfU[, u]
-            ratio(ss, df)
-        },
-        numeric(nrow(ss))
-    ) |>
-        matrix(nrow = nrow(ss))
-    out <- lapply(sets, \(f) {
-        f <- f & is.finite(full)
-        if (!any(f)) {
-            return(c(
-                features = 0,
-                abundance = NA,
-                noiseDiff = NA,
-                noiseDiffLower = NA,
-                noiseDiffUpper = NA
-            ))
-        }
-        est <- mean(full[f])
-        ## what leaving a unit out changes, within each feature that
-        ## keeps a ratio without it
-        th <- colMeans(less[f, , drop = FALSE] - full[f], na.rm = TRUE)
-        ## of the features a unit has residuals in, the share that
-        ## keeps a ratio without it
-        part <- dfU[f, , drop = FALSE] > 1e-4
-        kept <- colSums(is.finite(less[f, , drop = FALSE]) & part) /
-            pmax(colSums(part), 1)
-        d <- colMeans(df[f, , drop = FALSE])
-        dU <- colMeans(dfU[f, , drop = FALSE])
-        qm <- colMeans(qU[f, , drop = FALSE])
-        ## the units that have residuals
-        has <- dU > 1e-4
-        n <- tabulate(gu[has], 2L)
-        v <- vapply(
-            1:2,
-            \(k) {
-                x <- th[has & gu == k]
-                (n[k] - 1) / n[k] * sum((x - mean(x))^2)
-            },
-            numeric(1)
-        )
-        seen <- vapply(
-            1:2,
-            \(k) {
-                u <- has & gu == k
-                (n[k] - 1) / n[k] * .jackknifeSeen(dU[u], qm[u], d[k])
-            },
-            numeric(1)
-        )
-        ## (the correction is that of the variance itself, carried to
-        ## its log by the delta method: with two units of two degrees of
-        ## freedom each the interval is about a quarter too wide, and
-        ## less with more)
-        v <- v / (d * seen) * (d / 2) * trigamma(d / 2)
-        half <- NA_real_
-        if (
-            all(n >= 2L) &&
-                all(kept[has] >= 0.5) &&
-                is.finite(sum(v)) &&
-                all(seen > 0)
-        ) {
-            half <- 0
-            if (sum(v) > 0) {
-                nu <- sum(v)^2 / sum(v^2 / pmin(n - 1, d))
-                half <- stats::qt(0.975, nu) * sqrt(sum(v))
-            }
-        }
-        c(
-            features = sum(f),
-            abundance = mean(abundance[f]),
-            noiseDiff = est,
-            noiseDiffLower = est - half,
-            noiseDiffUpper = est + half
-        )
-    })
-    S4Vectors::DataFrame(do.call(rbind, out), row.names = names(sets))
-}
-
-## The noise of the groups in a limma fit (.noiseGroups()). Around the
-## curves of the groups: the residuals r of the fit and its leverages (Vu:
-## the inverse information without the scale, features x p x p; ow: the
-## weights). Around the individuals' own curves (own, .ownCurves()): least
-## squares without weights on the design with all these curves (the
-## design of the noise factors, .groupWeights(), which weight the groups;
-## a weight per group would be estimated from the noise that is compared).
-## With missing values the leverages are those of each feature on its
-## observed libraries (.ownLeverage()).
-.limmaNoise <- function(y, X, g, own, r, Vu, ow, nthreads) {
-    J <- nrow(y)
-    obs <- !is.na(y)
-    if (is.null(own)) {
-        h <- ow * (matrix(Vu, J) %*% t(.rowKron(X)))
-        unit <- seq_len(ncol(y))
-    } else {
-        N <- X[, own$nuis, drop = FALSE]
-        Xo <- .ownDesign(own$D, own$id, N)
-        if (all(obs)) {
-            q <- qr(Xo)
-            r <- t(qr.resid(q, t(y)))
-            h <- rep(rowSums(qr.Q(q)^2), each = J)
-        } else {
-            cf <- .muffle(limma::lmFit(y, Xo), "Partial NA coefficients")
-            cf <- cf$coefficients
-            r <- y - replace(cf, is.na(cf), 0) %*% t(Xo)
-            h <- .ownLeverage(
-                .ownBlocks(own),
-                N[, attr(Xo, "beside"), drop = FALSE],
-                obs * 1,
-                nthreads
-            )
-        }
-        unit <- own$id
-    }
-    .noiseGroups(
-        replace(r^2, !obs, NA),
-        h,
-        g,
-        unit,
-        rowMeans(y, na.rm = TRUE),
-        block = if (!is.null(own)) .ownBlockShare(own, X),
-        tiny = 1e-20 * rowSums(y^2, na.rm = TRUE)
-    )
-}
-
-## The difference in noise between the groups of the pair in each feature
-## (#56): the log2 ratio of the variance of the second group to that of
-## the first (noise: .noiseGroups()), each moderated over the features as
-## limma moderates a residual variance (limma::squeezeVar(): a scaled
-## inverse chi-square prior, Smyth 2004), with a 95% interval. Given the
-## data the variance of a group is its moderated variance times d over a
-## chi-square on d degrees of freedom, d its own plus the prior ones, so
-## the ratio is that of the moderated variances times an F on the degrees
-## of freedom of the first and of the second group. The prior ratio is
-## itself estimated, with the uncertainty of the statement for the genome
-## (the half-width of its interval, .noiseGenome()); a feature takes it in
-## the share that its ratio rests on the prior (the prior degrees of
-## freedom in d, averaged over the two groups), added in quadrature: where
-## the features share one variance the interval of a feature is that of
-## the genome and not a point, and where the genome has no interval a
-## feature that rests on the prior has none. An estimate with an
-## interval, and no test: the variance of one feature rests on few
-## degrees of freedom. n: the rows of the result; without `noise` all NA.
-.noiseDiff <- function(noise, n) {
-    out <- data.frame(
-        noiseDiff = rep(NA_real_, n),
-        noiseDiffLower = NA_real_,
-        noiseDiffUpper = NA_real_
-    )
-    if (is.null(noise)) {
-        return(out)
-    }
-    ## the two priors are learnt from the same features, those with a
-    ## ratio: a feature with a noise in one group only (silent in the
-    ## other) would pull the ratio of all the others
-    s2 <- noise$s2[, 1:2, drop = FALSE]
-    ok <- rowSums(is.finite(s2) & s2 > 0) == 2L
-    post <- lapply(1:2, \(k) {
-        v <- s2[, k]
-        d <- noise$df[, k]
-        prior <- 0
-        ## the prior needs features to be learnt from
-        if (sum(ok) >= 3L) {
-            ## limma's estimator for unequal degrees of freedom in every
-            ## fit (legacy = FALSE, as edgeR::glmQLFit()). By default
-            ## squeezeVar() takes another one where the degrees of freedom
-            ## are identical; sums of leverages are equal up to rounding
-            ## only, so the default would choose by their last bit
-            sq <- limma::squeezeVar(v[ok], d[ok], legacy = FALSE)
-            v[ok] <- sq$var.post
-            prior <- sq$df.prior
-        }
-        list(
-            v = replace(v, !ok, NA),
-            d = d + prior,
-            share = if (is.finite(prior)) prior / (d + prior) else 1
-        )
-    })
-    a <- post[[1L]]
-    b <- post[[2L]]
-    ## without an interval for the genome (a group of one unit, or of
-    ## two residual degrees of freedom) only a feature that takes nothing
-    ## from the prior has an interval
-    share <- (a$share + b$share) / 2
-    half <- NA_real_
-    if (!is.null(noise$genome)) {
-        half <- diff(unlist(noise$genome["all", 4:5])) / 2
-    }
-    half <- ifelse(share > 0, half * share, 0)
-    ok <- is.finite(a$v) & is.finite(b$v)
-    out$noiseDiff[ok] <- log2(b$v[ok] / a$v[ok])
-    half <- rep_len(half, n)[ok]
-    out$noiseDiffLower[ok] <- out$noiseDiff[ok] -
-        sqrt(log2(stats::qf(0.025, a$d[ok], b$d[ok]))^2 + half^2)
-    out$noiseDiffUpper[ok] <- out$noiseDiff[ok] +
-        sqrt(log2(stats::qf(0.975, a$d[ok], b$d[ok]))^2 + half^2)
-    out
 }
 
 ## Features found in one group of the contrast pair only (the reference
@@ -4303,7 +3795,7 @@ compareCurves <- function(
     d <- edgeR::normLibSizes(edgeR::DGEList(y))
     ## edgeR >= 4 estimates the quasi-likelihood dispersion itself
     qf <- edgeR::glmQLFit(d, X)
-    gf <- noise <- NULL
+    gf <- NULL
     if (groupVariance) {
         ## one NB dispersion per group, shared by all features: edgeR's pooled
         ## dispersion times group ratios from the
@@ -4345,24 +3837,6 @@ compareCurves <- function(
             qf <- edgeR::glmQLFit(d, X, dispersion = Dc)
         }
         gf <- stats::setNames(stats::median(base) * rho, levels(g))
-        ## the noise of each group in each feature (#56): the residuals
-        ## of the last pass, over the variance at the dispersion the
-        ## groups share
-        if (nlevels(g) > 1L) {
-            ## a count of zero fitted by zero is no residual (the rule of
-            ## edgeR::glmQLFit() for its residual degrees of freedom)
-            r2n <- (y - nf$mu)^2 / (nf$mu + base * nf$mu^2)
-            r2n[y < 1e-4 & nf$mu < 1e-4] <- NA
-            noise <- .noiseGroups(
-                r2n,
-                nf$h,
-                g,
-                if (is.null(own)) seq_len(ncol(y)) else own$id,
-                edgeR::aveLogCPM(d),
-                block = if (!is.null(own)) .ownBlockShare(own, X),
-                tiny = 1e-10
-            )
-        }
     }
     ## residual + prior df of the quasi-likelihood variances
     out <- .edgeRParts(
@@ -4385,14 +3859,6 @@ compareCurves <- function(
             if (groupVariance) base * rho
         )
         out <- .joinRows(out, pa, family)
-        ## the passengers have no part in the noise of the family
-        if (!is.null(noise)) {
-            noise[c("s2", "df")] <- lapply(noise[c("s2", "df")], \(m) {
-                z <- matrix(NA_real_, length(family), ncol(m))
-                z[family, ] <- m
-                z
-            })
-        }
     }
     coef <- out$coef
     V <- out$vcov
@@ -4401,7 +3867,6 @@ compareCurves <- function(
         coef = coef,
         logNorm = out$logNorm,
         groupFactors = gf,
-        noise = noise,
         df = df,
         vcov = V,
         work = out$work,
@@ -4679,15 +4144,13 @@ compareCurves <- function(
             call. = FALSE
         )
     }
-    Vu <- aperm(V, c(3, 1, 2))
-    V <- Vu * eb$s2.post
+    V <- aperm(V, c(3, 1, 2)) * eb$s2.post
     V[off] <- NA
     dimnames(V) <- list(rownames(y), colnames(X), colnames(X))
     coef <- lf$coefficients
     ## for contrasts: zeros in place of NAs, which then stay out of them
     coef0 <- replace(coef, is.na(coef), 0)
     V0 <- replace(V, is.na(V), 0)
-    r <- replace(y - coef0 %*% t(X), !obs, 0)
     list(
         coef = coef,
         logNorm = y,
@@ -4696,11 +4159,8 @@ compareCurves <- function(
         groupFactors = if (groupVariance) {
             stats::setNames(1 / aw[match(levels(g), g)], levels(g))
         },
-        noise = if (groupVariance && nlevels(g) > 1L) {
-            .limmaNoise(y, X, g, own, r, replace(Vu, off, 0), ow, nthreads)
-        },
         absent = .absentGroup(obs, X, g),
-        work = list(r = r, w = ow),
+        work = list(r = replace(y - coef0 %*% t(X), !obs, 0), w = ow),
         test = \(L) {
             p <- .waldTest(coef0, V0, eb$df.total, L, nthreads)
             p[drop(none %*% (rowSums(L != 0) > 0)) > 0] <- NA
