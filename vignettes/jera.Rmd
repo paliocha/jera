@@ -169,6 +169,78 @@ res2 <- compareCurves(melica[, !colnames(melica) %in% bad],
 )
 ```
 
+## Shares of the variance
+
+How the variation of a gene divides among the terms of the model is a
+description of the whole experiment, and a good figure to draw before
+any gene is named. jēra does not compute these shares, because
+variancePartition (Hoffman and Schadt 2016,
+doi:10.1186/s12859-016-1323-z) does, for any linear or linear mixed model
+on log-scale values with weights. It needs the terms as columns. The
+design of the fit, `metadata(res)$design`, holds a curve per group
+(their columns are in `metadata(res)$gcols`), and for two groups the
+terms of interest are made from it: the level of the groups, the curve
+the groups share (`time`) and what the curve of each group departs from
+it by (`groupTime`). The group indicator is centred, so that the shared
+curve is the mean of the two curves weighted by their numbers of
+libraries. The columns of a Fourier basis have the mean 0 over a period,
+so `level` is the difference in mean level. The columns of a spline
+basis do not: centre the columns of `B` at their means over the times
+before making the terms.
+
+```{r shares, fig.width = 5, fig.height = 3.5, message = FALSE, eval = requireNamespace("variancePartition", quietly = TRUE)}
+X <- md$design
+cols <- md$gcols
+B <- X[, cols$basis[[1]]] + X[, cols$basis[[2]]] # the basis at every library
+short <- X[, cols$level[2]] - mean(X[, cols$level[2]]) # SD against LD, centred
+terms <- data.frame(row.names = colnames(melica), level = short)
+terms$time <- B
+terms$groupTime <- B * short
+form <- ~ level + time + groupTime
+fitted <- rownames(res)[!md$filtered]
+v <- SummarizedExperiment::assay(melica)[fitted, ] |>
+    edgeR::DGEList() |>
+    edgeR::normLibSizes() |>
+    limma::voom(stats::model.matrix(form, terms))
+shares <- variancePartition::fitExtractVarPartModel(
+    v[c(TRUE, FALSE, FALSE, FALSE), ], # every fourth gene, for speed
+    form,
+    terms,
+    BPPARAM = BiocParallel::SerialParam()
+)
+round(apply(as.data.frame(shares), 2, median), 2)
+variancePartition::plotVarPart(shares)
+```
+
+A term of several columns is given as a matrix, and its share is that of
+its columns together. Read the shares against what noise alone gives:
+with terms that are orthogonal, as these nearly are, a term of `p`
+columns takes on average about `p / (n - 1)` of the variance of a gene
+that is only noise, here `r length(md$gcols$basis[[1]])` of
+`r ncol(melica) - 1` for `time` and for `groupTime`.
+
+Other designs need a little more. Batch columns of the design are one
+more matrix term (the columns of `X` whose names start with `batch`);
+the columns of a trend or of factors of unwanted variation are terms of
+their own. Repeated individuals are a random term: a factor
+`individual` in `terms`, `+ (1 | individual)` in the formula, and
+`variancePartition::voomWithDreamWeights(d, form, terms)` on the
+normalised counts `d` in place of `limma::voom()`, which takes the
+formula and not a design matrix. This is a random level per individual,
+as `individualEffect = "level"` fits; the random curves of jēra's
+default hold more, and what the individuals differ by in the shape of
+their curves is then with the noise. With a random term
+variancePartition gives the share of every column. Those of the columns
+of a term are added, which is the share of the term where its columns
+are uncorrelated over the libraries (nearly so for a Fourier basis at
+evenly spaced times) and an allocation by column otherwise.
+
+In a check on 3,000 genes each of two data sets (mouse liver under two
+diets, and Douglas-fir trees sampled repeatedly), these shares were
+close to shares computed from the coefficients and variances of jēra's
+own fit: over the genes the rank correlation was 0.95 to 1.00 for every
+term, and the median absolute difference of a share 0.03 or less.
+
 ## Results
 
 Every feature has curve summaries: amplitude (`ampA`, `ampB`) and peak
@@ -588,6 +660,10 @@ point. With edgeR and limma every group has its own level of noise
 with limma, because a level pooled over groups gives too many calls
 between noisy groups and too few between quiet ones (You et al. 2023,
 doi:10.1186/s13059-023-02949-2). With DESeq2 the argument has no effect.
+
+The share of the variance of a feature per term of the model is left to
+variancePartition; the section "Shares of the variance" above shows how
+to make the terms from the design of a fit.
 
 ## Related packages
 

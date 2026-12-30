@@ -90,6 +90,15 @@
   and was among the `members` of that cluster (not in `universe`), with
   and without `shape` (#232).
 
+* The vignette shows how to get the share of the variance of a feature
+  per term of the model (the level of the groups, the curve they share,
+  the difference between the curves, noise) with variancePartition, from
+  the design of a fit (#77). jēra does not compute these shares itself:
+  on two data sets the shares of variancePartition were close to shares
+  computed from jēra's own fit (rank correlation over the features 0.95
+  to 1.00 per term, median absolute difference 0.03 or less).
+  variancePartition is in `Suggests`.
+
 * `?compareCurves` says why `method = "test"` keeps its Wald F-tests for
   the features inside the default filter too (#65). edgeR's
   quasi-likelihood F-test was run next to them on the 150 splits of 15
