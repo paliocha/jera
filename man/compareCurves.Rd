@@ -912,6 +912,32 @@ of the features without a difference still have \code{pDiff} < 0.05 when
 the group that varies more has the 3 individuals (the ratio of the
 two factors is found too low: 3.3 for a true 4), with at most one
 feature called in a data set.
+A fit of very few features is liberal for another reason, with equal
+variances too, and the factors would not mend it. When the 2,000
+features of such data sets (3 + 6 individuals with a random curve
+each, equal variances, three data sets) were fitted one at a time,
+0.107 of them had \code{pDiff} < 0.05, and three at a time 0.076 (limma;
+edgeR 0.097 and DESeq2 0.093 with three), where the fits of all 2,000
+had 0.048 to 0.057. Most
+of the excess comes from the shape \code{Sigma0}, which is estimated from
+the features of the fit and taken as known: with the shape of the fit
+of all features the same small fits had 0.056 (limma) to 0.068
+(DESeq2). The floor of its eigenvalues is not a cause (without it
+0.125 for one feature), nor is a variance cut at 0 (in none of these
+fits). Referring the
+statistic to Hotelling's T-squared, which takes the covariance of
+the individuals' curves as unknown, gave 0.029 for one feature and 0.053
+(limma) to 0.071 (edgeR) for three, so it is no correction that holds
+in all engines. A few features are therefore best fitted together
+with the other features measured on the same libraries. Where there
+are none (a single reporter, a small panel) and there is no
+difference, a \code{pDiff} below 0.05 came about twice as often as it
+should for one feature when the groups varied alike, and more often
+when the group of 3 varied more, since these fits have one variance
+for all groups: 0.235 for one feature and 0.186 for three at a
+variance ratio of 4.
+A random level per individual (\code{individualEffect = "level"}) has no
+shape to estimate; it was not part of these runs.
 With 2 to 4 individuals per group the factors are uncertain: when the
 Douglas-fir trees of one population were dealt into two groups, the
 ratio of the two factors was 0.53 to 1.70. The covariance

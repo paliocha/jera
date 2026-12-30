@@ -48,6 +48,25 @@
   before). The warning names "the other individuals of their group".
   The flags of fits with `individual` can move, with all three engines.
 
+* `?compareCurves` says what a fit with `individual` (a random curve per
+  individual) of very few features gives, and why (#227). Fitted one
+  feature at a time, 0.107 of the features of null data with equal
+  variances had `pDiff` < 0.05, three at a time 0.076 (limma; edgeR
+  0.097, DESeq2 0.093), against 0.048 to 0.057 in fits of all 2,000.
+  Most of the excess comes from the shape of the covariance of the
+  individuals' curves (`Sigma0`), estimated from the features of the
+  fit and taken as known: with the shape of the fit of all features
+  the small fits had 0.056 to 0.068. No correction held its level in
+  all engines, so nothing in the fits changes. The rule that a group
+  has a variance factor only with 50 degrees of freedom over the
+  features stays: a prior weight in its place (the factors squeezed
+  towards 1 by a prior worth 10 features) halved the log of the
+  factors of a fit of 10 features (at a variance ratio of 4 with the
+  larger variance in the group of 3, `pDiff` < 0.05 in 0.126 of the
+  null features where the rule has 0.067) and left fits of one and
+  three features nearly as they were (0.236 and 0.177 where the rule
+  has 0.235 and 0.186).
+
 * `clusterCurves(shape = TRUE)`: `gate` is a level now (default 0.05),
   not a multiple of the trace of the covariance (default 4), and the
   gate has a test (#217). A curve is clustered when two things hold. The

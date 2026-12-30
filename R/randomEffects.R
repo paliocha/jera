@@ -409,7 +409,9 @@
 ## part has as many over the features the factors rest on. In fits of 1 and 3 features (3 + 6 individuals, equal
 ## variances) factors from these features alone raised the share of null
 ## p-values below 0.05 from 0.107 to 0.127 and from 0.074 to 0.084; with
-## 10 features (60 degrees of freedom) from 0.057 to 0.058.
+## 10 features (60 degrees of freedom) from 0.057 to 0.058 (the runs of
+## #202; those of #227 in ?compareCurves have 0.107 and 0.076 without
+## factors).
 ## gm: .rcMoments(); has: where a group has a moment.
 .rcFactors <- function(gm, has, s2, nInd, minDf = 50) {
     rho <- rep(1, ncol(has))
